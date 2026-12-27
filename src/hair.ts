@@ -64,9 +64,16 @@ type Style={line:Line;lift:number;fall?:Fall;strands?:Strand[]};
 
 const plait=(s:number,path:number[][]):Strand=>({path:path.map(([x,y,z,r])=>[s*x,y,z,r]),sway:[0,1]});
 const bun:Strand={path:[[0,.165,-.055,.028],[0,.21,-.08,.06],[0,.258,-.09,.056],[0,.296,-.088,.018]],sway:[0,0]};
-// A plait swells and narrows turn by turn.
-const turns=(x:number,z:number,from:number,to:number,thick:number)=>
-  Array.from({length:9},(_,i)=>[x+.012*Math.min(i,3),lerp(from,to,i/8),z+.01*Math.min(i,4),i===8?.008:thick*(i%2?1:.72)]);
+// A plait swells and narrows turn by turn along its way, and ends in a point.
+const braided=(s:number,through:number[][],thick:number):Strand=>{
+  const way=new T.CatmullRomCurve3(through.map(([x,y,z])=>new T.Vector3(s*x,y,z)),false,'catmullrom');
+  return {path:Array.from({length:13},(_,i)=>{
+    const p=way.getPoint(i/12);
+    return [p.x,p.y,p.z,i===12?.007:thick*(i%2?1:.72)*(i?1:.6)];
+  }),sway:[0,1]};
+};
+// Two plaits that begin at the back of the head, come forward under the ears and hang in front of the shoulders.
+const OVER_SHOULDER=[[.075,.03,-.125],[.125,-.06,-.115],[.16,-.16,-.04],[.158,-.27,.06],[.152,-.4,.1],[.15,-.54,.105]];
 const STYLES:Style[]=[
   // Riverfall: long and straight, parted, strands framing the face.
   {line:PARTED,lift:.011,fall:{from:.8,side:.34,back:.62,flare:.28,points:.07}},
@@ -82,13 +89,13 @@ const STYLES:Style[]=[
   {line:SWEPT,lift:.009,strands:[{path:[[0,.138,-.1,.028],[0,.15,-.15,.046],[0,.085,-.192,.052],[0,-.15,-.215,.048],[0,-.42,-.23,.034],[0,-.64,-.22,.006]],sway:[0,1]}]},
   // Mane: long and full.
   {line:PARTED,lift:.017,fall:{from:.8,side:.3,back:.8,flare:.46,points:.1}},
-  // War braids: shoulder length, a bound plait in front of each shoulder.
+  // War braids: shoulder length, and a plait from the back of the head over each shoulder.
   {line:PARTED,lift:.012,fall:{from:.9,side:.19,back:.3,flare:.3,points:.05},
-    strands:[-1,1].map(s=>plait(s,[[.122,.01,.055,.02],[.146,-.1,.085,.026],[.15,-.26,.11,.026],[.148,-.42,.118,.022],[.146,-.5,.115,.006]]))},
+    strands:[-1,1].map(s=>braided(s,OVER_SHOULDER.slice(0,5),.027))},
   // Topknot with the rest left long down the back.
   {line:SWEPT,lift:.009,fall:{from:2,side:.2,back:.36,flare:.3,points:.06},strands:[bun]},
   // Knot and braids.
-  {line:SWEPT,lift:.009,strands:[bun,...[-1,1].map(s=>plait(s,turns(.12,.05,.03,-.545,.04)))]},
+  {line:SWEPT,lift:.009,strands:[bun,...[-1,1].map(s=>braided(s,OVER_SHOULDER,.036))]},
   // Swept crest: short, brushed up and back in tufts that end in points, the middle ones highest.
   {line:SWEPT,lift:.01,strands:[[-.075,0],[-.038,.018],[0,.03],[.038,.018],[.075,0]].map(([x,high])=>
     ({path:[[x,.14,.075,.03],[x*1.15,.2+high,.02,.034],[x*1.3,.225+high,-.06,.024],[x*1.45,.205+high,-.15,.004]],sway:[0,.25] as [number,number]}))},
@@ -205,7 +212,7 @@ export function hairstyle(head:T.Group,l:Look){
   head.add(mesh);
   if(style===9)for(const s of [-1,1]){
     const band=new T.Mesh(new T.CylinderGeometry(.036,.036,.032,12),new T.MeshStandardMaterial({color:'#d8b266',metalness:.5,roughness:.35}));
-    band.position.set(s*.156,-.365,.1);
+    band.position.set(s*.153,-.4,.1);
     head.add(band);
   }
   // The beard is its own small piece on the face, all of it in one draw.
