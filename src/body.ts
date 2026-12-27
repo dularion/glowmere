@@ -185,7 +185,11 @@ function sculpt(body:number,head:T.Group){
 
 /** Worn gear that changes the painted clothes: the colour of the cloth, the boots and the forearm wraps. */
 export interface Garb{tunic?:string;boots?:string;wraps?:string}
+/** Who goes in trousers instead of a long robe: every man, and the women who fight up close, warriors and rogues. */
+export const inTrousers=(l:Look)=>l.body===1||l.calling===1||l.calling===3;
+
 export function bodyMap(l:Look,garb:Garb={}){
+  const pants=inTrousers(l);
   const n=512,h=1024,pixels=new Uint8Array(n*(h+n)*4);
   const skin=new T.Color(choices.skin[l.skin]), fabric=new T.Color(garb.tunic??choices.tunic[l.tunic]);
   const gold=new T.Color('#ceaa71'),c=new T.Color();
@@ -214,8 +218,8 @@ export function bodyMap(l:Look,garb:Garb={}){
       c.set(edge<.012||Math.abs(edge-.021)<.002?'#dfb159':garb.wraps??'#382635');
     }else if(!l.outfit && y<-.013 && x<.214){
       if(y>-.135)c.copy(fabric).multiplyScalar(.56);
-      // Men wear slate trousers with a faint weave and brown boots; under a robe there are dark leggings.
-      else if(l.body)c.set(y<-.774?garb.boots??'#3b2a1e':'#39474a').multiplyScalar(y<-.774?1:.9+.1*Math.cos(x*210));
+      // Trousers are slate with a faint weave, over brown boots; under a robe there are dark leggings.
+      else if(pants)c.set(y<-.774?garb.boots??'#3b2a1e':'#39474a').multiplyScalar(y<-.774?1:.9+.1*Math.cos(x*210));
       else c.set(y<-.774?garb.boots??'#382635':'#282033');
       if(Math.abs(y+.793)<.009||y<-1.135)c.copy(gold);
     }else if(l.outfit===0 && y>-.19 && y<(l.body?.46:.448) && (l.body?armhole>0:x<.179||y>.196)){
@@ -290,7 +294,7 @@ export function bodyMap(l:Look,garb:Garb={}){
     const rgb=c.getHex(),k=4*(j*n+i);
     // Keep the entire rig and its weights. Hide only the covered leg texels
     // under the moving skirt, leaving the forearm strip and boots intact.
-    const covered=!l.outfit&&!l.body&&x<.214&&y<-.123&&y>-.708;
+    const covered=!l.outfit&&!pants&&x<.214&&y<-.123&&y>-.708;
     pixels[k]=rgb>>16;pixels[k+1]=rgb>>8;pixels[k+2]=rgb;pixels[k+3]=covered?0:255;
   }
   pixels.set(facePixels(l),n*h*4);

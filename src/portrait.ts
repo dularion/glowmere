@@ -16,7 +16,8 @@ export function facePixels(look:Look){
   const base=new T.Color(choices.skin[look.skin]), dye=new T.Color(choices.dye[look.dye]);
   const c=new T.Color(), blush=new T.Color('#b04062');
   const lips=new T.Color('#462940');
-  if(look.body) lips.lerp(base,.36).multiplyScalar(.69);
+  // A man's lips are close to the colour of his skin, and his cheeks carry no blush.
+  if(look.body) lips.lerp(base,.62).multiplyScalar(.74);
   const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
   for(let j=0;j<n;j++)for(let i=0;i<n;i++){
     const x=Math.abs(i/n-.5)*360,y=(j/n-.5)*360;
@@ -28,7 +29,7 @@ export function facePixels(look:Look){
       return inside;
     });
     const shadow=bell((x-58)/55,(y+7)/30);
-    c.copy(base).lerp(blush,.26*bell((x-78)/38,(y+49)/23));
+    c.copy(base).lerp(blush,(look.body?.05:.26)*bell((x-78)/38,(y+49)/23));
     if(painted)c.lerp(dye,.96);
     c.multiplyScalar(1-.97*shadow-.13*bell(x/22,(y+70)/6)-.31*bell(x/32,(y+117)/9)
       -.68*bell((x-13)/6,(y+65)/2.6)+.18*bell(x/10,(y+54)/7)
@@ -37,8 +38,8 @@ export function facePixels(look:Look){
     if(x<37){
       const taper=1-(x/37)**2;
       const seam=-97+4*(1-taper);
-      const upper=seam+taper*(9+5*bell((x-10)/8,0));
-      const lower=seam-taper*(look.body?10:17);
+      const upper=seam+taper*(look.body?6+2*bell((x-10)/8,0):9+5*bell((x-10)/8,0));
+      const lower=seam-taper*(look.body?8:17);
       const edge=Math.min(upper-y,y-lower);
       if(edge>-2){
         const shade=.77+.54*bell(x/26,(y+104)/4)-.52*bell(x/47,(y-seam)/1.8);
@@ -68,10 +69,11 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
     [-.174,neck*.98,male?.06:.048,male?-.116:-.101,-.167],
     [-.158,neck,.075,male?-.114:-.1,-.143],
     // The jaw tapers towards a small chin; the cheeks keep their width.
-    [-.163,male?.106:.076,male?.103:.1,-.105,-.126],
-    [-.15,male?.113:.086,.123,-.107,-.114],
-    [-.134,male?.117:.094,.128,-.11,-.105],
-    [-.111,male?.119:.102,.129,-.113,-.094],
+    // A man's jaw stays broad down to a square chin that stands forward.
+    [-.163,male?.106:.076,male?.112:.1,-.105,-.126],
+    [-.15,male?.114:.086,male?.127:.123,-.107,-.114],
+    [-.134,male?.119:.094,male?.13:.128,-.11,-.105],
+    [-.111,male?.121:.102,.129,-.113,-.094],
     [-.094,male?.12:.109,.13,-.116,-.081],
     [-.065,male?.123:.119,.131,-.122,-.06],
     [-.034,.13,.132,-.13,-.034],[.02,.135,.133,-.134,.02],
@@ -89,13 +91,16 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
       let z=T.MathUtils.lerp(back,tip,(front+1)/2);
       if(front>0){
         // A gently dished bridge that runs out into the tip of the nose, full lips, a small chin.
-        z+=front*(.011*bell(x/.015,(y+.04)/.028)+.021*bell(x/.018,(y+.058)/.013)
+        // A man has a stronger nose with a broader bridge, a ridge over the eyes that sets them deeper, thinner
+        // lips and a wide chin.
+        const nose=male?1.3:1, mouth=male?.55:1;
+        z+=front*(.011*nose*bell(x/(male?.019:.015),(y+.04)/.028)+.021*nose*bell(x/(male?.021:.018),(y+.058)/.013)
           +.011*bell((Math.abs(x)-.017)/.009,(y+.06)/.008)
-          +.0125*bell(x/.027,(y+.091)/.0072)
-          +.0115*bell(x/.024,(y+.1045)/.0075)
-          -.007*bell((Math.abs(x)-.054)/.035,(y+.014)/.026)
+          +.0125*mouth*bell(x/.027,(y+.091)/.0072)
+          +.0115*mouth*bell(x/.024,(y+.1045)/.0075)
+          -(male?.011:.007)*bell((Math.abs(x)-.054)/.035,(y+.014)/.026)
           +.006*bell((Math.abs(x)-.067)/.032,(y+.046)/.024)
-          +.004*bell(x/.022,(y+.137)/.012));
+          +(male?.008*bell(x/.075,(y-.012)/.011)+.009*bell(x/.036,(y+.14)/.014):.004*bell(x/.022,(y+.137)/.012)));
       }
       point.set(x,y,z).applyMatrix4(head.matrix);
       pos.push(point.x,point.y,point.z);

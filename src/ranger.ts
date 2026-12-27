@@ -1,5 +1,5 @@
 import {hairstyle} from './hair.ts';
-import {bodyMap,rigBody,shoulderX,type Garb} from './body.ts';
+import {bodyMap,inTrousers,rigBody,shoulderX,type Garb} from './body.ts';
 import {fabric} from './fabric.ts';
 import {robe} from './robe.ts';
 import {createHand,type HandPose} from './hand.ts';
@@ -61,12 +61,16 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     shape(head,gem,s*.162,-.1,-.039,.009,.021,.009,jewel);
     const eye=joint(head,s*.055,-.015,.115);
     eye.rotation.y=s*.42;
-    eye.rotation.z=s*.214;
-    shape(eye,pearl,0,0,.001,.033,.014,.007);
-    line(eye,ink,[-.033,-.001,.002,.001],[-.016,.012,.006,.003],[.011,.014,.006,.004],[.031,.006,.003,.004],[.049,.012,0,.0001]);
+    // A man's eyes are narrower and sit level, without the long line drawn out past the corner.
+    eye.rotation.z=s*(male?.11:.214);
+    shape(eye,pearl,0,0,.001,male?.029:.033,male?.0105:.014,.007);
+    if(male) line(eye,ink,[-.029,-.001,.002,.001],[-.014,.0095,.006,.0035],[.011,.011,.006,.004],[.03,.004,.003,.0005]);
+    else line(eye,ink,[-.033,-.001,.002,.001],[-.016,.012,.006,.003],[.011,.014,.006,.004],[.031,.006,.003,.004],[.049,.012,0,.0001]);
     if(!male) for(let i=0;i<3;i++) line(eye,ink,[.02+i*.004,.011-i*.003,.006,.0025],[.034+i*.006,.02-i*.004,.002,.0001]);
     line(eye,lip,[-.026,-.006,.002,.0003],[0,-.014,.003,.001],[.032,.002,.002,.001]);
-    line(head,lock,[.014,.009,.137,.002],[.042,male?.019:.028,.136,male?.014:.01],[.095,.045,.13,.009],[.144,.059,.146,.005],[.195,.044,.119,.0002]);
+    // His brows are heavy and nearly straight, low over the eyes; hers are fine and sweep up and out.
+    if(male) line(head,lock,[.012,.012,.14,.004],[.04,.017,.14,.017],[.09,.028,.134,.014],[.128,.03,.128,.007],[.152,.02,.118,.0002]);
+    else line(head,lock,[.014,.009,.137,.002],[.042,.028,.136,.01],[.095,.045,.13,.009],[.144,.059,.146,.005],[.195,.044,.119,.0002]);
     const arm=joint(chest,s*shoulderX(l.body),.399,-.012), elbow=joint(arm,0,-.33);
     // Keep scale off the elbow so flexion cannot inflate the forearm.
     elbow.rotation.z=s*Math.atan(.27);
@@ -93,7 +97,9 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const bodyMesh=rigBody(chest,[...limbs.map(a=>a.arm),...limbs.map(a=>a.leg),...limbs.map(a=>a.knee),...limbs.map(a=>a.elbow),...limbs.map(a=>a.foot),head],l);
   // Women's first clothing is a robe with a long skirt. Men start in a laced vest and trousers,
   // which are painted onto the body, so they get no skirt.
-  let drape=l.outfit||male?null:robe(hips,cloth,bodyMesh);
+  // Only those who wear the long robe have a skirt that swings.
+  const robed=!inTrousers(l);
+  let drape=l.outfit||!robed?null:robe(hips,cloth,bodyMesh);
   const sparks=showcase?limbs.map(({mount})=>{
     const palm=joint(mount,0,-.353,.083);
     const fire=new T.MeshBasicMaterial({color:new T.Color(4,2.4,.28)});
@@ -199,7 +205,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       outfitNow=outfit;
       repaint();
       bodyMesh.material.alphaTest=outfit?0:.5;
-      if(!outfit&&!male&&!drape)drape=robe(hips,cloth,bodyMesh);
+      if(!outfit&&robed&&!drape)drape=robe(hips,cloth,bodyMesh);
       if(drape){
         drape.mesh.visible=!outfit;
         if(!outfit)drape.update(time,run,phase);
