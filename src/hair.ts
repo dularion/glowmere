@@ -100,6 +100,8 @@ function locksOf(style:number):Row[][]{
 
 /** Where the long hair at the back swings from, and the hair's surface for each style, made once. */
 const PIVOT:[number,number,number]=[0,.077,-.126];
+/** How far the fringe hangs below the hairline. */
+const FRINGE=.04;
 const shapes=new Map<number,T.BufferGeometry>();
 
 /**
@@ -112,41 +114,38 @@ function shapeOf(style:number){
   if(made)return made;
   const loose=style===0||style===3||style===6||style===7;
   // Each lock becomes a row of short pieces along a smooth line through its rings.
-  const locks=locksOf(style).map(rows=>{
+  const locks=locksOf(style).map((rows,phase)=>{
     const curves=[0,1,2,3,4,5].map(k=>new T.CatmullRomCurve3(rows.map((row,i)=>new T.Vector3(row[k]??0,i,0)),false,'catmullrom'));
     const steps=4*(rows.length-1);
     const rings=Array.from({length:steps+1},(_,i)=>curves.map(c=>c.getPoint(i/steps).x));
     const reach=Math.max(...rings.map(r=>Math.max(r[3],r[4])))+.03;
     const low=[0,1,2].map(k=>Math.min(...rings.map(r=>r[k]))-reach), high=[0,1,2].map(k=>Math.max(...rings.map(r=>r[k]))+reach);
-    return {rings,low,high};
+    return {rings,low,high,phase};
   });
   const melt=(a:number,b:number,r:number)=>Math.min(a,b)-Math.max(0,r-Math.abs(a-b))**2/(4*r);
   // How far along the nearest lock the last asked point lies: 0 at its root and on the cap, 1 at its very end.
   let along=0;
   // How far above the hairline the last asked point lies, where the cap is what was found there.
-  let rim=1;
-  // Hair lies in clumps, not as one smooth shell: rounded ridges with a narrow valley between them, running the
-  // way the painted strands run, a little wavy and never all the same height.
-  const clumps=(x:number,y:number,z:number)=>{
-    const across=x+.55*z+.012*Math.sin(y*31+x*9);
-    return Math.abs(Math.sin(across*52))*(.6+.4*Math.sin(across*17+1.3))+.35*Math.abs(Math.sin(across*118+y*6));
-  };
+  // And how far round the head from straight ahead, so the fringe can be cut into points there.
+  let rim=1, round=0;
   function distance(x:number,y:number,z:number){
-    along=0;rim=1;
+    along=0;rim=1;round=0;
     // The cap: a little way off the skull, down to the hairline in front and to the nape behind. Away from the
     // head there is no need to ask.
     let hair=1;
     if(Math.abs(x)<.21&&y>-.18&&y<.26&&z>-.22&&z<.21){
       const front=z/Math.hypot(x,z||1e-6), turn=Math.atan2(x,z);
       const brow=.097+.018*Math.sin(Math.abs(turn)*4.3)-.054*smooth(Math.abs(turn),.58,1.08);
-      const edge=T.MathUtils.lerp(-.137,brow,smooth(front,-.56,.75));
+      // Across the forehead the hair reaches a little lower than the hairline: that part is cut into a fringe.
+      const edge=T.MathUtils.lerp(-.137,brow-FRINGE*smooth(front,.2,.62),smooth(front,-.56,.75));
       const back=z<0?(loose?.155:.171):.16;
       const skull=(Math.hypot(x/.172,(y-.024)/.174,(z+.003)/(back+.015))-1)*.16;
-      // The clumps stand highest on the crown and lie flat towards the hairline, where single hairs begin.
-      hair=Math.max(skull-.011*clumps(x,y,z)*smooth(y-edge,0,.07),edge-y);
-      rim=y-edge;
+      hair=Math.max(skull,edge-y);
+      // Only across the forehead: at the temples and the nape a lock lies over the edge.
+      rim=y-edge+.1*(1-smooth(front,.2,.62));
+      round=turn;
     }
-    for(const {rings,low,high} of locks){
+    for(const {rings,low,high,phase} of locks){
       if(x<low[0]||x>high[0]||y<low[1]||y>high[1]||z<low[2]||z>high[2])continue;
       let lock=Infinity,at=0;
       for(let i=0;i<rings.length-1;i++){
@@ -157,7 +156,7 @@ function shapeOf(style:number){
         const qx=x-a[0]-ax*t,qy=y-a[1]-ay*t,qz=z-a[2]-az*t;
         const across=qx*Math.cos(angle)-qz*Math.sin(angle),deep=qx*Math.sin(angle)+qz*Math.cos(angle);
         // A lock is a bundle too: grooves run down its length.
-        const gap=(Math.hypot(across/w,deep/d,qy/((w+d)/2))-1)*Math.min(w,d)-Math.min(.009,.3*d)*Math.abs(Math.sin(across*58+i*.4+2.1*angle));
+        const gap=(Math.hypot(across/w,deep/d,qy/((w+d)/2))-1)*Math.min(w,d)-(w>.045?Math.min(.009,.3*d):0)*Math.abs(Math.sin(across*58+phase));
         if(gap<lock){lock=gap;at=(i+t)/(rings.length-1);}
       }
       if(lock<hair){along=at;rim=1;}
@@ -204,13 +203,13 @@ function shapeOf(style:number){
     const x=points[3*i],y=points[3*i+1],z=points[3*i+2];
     distance(x,y,z);
     uv.push((x+.55*z)*3.2,along>0?.25+.75*along:.25*Math.min(Math.max((.21-y)/.34,0),1));
-    rims.push(rim);
+    rims.push(rim,round);
   }
   const g=new T.BufferGeometry();
   g.setIndex(indices);
   g.setAttribute('position',new T.Float32BufferAttribute(points,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setAttribute('rim',new T.Float32BufferAttribute(rims,1));
+  g.setAttribute('rim',new T.Float32BufferAttribute(rims,2));
   g.computeVertexNormals();
   mc.geometry.dispose();
   shapes.set(style,g);
@@ -237,20 +236,23 @@ export function hairstyle(head:T.Group,l:Look){
   const swing={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.swing=swing;
-    shader.vertexShader='uniform float swing;\nattribute float rim;\nvarying float vRim;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    shader.vertexShader='uniform float swing;\nattribute vec2 rim;\nvarying vec2 vRim;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
       vRim=rim;
       float bend=swing*smoothstep(0.02,-0.42,transformed.y-${PIVOT[1].toFixed(3)})*smoothstep(0.0,-0.09,transformed.z);
       vec3 hung=transformed-vec3(0.0,${PIVOT[1].toFixed(3)},${PIVOT[2].toFixed(3)});
       transformed=vec3(hung.x,hung.y*cos(bend)-hung.z*sin(bend),hung.y*sin(bend)+hung.z*cos(bend))+vec3(0.0,${PIVOT[1].toFixed(3)},${PIVOT[2].toFixed(3)});`);
     // Hair does not end in a rounded lump: towards the end of a lock each strand stops at its own length.
-    // Nor does it begin in a clean line like the edge of a cap: at the hairline the strands start one by one.
-    shader.fragmentShader='varying float vRim;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    // Nor does it begin in a clean line like the edge of a cap: over the forehead it is cut into a jagged fringe,
+    // points of different lengths side by side.
+    shader.fragmentShader='varying vec2 vRim;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
       float strand=fract(sin(floor(vMapUv.x*110.0)*12.9898)*43758.5453);
-      float wisp=fract(sin(floor(vMapUv.x*260.0)*78.233)*43758.5453);
-      if(vRim<0.004+0.016*wisp*wisp+0.006*strand) discard;
+      float place=vRim.y*6.3+0.35+0.22*sin(vRim.y*9.0);
+      float point=abs(fract(place)-0.5)*2.0;
+      float reach=0.55+0.45*fract(sin(floor(place)*91.7)*4375.85);
+      if(vRim.x<${(FRINGE+.012).toFixed(3)}*(1.0-reach*(1.0-point))) discard;
       if((vMapUv.y-0.25)/0.75>0.78+0.22*strand) discard;`);
   };
-  material.customProgramCacheKey=()=>'hair-swing-rim';
+  material.customProgramCacheKey=()=>'hair-swing-fringe';
   const mesh=new T.Mesh(shapeOf(style),material);
   mesh.castShadow=true;
   mesh.onBeforeRender=()=>{swing.value=tail.rotation.x;};
