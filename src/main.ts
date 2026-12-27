@@ -15,7 +15,7 @@ import { creator } from "./creator.ts";
 import { blobShadow, nameplate } from './character.ts';
 import { Net } from './net.ts';
 import { CALLING_KIT, ITEMS, icon, tintIcon, Bag, type Carried, type Slot } from './bag.ts';
-import { CAMPS, buildCombat, levelNews, type Combat } from './combat.ts';
+import { CAMPS, LUNGE, buildCombat, levelNews, type Combat } from './combat.ts';
 import { buildDialogue, type Dialogue } from './dialogue.ts';
 import { buildMaps, type Maps } from './maps.ts';
 import { buildPanels, type Panels } from './panels.ts';
@@ -91,6 +91,8 @@ function footing(x:number,z:number){
 const figures = new Map<number, Figure>();
 /** What this player's figure wears and carries, in the short form the others are told. */
 let gearCode = '';
+/** Set from the workshop: the player's own figure moves at a quarter of its speed, so a pose can be studied. */
+let slowPoses = false;
 let myId = 0;
 const me = { x: 0, z: 9, ry: Math.PI, moving: false };
 /** The player's own jump: height above the ground and upward speed. */
@@ -762,10 +764,11 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             channel: (kind) => mine()?.channel(kind),
             wield: (kind, shield) => mine()?.wield(kind, shield),
             jump,
+            slow: (on) => (slowPoses = on),
             creature(pose) {
               const near = combat?.foes.filter((foe) => foe.mood !== 'gone').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
               if (!near || Math.hypot(near.x - me.x, near.z - me.z) > 40) return false;
-              if (pose === 'attack') near.lunge = 0.38;
+              if (pose === 'attack') near.lunge = LUNGE;
               else near.flinch = 1;
               return true;
             },
@@ -1274,7 +1277,7 @@ renderer.setAnimationLoop(() => {
     figure.lift = id === myId ? air.y : figure.lift + ((figure.target.y ?? 0) - figure.lift) * Math.min(dt * 18, 1);
     body.position.y = footing(body.position.x, body.position.z) + figure.lift;
     body.rotation.y = turnTowards(body.rotation.y, goal.ry, Math.min(dt * 12, 1));
-    figure.elf.update(dt, goal.moving);
+    figure.elf.update(id === myId && slowPoses ? dt * 0.25 : dt, goal.moving);
     // The player's own figure shows what it is doing: drawing up a spell or a bowshot, or lying beaten.
     if (id === myId) {
       const channel = combat?.channel ?? null;

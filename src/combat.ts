@@ -78,7 +78,7 @@ const FADING = 0.6;
 const LOOT_REACH = 4.5;
 const DOWN = 2.8;
 /** How long a creature's lunge at the player lasts. */
-const LUNGE = 0.38;
+export const LUNGE = 0.6;
 
 const GLOBAL_COOLDOWN = 1;
 /** How often a close blow goes wide: the player's own, and a creature's bite. */
@@ -1056,7 +1056,7 @@ export function buildCombat(host: CombatHost): Combat {
         if (!peopled.has(zoneAt(foe.home.x))) continue;
         const kind = KINDS[foe.kind];
         foe.wait -= dt;
-        foe.flinch = Math.max(foe.flinch - dt * 3.5, 0);
+        foe.flinch = Math.max(foe.flinch - dt * 2.2, 0);
         if (foe.taunt && (foe.taunt.left -= dt) <= 0) foe.taunt = null;
         foe.stun = Math.max(foe.stun - dt, 0);
         foe.slow = Math.max(foe.slow - dt, 0);

@@ -20,7 +20,7 @@ export const SLOTS: { slot: Slot; label: string; side: 'left' | 'right' | 'hands
 ];
 
 /** How a weapon or a shield shows on the figure. */
-export type Carried = 'staff' | 'crosier' | 'arcane' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'mace' | 'shield';
+export type Carried = 'staff' | 'stick' | 'branch' | 'crosier' | 'arcane' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'mace' | 'shield';
 
 export interface Item {
   name: string;
@@ -60,7 +60,7 @@ export const ITEMS: Record<string, Item> = {
   'cord-sash': { name: 'Cord Sash', kind: 'gear', slot: 'sash', health: 10, worth: 5 },
   'moss-leggings': { name: 'Moss Leggings', kind: 'gear', slot: 'leggings', health: 15, worth: 8 },
   'glow-lantern': { name: 'Glow Lantern', kind: 'gear', slot: 'offhand', might: 0.05, worth: 9 },
-  'birch-wand': { name: 'Birch Wand', kind: 'gear', slot: 'weapon', might: 0.04, worth: 5, carried: 'arcane' },
+  'birch-wand': { name: 'Birch Wand', kind: 'gear', slot: 'weapon', might: 0.04, worth: 5, carried: 'branch' },
   'peddler-gloves': { name: "Peddler's Gloves", kind: 'gear', slot: 'wraps', health: 10, worth: 4, colour: '#6f6a8c' },
   // No colour of its own: it shows the cloth colour chosen for the character.
   'wanderer-tunic': { name: "Wanderer's Tunic", kind: 'gear', slot: 'tunic', health: 5, worth: 2 },
@@ -88,7 +88,7 @@ export const ITEMS: Record<string, Item> = {
   // What each calling sets out with.
   'worn-sword': { name: 'Worn Sword', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'sword', art: 'iron-sword' },
   'plank-shield': { name: 'Plank Shield', kind: 'gear', slot: 'offhand', health: 10, worth: 3, carried: 'shield', art: 'round-shield' },
-  'pilgrim-staff': { name: "Pilgrim's Staff", kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'crosier', art: 'oak-staff' },
+  'pilgrim-staff': { name: "Pilgrim's Staff", kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'stick', art: 'oak-staff' },
   'worn-dagger': { name: 'Worn Dagger', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'dagger', art: 'dagger' },
   // Armour.
   'leather-jerkin': { name: 'Leather Jerkin', kind: 'gear', slot: 'tunic', health: 30, worth: 16, colour: '#7a5230' },

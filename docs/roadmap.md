@@ -6,17 +6,24 @@ Die Reihenfolge ist mein Vorschlag, nichts davon ist beschlossen. Punkte mit „
 
 ## Wo wir stehen
 
-Stand 28.12.2026: sechs Gebiete (Dämmerlichtung, Düsterhöhle, Weidenweg, Stadt Bernfurt, Versunkene Keller, Wurzelgruft), 33 Figuren, 71 Quests in einer langen Kette vom Dorf bis zum Hohlen König, 21 Gegnerarten, vier Berufungen mit je fünf Fähigkeiten, acht Berufe ab Stufe 15, Gruppen per Einladung, gemeinsame Gegner. Bis zu 16 Spieler im heimischen WLAN. Alles Gespeicherte liegt im Browser des jeweiligen Geräts.
+Stand 27.12.2026: sieben Gebiete (Dämmerlichtung, Düsterhöhle, Weidenweg, Stadt Bernfurt, Versunkene Keller, Wurzelgruft, Gasthaus „Zum Goldenen Kessel“), 78 Quests in einer langen Kette vom Dorf bis zum Hohlen König, vier Berufungen mit je fünf Fähigkeiten und eigener Startkleidung und Startwaffe, acht Berufe ab Stufe 15 (Kräuterkunde und Alchemie über eigene Quest-Reihen), Gruppen per Einladung, gemeinsame Gegner. Bis zu 16 Spieler im heimischen WLAN.
+
+Erledigt seit der ersten Fassung: Konten mit PIN und Spielstände in einer Datenbank auf dem Server (Weiterspielen von jedem Gerät, Hochladen alter lokaler Spielstände, Wiedereinstieg nach Neuladen), Werkstatt für Admin-Konten mit Spielerübersicht, Höhlen mit Wänden und Decke, Zielrahmen, Heimstein, Touch-Bedienung, Männerfiguren mit Bärten, elf Frisuren, Elfengrüße.
 
 ## 1. Das Dorf fertig machen
 
-Was der ersten Gegend noch fehlt, bevor eine zweite Sinn ergibt.
+Was der ersten Gegend noch fehlt.
 
-- **Gemeinsam spielen, nicht nur nebeneinander** (Antonia, offen): Mitspieler sehen Posen, Kleidung und Amulett, Gegner sind für alle dieselben, Beute und Quest-Schritte in der Gruppe.
-- **Taschen und Alchemie** (Antonia): Taschen für die vier Felder, sammelbare Blumen, einfache Tränke daraus.
-- **Kleidung mit eigenem Schnitt** (Antonia): Hosen, Tuniken, Stiefel sehen wirklich anders aus.
-- **Natur** (Antonia): hohes Gras, mehr Unterholz, eine zweite Höhle zum Hineingehen.
-- **Speichern auf dem Server statt im Browser**, damit ein Charakter auf jedem Gerät im Haus weitergeht.
+- **Animationen** (Antonia, 27.12.2026): Kampf- und Sterbe-Posen der Spieler ausarbeiten. Ansehen in der Werkstatt unter „Posen“, mit „Wiederholen“ und „Zeitlupe“.
+- **Klassen-Quests** (Antonia): je Berufung eine längere eigene Quest-Reihe ab Stufe 10 mit einer besonderen Belohnung.
+- **Bessere Stäbe als Beute** (Antonia): Der goldene Priesterstab und der Magierstab mit Kristall sind gebaut und warten auf bessere Ausrüstung. Am Anfang trägt man einen Stock aus dem Wald.
+- **Eigene Musik je Gebiet** (Antonia): friedlicher Wald, große Stadt. Braucht Artlist-Credits.
+- **Haare und Bärte** (Antonia): einzelne Strähnen-Flächen, Windkamm mit Spitzen, längerer langer Bart.
+- **Mehr Häuser zum Hineingehen**, und das Gasthaus soll wie ein gezimmertes Haus wirken statt wie eine Erdstube.
+- **Stimmen**: gesprochene Elfengrüße und Stimmen für die neueren Figuren.
+- **Gemeinsam spielen, nicht nur nebeneinander** (Antonia, teils offen): zweiseitiges Handelsfenster, Freundesliste, Touch-Entsprechung für den Rechtsklick auf Mitspieler.
+- **Kleidung mit eigenem Schnitt** (Antonia): neue Rüstungsteile sichtbar an der Figur.
+- **Konto-Pflege**: PIN ändern, Figur oder Konto löschen.
 
 ## 2. Mehr als Elfen
 
@@ -24,10 +31,9 @@ Der Grund für den neuen Namen (Antonia: „soll in Zukunft mehr als Elfen sein�
 
 - Erledigt (28.12.2026): die Stadt hinter dem Südweg, Berufungen (Magier/in, Krieger/in, Priester/in, Dieb/in) und Berufe.
 - Mehr als ein Volk (Antonia, 27.12.2026: „nicht nur eine Rasse“): ein zweites und drittes Volk im Charakter-Editor, mit eigenem Körperbau, eigenen Gesichtern und einem kleinen Vorteil je Volk. Vorschlag: Elfen (wie jetzt), ein stämmiges Bergvolk, ein kleines Flussvolk.
-- Eigene Musik je Gebiet: Straße, Stadt und Dungeons spielen noch die Musik der Lichtung.
 - Berufungen vertiefen: Fähigkeiten über Stufe 6 hinaus, eine Wahl zwischen zwei Wegen je Berufung, Ausrüstung, die nur eine Berufung tragen kann.
 - Berufe vertiefen: seltene Adern und Kräuter, Rezepte als Beute, Herstellen nur an Amboss und Feuer, Verkauf an andere Spieler.
-- Bernfurt beleben: Bewohner ohne Aufgabe, Marktstände mit Ware, ein Gasthaus zum Hineingehen (eigener Bereich wie die Höhle).
+- Bernfurt beleben: Bewohner ohne Aufgabe, Marktstände mit Ware. Das Gasthaus ist seit dem 27.12.2026 betretbar.
 
 ## 3. Mehr Spiel
 
@@ -41,7 +47,7 @@ Der Grund für den neuen Namen (Antonia: „soll in Zukunft mehr als Elfen sein�
 Hängt an der Idee des Kinder-Spiele-Labels.
 
 - Hosting auf einem Server (Antonia): Git-Repository, CI-Deploy, eine feste Adresse.
-- Zusammenfinden (Antonia, Frage vom 27.12.2026): Mein Vorschlag ist ein Raum-Code statt einer Freundesliste, dazu Spielstände in einer kleinen Datenbank auf dem Server. Beides erst mit dem Hosting, im Heim-WLAN braucht es das nicht.
+- Zusammenfinden (Antonia, Frage vom 27.12.2026): Mein Vorschlag ist ein Raum-Code statt einer Freundesliste. Die Spielstände liegen schon in einer Datenbank auf dem Server; beim Hosting braucht sie ein eigenes Volume, sonst sind sie nach jedem Deploy weg.
 - Lizenzen aller Sounds klären, die aus deinen Downloads stammen, bevor irgendetwas öffentlich wird.
 - Spielen über das Internet statt nur im WLAN.
 - Ein Einstieg, der ohne Erklärung funktioniert.

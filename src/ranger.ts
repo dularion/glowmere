@@ -171,11 +171,11 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   let carried:{poles:Record<string,T.Group>;slung:T.Group;hand:Record<string,T.Group>;guard:T.Group}|undefined;
   let time=startAt, phase=0, run=0, speech=0;
   // Fighting: a pose held while a spell or a bowshot is drawn up, and short moves when it is let go.
-  const STRIKE=.45;
+  const STRIKE=.75;
   let channelKind:'spell'|'bow'|null=null, lastKind:'spell'|'bow'='spell', chan=0;
   let strikeKind:'swing'|'throw'|'loose'|null=null, strikeLeft=0;
   // A bite taken: the body jerks back and comes forward again.
-  const FLINCH=.34;
+  const FLINCH=.5;
   let flinchLeft=0;
   // The bow shows in the forward hand only while it is used. Its arc bulges forward; the string joins the tips.
   const bowHand=limbs.find(a=>a.s<0)!.mount;
@@ -237,7 +237,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       // The hand that holds a weapon stays closed around it when it is not casting.
       palms.forEach((palm,i)=>palm.setPose(pose==='rest'&&gripping&&i===1?'grip':pose));
     },
-    /** Shows what is worn in the hands: a staff, the priest's crosier or the mage's arcane staff planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
+    /** Shows what is worn in the hands: a staff of any make (plain, a forest stick or branch, the priest's crosier, the mage's arcane staff) planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
     wield(kind:Carried|null,shield=false){
       if(!carried){
         const wood=material('#d8d2c2'), dark=material('#6a4a30'), crystal=new T.MeshStandardMaterial({color:'#12302e',emissive:'#7fe8d8',emissiveIntensity:1.6});
@@ -276,19 +276,22 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         // The mage's staff: dark gnarled wood bound in copper, three claws round a burning crystal, and shards that circle it.
         const gnarled=material('#3d2a22'), copper=new T.MeshStandardMaterial({color:'#b8683a',roughness:.4,metalness:.8});
         const ember=new T.MeshStandardMaterial({color:'#b0200f',emissive:'#ff2a0c',emissiveIntensity:.85,flatShading:true});
+        // A shaft that leans a little this way and that, like a grown branch. Returns where it ends.
+        const grown=(into:T.Group,skin:T.Material,lengths:number[],lean:number[],thick:number)=>{
+          let foot=0, off=0;
+          lengths.forEach((length,i)=>{
+            const part=new T.Mesh(new T.CylinderGeometry(thick-.003*i,thick+.004-.003*i,length+.03,7),skin);
+            part.position.set(off+lean[i]*length/2,foot+length/2,0);
+            part.rotation.z=-lean[i];
+            into.add(part);
+            off+=lean[i]*length; foot+=length;
+            if(i<lengths.length-1)into.add(new T.Mesh(new T.SphereGeometry(thick+.006-.003*i,7,5).translate(off,foot,0),skin));
+          });
+          return {off,foot};
+        };
         const arcane=new T.Group();
         const knot=(y:number,r:number)=>new T.Mesh(new T.TorusGeometry(r,.01,5,10).rotateX(Math.PI/2).translate(0,y,0),copper);
-        // The shaft leans a little this way and that, like a grown branch.
-        const lengths=[.5,.48,.46,.44], lean=[.035,-.05,.045,-.03];
-        let foot=0, off=0;
-        lengths.forEach((length,i)=>{
-          const part=new T.Mesh(new T.CylinderGeometry(.03-.003*i,.034-.003*i,length+.03,7),gnarled);
-          part.position.set(off+lean[i]*length/2,foot+length/2,0);
-          part.rotation.z=-lean[i];
-          arcane.add(part);
-          off+=lean[i]*length; foot+=length;
-          if(i<3)arcane.add(new T.Mesh(new T.SphereGeometry(.036-.003*i,7,5).translate(off,foot,0),gnarled));
-        });
+        const {off,foot}=grown(arcane,gnarled,[.5,.48,.46,.44],[.035,-.05,.045,-.03],.03);
         arcane.add(knot(.1,.036),knot(1.05,.033),knot(1.16,.033),knot(1.84,.03));
         arcane.add(new T.Mesh(new T.CylinderGeometry(.03,.03,.11,7).translate(0,1.105,0),copper));
         const head=new T.Group();
@@ -312,7 +315,39 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         arcane.add(head);
         arcane.userData.spin=shards;
         arcane.userData.calm=true;
-        group.add(pole,crosier,arcane);
+        // What a beginner carries: a stick from the forest. Bark, a fork at the top, a few leaves still on it.
+        const bark=material('#6b4f36'), pale=material('#b99a6c'), leaf=new T.MeshStandardMaterial({color:'#7fae5a',roughness:.8,side:T.DoubleSide});
+        const twig=(into:T.Group,x:number,y:number,turn:number,tilt:number,length:number,leaves:number)=>{
+          const made=new T.Group();
+          made.position.set(x,y,0);
+          made.rotation.set(0,turn,-tilt);
+          made.add(new T.Mesh(new T.CylinderGeometry(.007,.013,length,5).translate(0,length/2,0),bark));
+          for(let i=0;i<leaves;i++){
+            const blade=new T.Mesh(new T.CircleGeometry(.035,6).scale(.55,1.5,1).translate(0,.05,0),leaf);
+            blade.position.y=length*(1-.3*i);
+            blade.rotation.set(.5,i*2.2,(i%2?-1:1)*.9);
+            made.add(blade);
+          }
+          into.add(made);
+        };
+        // The priest's: a tall walking stick, forked, with a strip of bark peeled where the hand goes.
+        const stick=new T.Group();
+        const walk=grown(stick,bark,[.55,.5,.45,.3],[.03,-.045,.05,-.07],.025);
+        stick.add(new T.Mesh(new T.CylinderGeometry(.026,.027,.2,7).translate(.005,1.1,0),pale));
+        twig(stick,walk.off,walk.foot-.02,0,.6,.24,1);
+        twig(stick,walk.off,walk.foot-.02,Math.PI,.45,.3,0);
+        twig(stick,.012,1.42,1.4,.9,.13,2);
+        // The mage's: a shorter, crooked branch that ends in a curl, with a tuft of glowing moss caught in it.
+        const branch=new T.Group();
+        const bent=grown(branch,bark,[.5,.45,.4,.25],[-.05,.08,-.06,.16],.024);
+        const curl=new T.Mesh(new T.TorusGeometry(.07,.012,5,10,Math.PI*1.35).rotateZ(-Math.PI*.42),bark);
+        curl.position.set(bent.off-.017,bent.foot+.06,0);
+        const moss=new T.Mesh(new T.IcosahedronGeometry(.022,0),new T.MeshStandardMaterial({color:'#5d8f4e',emissive:'#8fe0a0',emissiveIntensity:.45,flatShading:true}));
+        moss.position.set(bent.off-.017,bent.foot+.06,0);
+        branch.add(curl,moss);
+        twig(branch,.015,.95,.8,1,.12,1);
+        twig(branch,-.01,1.32,3.6,.8,.1,2);
+        group.add(pole,crosier,arcane,stick,branch);
         const slung=new T.Group();
         slung.add(new T.Mesh(new T.TorusGeometry(.34,.011,5,18,2.3).rotateZ(-1.15),material('#9db36a')));
         slung.position.set(.04,.36,-.15);
@@ -342,7 +377,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         guard.scale.set(1/limbs[0].mount.scale.x,1/limbs[0].mount.scale.y,1/limbs[0].mount.scale.z);
         guard.position.set(-.07,-.16,.02);
         limbs[0].mount.add(guard);
-        carried={poles:{staff:pole,crosier,arcane},slung,hand,guard};
+        carried={poles:{staff:pole,crosier,arcane,stick,branch},slung,hand,guard};
       }
       for(const [name,shape] of Object.entries(carried.poles)) shape.visible=name===kind;
       carried.slung.visible=kind==='bow';

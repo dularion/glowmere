@@ -86,7 +86,7 @@ export const WORDS: Record<string, string> = {
   Workshop: 'Werkstatt', Password: 'Passwort', Unlock: 'Öffnen', 'Wrong password': 'Falsches Passwort', 'Set level': 'Stufe setzen', Travel: 'Reisen', Go: 'Hin',
   'Start quest': 'Quest starten', 'Ready to hand in': 'Fertig zum Abgeben', 'Go to quest giver': 'Zum Questgeber', 'Go to hand-in': 'Zur Abgabe', Item: 'Gegenstand', Give: 'Geben',
   '+100 glimmer': '+100 Glimmer', Poses: 'Posen', Sounds: 'Töne', Swing: 'Schlag', Throw: 'Wurf', 'Loose arrow': 'Pfeil lösen', Flinch: 'Zucken', Jump: 'Sprung', Cast: 'Zaubern',
-  'Draw bow': 'Bogen spannen', Stop: 'Stopp', 'In hand': 'In der Hand', Nothing: 'Nichts', Staff: 'Stab', Bow: 'Bogen', Wand: 'Zauberstab', Axe: 'Axt', Dagger: 'Dolch', Sword: 'Schwert',
+  'Draw bow': 'Bogen spannen', Stop: 'Stopp', 'In hand': 'In der Hand', Nothing: 'Nichts', Staff: 'Stab', Stick: 'Waldstock', Branch: 'Ast', Crosier: 'Priesterstab', Arcane: 'Magierstab', Repeat: 'Wiederholen', 'Slow motion': 'Zeitlupe', Bow: 'Bogen', Wand: 'Zauberstab', Axe: 'Axt', Dagger: 'Dolch', Sword: 'Schwert',
   Mace: 'Streitkolben', Shield: 'Schild', 'Nearest creature': 'Nächster Gegner', Attack: 'Angriff', Hit: 'Treffer', 'No creature nearby': 'Kein Gegner in der Nähe',
   'Hit landed': 'Treffer sitzt', Hurt: 'Getroffen', 'Fire bolt': 'Feuerstoß', Arrow: 'Pfeil', Coin: 'Münze', 'Quest step': 'Quest-Schritt', 'Quest ready': 'Quest fertig',
   'Quest taken': 'Quest angenommen', 'Quest done': 'Quest abgeschlossen', 'Level up': 'Stufenaufstieg', 'Party call': 'Gruppenruf', 'Bag open': 'Tasche auf', Equip: 'Anlegen',

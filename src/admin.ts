@@ -31,6 +31,8 @@ export interface AdminHost {
   channel(kind: 'spell' | 'bow' | null): void;
   wield(kind: Carried | null, shield: boolean): void;
   jump(): void;
+  /** Lets the player's own figure move in slow motion. */
+  slow(on: boolean): void;
   /** Makes the creature nearest to the player show its attack or its flinch. False when none is near. */
   creature(pose: 'attack' | 'hurt'): boolean;
   /** Every sound there is to try, by name. */
@@ -113,18 +115,43 @@ export function buildAdmin(host: AdminHost): Admin {
     const items = select(Object.keys(ITEMS).map((id): [string, string] => [id, tr(ITEMS[id].name)]).sort((a, b) => a[1].localeCompare(b[1])));
     const give = (): void => host.toast(bag.add(items.value) ? `+1 ${ITEMS[items.value].name}` : 'Your bag is full. Make room first.');
 
-    const carried: (Carried | null)[] = [null, 'staff', 'crosier', 'arcane', 'bow', 'wand', 'axe', 'dagger', 'sword', 'mace'];
+    const carried: (Carried | null)[] = [null, 'staff', 'stick', 'branch', 'crosier', 'arcane', 'bow', 'wand', 'axe', 'dagger', 'sword', 'mace'];
     const held = select(carried.map((kind) => [kind ?? '', tr(kind ? kind[0].toUpperCase() + kind.slice(1) : 'Nothing')]));
-    const shield = node('input', 'admin-check');
-    shield.type = 'checkbox';
-    const shieldLabel = node('label', 'admin-label', 'Shield');
-    shieldLabel.prepend(shield);
-    const show = (): void => host.wield((held.value || null) as Carried | null, shield.checked);
+    let shielded = false;
+    const show = (): void => host.wield((held.value || null) as Carried | null, shielded);
     held.addEventListener('change', show);
-    shield.addEventListener('change', show);
 
-    const nearest = (pose: 'attack' | 'hurt'): void => {
-      if (!host.creature(pose)) host.toast('No creature nearby');
+    // A pose can be played again and again, and slowly, so it can be looked at in peace.
+    let last: (() => void) | null = null;
+    let again = 0, played = 0, slowed = false;
+    const pose = (label: string, act: () => void): HTMLButtonElement =>
+      button(label, () => {
+        last = act;
+        played = performance.now();
+        act();
+      });
+    const check = (label: string, changed: (on: boolean) => void): HTMLLabelElement => {
+      const box = node('input', 'admin-check');
+      box.type = 'checkbox';
+      box.addEventListener('change', () => changed(box.checked));
+      const made = node('label', 'admin-label', label);
+      made.prepend(box);
+      return made;
+    };
+    const repeat = check('Repeat', (on) => {
+      window.clearInterval(again);
+      // A slowed pose takes four times as long, so the next round waits for it.
+      if (on)
+        again = window.setInterval(() => {
+          if (panel.hidden || !last || performance.now() - played < (slowed ? 4200 : 1800)) return;
+          played = performance.now();
+          last();
+        }, 200);
+    });
+    const slowly = check('Slow motion', (on) => host.slow((slowed = on)));
+
+    const nearest = (which: 'attack' | 'hurt'): void => {
+      if (!host.creature(which)) host.toast('No creature nearby');
     };
 
     // Everyone who plays here: asked from the server each time the list is opened.
@@ -157,10 +184,10 @@ export function buildAdmin(host: AdminHost): Admin {
       part('Item', row(items, button('Give', give), button('+100 glimmer', () => bag.earn(100)))),
       part(
         'Poses',
-        row(button('Swing', () => host.strike('swing')), button('Throw', () => host.strike('throw')), button('Loose arrow', () => host.strike('loose')), button('Flinch', () => host.strike('flinch')), button('Jump', () => host.jump())),
-        row(button('Cast', () => host.channel('spell')), button('Draw bow', () => host.channel('bow')), button('Stop', () => host.channel(null))),
-        row(node('span', 'admin-label', 'In hand'), held, shieldLabel),
-        row(node('span', 'admin-label', 'Nearest creature'), button('Attack', () => nearest('attack')), button('Hit', () => nearest('hurt'))),
+        row(pose('Swing', () => host.strike('swing')), pose('Throw', () => host.strike('throw')), pose('Loose arrow', () => host.strike('loose')), pose('Flinch', () => host.strike('flinch')), pose('Jump', () => host.jump())),
+        row(button('Cast', () => host.channel('spell')), button('Draw bow', () => host.channel('bow')), button('Stop', () => host.channel(null)), repeat, slowly),
+        row(node('span', 'admin-label', 'In hand'), held, check('Shield', (on) => { shielded = on; show(); })),
+        row(node('span', 'admin-label', 'Nearest creature'), pose('Attack', () => nearest('attack')), pose('Hit', () => nearest('hurt'))),
       ),
       part('Sounds', row(...Object.entries(host.sounds).map(([name, play]) => button(name, play)))),
     );
