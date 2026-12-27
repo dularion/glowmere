@@ -12,9 +12,12 @@ import {
   type PlayerState,
   type ServerMessage,
 } from '../shared/protocol.ts';
+import { openStore } from './store.ts';
 
 // 5198 while developing; the stable copy for playtesting runs its own server on 5200.
 const PORT = Number(process.env.GAME_PORT) || 5198;
+// Each copy keeps its own characters, so trying things out never touches the ones that are played.
+const store = openStore(process.env.GAME_DB || `${import.meta.dir}/../data/glowmere-${PORT}.sqlite`);
 
 interface Seat {
   id: number;
@@ -46,6 +49,10 @@ function parse(raw: string | Buffer): ClientMessage | null {
     if (m.t === 'join') {
       const spot = (n: unknown): number | undefined => (typeof n === 'number' && Number.isFinite(n) ? n : undefined);
       return { t: 'join', name: cleanName(m.name), look: cleanLook(m.look), v: typeof m.v === 'number' ? m.v : 1, key: isToken(m.key) ? m.key : undefined, x: spot(m.x), z: spot(m.z) };
+    }
+    // A character to keep or to fetch: the store looks at every part of it itself.
+    if (m.t === 'keep' && (m.op === 'claim' || m.op === 'load' || m.op === 'save') && typeof m.name === 'string' && typeof m.pin === 'string') {
+      return { t: 'keep', op: m.op, name: m.name, pin: m.pin, look: m.look as Look | undefined, state: m.state as Record<string, string> | undefined, rev: typeof m.rev === 'number' ? m.rev : undefined };
     }
     if (m.t === 'invite' && Number.isInteger(m.to)) return { t: 'invite', to: m.to as number };
     if (m.t === 'accept' && Number.isInteger(m.from)) return { t: 'accept', from: m.from as number };
@@ -192,13 +199,18 @@ Bun.serve<Seat>({
     return new Response('Glowmere game server', { status: 200 });
   },
   websocket: {
-    maxPayloadLength: 16384,
+    // Wide enough for a character's saved state; every other message is checked for its own size.
+    maxPayloadLength: 400_000,
     open(ws) {
       sockets.add(ws);
     },
     message(ws, raw) {
       const m = parse(raw);
       if (!m) return;
+      if (m.t === 'keep') {
+        void store.answer(m).then((reply) => send(ws, reply), () => send(ws, { t: 'kept', ok: false, why: 'bad' }));
+        return;
+      }
       if (m.t === 'join') {
         ws.data.version = m.v ?? 1;
         ws.data.key = m.key ?? '';

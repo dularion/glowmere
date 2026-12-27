@@ -1674,6 +1674,20 @@ body {
   font-size: 1.25rem;
 }
 
+/* The small page for a character's PIN. It also stands over the title screens. */
+.panel-keep {
+  z-index: 60;
+}
+
+.keep-field {
+  width: 11rem;
+}
+
+.keep-note {
+  min-height: 1.4em;
+  color: var(--amber);
+}
+
 /* The workshop: tools for trying things out, on the right so the figure stays in view. */
 .panel-admin {
   top: 1rem;

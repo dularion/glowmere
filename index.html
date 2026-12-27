@@ -23,6 +23,7 @@
       <div class="front-select">
         <h2 class="front-head" data-tr>Who will you be tonight?</h2>
         <div id="front-roster" class="roster"></div>
+        <button id="front-fetch" class="talk-button" type="button" data-tr>Fetch an elf from another device</button>
         <button id="front-back" class="talk-button" type="button" data-tr>Back</button>
       </div>
     </section>
@@ -152,7 +153,20 @@
         <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
         <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
         <button id="settings-new" class="talk-button" type="button" data-tr>Start a new elf</button>
+        <button id="settings-keep" class="talk-button" type="button" hidden data-tr>Keep your elf safe</button>
         <button id="settings-admin" class="talk-button" type="button" hidden data-tr>Workshop</button>
+      </div>
+    </section>
+
+    <section id="keep" class="panel panel-settings panel-keep" hidden aria-label="Keep character">
+      <header class="panel-head"><h2 id="keep-title" class="panel-title"></h2><button id="keep-close" class="panel-close" type="button" aria-label="Close">×</button></header>
+      <p id="keep-text" class="panel-hint"></p>
+      <label id="keep-name-row" class="setting"><span data-tr>Name</span> <input id="keep-name" class="setting-select keep-field" type="text" maxlength="24" autocomplete="off" /></label>
+      <label class="setting"><span data-tr>PIN</span> <input id="keep-pin" class="setting-select keep-field" type="password" inputmode="numeric" maxlength="8" autocomplete="off" /></label>
+      <p id="keep-note" class="panel-hint keep-note"></p>
+      <div class="setting-actions">
+        <button id="keep-ok" class="talk-button" type="button"></button>
+        <button id="keep-later" class="talk-button" type="button" data-tr>Later</button>
       </div>
     </section>
 

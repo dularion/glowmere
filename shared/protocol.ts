@@ -53,9 +53,11 @@ export type ClientMessage =
   /** A hit on a creature, for the leading game to apply. */
   | { t: 'hit'; foe: number; amount: number }
   /** What the player's figure is doing, for the others to see: a pose, or a spell or arrow on its way to a creature. */
-  | { t: 'act'; kind: string; foe?: number; skill?: string; amount?: number };
+  | { t: 'act'; kind: string; foe?: number; skill?: string; amount?: number }
+  | KeepRequest;
 
 export type ServerMessage =
+  | KeepReply
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'state'; players: PlayerState[] }
@@ -66,6 +68,44 @@ export type ServerMessage =
   | { t: 'foes'; from: number; list: number[][] }
   | { t: 'hit'; from: number; foe: number; amount: number }
   | { t: 'act'; from: number; kind: string; foe?: number; skill?: string; amount?: number };
+
+/**
+ * Keeping a character on the server. `claim` puts a new one there under a PIN (or saves, if it is already this
+ * player's), `load` fetches it, `save` stores a newer state. `rev` is the save the device last knew of.
+ */
+export interface KeepRequest {
+  t: 'keep';
+  op: 'claim' | 'load' | 'save';
+  name: string;
+  pin: string;
+  look?: Look;
+  state?: Record<string, string>;
+  rev?: number;
+}
+
+/** `why`: `taken` name belongs to someone else, `pin` wrong PIN, `unknown` no such character, `wait` too many wrong PINs, `stale` a newer save exists, `bad` unusable request. */
+export type KeepReply =
+  | { t: 'kept'; ok: true; rev: number; look?: Look; state?: Record<string, string> }
+  | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad'; rev?: number };
+
+/** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */
+export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow'].map((zone) => `rooms.${zone}`)];
+const SAVED_MOST = 300_000;
+
+export function isPin(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^[0-9]{4,8}$/.test(raw);
+}
+
+/** Whether something is a character's saved state: known kinds only, texts only, and not too much of it. */
+export function isSavedState(raw: unknown): raw is Record<string, string> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return false;
+  let size = 0;
+  for (const [kind, text] of Object.entries(raw)) {
+    if (!SAVED_KINDS.includes(kind) || typeof text !== 'string') return false;
+    size += text.length;
+  }
+  return size <= SAVED_MOST;
+}
 
 /** Whether a text is a short plain token, as quest steps are named. */
 export function isToken(raw: unknown): raw is string {

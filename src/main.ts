@@ -29,6 +29,7 @@ import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
 import { DOORS, doorToward, landWalkable, wakeSpot } from './lands.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
 import { adminOffered, buildAdmin, type Admin } from './admin.ts';
+import { buildKeepDialog, fetchNewer, keepSaving, pinOf } from './keep.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -559,6 +560,13 @@ function drawRoster(): void {
   fresh.addEventListener('click', showCreator);
   el('front-roster').replaceChildren(...tiles, fresh);
 }
+const keep = buildKeepDialog();
+el('front-fetch').addEventListener('click', () =>
+  keep.offerFetch((name, look) => {
+    remember(name, look);
+    showFront('select');
+  }),
+);
 el('front-start').addEventListener('click', () => showFront('select'));
 el('front-back').addEventListener('click', () => showFront('title'));
 el('gate-back').addEventListener('click', () => showFront('select'));
@@ -569,13 +577,19 @@ if (sessionStorage.getItem(OPEN_CREATOR)) {
   showCreator();
 }
 
-el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
+let entering = false;
+el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (entering) return;
+  entering = true;
   const name = cleanName(el<HTMLInputElement>('gate-name').value);
   audio.start();
   gateNote.hidden = true;
   // Entering builds the village, the creatures and the panels: the loading screen covers that.
   void loading(0.5);
+  // A character kept on the server comes back as it was last played, on whichever device that was.
+  const kept = name ? await fetchNewer(name) : null;
+  if (kept) Object.assign(editor.look, kept);
   // The character's token and last place are kept on this device, so a reload brings it back to its party and its spot.
   const who = name || 'wanderer';
   const keyName = `glimmerholt.key.${who}`;
@@ -604,6 +618,24 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
     onWelcome(id) {
       myId = id;
       if (name) remember(name, editor.look);
+      if (name && !log) {
+        // With a PIN the character is saved on the server as the game goes; without one, the player is asked for one.
+        const saving = (): void => keepSaving(name, () => ({ ...editor.look }), showToast);
+        const offer = (): void => keep.offerPin(name, () => ({ ...editor.look }), () => {
+          el('settings-keep').hidden = true;
+          showToast('Your elf is kept on the server now.');
+          saving();
+        });
+        if (pinOf(name)) saving();
+        else {
+          el('settings-keep').hidden = false;
+          el('settings-keep').addEventListener('click', () => {
+            el('settings').hidden = true;
+            offer();
+          });
+          offer();
+        }
+      }
       front.hidden = true;
       Object.assign(view, { yaw: 0, pitch: 0.38, distance: 5.5 });
       gate.hidden = true;
@@ -729,6 +761,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
       ask(tr(`${name} invites you to a party`), 'Accept', () => net?.send({ t: 'accept', from }), 'Decline');
     },
     onFull() {
+      entering = false;
       void loading(1);
       gateNote.textContent = tr('The glade is full: four wanderers are already here.');
       gateNote.hidden = false;
@@ -930,7 +963,7 @@ window.addEventListener('keydown', (event) => {
     // Escape closes what is open, one thing at a time. With nothing open, it brings up the menu.
     if (!el('settings').hidden) el('settings').hidden = true;
     else if (!el('spells').hidden) el('spells').hidden = true;
-    else if (admin?.close() || trades?.close()) return;
+    else if (keep.close() || admin?.close() || trades?.close()) return;
     else if (combat?.closeLoot()) return;
     else if (maps?.closeBig() || panels?.closeAll()) return;
     else if (!el('talk').hidden) dialogue?.close();

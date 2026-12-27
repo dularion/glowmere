@@ -55,6 +55,12 @@ tested in the browser yet.
   such as `got:copper-ore`, `made:copper-bar`, `caught`, `cooked`.
   Herbalism and alchemy are `earned`: no "Learn this trade" row, they are taught by handing in a quest with
   `teaches` (`herb-word` at Lin, `brew-verdict` at Zerah, both chains in `src/story.ts`, level 15).
+- **Saved games on the server**: `server/store.ts` (bun:sqlite, one row per character: argon2 PIN hash, look, state,
+  `rev`), file `data/glowmere-<port>.sqlite` or `GAME_DB` (git-ignored; dev and play copy each have their own).
+  The client (`src/keep.ts`) still plays from `localStorage` and copies the kinds in `SAVED_KINDS`
+  (`shared/protocol.ts`) up and down over short-lived sockets with `keep` messages. A new per-character
+  `localStorage` kind must be added to `SAVED_KINDS`, or it is not carried to other devices. The server refuses a
+  save whose `rev` is older than its own (`stale`). The hosted container needs a volume for `data/`.
 - **Workshop** (`src/admin.ts`): a debug panel behind a password, opened from the Esc menu. It exists only when the
   build finds `VITE_ADMIN_HASH` in `.env.local` (git-ignored; the hash comes from `hashOf`, same code in
   `_automatic_testing/hash.ts`). CI builds have none, so the hosted game has no workshop. In tests, skip the
