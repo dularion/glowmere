@@ -1,19 +1,47 @@
 import { tr } from './lang.ts';
-import { SAVED_KINDS, cleanName, isPin, type KeepReply, type KeepRequest, type Look } from '../shared/protocol.ts';
+import { SAVED_KINDS, cleanName, isPin, type KeepReply, type KeepRequest, type KeptCharacter, type Look } from '../shared/protocol.ts';
 
 /**
- * Keeping a character on the game server, so its player gets back to it from any device. The game itself goes on
- * working from the browser's own storage; this copies that storage to the server and back. A character is opened
- * with its name and a PIN, which the device remembers once it was entered.
+ * The player's account on the game server and the characters kept there, so they get back to their game from
+ * any device. A player signs in with a user name and a PIN before anything else; the device remembers both until
+ * they sign out. The game itself goes on working from the browser's own storage: this copies that storage to
+ * the server and back.
  */
 
-const pinKey = (name: string): string => `glimmerholt.pin.${name}`;
+const ACCOUNT = 'glimmerholt.account';
+const ownerKey = (name: string): string => `glimmerholt.owner.${name}`;
 const revKey = (name: string): string => `glimmerholt.rev.${name}`;
 const stateKey = (kind: string, name: string): string => `glimmerholt.${kind}.${name}`;
 
-export const pinOf = (name: string): string => localStorage.getItem(pinKey(name)) ?? '';
 const revOf = (name: string): number => Number(localStorage.getItem(revKey(name))) || 0;
-const setRev = (name: string, rev: number): void => localStorage.setItem(revKey(name), String(rev));
+
+interface Account {
+  user: string;
+  pin: string;
+}
+
+/** Who is signed in on this device, if anyone. */
+export function account(): Account | null {
+  try {
+    const saved = JSON.parse(localStorage.getItem(ACCOUNT) ?? 'null') as Partial<Account> | null;
+    return saved && typeof saved.user === 'string' && isPin(saved.pin) ? { user: saved.user, pin: saved.pin } : null;
+  } catch {
+    return null;
+  }
+}
+
+export function signOut(): void {
+  localStorage.removeItem(ACCOUNT);
+}
+
+/** Whether a character on this device is the signed-in player's: kept under their account, or not kept anywhere yet. */
+export function mine(name: string): boolean {
+  const owner = localStorage.getItem(ownerKey(name));
+  return !owner || owner === account()?.user.toLowerCase();
+}
+
+/** Whether a character is kept on the server already. */
+export const isKept = (name: string): boolean => !!localStorage.getItem(ownerKey(name));
 
 /** One question to the server and its answer. Null when the server cannot be reached. */
 function ask(request: KeepRequest): Promise<KeepReply | null> {
@@ -49,54 +77,82 @@ function gather(name: string): Record<string, string> {
   return state;
 }
 
-function restore(name: string, state: Record<string, string>): void {
-  for (const kind of SAVED_KINDS) {
-    if (kind in state) localStorage.setItem(stateKey(kind, name), state[kind]);
-    else localStorage.removeItem(stateKey(kind, name));
-  }
-}
-
-/** What went wrong, as a line for the player. */
-function reason(reply: KeepReply | null): string {
+/** What went wrong, as a line for the player. `what` says whether a user name or an elf's name was asked for. */
+function reason(reply: KeepReply | null, what: 'user' | 'elf' = 'user'): string {
   if (!reply) return 'The server cannot be reached right now.';
   if (reply.ok) return '';
   return {
-    taken: 'This name already belongs to another elf on the server. If it is yours, enter its PIN.',
+    taken: what === 'user' ? 'This user name is already taken.' : 'This name is already taken. Choose another one.',
     pin: 'Wrong PIN.',
-    unknown: 'No elf of this name is kept on the server.',
+    unknown: 'There is no account of this name. Create it first.',
     wait: 'Too many wrong PINs. Wait five minutes.',
     stale: 'A newer game of this elf is on the server. Reload the page to fetch it.',
-    bad: 'A PIN has 4 to 8 digits.',
+    bad: 'Enter a user name and a PIN of 4 to 8 digits.',
   }[reply.why];
 }
 
-/**
- * A new character takes its name on the server, under its PIN. Names are unique there. Returns nothing when
- * the name is this character's now, otherwise the reason as a line for the player.
- */
-export async function claimName(name: string, pin: string, look: Look): Promise<string> {
-  if (!isPin(pin)) return 'A PIN has 4 to 8 digits.';
-  const reply = await ask({ t: 'keep', op: 'claim', name, pin, look, state: {}, rev: 0 });
-  // A name that is there already is taken, whoever knows its PIN: a new character must not overwrite it.
-  if (reply && !reply.ok && (reply.why === 'taken' || reply.why === 'stale')) return 'This name is already taken. Choose another one.';
-  if (!reply?.ok) return reason(reply);
-  localStorage.setItem(pinKey(name), pin);
-  setRev(name, reply.rev);
-  return '';
+/** The server's characters come onto this device: each one whose game there is newer than the one here. */
+function take(user: string, characters: KeptCharacter[]): void {
+  for (const one of characters) {
+    localStorage.setItem(ownerKey(one.name), user.toLowerCase());
+    if (one.rev <= revOf(one.name)) continue;
+    for (const kind of SAVED_KINDS) {
+      if (kind in one.state) localStorage.setItem(stateKey(kind, one.name), one.state[kind]);
+      else localStorage.removeItem(stateKey(kind, one.name));
+    }
+    localStorage.setItem(revKey(one.name), String(one.rev));
+  }
 }
 
 /**
- * Before a character with a PIN enters: if the server has a newer game than this device, it is fetched. Returns
- * the look saved with it, so the figure is the one last played.
+ * Signs in, or makes the account first. On success the device remembers the account and holds all its
+ * characters. Returns them, or the reason it did not work as a line for the player.
  */
-export async function fetchNewer(name: string): Promise<Look | null> {
-  const pin = pinOf(name);
-  if (!pin) return null;
-  const reply = await ask({ t: 'keep', op: 'load', name, pin });
-  if (!reply?.ok || reply.rev <= revOf(name) || !reply.state) return null;
-  restore(name, reply.state);
-  setRev(name, reply.rev);
-  return reply.look ?? null;
+export async function signIn(user: string, pin: string, register: boolean): Promise<KeptCharacter[] | string> {
+  const name = cleanName(user);
+  if (!name || !isPin(pin)) return 'Enter a user name and a PIN of 4 to 8 digits.';
+  const reply = await ask({ t: 'keep', op: register ? 'register' : 'login', user: name, pin });
+  if (!reply?.ok) return reason(reply);
+  localStorage.setItem(ACCOUNT, JSON.stringify({ user: name, pin }));
+  take(name, reply.characters ?? []);
+  return reply.characters ?? [];
+}
+
+/** Asks the server again for the signed-in player's characters, so what another device played is here too. Null when that did not work. */
+export async function pull(): Promise<KeptCharacter[] | null> {
+  const me = account();
+  if (!me) return null;
+  const kept = await signIn(me.user, me.pin, false);
+  return typeof kept === 'string' ? null : kept;
+}
+
+/** Saves one character under the account. Returns nothing when it worked, otherwise the reply to look at. */
+async function save(name: string, look: Look, state: Record<string, string>): Promise<KeepReply | null> {
+  const me = account();
+  if (!me) return null;
+  const reply = await ask({ t: 'keep', op: 'save', user: me.user, pin: me.pin, name, look, state, rev: revOf(name) });
+  if (reply?.ok) {
+    localStorage.setItem(ownerKey(name), me.user.toLowerCase());
+    localStorage.setItem(revKey(name), String(reply.rev ?? 1));
+  }
+  return reply;
+}
+
+/**
+ * A new character takes its name on the server; names are unique there. Returns nothing when the name is this
+ * character's now, otherwise the reason as a line for the player.
+ */
+export async function claimName(name: string, look: Look): Promise<string> {
+  const reply = await save(name, look, {});
+  // A name that is there already is taken, even by the player's own other elf: a new character must not overwrite it.
+  if (reply && !reply.ok && reply.why === 'stale') return 'This name is already taken. Choose another one.';
+  return reply?.ok ? '' : reason(reply, 'elf');
+}
+
+/** A character that was only on this device goes up to the account. Returns nothing when it worked, otherwise the reason. */
+export async function upload(name: string, look: Look): Promise<string> {
+  const reply = await save(name, look, gather(name));
+  return reply?.ok ? '' : reason(reply, 'elf');
 }
 
 /** While the game runs: whenever something changed, the character is saved on the server again. */
@@ -104,37 +160,32 @@ export function keepSaving(name: string, look: () => Look, toast: (text: string)
   let sent = '';
   let busy = false;
   let stopped = false;
-  async function save(): Promise<void> {
-    const pin = pinOf(name);
-    if (!pin || busy || stopped) return;
+  async function again(): Promise<void> {
+    if (busy || stopped) return;
     const state = gather(name);
     const text = JSON.stringify(state);
     if (text === sent) return;
     busy = true;
-    // `claim` also puts the character there again if the server has lost it.
-    const reply = await ask({ t: 'keep', op: 'claim', name, pin, look: look(), state, rev: revOf(name) });
+    const reply = await save(name, look(), state);
     busy = false;
-    if (reply?.ok) {
-      sent = text;
-      setRev(name, reply.rev);
-    } else if (reply && (reply.why === 'stale' || reply.why === 'taken' || reply.why === 'pin')) {
-      // Another device played on, or the PIN no longer fits: saving over it would lose that game.
+    if (reply?.ok) sent = text;
+    else if (reply && (reply.why === 'stale' || reply.why === 'taken' || reply.why === 'pin')) {
+      // Another device played on, or the account no longer fits: saving over it would lose that game.
       stopped = true;
-      toast(reason(reply));
+      toast(reason(reply, 'elf'));
     }
   }
-  window.setInterval(() => void save(), 10_000);
+  window.setInterval(() => void again(), 10_000);
   document.addEventListener('visibilitychange', () => {
-    if (document.visibilityState === 'hidden') void save();
+    if (document.visibilityState === 'hidden') void again();
   });
-  void save();
+  void again();
 }
 
+/** The small page that asks before something is done, with a line for what went wrong. */
 export interface KeepDialog {
-  /** In the game: the player gives their character a PIN, and it is kept on the server from then on. */
-  offerPin(name: string, look: () => Look, done: () => void): void;
-  /** On the roster: a character kept on the server is fetched onto this device. */
-  offerFetch(done: (name: string, look: Look) => void): void;
+  /** Asks whether a character that is only on this device should go up to the account. `done` is told when it has. */
+  offerUpload(name: string, look: () => Look, done: () => void): void;
   /** True when it was open. */
   close(): boolean;
 }
@@ -142,79 +193,37 @@ export interface KeepDialog {
 export function buildKeepDialog(): KeepDialog {
   const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
   const panel = byId('keep');
-  const nameField = byId<HTMLInputElement>('keep-name');
-  const pinField = byId<HTMLInputElement>('keep-pin');
   const note = byId('keep-note');
   const ok = byId<HTMLButtonElement>('keep-ok');
   let confirm: () => Promise<void> = async () => {};
-
-  function open(title: string, text: string, action: string, withName: boolean, act: () => Promise<void>): void {
-    byId('keep-title').textContent = tr(title);
-    byId('keep-text').textContent = tr(text);
-    ok.textContent = tr(action);
-    byId('keep-name-row').hidden = !withName;
-    nameField.value = pinField.value = note.textContent = '';
-    confirm = act;
-    panel.hidden = false;
-    (withName ? nameField : pinField).focus();
-  }
   const close = (): boolean => {
     const was = !panel.hidden;
     panel.hidden = true;
     return was;
   };
-  async function submit(): Promise<void> {
-    if (!isPin(pinField.value)) {
-      note.textContent = tr('A PIN has 4 to 8 digits.');
-      return;
-    }
+  ok.addEventListener('click', () => {
     ok.disabled = true;
-    await confirm();
-    ok.disabled = false;
-  }
-  ok.addEventListener('click', () => void submit());
-  for (const field of [nameField, pinField]) {
-    field.addEventListener('keydown', (event) => {
-      // Typing here is not walking.
-      event.stopPropagation();
-      if (event.key === 'Enter') void submit();
-      if (event.key === 'Escape') close();
-    });
-  }
+    void confirm().finally(() => (ok.disabled = false));
+  });
   byId('keep-later').addEventListener('click', close);
   byId('keep-close').addEventListener('click', close);
 
   return {
-    offerPin(name, look, done) {
-      open('Keep your elf safe', 'So far this elf is only saved on this device. Upload it to the server? Choose a PIN of 4 to 8 digits: with the name and this PIN you get back to your game on any device.', 'Save', false, async () => {
-        const pin = pinField.value;
-        const reply = await ask({ t: 'keep', op: 'claim', name, pin, look: look(), state: gather(name), rev: revOf(name) });
-        // A newer game under this name and PIN is the player's own, from another device: the PIN is right.
-        if (reply?.ok || (reply && reply.why === 'stale')) localStorage.setItem(pinKey(name), pin);
-        if (!reply?.ok) {
-          note.textContent = tr(reason(reply));
+    offerUpload(name, look, done) {
+      byId('keep-title').textContent = tr('Keep your elf safe');
+      byId('keep-text').textContent = tr('So far this elf is only saved on this device. Upload it to your account? Then you get back to your game on any device.');
+      ok.textContent = tr('Upload');
+      note.textContent = '';
+      confirm = async () => {
+        const problem = await upload(name, look());
+        if (problem) {
+          note.textContent = tr(problem);
           return;
         }
-        setRev(name, reply.rev);
         close();
         done();
-      });
-    },
-    offerFetch(done) {
-      open('Fetch an elf', 'Enter the name and the PIN of an elf that is kept on the server.', 'Fetch', true, async () => {
-        const name = cleanName(nameField.value);
-        const pin = pinField.value;
-        const reply = await ask({ t: 'keep', op: 'load', name, pin });
-        if (!reply?.ok || !reply.state || !reply.look) {
-          note.textContent = tr(reason(reply));
-          return;
-        }
-        restore(name, reply.state);
-        localStorage.setItem(pinKey(name), pin);
-        setRev(name, reply.rev);
-        close();
-        done(name, reply.look);
-      });
+      };
+      panel.hidden = false;
     },
     close,
   };

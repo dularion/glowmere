@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { choices, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanName, zoneAt, type PlayerState, type ZoneId } from '../shared/protocol.ts';
+import { choices, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanName, zoneAt, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
 import { GladeAudio } from './audio.ts';
 import { ranger } from "./ranger.ts";
 import { creator } from "./creator.ts";
@@ -22,7 +22,7 @@ import { buildPanels, type Panels } from './panels.ts';
 import { createPreview, portraitOf, type Preview } from './preview.ts';
 import { loadRoster, remember, story } from './roster.ts';
 import { describe } from './tip.ts';
-import { NPCS, QUESTS, QuestLog } from './quests.ts';
+import { NPCS, QUESTS, QuestLog, type NpcId } from './quests.ts';
 import { villagerLook } from './villagers.ts';
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
@@ -30,7 +30,7 @@ import { DOORS, LANDS, doorToward, landWalkable, wakeSpot } from './lands.ts';
 import { WARREN_ROOF } from './warren.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
 import { adminOffered, buildAdmin, type Admin } from './admin.ts';
-import { buildKeepDialog, claimName, fetchNewer, keepSaving, pinOf } from './keep.ts';
+import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -277,6 +277,33 @@ function drawParty(): void {
   }
 }
 
+/**
+ * The frame of whoever is chosen, beside the player's own: a creature with its name, level and life, or the
+ * villager the player is talking to, with their face.
+ */
+let chosenFoe: { name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null = null;
+let chosenNpc: NpcId | null = null;
+function drawTarget(): void {
+  const frame = el('foe-frame');
+  const face = el<HTMLImageElement>('foe-face');
+  frame.hidden = !chosenFoe && !chosenNpc;
+  if (frame.hidden) return;
+  frame.className = `party-card target-card target-${chosenFoe ? chosenFoe.mood : 'friend'}`;
+  face.hidden = !!chosenFoe;
+  el('foe-level').hidden = !chosenFoe;
+  if (chosenFoe) {
+    el('foe-name').textContent = `${chosenFoe.mood === 'elite' ? '★ ' : ''}${tr(chosenFoe.name)}`;
+    el('foe-level').textContent = String(chosenFoe.level);
+    el<HTMLProgressElement>('foe-hp').value = chosenFoe.health / chosenFoe.most;
+    el('foe-hp-text').textContent = `${chosenFoe.health} / ${chosenFoe.most}`;
+  } else if (chosenNpc) {
+    el('foe-name').textContent = tr(NPCS[chosenNpc].name);
+    face.src = faceOf(villagerLook(chosenNpc));
+    el<HTMLProgressElement>('foe-hp').value = 1;
+    el('foe-hp-text').textContent = '';
+  }
+}
+
 /** What is worn shows on the player's own figure, in the world and on the character sheet. */
 let wornNow: () => Readonly<Partial<Record<Slot, string>>> = () => ({});
 function showGear(): void {
@@ -518,7 +545,9 @@ function reach(target: Target): void {
 
 // Before the game: a title screen, then the characters played here as tiles, then the creator for a new one.
 const front = el('front');
-function showFront(screen: 'title' | 'select'): void {
+function showFront(screen: 'title' | 'login' | 'select'): void {
+  // Nobody chooses a character before signing in.
+  if (screen === 'select' && !account()) screen = 'login';
   front.dataset.screen = screen;
   front.hidden = false;
   gate.hidden = true;
@@ -530,7 +559,7 @@ function showCreator(): void {
   front.hidden = true;
   gate.hidden = false;
   creating = true;
-  el<HTMLInputElement>('gate-name').value = el<HTMLInputElement>('gate-pin').value = '';
+  el<HTMLInputElement>('gate-name').value = '';
 }
 function drawRoster(): void {
   const text = (className: string, value: string): HTMLSpanElement => {
@@ -539,7 +568,9 @@ function drawRoster(): void {
     made.textContent = tr(value);
     return made;
   };
-  const tiles = loadRoster().map((character) => {
+  el('front-user').textContent = account()?.user ?? '';
+  // Only the signed-in player's own characters: on a shared device everyone sees theirs.
+  const tiles = loadRoster().filter((character) => mine(character.name)).map((character) => {
     const { level, places } = story(character.name);
     const tile = document.createElement('button');
     tile.type = 'button';
@@ -566,17 +597,50 @@ function drawRoster(): void {
   el('front-roster').replaceChildren(...tiles, fresh);
 }
 const keep = buildKeepDialog();
-el('front-fetch').addEventListener('click', () =>
-  keep.offerFetch((name, look) => {
-    remember(name, look);
-    showFront('select');
-  }),
-);
-el('front-start').addEventListener('click', () => showFront('select'));
+/** The characters the account has on the server stand on this device's roster too. */
+function onRoster(kept: { name: string; look: Look }[]): void {
+  const known = new Set(loadRoster().map((one) => one.name));
+  for (const one of kept) if (!known.has(one.name)) remember(one.name, one.look);
+}
+async function sign(register: boolean): Promise<void> {
+  const note = el('login-note');
+  note.hidden = true;
+  const kept = await signIn(el<HTMLInputElement>('login-user').value, el<HTMLInputElement>('login-pin').value, register);
+  if (typeof kept === 'string') {
+    note.textContent = tr(kept);
+    note.hidden = false;
+    return;
+  }
+  el<HTMLInputElement>('login-pin').value = '';
+  onRoster(kept);
+  showFront('select');
+}
+el('login-go').addEventListener('click', () => void sign(false));
+el('login-new').addEventListener('click', () => void sign(true));
+el('login-back').addEventListener('click', () => showFront('title'));
+for (const id of ['login-user', 'login-pin']) {
+  el(id).addEventListener('keydown', (event) => {
+    event.stopPropagation();
+    if (event.key === 'Enter') void sign(false);
+  });
+}
+el('front-signout').addEventListener('click', () => {
+  localStorage.removeItem(PLAYING);
+  signOut();
+  showFront('login');
+});
+el('front-start').addEventListener('click', async () => {
+  // What another device played since is fetched before the characters are shown.
+  const kept = await pull();
+  if (kept) onRoster(kept);
+  showFront('select');
+});
 el('front-back').addEventListener('click', () => showFront('title'));
 el('gate-back').addEventListener('click', () => showFront('select'));
 // "Start a new elf" in the settings comes back here and goes straight to the creator.
 const OPEN_CREATOR = 'glimmerholt.open-creator';
+/** The character that is in the game right now. A reload, or a crash, comes straight back into it; leaving the game forgets it. */
+const PLAYING = 'glimmerholt.playing';
 if (sessionStorage.getItem(OPEN_CREATOR)) {
   sessionStorage.removeItem(OPEN_CREATOR);
   showCreator();
@@ -595,19 +659,19 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
     gateNote.textContent = tr(line);
     gateNote.hidden = false;
   };
-  // A new elf needs a name nobody else has, here and on the server, and a PIN to come back with.
+  // A new elf needs a name nobody else has, here and on the server.
   if (creating) {
     if (!name) return refuse('Give your elf a name.');
     if (loadRoster().some((one) => one.name.toLowerCase() === name.toLowerCase())) return refuse('You already have an elf of this name.');
-    const problem = await claimName(name, el<HTMLInputElement>('gate-pin').value, { ...editor.look });
+    const problem = await claimName(name, { ...editor.look });
     if (problem) return refuse(problem);
     creating = false;
   }
   // Entering builds the village, the creatures and the panels: the loading screen covers that.
   void loading(0.5);
   // A character kept on the server comes back as it was last played, on whichever device that was.
-  const kept = name ? await fetchNewer(name) : null;
-  if (kept) Object.assign(editor.look, kept);
+  const kept = (await pull())?.find((one) => one.name === name);
+  if (kept) Object.assign(editor.look, kept.look);
   // The character's token and last place are kept on this device, so a reload brings it back to its party and its spot.
   const who = name || 'wanderer';
   const keyName = `glimmerholt.key.${who}`;
@@ -636,15 +700,16 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
     onWelcome(id) {
       myId = id;
       if (name) remember(name, editor.look);
+      if (name) localStorage.setItem(PLAYING, name);
       if (name && !log) {
-        // With a PIN the character is saved on the server as the game goes; without one, the player is asked for one.
+        // A character of the account is saved on the server as the game goes. One that is only on this device is offered for upload.
         const saving = (): void => keepSaving(name, () => ({ ...editor.look }), showToast);
-        const offer = (): void => keep.offerPin(name, () => ({ ...editor.look }), () => {
+        const offer = (): void => keep.offerUpload(name, () => ({ ...editor.look }), () => {
           el('settings-keep').hidden = true;
           showToast('Your elf is kept on the server now.');
           saving();
         });
-        if (pinOf(name)) saving();
+        if (isKept(name)) saving();
         else {
           el('settings-keep').hidden = false;
           el('settings-keep').addEventListener('click', () => {
@@ -705,7 +770,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             },
           });
         }
-        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', calling: editor.look.calling, wakeSpot: () => wakeSpot(zone), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), cue: (kind) => audio.cue(kind) });
+        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', calling: editor.look.calling, wakeSpot: () => wakeSpot(zone), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), cue: (kind) => audio.cue(kind), target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
         panels = buildPanels({
@@ -791,6 +856,17 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   });
 });
 
+// A reload in the middle of a game, or a crash, comes straight back into it: same character, same place, same party.
+{
+  const playing = localStorage.getItem(PLAYING);
+  const back = playing && account() && mine(playing) ? loadRoster().find((one) => one.name === playing) : undefined;
+  if (back && gate.hidden) {
+    Object.assign(editor.look, back.look);
+    el<HTMLInputElement>('gate-name').value = back.name;
+    el<HTMLFormElement>('gate-form').requestSubmit();
+  }
+}
+
 // The language: German or English, remembered on this device. Changing it loads the page again.
 translatePage();
 const language = el<HTMLSelectElement>('language');
@@ -814,7 +890,10 @@ el('menu-settings').addEventListener('click', () => {
 });
 el('settings-close').addEventListener('click', () => (el('settings').hidden = true));
 // Progress is saved as it happens, so leaving is simply going back to the start screen.
-el('settings-leave').addEventListener('click', () => location.reload());
+el('settings-leave').addEventListener('click', () => {
+  localStorage.removeItem(PLAYING);
+  location.reload();
+});
 el('settings-admin').hidden = !adminOffered;
 el('settings-admin').addEventListener('click', () => {
   el('settings').hidden = true;
@@ -822,6 +901,7 @@ el('settings-admin').addEventListener('click', () => {
 });
 el('admin-close').addEventListener('click', () => admin?.close());
 el('settings-new').addEventListener('click', () => {
+  localStorage.removeItem(PLAYING);
   sessionStorage.setItem(OPEN_CREATOR, '1');
   location.reload();
 });
@@ -1083,6 +1163,10 @@ renderer.setAnimationLoop(() => {
   world.update(camera.position, focus);
   drawParty();
   village?.update(time, dt, me, dialogue?.withNpc ?? null);
+  if ((dialogue?.withNpc ?? null) !== chosenNpc) {
+    chosenNpc = dialogue?.withNpc ?? null;
+    drawTarget();
+  }
   // The creator's figure stands on its stage while the creator is open, and on the title screens, where it idles.
   const fronting = !front.hidden;
   editor.show(!gate.hidden || fronting);

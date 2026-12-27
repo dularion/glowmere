@@ -622,38 +622,75 @@ button.talk-reward {
   box-shadow: 0 0 18px rgba(0, 0, 0, 0.5);
 }
 
+/* Whoever is chosen, creature or villager, has a frame beside the player's own: the same card, turned round. */
 .frames {
   position: fixed;
   top: 1rem;
-  left: 50%;
-  translate: -50% 0;
-  display: flex;
-  gap: 0.8rem;
+  left: 18.6rem;
 }
 
-.frame {
+.target-card {
+  grid-template-columns: 1fr auto auto;
+  padding: 0.3rem 0.3rem 0.3rem 0.8rem;
+  border-radius: 0.8rem 2.2rem 2.2rem 0.8rem;
+  color: #ff8a78;
+}
+
+.target-card .party-name {
+  grid-column: 1;
+}
+
+.target-card .party-hp-text {
+  grid-column: 2;
+}
+
+.target-card .party-hp {
+  grid-column: 1 / 3;
+}
+
+.target-card .party-face {
+  grid-column: 3;
+  grid-row: 1 / 3;
+}
+
+/* Without a face to show, the round holds the level. */
+.target-level {
+  position: absolute;
+  inset: 0;
   display: grid;
-  grid-template-columns: 1fr auto;
-  gap: 0.15rem 0.6rem;
-  width: 15rem;
-  padding: 0.4rem 0.8rem 0.5rem;
-  border: 1px solid var(--edge);
-  border-radius: 0.8rem;
-  background: var(--panel);
+  place-items: center;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  background: #14181c;
+  font-size: 1.5rem;
+  font-weight: 700;
 }
 
-.frame-foe {
-  border-color: #ff9a8a;
+.target-card.target-tame {
+  color: #ffe27a;
 }
 
-.frame-name {
-  font-size: 1.15rem;
-  font-weight: 600;
+.target-card.target-elite {
+  color: #ffc94a;
 }
 
-.frame-text {
-  font-size: 1rem;
-  color: var(--ink-soft);
+.target-card.target-friend {
+  color: #7fe89a;
+}
+
+.target-card:not(.target-friend) .frame-hp::-webkit-progress-value {
+  background: #ff6a55;
+}
+
+.target-card:not(.target-friend) .frame-hp::-moz-progress-bar {
+  background: #ff6a55;
+}
+
+@media (max-width: 46rem) {
+  .frames {
+    top: 5.4rem;
+    left: 1rem;
+  }
 }
 
 .frame-hp,
@@ -668,8 +705,6 @@ button.talk-reward {
 }
 
 .frame-hp {
-  grid-column: 1 / -1;
-  grid-row: 2;
   width: 100%;
   height: 0.55rem;
 }
@@ -687,14 +722,6 @@ button.talk-reward {
 
 .frame-hp::-moz-progress-bar {
   background: #6fd47a;
-}
-
-.frame-foe .frame-hp::-webkit-progress-value {
-  background: #ff6a55;
-}
-
-.frame-foe .frame-hp::-moz-progress-bar {
-  background: #ff6a55;
 }
 
 .cast {
@@ -1679,10 +1706,6 @@ body {
   z-index: 60;
 }
 
-.keep-field {
-  width: 11rem;
-}
-
 .keep-note {
   min-height: 1.4em;
   color: var(--amber);
@@ -1825,8 +1848,27 @@ body {
 }
 
 .front[data-screen='title'] .front-select,
-.front[data-screen='select'] .front-title {
+.front[data-screen='select'] .front-title,
+.front[data-screen='login'] .front-title,
+.front[data-screen='login'] .front-select,
+.front:not([data-screen='login']) .front-login {
   display: none;
+}
+
+.front-login {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  text-align: center;
+}
+
+.front-account {
+  display: flex;
+  align-items: center;
+  gap: 0.8rem;
+  margin: 0;
+  color: var(--ink-soft);
+  font-size: 1.15rem;
 }
 
 .front-logo {

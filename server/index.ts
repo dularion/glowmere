@@ -51,8 +51,8 @@ function parse(raw: string | Buffer): ClientMessage | null {
       return { t: 'join', name: cleanName(m.name), look: cleanLook(m.look), v: typeof m.v === 'number' ? m.v : 1, key: isToken(m.key) ? m.key : undefined, x: spot(m.x), z: spot(m.z) };
     }
     // A character to keep or to fetch: the store looks at every part of it itself.
-    if (m.t === 'keep' && (m.op === 'claim' || m.op === 'load' || m.op === 'save') && typeof m.name === 'string' && typeof m.pin === 'string') {
-      return { t: 'keep', op: m.op, name: m.name, pin: m.pin, look: m.look as Look | undefined, state: m.state as Record<string, string> | undefined, rev: typeof m.rev === 'number' ? m.rev : undefined };
+    if (m.t === 'keep' && (m.op === 'register' || m.op === 'login' || m.op === 'save') && typeof m.user === 'string' && typeof m.pin === 'string') {
+      return { t: 'keep', op: m.op, user: m.user, pin: m.pin, name: typeof m.name === 'string' ? m.name : undefined, look: m.look as Look | undefined, state: m.state as Record<string, string> | undefined, rev: typeof m.rev === 'number' ? m.rev : undefined };
     }
     if (m.t === 'invite' && Number.isInteger(m.to)) return { t: 'invite', to: m.to as number };
     if (m.t === 'accept' && Number.isInteger(m.from)) return { t: 'accept', from: m.from as number };

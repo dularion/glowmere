@@ -70,22 +70,35 @@ export type ServerMessage =
   | { t: 'act'; from: number; kind: string; foe?: number; skill?: string; amount?: number };
 
 /**
- * Keeping a character on the server. `claim` puts a new one there under a PIN (or saves, if it is already this
- * player's), `load` fetches it, `save` stores a newer state. `rev` is the save the device last knew of.
+ * Accounts and their characters on the server. `register` makes an account of a user name and a PIN, `login`
+ * answers with all its characters, `save` stores one character (a new name is taken by it). `rev` is the save
+ * the device last knew of.
  */
 export interface KeepRequest {
   t: 'keep';
-  op: 'claim' | 'load' | 'save';
-  name: string;
+  op: 'register' | 'login' | 'save';
+  user: string;
   pin: string;
+  /** The character, for `save`. */
+  name?: string;
   look?: Look;
   state?: Record<string, string>;
   rev?: number;
 }
 
-/** `why`: `taken` name belongs to someone else, `pin` wrong PIN, `unknown` no such character, `wait` too many wrong PINs, `stale` a newer save exists, `bad` unusable request. */
+export interface KeptCharacter {
+  name: string;
+  look: Look;
+  rev: number;
+  state: Record<string, string>;
+}
+
+/**
+ * `why`: `taken` the user name or the character's name belongs to someone else, `pin` wrong PIN, `unknown` no such
+ * account, `wait` too many wrong PINs, `stale` a newer save exists, `bad` unusable request.
+ */
 export type KeepReply =
-  | { t: 'kept'; ok: true; rev: number; look?: Look; state?: Record<string, string> }
+  | { t: 'kept'; ok: true; rev?: number; characters?: KeptCharacter[] }
   | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad'; rev?: number };
 
 /** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */

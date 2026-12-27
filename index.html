@@ -20,10 +20,19 @@
         <p class="front-tag" data-tr>A village at dusk, and lamps to light</p>
         <button id="front-start" class="gate-enter" type="button" data-tr>Enter game</button>
       </div>
+      <div class="front-login">
+        <h2 class="front-head" data-tr>Sign in</h2>
+        <input id="login-user" class="gate-name" type="text" maxlength="16" autocomplete="username" placeholder="User name" aria-label="User name" data-tr-placeholder data-tr-label />
+        <input id="login-pin" class="gate-name" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="PIN (4 to 8 digits)" aria-label="PIN (4 to 8 digits)" data-tr-placeholder data-tr-label />
+        <p id="login-note" class="gate-note" hidden></p>
+        <button id="login-go" class="gate-enter" type="button" data-tr>Sign in</button>
+        <button id="login-new" class="talk-button" type="button" data-tr>Create a new account</button>
+        <button id="login-back" class="talk-button" type="button" data-tr>Back</button>
+      </div>
       <div class="front-select">
         <h2 class="front-head" data-tr>Who will you be tonight?</h2>
         <div id="front-roster" class="roster"></div>
-        <button id="front-fetch" class="talk-button" type="button" data-tr>Fetch an elf from another device</button>
+        <p class="front-account"><span id="front-user"></span> <button id="front-signout" class="talk-button" type="button" data-tr>Sign out</button></p>
         <button id="front-back" class="talk-button" type="button" data-tr>Back</button>
       </div>
     </section>
@@ -33,7 +42,6 @@
       <p class="gate-sub" data-tr>Create your elf</p>
       <form id="gate-form" class="gate-form" novalidate>
         <div id="options"></div><input id="gate-name" class="gate-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name" data-tr-placeholder data-tr-label />
-        <input id="gate-pin" class="gate-name" type="password" inputmode="numeric" maxlength="8" autocomplete="off" placeholder="PIN (4 to 8 digits)" aria-label="PIN (4 to 8 digits)" data-tr-placeholder data-tr-label />
         <button class="gate-enter" type="submit" data-tr>Enter the glade</button>
       </form>
       <button id="gate-back" class="talk-button gate-back" type="button" data-tr>Back to your characters</button>
@@ -60,10 +68,11 @@
     </div>
 
     <section id="frames" class="frames" hidden>
-      <div id="foe-frame" class="frame frame-foe" hidden>
-        <span id="foe-name" class="frame-name"></span>
-        <progress id="foe-hp" class="frame-hp" max="1" value="1" aria-label="Health of your target"></progress>
-        <span id="foe-hp-text" class="frame-text"></span>
+      <div id="foe-frame" class="party-card target-card" hidden>
+        <span id="foe-name" class="party-name"></span>
+        <span id="foe-hp-text" class="party-hp-text"></span>
+        <progress id="foe-hp" class="party-hp frame-hp" max="1" value="1" aria-label="Health of your target"></progress>
+        <span class="party-face"><img id="foe-face" class="party-portrait" alt="" hidden /><span id="foe-level" class="target-level"></span></span>
       </div>
     </section>
 
@@ -162,8 +171,6 @@
     <section id="keep" class="panel panel-settings panel-keep" hidden aria-label="Keep character">
       <header class="panel-head"><h2 id="keep-title" class="panel-title"></h2><button id="keep-close" class="panel-close" type="button" aria-label="Close">×</button></header>
       <p id="keep-text" class="panel-hint"></p>
-      <label id="keep-name-row" class="setting"><span data-tr>Name</span> <input id="keep-name" class="setting-select keep-field" type="text" maxlength="24" autocomplete="off" /></label>
-      <label class="setting"><span data-tr>PIN</span> <input id="keep-pin" class="setting-select keep-field" type="password" inputmode="numeric" maxlength="8" autocomplete="off" /></label>
       <p id="keep-note" class="panel-hint keep-note"></p>
       <div class="setting-actions">
         <button id="keep-ok" class="talk-button" type="button"></button>

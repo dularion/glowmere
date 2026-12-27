@@ -7,7 +7,7 @@ import { CAMP_SPOTS, groundHeight } from './world.ts';
 import { sparkle, twinkle } from './sparks.ts';
 import { BEASTS, type Beast, type KindOf } from './beasts.ts';
 import { CAMPS_BEYOND } from './lands.ts';
-import { zoneAt } from '../shared/protocol.ts';
+import { zoneAt, type ZoneId } from '../shared/protocol.ts';
 
 /** What the player can do in a fight. Distances in metres, times in seconds. */
 export interface Skill {
@@ -97,10 +97,13 @@ export function levelNews(level: number, calling: number): { lines: string[]; sk
 
 type Kind = string;
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
+/** How strong the creatures of each land are: the level a wanderer should have there. The strong ones stand two above it. */
+const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16 };
+
 const KINDS: Record<Kind, KindOf> = {
   ...BEASTS,
-  thornling: { name: 'Thornling', health: 68, hit: [8, 12], speed: 4.1, xp: 25, spoils: 'thorn', tall: 1.5, shadow: 0.5 },
-  gloomcap: { name: 'Gloomcap', health: 130, hit: [14, 20], speed: 2.9, xp: 40, spoils: 'gloom-spore', tall: 2, shadow: 0.8 },
+  thornling: { name: 'Thornling', level: 2, health: 68, hit: [8, 12], speed: 4.1, xp: 25, spoils: 'thorn', tall: 1.5, shadow: 0.5 },
+  gloomcap: { name: 'Gloomcap', level: 4, health: 130, hit: [14, 20], speed: 2.9, xp: 40, spoils: 'gloom-spore', tall: 2, shadow: 0.8 },
   spider: { name: 'Cave Spider', health: 95, hit: [10, 15], speed: 4.4, xp: 32, spoils: 'gloom-spore', tame: true, tall: 1, shadow: 0.8 },
   queen: { name: 'Spider Queen', health: 460, hit: [20, 28], speed: 3.4, xp: 180, spoils: 'gloom-spore', wakes: true, tall: 2.4, shadow: 0.8, elite: true },
 };
@@ -323,6 +326,8 @@ export interface CombatHost {
   woke(): void;
   /** A small sound that goes with something in the fight: a creature's growl, a taunt's roar, the shimmer of mending. */
   cue(kind: 'growl' | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost'): void;
+  /** The chosen creature, for the frame beside the player's own: its name, level and life. Null when none is chosen. */
+  target(chosen: { name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null): void;
   /** A fallen creature is being searched for the first time; `pelt` is what a skinner can take from it. */
   searched(pelt: string): void;
 }
@@ -490,13 +495,9 @@ export function buildCombat(host: CombatHost): Combat {
   });
 
   function drawFrames(): void {
-    const frame = byId('foe-frame');
-    frame.hidden = target === null;
-    if (target) {
-      byId('foe-name').textContent = tr(target.name);
-      byId<HTMLProgressElement>('foe-hp').value = target.health / KINDS[target.kind].health;
-      byId('foe-hp-text').textContent = `${Math.ceil(target.health)} / ${KINDS[target.kind].health}`;
-    }
+    if (!target) return host.target(null);
+    const kind = KINDS[target.kind];
+    host.target({ name: target.name, level: kind.level ?? LAND_LEVEL[zoneAt(target.home.x)] + (kind.elite ? 2 : 0), health: Math.max(Math.ceil(target.health), 0), most: kind.health, mood: kind.elite ? 'elite' : kind.tame ? 'tame' : 'foe' });
   }
 
   function levelChanged(): void {

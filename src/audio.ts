@@ -49,7 +49,15 @@ export class GladeAudio {
     const hush = ctx.createGain();
     ctx.createMediaElementSource(music).connect(musicGain).connect(hush).connect(ctx.destination);
     this.hush = hush;
-    void music.play();
+    // A game that came back by itself after a reload had no click yet: the sound then starts with the first one.
+    void music.play().catch(() => {
+      const wake = (): void => {
+        void ctx.resume();
+        void music.play().catch(() => {});
+      };
+      window.addEventListener('pointerdown', wake, { once: true });
+      window.addEventListener('keydown', wake, { once: true });
+    });
     this.musicGain = musicGain;
 
     // The fight music is a short loop (public/audio/fight-loop.wav); a decoded buffer loops without a gap.

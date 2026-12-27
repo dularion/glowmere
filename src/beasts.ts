@@ -271,6 +271,8 @@ export interface KindOf {
   shadow: number;
   /** A strong one, meant for a party: its name shows in gold with a star. */
   elite?: boolean;
+  /** Its level, where the land it lives in does not say it. */
+  level?: number;
   make?: () => Beast;
 }
 
