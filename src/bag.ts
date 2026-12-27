@@ -182,7 +182,7 @@ export function withCoins(text: string): (string | HTMLImageElement)[] {
 }
 
 /** How many different things fit in the bag; equal things share a place. */
-export const BAG_SIZE = 16;
+export const BAG_SIZE = 24;
 export const buyPrice = (id: string): number => ITEMS[id].worth * 3;
 
 /** What an item is and does, as short lines for the card that shows while it is pointed at. */

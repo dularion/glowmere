@@ -555,6 +555,10 @@ export function buildLands(kit: LandKit): THREE.Group {
     const warren = LANDS[zone].warren;
     if (look && warren) group.add(buildWarren(warren, kit.stone, look));
   }
+  // Where the south way leaves the glade stands the same gate as at the ends of the road.
+  const gate = prop('gate', kit).group;
+  gate.position.set(0, 0, 127);
+  group.add(gate);
   // The barrow shows on the road as a heap of rock with a dark mouth.
   const [bx, bz] = inLand('road', 128, 30);
   const mound = cave(bx, -0.3, bz, -Math.PI / 2, 8, new THREE.MeshStandardMaterial({ map: kit.stone.map, color: '#6a6478', roughness: 1, flatShading: true }));

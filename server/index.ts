@@ -7,7 +7,7 @@ import {
   SNAPSHOT_HZ,
   clampToWorld,
   PARTY_SIZE,
-  cleanName, cleanLook, isToken, type Look,
+  cleanName, cleanLook, isGear, isToken, type Look,
   type ClientMessage,
   type PlayerState,
   type ServerMessage,
@@ -60,7 +60,7 @@ function parse(raw: string | Buffer): ClientMessage | null {
       // Health and level are shown to the others as they are told; they decide nothing on the server.
       const within = (value: unknown, low: number, high: number, fallback: number): number =>
         typeof value === 'number' && Number.isFinite(value) ? Math.min(Math.max(value, low), high) : fallback;
-      return { t: 'move', x, z, ry, moving: m.moving === true, y, hp: within(m.hp, 0, 1, 1), level: Math.round(within(m.level, 1, 99, 1)) };
+      return { t: 'move', x, z, ry, moving: m.moving === true, y, hp: within(m.hp, 0, 1, 1), level: Math.round(within(m.level, 1, 99, 1)), gear: isGear(m.gear) ? m.gear : undefined };
     }
     if (m.t === 'step' && isToken(m.ware) && isToken(m.id)) return { t: 'step', ware: m.ware, id: m.id };
     if (m.t === 'take' && isToken(m.quest)) return { t: 'take', quest: m.quest };
@@ -172,6 +172,7 @@ function move(ws: ServerWebSocket<Seat>, m: Extract<ClientMessage, { t: 'move' }
     ws.data.refused = 0;
   }
   player.ry = m.ry;
+  if (m.gear !== undefined) player.gear = m.gear;
   player.moving = m.moving;
   player.y = m.y;
   player.hp = m.hp;

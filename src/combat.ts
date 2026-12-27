@@ -321,6 +321,8 @@ export interface CombatHost {
   /** The player has been beaten and lies down; a little later they wake at the stone ring. */
   fallen(): void;
   woke(): void;
+  /** A small sound that goes with something in the fight: a creature's growl, a taunt's roar, the shimmer of mending. */
+  cue(kind: 'growl' | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost'): void;
   /** A fallen creature is being searched for the first time; `pelt` is what a skinner can take from it. */
   searched(pelt: string): void;
 }
@@ -550,6 +552,7 @@ export function buildCombat(host: CombatHost): Combat {
     foe.mood = 'gone';
     foe.wait = KINDS[foe.kind].elite ? LYING_ELITE : LYING;
     foe.dying = DYING;
+    if (Math.hypot(foe.x - me.x, foe.z - me.z) < 30) host.cue('thud');
     foe.skinned = false;
     foe.fading = 0;
     foe.lunge = 0;
@@ -689,7 +692,7 @@ export function buildCombat(host: CombatHost): Combat {
     if (skill.cooldown) cooling.set(skill.id, skill.cooldown);
     let amount = between(skill.power) * strength();
     if (skill.mends) {
-      host.chime();
+      host.cue('shimmer');
       host.strike('throw');
       // A priest's Heal goes to whoever of the party is worst off; the Circle goes to all of them.
       const people = host.players();
@@ -703,7 +706,7 @@ export function buildCombat(host: CombatHost): Combat {
     }
     if (skill.effect === 'taunt' || skill.effect === 'vanish' || skill.effect === 'bless' || skill.effect === 'guard') {
       host.strike('throw');
-      host.chime();
+      host.cue(skill.effect === 'taunt' ? 'roar' : skill.effect === 'vanish' ? 'whoosh' : 'shimmer');
       if (skill.effect === 'guard') guarded = 6;
       else {
         const kind = skill.effect === 'vanish' ? 'hide' : skill.effect;
@@ -729,6 +732,7 @@ export function buildCombat(host: CombatHost): Combat {
       for (const one of foes) if (one.mood !== 'gone' && Math.hypot(one.x - me.x, one.z - me.z) < 4.2) hurt(one, amount);
       return;
     }
+    if (skill.effect === 'slow') host.cue('frost');
     if (skill.effect === 'stun' || skill.effect === 'slow' || skill.effect === 'poison') {
       host.send({ t: 'act', kind: skill.effect, foe: foes.indexOf(foe), amount });
       act(mine(), skill.effect, foes.indexOf(foe), amount);
@@ -889,6 +893,7 @@ export function buildCombat(host: CombatHost): Combat {
         if (bites > foe.bites) {
           foe.bites = bites;
           foe.lunge = LUNGE;
+          if (Math.hypot(foe.x - me.x, foe.z - me.z) < 20) host.cue('growl');
           if (biteTo === mine()) bitten(biteAmount);
         }
       });
@@ -1115,6 +1120,7 @@ export function buildCombat(host: CombatHost): Combat {
                 foe.bites++;
                 foe.biteTo = prey.id;
                 foe.biteAmount = Math.random() < CREATURE_MISS ? 0 : Math.round(between(kind.hit));
+                if (Math.hypot(foe.x - me.x, foe.z - me.z) < 20) host.cue('growl');
                 if (prey.id === mine()) bitten(foe.biteAmount);
               }
             }

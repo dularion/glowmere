@@ -299,6 +299,36 @@ export class GladeAudio {
     void clip.play();
   }
 
+  /** One gliding tone: the building block of the small made-up sounds below. `at` delays it by so many seconds. */
+  private glide(shape: OscillatorType, from: number, to: number, seconds: number, level: number, at = 0): void {
+    if (!this.ctx || !this.master) return;
+    const now = this.ctx.currentTime + at;
+    const voice = this.ctx.createOscillator();
+    voice.type = shape;
+    voice.frequency.setValueAtTime(from, now);
+    voice.frequency.exponentialRampToValueAtTime(to, now + seconds);
+    const loud = this.ctx.createGain();
+    loud.gain.setValueAtTime(level, now);
+    loud.gain.exponentialRampToValueAtTime(0.001, now + seconds);
+    voice.connect(loud).connect(this.master);
+    voice.start(now);
+    voice.stop(now + seconds + 0.05);
+  }
+
+  /** The small sounds of fights and trades that have no recording: each is a tone or two, shaped to suggest the thing. */
+  cue(kind: 'growl' | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost' | 'clink' | 'splash'): void {
+    if (kind === 'growl') this.glide('sawtooth', 95, 52, 0.32, 0.1);
+    else if (kind === 'roar') {
+      this.glide('sawtooth', 170, 70, 0.55, 0.16);
+      this.glide('square', 85, 40, 0.55, 0.07);
+    } else if (kind === 'shimmer') [660, 880, 1320].forEach((note, i) => this.glide('sine', note, note * 1.5, 0.5, 0.07, i * 0.09));
+    else if (kind === 'whoosh') this.glide('sine', 900, 160, 0.45, 0.06);
+    else if (kind === 'thud') this.glide('sine', 130, 38, 0.3, 0.2);
+    else if (kind === 'frost') [2100, 1700].forEach((note, i) => this.glide('triangle', note, note * 0.4, 0.3, 0.06, i * 0.06));
+    else if (kind === 'clink') [1900, 2500].forEach((note, i) => this.glide('triangle', note, note * 0.9, 0.09, 0.1, i * 0.12));
+    else this.glide('sine', 520, 110, 0.28, 0.12);
+  }
+
   /** Two low falling notes: that did not work. */
   fail(): void {
     if (!this.ctx) return;

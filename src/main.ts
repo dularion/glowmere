@@ -14,7 +14,7 @@ import { ranger } from "./ranger.ts";
 import { creator } from "./creator.ts";
 import { blobShadow, nameplate } from './character.ts';
 import { Net } from './net.ts';
-import { ITEMS, icon, tintIcon, Bag, type Slot } from './bag.ts';
+import { ITEMS, icon, tintIcon, Bag, type Carried, type Slot } from './bag.ts';
 import { CAMPS, buildCombat, levelNews, type Combat } from './combat.ts';
 import { buildDialogue, type Dialogue } from './dialogue.ts';
 import { buildMaps, type Maps } from './maps.ts';
@@ -75,11 +75,15 @@ interface Figure {
   lift: number;
   /** The pose the figure holds: drawing up a spell or a bowshot, or none. */
   channel: 'spell' | 'bow' | null;
+  /** What the figure was last dressed in, as the others' games tell it. */
+  gear?: string;
 }
 function footing(x:number,z:number){
   return groundHeight(x,z)+.225*THREE.MathUtils.smoothstep(2.5-Math.hypot(x,z),0,.45);
 }
 const figures = new Map<number, Figure>();
+/** What this player's figure wears and carries, in the short form the others are told. */
+let gearCode = '';
 let myId = 0;
 const me = { x: 0, z: 9, ry: Math.PI, moving: false };
 /** The player's own jump: height above the ground and upward speed. */
@@ -274,6 +278,8 @@ function showGear(): void {
   const elf = figures.get(myId)?.elf;
   const carried = ITEMS[worn.weapon ?? '']?.carried ?? null;
   const shield = ITEMS[worn.offhand ?? '']?.carried === 'shield';
+  // The same, as one short line for the other players' games.
+  gearCode = [garb.tunic ?? '', garb.boots ?? '', garb.wraps ?? '', carried ?? '', shield ? '1' : '', worn.charm ?? ''].join('|');
   elf?.charm(worn.charm);
   elf?.dress(garb);
   elf?.wield(carried, shield);
@@ -314,6 +320,14 @@ function onState(players: PlayerState[]): void {
       }
     }
     figure.target = p;
+    // Someone else changed what they wear: their figure changes with it.
+    if (p.id !== myId && p.gear !== undefined && p.gear !== figure.gear) {
+      figure.gear = p.gear;
+      const [tunic, boots, wraps, weapon, shield, charm] = p.gear.split('|');
+      figure.elf.dress({ tunic: tunic || undefined, boots: boots || undefined, wraps: wraps || undefined });
+      figure.elf.wield((weapon || null) as Carried | null, shield === '1');
+      figure.elf.charm(charm || undefined);
+    }
   }
   for (const [id, figure] of figures) {
     if (seen.has(id)) continue;
@@ -604,9 +618,9 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         const questLog = log;
-        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, toast: showToast, sound: () => audio.questStep(), note: (ware) => void questLog.note(ware, `${ware}-${Date.now()}-${noted++}`) });
+        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware) => void questLog.note(ware, `${ware}-${Date.now()}-${noted++}`) });
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
-        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', calling: editor.look.calling, wakeSpot: () => wakeSpot(zone), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt) });
+        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', calling: editor.look.calling, wakeSpot: () => wakeSpot(zone), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), cue: (kind) => audio.cue(kind) });
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
         panels = buildPanels({
@@ -975,7 +989,7 @@ renderer.setAnimationLoop(() => {
     sinceSend += dt;
     if (sinceSend >= 1 / SNAPSHOT_HZ) {
       sinceSend = 0;
-      net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry, moving: me.moving, y: air.y, hp: combat ? combat.vitals.health / combat.vitals.most : 1, level: log?.level ?? 1 });
+      net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry, moving: me.moving, y: air.y, hp: combat ? combat.vitals.health / combat.vitals.most : 1, level: log?.level ?? 1, gear: gearCode });
     }
   } else {
     view.yaw += dt * 0.06;

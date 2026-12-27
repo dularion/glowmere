@@ -29,6 +29,8 @@ export interface PlayerState {
   level: number;
   /** The party the player belongs to; 0 while they play on their own. Parties are formed by invitation. */
   party: number;
+  /** What the figure wears and carries, for the others to see: see `gearCode` in the client. */
+  gear?: string;
 }
 
 export type ClientMessage =
@@ -41,7 +43,7 @@ export type ClientMessage =
   | { t: 'leave' }
   /** Handing one thing from the bag to another player. `back` marks a thing that comes back because their bag was full. */
   | { t: 'give'; to: number; item: string; back?: boolean }
-  | { t: 'move'; x: number; z: number; ry: number; moving: boolean; y: number; hp: number; level: number }
+  | { t: 'move'; x: number; z: number; ry: number; moving: boolean; y: number; hp: number; level: number; gear?: string }
   /** One step of a quest done (a thing picked up, a creature driven off), told to the others so it counts for them too. */
   | { t: 'step'; ware: string; id: string }
   /** A quest taken from its giver, told to the others so they have it too. */
@@ -96,6 +98,9 @@ export function clampToWorld(x: number, z: number): [number, number] {
   if (d <= zone.r) return [x, z];
   return [zone.x + ((x - zone.x) / d) * zone.r, zone.z + ((z - zone.z) / d) * zone.r];
 }
+
+/** What a figure wears, as one short line: six fields joined by `|`. Only these characters may appear in it. */
+export const isGear = (value: unknown): value is string => typeof value === 'string' && value.length <= 96 && /^[#a-z0-9|-]*$/.test(value);
 
 export const choices = {
   // What the character is: it decides the skills. Characters made before there was a choice are mages.

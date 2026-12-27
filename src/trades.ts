@@ -101,8 +101,8 @@ export interface TradesHost {
   toast(text: string): void;
   /** Tells the quests that something was gathered or made. */
   note(ware: string): void;
-  /** The sound of something made or gathered. */
-  sound(): void;
+  /** The sound of something learned, made or gathered in a trade. */
+  sound(trade?: TradeId): void;
 }
 
 export interface Trades {
@@ -155,7 +155,7 @@ export function buildTrades(host: TradesHost): Trades {
       for (const [item, count] of Object.entries(recipe.needs)) for (let i = 0; i < count; i++) bag.add(item);
       return host.toast('Your bag is full. Make room first.');
     }
-    host.sound();
+    host.sound(recipe.trade);
     host.note(`made:${recipe.makes}`);
     if (recipe.trade === 'cooking') host.note('cooked');
     practise(recipe.trade, recipe.skill);
@@ -229,7 +229,7 @@ export function buildTrades(host: TradesHost): Trades {
         host.toast('Your bag is full. Make room first.');
         return false;
       }
-      host.sound();
+      host.sound(node.trade);
       host.toast(`+1 ${ITEMS[item].name}`);
       host.note(`got:${item}`);
       if (node.trade === 'fishing') host.note('caught');
