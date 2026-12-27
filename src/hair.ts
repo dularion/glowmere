@@ -36,7 +36,8 @@ export function hairstyle(head:T.Group,l:Look){
   map.needsUpdate=true;
   const color=new T.Color(choices.hair[l.hair]).multiplyScalar(1.94).lerp(new T.Color('#acb9e8'),.026);
   const material=new T.MeshStandardMaterial({color,map,roughness:.53,side:T.DoubleSide});
-  const style=l.style, loose=style===0||style===3;
+  // Mane and war braids hang loose like the riverfall; the topknot is swept up like the high knot.
+  const style=l.style, loose=style===0||style===3||style===6||style===7;
   const tail=new T.Group();
   tail.position.set(0,.077,-.126);
   head.add(tail);
@@ -101,17 +102,19 @@ export function hairstyle(head:T.Group,l:Look){
       -.003+dir.z*(dir.z<0?(loose?.155:.171):.16)*volume);
   });
   if(loose){
-    const long=style===0;
+    const long=style===0||style===6;
+    // A mane is fuller across the back.
+    const full=style===6?1.18:1;
     ends.fall([[0,.178,-.042,.059,.03],[0,.106,-.098,.141,.064],
-      [0,-.016,-.109,.162,.065],[0,-.124,-.124,.172,.074],
-      [0,long?-.35:-.201,long?-.21:-.16,.19,.052],
-      [0,long?-.643:-.25,long?-.231:-.17,.202,.04],
+      [0,-.016,-.109,.162*full,.065],[0,-.124,-.124,.172*full,.074*full],
+      [0,long?-.35:-.201,long?-.21:-.16,.19*full,.052*full],
+      [0,long?-.643:-.25,long?-.231:-.17,.202*full,.04],
       [0,long?-.96:-.306,long?-.181:-.161,.126,.002]],long?.168:.054,2);
   }
   for(const s of [-1,1]){
     if(loose||style===2){
-      const end=style===0?-.371:style===3?-.236:s<0?-.127:-.176;
-      const curl=style===0?.178:style===3?.118:.071;
+      const end=style===0?-.371:style===3||style===7?-.236:style===6?-.2:s<0?-.127:-.176;
+      const curl=style===0?.178:style===3||style===7?.118:style===6?.05:.071;
       cap.fall([[s*.008,.183,.026,.057,.015,s*1.39],
         [s*.071,.175,.064,.08,.032,s*1.06],
         [s*.135,.103,.057,.086,.029,s*1.22],
@@ -128,19 +131,49 @@ export function hairstyle(head:T.Group,l:Look){
         [s*.136,.049,.051,.039,.014,s*1.2],[s*.14,-.014,.042,.026,.009,s*1.31],
         [s*.121,-.081,.054,.003,.001,s*1.2]],.012,.29);
     }
+    if(style===7){
+      // Two bound braids hang down in front of the shoulders.
+      cap.fall([[s*.118,.06,.04,.026,.02],[s*.146,-.04,.07,.03,.026],
+        [s*.15,-.17,.1,.028,.026],[s*.148,-.3,.115,.026,.024],
+        [s*.146,-.42,.118,.022,.02],[s*.146,-.5,.115,.01,.002]],.03,.5);
+    }
     if(style===4){
       ends.fall([[s*.087,.054,-.111,.036,.019],[s*.139,.053,-.165,.056,.055],
         [s*.194,-.062,-.197,.072,.062],[s*.205,-.29,-.231,.059,.047],
         [s*.232,-.57,-.211,.035,.002]],.095);
     }
   }
-  if(style===1){
+  if(style===1||style===8){
     cap.fall([[0,.277,-.089,.001,.001],[0,.259,-.096,.07,.061],
       [0,.205,-.103,.091,.084],[0,.147,-.103,.073,.065],[0,.112,-.096,.022,.021]],0);
   }else if(style===5){
     ends.fall([[0,.119,-.108,.04,.027],[0,.153,-.18,.082,.062],
       [0,.054,-.23,.094,.063],[0,-.207,-.265,.088,.046],
       [0,-.431,-.294,.076,.034],[0,-.656,-.264,.045,.002]],.099);
+  }
+  if(style===8){
+    // Under the knot the rest hangs down the back to the shoulders.
+    ends.fall([[0,.02,-.135,.11,.045],[0,-.09,-.15,.135,.05],
+      [0,-.23,-.165,.13,.04],[0,-.36,-.16,.08,.002]],.08,2);
+  }
+  // A man's beard is one sheet of hair that follows the jaw from ear to ear and hangs from it: short at the
+  // ears, longest under the chin, a little way off the skin, drawn in to a point where it is long.
+  if(l.body===1&&l.beard){
+    const b=l.beard, reach=[0,.035,.07,.21,.035][b], point=[0,.25,.3,.8,.25][b];
+    cap.patch(56,10,1.5,(u,t)=>{
+      const turn=(u-.5)*3, front=Math.cos(turn), away=Math.abs(turn);
+      const top=-.112+.1*smooth(away,.45,1.5);
+      const hang=(.022+reach*Math.max(front,0)**1.6)*t;
+      const narrow=1-point*t*t*smooth(front,.2,1);
+      const puff=.012*Math.sin(Math.PI*Math.min(t*1.3,1))+.004;
+      return new T.Vector3((.116+puff)*Math.sin(turn)*narrow,top-hang,
+        .018+(.11+puff)*front*narrow-.035*t*t*(1-smooth(front,.6,1)));
+    });
+    // The braided one hangs on from the chin as one bound plait.
+    if(b===4)cap.fall([[0,-.145,.126,.022,.018],[0,-.2,.122,.02,.018],
+      [0,-.27,.118,.018,.016],[0,-.33,.114,.008,.002]],.012,.5);
+    if(b>=2)for(const s of [-1,1])cap.fall([[s*.004,-.064,.139,.012,.007,s*1.5],[s*.032,-.07,.132,.014,.007,s*1.3],
+      [s*.062,-.092,.116,.005,.002,s*1.1]],.004,.2);
   }
   cap.finish();
   ends.finish();

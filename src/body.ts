@@ -24,26 +24,28 @@ function sculpt(body:number,head:T.Group){
     // Flare the lats above the belt. The arm has a separate deltoid,
     // biceps and forearm profile with a smaller radius at the elbow.
     const w=body
-      ?.126+.086*smooth(y,.055,.302)+.054*smooth(y,.302,.39)+.02*(1-smooth(y,-.065,.07))
+      ?.14+.086*smooth(y,.06,.3)+.05*smooth(y,.302,.39)+.006*(1-smooth(y,-.065,.07))
       :.112+.045*smooth(y,.106,.286)+.077*smooth(y,.305,.382)+.056*(1-smooth(y,-.045,.098));
-    const d=body?.099+.043*smooth(y,.1,.3)+.018*(1-smooth(y,-.055,.087))
+    const d=body?.1+.056*smooth(y,.1,.3)+.008*(1-smooth(y,-.055,.087))
       :.094+.024*smooth(y,.1,.29)+.052*(1-smooth(y,-.063,.108));
-    const armX=armLine(y)+(body?.012*bulge(.22,.09):0);
+    const armX=armLine(y)+(body?.012*bulge(.235,.09):0);
     const armR=body
-      ?.045+.051*smooth(y,.257,.337)+.025*bulge(.205,.08)+.022*bulge(-.019,.077)-.01*(1-smooth(y,-.19,-.043))
+      // A round shoulder muscle, widest below the joint, an upper arm that swells and a strong forearm.
+      ?.046+.022*smooth(y,.24,.33)+.031*bulge(.235,.085)+.016*bulge(.11,.06)+.024*bulge(-.019,.077)-.01*(1-smooth(y,-.19,-.043))
       :.037+.014*smooth(y,.121,.254)+.009*smooth(y,.283,.36)+.006*bulge(-.015,.055)-.009*(1-smooth(y,-.19,-.046));
     for(let i=0;i<n;i++){
       const x=Math.abs(size*(2*i/n-1));
-      const shoulder=body?.454-.034*smooth(x,.03,.212)-.024*smooth(x,.21,.286)
+      // The muscle from neck to shoulder slopes down from high on the neck.
+      const shoulder=body?.478-.062*smooth(x,.04,.2)-.026*smooth(x,.2,.286)
         :.439-.021*smooth(x,.037,.225)-.024*smooth(x,.18,.27);
-      const contour=body?.032*Math.exp(-(((x-.096)/.092)**2+((y-.309)/.084)**4))
+      const contour=body?.046*Math.exp(-(((x-.096)/.092)**2+((y-.309)/.084)**4))
         :.069*Math.exp(-(((x-.075)/.075)**2+Math.abs((y-.296)/.069)**2.45));
       for(let k=0;k<n;k++){
         const z=size*(2*k/n-1);
         const trunk=Math.hypot(x*d/w,z-contour*.77)-d-contour*.23;
         const blade=.029*smooth(y,.275,.446)*smooth(-z,.018,.104);
         const torso=-blend(-trunk-blade,-Math.max(y-shoulder,-.131-y),.078);
-        const neck=Math.hypot(x*.88,z,Math.max(0,.39-y,y-.518))-(body?.065:.049);
+        const neck=Math.hypot(x*.88,z,Math.max(0,.39-y,y-.518))-(body?.075:.049);
         const arm=Math.hypot(x-armX,z*.89,Math.max(0,y-(body?.322:.349),-.186-y))-armR;
         // Continue the wrist into the palm in the same bind pose. Both are
         // weighted to the forearm, so no separate joint seam appears on flexion.
@@ -51,10 +53,10 @@ function sculpt(body:number,head:T.Group){
         const palm=Math.hypot(x-armX,(z-.012)*.79,Math.max(0,y+.186,-.192-y))-(body?.021:.017);
         const sleeve=blend(arm,palm,.017);
         const legX=.0882/(body?1.02:.84);
-        const radius=.039+.051*smooth(y,-.557,-.165)
+        const radius=.039+(body?.062:.051)*smooth(y,-.557,-.165)
           +.013*Math.exp(-((y+.55)**2)/.006)
           +.027*Math.exp(-((y+.735)**2)/.019);
-        let leg=Math.hypot((x-legX)*(body?1.08:.95),z+.013*Math.exp(-((y+.73)**2)/.014),Math.max(0,y+.105,-1.063-y))-radius;
+        let leg=Math.hypot((x-legX)*(body?1:.95),z+.013*Math.exp(-((y+.73)**2)/.014),Math.max(0,y+.105,-1.063-y))-radius;
         if(y<-.975 && z>-.104 && z<.24){
           // Heel, instep, ball and toe tips share the calf's isosurface.
           const dx=(x-legX)*(body?1.02:.84);
@@ -274,6 +276,13 @@ export function bodyMap(l:Look,garb:Garb={}){
         c.multiplyScalar(1+.22*pec-.31*soft((x-.093)/.086,(y-.243-.35*x*x)/.015)
           -.22*soft(x/.012,(y-.253)/.145)+.16*core*Math.cos(102*y-.6)
           -.16*soft((x-.064-.21*y)/.014,(y-.17)/.095));
+        // The arm's muscles, painted where the sculpture swells: the shoulder cap with the notch under it, the
+        // upper arm, the crease of the elbow and the forearm.
+        const onArm=soft((x-.274)/.06,0);
+        c.multiplyScalar(1+onArm*(.15*soft((x-.274)/.05,(y-.26)/.06)
+          -.27*soft((y-.168-.8*Math.abs(x-.272))/.013,0)
+          +.14*soft((x-.262)/.028,(y-.1)/.055)-.1*soft((x-.292)/.012,(y-.1)/.07)
+          -.18*soft(0,(y-.012)/.012)+.09*soft((x-.282)/.03,(y+.075)/.06)));
       }
     }
     const grain=.019*Math.sin(i*12.23+j*31.4)*Math.cos(i*23.4-j*9.6);

@@ -8,7 +8,7 @@ import { MarchingCubes } from 'three/addons/objects/MarchingCubes.js';
  * Hand space, in metres: the wrist is at the origin, the fingers point down (-y), the palm faces -x
  * and the thumb sits on the +z side.
  */
-export type HandPose = 'rest' | 'cast';
+export type HandPose = 'rest' | 'cast' | 'grip';
 
 type Point = [number, number, number];
 
@@ -36,24 +36,31 @@ const FINGERS = [
   { z: -0.0222, length: 0.049, radius: 0.0075 },
 ];
 
-/** The bones of the hand in a pose: relaxed fingers curl towards the palm, a casting hand opens and spreads. */
+/**
+ * The bones of the hand in a pose: relaxed fingers curl towards the palm, each a little more than the one before;
+ * a casting hand opens and spreads; a gripping hand closes into a fist around whatever it holds.
+ */
 function chains(pose: HandPose): Chain[] {
-  const curl = pose === 'rest' ? [0.16, 0.42, 0.72] : [-0.1, -0.04, 0.05];
-  const spread = pose === 'rest' ? 0.035 : 0.2;
+  const curl = pose === 'grip' ? [1.05, 2.3, 3.2] : pose === 'rest' ? [0.3, 0.72, 1.05] : [-0.1, -0.04, 0.05];
+  const spread = pose === 'grip' ? 0 : pose === 'rest' ? 0.075 : 0.2;
   const list: Chain[] = FINGERS.map((finger, i) => {
     const points: Point[] = [[0.001, KNUCKLES, finger.z]];
     const lean = (1.5 - i) * spread;
     [0.45, 0.31, 0.24].forEach((share, k) => {
       const [x, y, z] = points[k];
       const step = finger.length * share;
-      points.push([x - Math.sin(curl[k]) * step, y - Math.cos(curl[k]) * Math.cos(lean) * step, z + Math.sin(lean) * step]);
+      // The little finger curls furthest in a hand that hangs.
+      const bend = curl[k] * (pose === 'rest' ? 0.82 + 0.14 * i : 1);
+      points.push([x - Math.sin(bend) * step, y - Math.cos(bend) * Math.cos(lean) * step, z + Math.sin(lean) * step]);
     });
     return { points, radii: [finger.radius, finger.radius * 0.94, finger.radius * 0.86, finger.radius * 0.74] };
   });
   const thumb: Point[] =
-    pose === 'rest'
-      ? [[-0.002, -0.012, 0.022], [-0.011, -0.034, 0.041], [-0.018, -0.053, 0.049], [-0.023, -0.066, 0.05]]
-      : [[-0.002, -0.012, 0.022], [-0.006, -0.03, 0.048], [-0.007, -0.043, 0.064], [-0.006, -0.052, 0.076]];
+    pose === 'grip'
+      ? [[-0.002, -0.012, 0.022], [-0.016, -0.034, 0.034], [-0.03, -0.05, 0.026], [-0.036, -0.06, 0.01]]
+      : pose === 'rest'
+        ? [[-0.002, -0.012, 0.022], [-0.012, -0.034, 0.04], [-0.02, -0.052, 0.047], [-0.027, -0.064, 0.046]]
+        : [[-0.002, -0.012, 0.022], [-0.006, -0.03, 0.048], [-0.007, -0.043, 0.064], [-0.006, -0.052, 0.076]];
   list.push({ points: thumb, radii: [0.0112, 0.0096, 0.008, 0.0066] });
   return list;
 }
@@ -123,14 +130,14 @@ export function handGeometry(pose: HandPose): T.BufferGeometry {
 
 export interface Hand {
   group: T.Group;
-  /** Opens the hand for casting, or lets it hang relaxed again. */
+  /** Opens the hand for casting, closes it around a grip, or lets it hang relaxed again. */
   setPose(pose: HandPose): void;
 }
 
 /** A hand ready to hang on a wrist joint: both poses are there, one of them visible. */
 export function createHand(skin: T.Material): Hand {
   const group = new T.Group();
-  const meshes = (['rest', 'cast'] as HandPose[]).map((pose) => {
+  const meshes = (['rest', 'cast', 'grip'] as HandPose[]).map((pose) => {
     const mesh = new T.Mesh(handGeometry(pose), skin);
     mesh.castShadow = true;
     mesh.visible = pose === 'rest';

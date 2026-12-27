@@ -117,6 +117,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
 
   // Equipment uses the animated grip and waist, regardless of body type.
   const grip=joint(limbs[1].mount,-.022,-.278,.036);
+  let gripping=false;
   const belt=joint(hips,0,.048,0);
   // A worn charm: a thin cord round the neck and a pendant on the breastbone. It hangs on the chest,
   // so it breathes and leans with it; the chest's widening is taken out again so the cord stays round.
@@ -227,7 +228,8 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       strikeLeft=STRIKE;
     },
     hands(pose:HandPose){
-      for(const palm of palms)palm.setPose(pose);
+      // The hand that holds a weapon stays closed around it when it is not casting.
+      palms.forEach((palm,i)=>palm.setPose(pose==='rest'&&gripping&&i===1?'grip':pose));
     },
     /** Shows what is worn in the hands: a staff planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
     wield(kind:Carried|null,shield=false){
@@ -248,7 +250,9 @@ export function ranger(l: Look, showcase=false, startAt=0) {
           const made=new T.Group();
           made.add(...parts);
           made.scale.set(1/limbs[1].mount.scale.x,1/limbs[1].mount.scale.y,1/limbs[1].mount.scale.z);
-          made.rotation.x=-.5;
+          // Held in the fist, across the palm: the length points forward and down from the hanging arm.
+          made.rotation.x=-1.15;
+          made.position.set(-.012,.03,-.03);
           grip.add(made);
           return made;
         };
@@ -271,6 +275,8 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       carried.slung.visible=kind==='bow';
       for(const [name,shape] of Object.entries(carried.hand)) shape.visible=name===kind;
       carried.guard.visible=shield;
+      gripping=!!kind&&kind in carried.hand;
+      palms[1].setPose(gripping?'grip':'rest');
       staff=kind==='staff'?carried.pole:undefined;
     },
     holdStaff(prop:T.Group){

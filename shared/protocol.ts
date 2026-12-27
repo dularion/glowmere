@@ -163,7 +163,8 @@ export const choices = {
   gaze: ['Amber','Ice','Pearl'],
   mark:['None','Thorn','Wing','Flame','Rain','Ivy'],
   dye:['#bc1237','#83af27','#288050','#184540','#583887','#a02778','#f2f0ea'],
-  style: ['Riverfall','High knot','Windswept','Bob','Twins','Ponytail'],
+  style: ['Riverfall','High knot','Windswept','Bob','Twins','Ponytail','Mane','War braids','Topknot'],
+  beard: ['None','Short','Full','Long','Braided'],
   // Glowmere's own elves: birch-pale to bark-brown, then very soft fantasy tones (moss, lilac, rose, mist).
   skin: ['#f3e6d4','#f0c4a0','#cc8b6a','#b99a6a','#975c46','#57353c','#b7c4ae','#d8cbe4','#f0d3da','#cdd8e4'],
   hair: ['#e9e3fa','#202038','#075c71','#903838','#e2ad58','#684796','#374cb0','#159c66','#ac5831'],
@@ -171,7 +172,7 @@ export const choices = {
 } as const;
 export type Look = Record<keyof typeof choices,number>;
 export function cleanLook(raw: unknown): Look {
-  const look = {calling:0,body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,skin:0,hair:0,tunic:0};
+  const look = {calling:0,body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,beard:0,skin:0,hair:0,tunic:0};
   for(const key of Object.keys(look) as (keyof Look)[]) {
     const n = (raw as Partial<Look> | null)?.[key];
     if(typeof n==='number' && Number.isInteger(n) && n>=0 && n<choices[key].length) look[key]=n;

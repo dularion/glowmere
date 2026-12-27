@@ -6,9 +6,9 @@ import type { NpcId } from './quests.ts';
 
 // Presets refer to the creator's actual options, so reordering swatches won't
 // change a villager's identity. Only the player protocol needs numeric indices.
-type Preset = { [K in Exclude<keyof Look, 'calling'>]: (typeof choices)[K][number] };
-function preset(values: Preset): Look {
-  const look = { calling: 0 } as Look;
+type Preset = { [K in Exclude<keyof Look, 'calling' | 'beard'>]: (typeof choices)[K][number] };
+function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None'): Look {
+  const look = { calling: 0, beard: choices.beard.indexOf(beard) } as Look;
   for (const key of Object.keys(values) as (keyof Preset)[]) {
     const options: readonly string[] = choices[key];
     look[key] = options.indexOf(values[key]);
@@ -25,7 +25,7 @@ export const villagers = {
   tavik: {
     height: 1.08, offset: 2.2,
     look: preset({body:'Male', style:'High knot', hair:'#e9e3fa', skin:'#975c46',
-      gaze:'Ice', mark:'Rain', dye:'#184540', outfit:'Robe', tunic:'#84572b'}),
+      gaze:'Ice', mark:'Rain', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full'),
   },
   odra: {
     height: .98, offset: 3.5,
@@ -45,7 +45,16 @@ function lookFor(id:string){
   for(const letter of id) seed=(seed*31+letter.charCodeAt(0))%2147483647;
   const rand=()=>((seed=(seed*16807+11)%2147483647)%1000)/1000;
   const look={} as Look;
-  for(const key of Object.keys(choices) as (keyof Look)[]) look[key]=Math.floor(rand()*choices[key].length);
+  // The first six hairstyles are drawn as they always were, and the beard takes no turn in the draw, so that
+  // everyone keeps the face they had before the men's styles and beards came.
+  const first=seed;
+  for(const key of Object.keys(choices) as (keyof Look)[]){
+    if(key==='beard')continue;
+    look[key]=Math.floor(rand()*(key==='style'?6:choices[key].length));
+  }
+  // Most men wear a beard, and every third one of the men's hairstyles.
+  look.beard=look.body?first%5:0;
+  if(look.body&&first%3===0)look.style=6+(first>>3)%3;
   // Townsfolk are dressed: the robe, not the bathing outfit.
   look.outfit=0;
   return {height:.96+rand()*.16, offset:rand()*9, look};

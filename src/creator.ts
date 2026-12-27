@@ -30,11 +30,12 @@ export function creator(scene:T.Scene){
       if(o instanceof T.Mesh){o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose();}
     });
   }
-  const labels={calling:'Calling',body:'Elf',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
+  const labels={calling:'Calling',body:'Elf',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',beard:'Beard',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
   for(const key of Object.keys(labels) as (keyof typeof labels)[]){
     const row=document.createElement('fieldset');
     row.dataset.option=key;
     if(key==='dye') row.hidden=!look.mark;
+    if(key==='beard') row.hidden=!look.body;
     row.innerHTML='<legend>'+tr(labels[key])+'</legend>';
     choices[key].forEach((value,i)=>{
       const b=document.createElement('button');
@@ -63,13 +64,20 @@ export function creator(scene:T.Scene){
           return;
         }
         if(key==='body'){
+          // Beards are for the men: the row comes and goes with them, and a woman never keeps one.
+          const beards=document.querySelector<HTMLElement>('[data-option=beard]')!;
+          beards.hidden=!i;
+          if(!i){
+            look.beard=0;
+            beards.querySelectorAll('button').forEach((one,at)=>one.setAttribute('aria-pressed',String(at===0)));
+          }
           const swim=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:last-of-type')!;
           swim.textContent=tr(i?'Trunks':choices.outfit[1]);
           const first=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:first-of-type')!;
           first.textContent=tr(i?'Vest':choices.outfit[0]);
         }
         if(key==='mark') document.querySelector<HTMLElement>('[data-option=dye]')!.hidden=!i;
-        if(key==='mark'||key==='gaze'||key==='dye'||key==='style'||key==='hair'){
+        if(key==='mark'||key==='gaze'||key==='dye'||key==='style'||key==='beard'||key==='hair'){
           closeUp=true;
           portrait.textContent=tr('Full body');
           portrait.setAttribute('aria-pressed','true');
