@@ -22,22 +22,49 @@ export interface Skill {
   /** Lowest and highest amount at level 1: damage, or health given back by a mending skill. */
   power: [number, number];
   mends?: boolean;
+  /** The calling it belongs to, as its place in `choices.calling`. Without one, anybody can use it. */
+  cls?: number;
+  /** What it does beyond damage or mending. */
+  effect?: 'taunt' | 'stun' | 'slow' | 'whirl' | 'vanish' | 'poison' | 'bless' | 'backstab' | 'guard' | 'party' | 'friend';
+  /** One line for the spellbook that says so. */
+  does?: string;
   /** A weapon that has to be worn for it; the skill is on the bar only while it is. */
   needs?: string;
   colour: string;
 }
 
 export const SKILLS: Skill[] = [
-  { id: 'lash', key: '1', name: 'Thorn Lash', range: 3.2, cast: 0, cooldown: 0, level: 1, power: [10, 14], colour: '#b6e06a' },
-  { id: 'bolt', key: '2', name: 'Glimmer Bolt', range: 22, cast: 1.5, cooldown: 0, level: 2, power: [18, 24], colour: '#8ff5e4' },
-  { id: 'flare', key: '3', name: 'Dusk Flare', range: 18, cast: 2.5, cooldown: 10, level: 3, power: [40, 48], colour: '#ffb347' },
-  { id: 'mend', key: '4', name: 'Mend', range: 0, cast: 2, cooldown: 15, level: 4, power: [20, 25], mends: true, colour: '#ffe9a8' },
+  // The mage: thorn, light, fire and ice from afar, and a little mending.
+  { id: 'lash', key: '1', name: 'Thorn Lash', range: 3.2, cast: 0, cooldown: 0, level: 1, power: [10, 14], cls: 0, colour: '#b6e06a' },
+  { id: 'bolt', key: '2', name: 'Glimmer Bolt', range: 22, cast: 1.5, cooldown: 0, level: 2, power: [18, 24], cls: 0, colour: '#8ff5e4' },
+  { id: 'flare', key: '3', name: 'Dusk Flare', range: 18, cast: 2.5, cooldown: 10, level: 3, power: [40, 48], cls: 0, colour: '#ffb347' },
+  { id: 'mend', key: '4', name: 'Mend', range: 0, cast: 2, cooldown: 15, level: 4, power: [20, 25], mends: true, cls: 0, colour: '#ffe9a8' },
+  { id: 'frost', key: '6', name: 'Frost Shard', range: 20, cast: 1.2, cooldown: 8, level: 6, power: [26, 32], cls: 0, effect: 'slow', does: 'Slows the creature for 5 seconds.', colour: '#9fd8ff' },
+  // The warrior: close blows, a hide like oak, and the trick of making everything attack them instead of their friends.
+  { id: 'cleave', key: '1', name: 'Cleave', range: 3.4, cast: 0, cooldown: 0, level: 1, power: [13, 17], cls: 1, colour: '#e8e2d0' },
+  { id: 'bash', key: '2', name: 'Shield Bash', range: 3.4, cast: 0, cooldown: 8, level: 2, power: [20, 26], cls: 1, effect: 'stun', does: 'Stuns the creature for a moment.', colour: '#ffe27a' },
+  { id: 'taunt', key: '3', name: 'Taunt', range: 0, cast: 0, cooldown: 12, level: 3, power: [0, 0], cls: 1, effect: 'taunt', does: 'Every creature within 14 m attacks you for 6 seconds.', colour: '#ff7a4a' },
+  { id: 'whirl', key: '4', name: 'Whirlwind', range: 3.4, cast: 0, cooldown: 10, level: 4, power: [22, 28], cls: 1, effect: 'whirl', does: 'Strikes every creature within 4 m.', colour: '#e8e2d0' },
+  { id: 'guard', key: '6', name: 'Shield Wall', range: 0, cast: 0, cooldown: 20, level: 6, power: [0, 0], cls: 1, effect: 'guard', does: 'For 6 seconds you take far less damage.', colour: '#c8d8ff' },
+  // The priest: a little wrath and a great deal of mending, for themselves and for their party.
+  { id: 'smite', key: '1', name: 'Smite', range: 20, cast: 1.2, cooldown: 0, level: 1, power: [13, 17], cls: 2, colour: '#ffe9a8' },
+  { id: 'heal', key: '2', name: 'Heal', range: 0, cast: 1.5, cooldown: 4, level: 2, power: [34, 42], mends: true, cls: 2, effect: 'friend', does: 'Mends whoever in your party needs it most, or yourself.', colour: '#ffe9a8' },
+  { id: 'circle', key: '3', name: 'Circle of Light', range: 0, cast: 2, cooldown: 14, level: 3, power: [26, 32], mends: true, cls: 2, effect: 'party', does: 'Mends you and everyone of your party within 18 m.', colour: '#fff3c8' },
+  { id: 'bless', key: '4', name: 'Blessing', range: 0, cast: 0, cooldown: 45, level: 4, power: [0, 0], cls: 2, effect: 'bless', does: 'You and your party nearby strike 20% harder for a minute.', colour: '#ffd27a' },
+  { id: 'radiance', key: '6', name: 'Radiance', range: 3.6, cast: 0, cooldown: 8, level: 6, power: [18, 24], cls: 2, effect: 'whirl', does: 'Burns every creature within 4 m.', colour: '#fff3c8' },
+  // The rogue: quick blades, best from behind, and a way of not being there.
+  { id: 'stab', key: '1', name: 'Stab', range: 3.0, cast: 0, cooldown: 0, level: 1, power: [12, 16], cls: 3, colour: '#d8e2e8' },
+  { id: 'backstab', key: '2', name: 'Backstab', range: 3.0, cast: 0, cooldown: 6, level: 2, power: [26, 32], cls: 3, effect: 'backstab', does: 'Twice as hard against a creature that is not after you.', colour: '#ff8a8a' },
+  { id: 'vanish', key: '3', name: 'Vanish', range: 0, cast: 0, cooldown: 20, level: 3, power: [0, 0], cls: 3, effect: 'vanish', does: 'For 8 seconds no creature sees you. Your next blow strikes twice as hard.', colour: '#aab4bc' },
+  { id: 'poison', key: '4', name: 'Poisoned Blade', range: 3.0, cast: 0, cooldown: 12, level: 4, power: [10, 14], cls: 3, effect: 'poison', does: 'The wound goes on hurting for 6 seconds.', colour: '#b6e06a' },
+  { id: 'flurry', key: '6', name: 'Flurry', range: 3.0, cast: 0, cooldown: 9, level: 6, power: [36, 44], cls: 3, colour: '#d8e2e8' },
+  // For anybody who wears a bow.
   { id: 'arrow', key: '5', name: 'Leaf Arrow', range: 20, cast: 0.6, cooldown: 3, level: 1, power: [14, 19], needs: 'reed-bow', colour: '#c8ff9a' },
 ];
 
 /** A skill's reach, casting time and waiting time, as short words for the bar and the spellbook. */
 function factsOf(skill: Skill): string[] {
-  return [skill.mends ? 'yourself' : `${skill.range < 5 ? 'close' : `${skill.range} m`}`, skill.cast ? `${skill.cast} s cast` : 'instant', skill.cooldown ? `${skill.cooldown} s wait` : 'no wait'];
+  return [skill.mends || skill.range === 0 ? 'yourself' : `${skill.range < 5 ? 'close' : `${skill.range} m`}`, skill.cast ? `${skill.cast} s cast` : 'instant', skill.cooldown ? `${skill.cooldown} s wait` : 'no wait'];
 }
 
 /** How many places the skill bar has; the ones without a skill stay empty. */
@@ -61,10 +88,10 @@ const maxHealth = (level: number): number => 100 + (level - 1) * 20;
 const might = (level: number): number => 1 + (level - 1) * 0.1;
 
 /** What a new level brings: lines for the level-up panel, and the skills that are learned with it. */
-export function levelNews(level: number): { lines: string[]; skills: Skill[] } {
+export function levelNews(level: number, calling: number): { lines: string[]; skills: Skill[] } {
   return {
     lines: [`Health +20 (now ${maxHealth(level)})`, 'Damage and mending +10%'],
-    skills: SKILLS.filter((skill) => skill.level === level && !skill.needs),
+    skills: SKILLS.filter((skill) => skill.level === level && !skill.needs && (skill.cls === undefined || skill.cls === calling)),
   };
 }
 
@@ -130,6 +157,12 @@ export interface Foe {
   heard: boolean;
   /** Who called it to themselves with a taunt, and for how many more seconds it obeys. */
   taunt: { by: number; left: number } | null;
+  /** Seconds it stands stunned, seconds it moves slowly, and the poison in it: whose, for how long, and how much each second. */
+  stun: number;
+  slow: number;
+  poison: { by: number; left: number; tick: number; amount: number } | null;
+  /** Whether its hide has been taken since it last fell. */
+  skinned: boolean;
 }
 
 /** A small health bar that floats over a creature: a dark frame with a red filling. */
@@ -256,6 +289,10 @@ export interface CombatHost {
   /** The player's own position; combat turns the player towards a target and moves them when they fall. */
   me: { x: number; z: number; ry: number; moving: boolean };
   name: string;
+  /** What the character is: mage, warrior, priest or rogue, as its place in `choices.calling`. */
+  calling: number;
+  /** Where the player wakes after being beaten. */
+  wakeSpot(): [number, number];
   toast(text: string): void;
   chime(): void;
   /** The small sound for something that did not work. */
@@ -276,7 +313,7 @@ export interface CombatHost {
   players(): { id: number; x: number; z: number; hp: number; party: number }[];
   myId(): number;
   /** To the other players: the creatures' state from the leading game, or a hit on one of them. */
-  send(message: { t: 'foes'; list: number[][] } | { t: 'hit'; foe: number; amount: number } | { t: 'act'; kind: string; foe?: number; skill?: string }): void;
+  send(message: { t: 'foes'; list: number[][] } | { t: 'hit'; foe: number; amount: number } | { t: 'act'; kind: string; foe?: number; skill?: string; amount?: number }): void;
   /** The rustle of taking what a fallen creature carried. */
   loot(): void;
   /** The player's figure makes the move that goes with a skill (a swing, a thrown spell, a loosed arrow) or flinches from a bite. */
@@ -284,6 +321,8 @@ export interface CombatHost {
   /** The player has been beaten and lies down; a little later they wake at the stone ring. */
   fallen(): void;
   woke(): void;
+  /** A fallen creature is being searched for the first time; `pelt` is what a skinner can take from it. */
+  searched(pelt: string): void;
 }
 
 export interface Combat {
@@ -300,6 +339,10 @@ export interface Combat {
   foesFrom(list: number[][]): void;
   /** Another player's spell or arrow, shown flying from where they stand to the creature. */
   shotFrom(x: number, z: number, foe: number, skill: string): void;
+  /** What another player's skill does beyond damage: a taunt, a stun, mending for the party, a blessing. */
+  actFrom(from: number, kind: string, foe: number | undefined, amount: number | undefined): void;
+  /** Whether no creature sees the player right now. */
+  readonly hidden: boolean;
   /** On the leading game: another player's hit on a creature. */
   hitFrom(foe: number, amount: number, from: number): void;
   /** Closes the bag of a searched creature. True when it was open. */
@@ -328,8 +371,17 @@ const between = ([low, high]: [number, number]): number => low + Math.random() *
 
 export function buildCombat(host: CombatHost): Combat {
   const { scene, log, bag, me } = host;
-  const most = (): number => maxHealth(log.level) + bag.bonus.health;
-  const strength = (): number => might(log.level) + bag.bonus.might;
+  const calling = host.calling;
+  /** The skills of this character's calling, and those open to anybody. */
+  const MINE = SKILLS.filter((skill) => skill.cls === undefined || skill.cls === calling);
+  // A warrior is far harder to bring down than anybody else.
+  const most = (): number => Math.round(maxHealth(log.level) * (calling === 1 ? 1.4 : 1)) + bag.bonus.health;
+  /** Seconds left of a blessing, of a shield wall and of being unseen; who else is unseen, on the leading game. */
+  let blessed = 0;
+  let guarded = 0;
+  let unseen = 0;
+  const veiled = new Map<number, number>();
+  const strength = (): number => might(log.level) + bag.bonus.might + (blessed > 0 ? 0.2 : 0);
   const foes: Foe[] = [];
   let seed = 7;
   const rand = (): number => ((seed = (seed * 16807) % 2147483647) % 1000) / 1000;
@@ -356,7 +408,7 @@ export function buildCombat(host: CombatHost): Combat {
       scene.add(glint);
       body.add(plate, bar, blobShadow(KINDS[camp.kind].shadow));
       scene.add(body);
-      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, health: KINDS[camp.kind].health, ...home, home, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: 0, tx: home.x, tz: home.z, beast, phase: rand() * 20, flinch: 0, heard: false, taunt: null });
+      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, health: KINDS[camp.kind].health, ...home, home, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: 0, tx: home.x, tz: home.z, beast, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false });
       // What only wakes for a quest starts out away.
       if (KINDS[camp.kind].wakes) {
         const sleeper = foes[foes.length - 1];
@@ -402,7 +454,7 @@ export function buildCombat(host: CombatHost): Combat {
   const knows = (skill: Skill): boolean => log.level >= skill.level && (!skill.needs || bag.worn.weapon === skill.needs);
   let known: Set<string> | null = null;
   let down = 0;
-  const buttons = SKILLS.map((skill) => {
+  const buttons = MINE.map((skill) => {
     const button = document.createElement('button');
     button.type = 'button';
     button.className = `skill skill-${skill.id}`;
@@ -445,7 +497,7 @@ export function buildCombat(host: CombatHost): Combat {
 
   function levelChanged(): void {
     // A skill that is not learned yet leaves its place empty. A newly learned one glows for a while.
-    const now = new Set(SKILLS.filter(knows).map((skill) => skill.id));
+    const now = new Set(MINE.filter(knows).map((skill) => skill.id));
     for (const { skill, button } of buttons) {
       button.hidden = !now.has(skill.id);
       if (known && now.has(skill.id) && !known.has(skill.id)) {
@@ -498,6 +550,7 @@ export function buildCombat(host: CombatHost): Combat {
     foe.mood = 'gone';
     foe.wait = KINDS[foe.kind].elite ? LYING_ELITE : LYING;
     foe.dying = DYING;
+    foe.skinned = false;
     foe.fading = 0;
     foe.lunge = 0;
     foe.body.rotation.x = 0;
@@ -587,6 +640,8 @@ export function buildCombat(host: CombatHost): Combat {
       float(tr('Miss'), me.x, groundHeight(me.x, me.z) + 2.3, me.z, '#d9e2e6');
       return;
     }
+    // A warrior's hide turns a quarter of every blow; a shield wall turns most of it.
+    amount = Math.max(Math.round(amount * (calling === 1 ? 0.75 : 1) * (guarded > 0 ? 0.35 : 1)), 1);
     health -= amount;
     host.hit(0.55);
     host.hurt();
@@ -596,20 +651,88 @@ export function buildCombat(host: CombatHost): Combat {
     drawFrames();
   }
 
+  /** Health given back, by oneself or by a priest of the party. */
+  function mendBy(amount: number): void {
+    health = Math.min(health + amount, most());
+    float(`+${Math.round(amount)}`, me.x, groundHeight(me.x, me.z) + 2.4, me.z, '#b6f5a8');
+    drawFrames();
+  }
+
+  /** What a skill does beyond damage or mending, whoever used it. What concerns creatures only counts on the leading game. */
+  function act(from: number, kind: string, index: number | undefined, amount: number | undefined): void {
+    const people = host.players();
+    const who = people.find((p) => p.id === from);
+    const own = people.find((p) => p.id === mine())?.party ?? 0;
+    const mate = from === mine() || (who !== undefined && own !== 0 && who.party === own && Math.hypot(who.x - me.x, who.z - me.z) < 20);
+    const foe = index === undefined ? undefined : foes[index];
+    if (kind === 'mendone' && index === mine() && mate && amount) mendBy(amount);
+    else if (kind === 'mendall' && mate && from !== mine() && amount) mendBy(amount);
+    else if (kind === 'bless' && mate) {
+      blessed = 60;
+      if (from !== mine()) host.toast('A blessing settles on you');
+    } else if (kind === 'hide') {
+      veiled.set(from, 8);
+      if (from === mine()) unseen = 8;
+      // Whatever was after them loses them and goes home.
+      if (leads()) for (const one of foes) if (one.prey === from && one.mood === 'angry') one.mood = 'homing';
+    } else if (kind === 'show') veiled.delete(from);
+    else if (!leads()) return;
+    else if (kind === 'taunt' && who) {
+      for (const one of foes) if (one.mood !== 'gone' && Math.hypot(one.x - who.x, one.z - who.z) < 14) one.taunt = { by: from, left: 6 };
+    } else if (kind === 'stun' && foe) foe.stun = 2.5;
+    else if (kind === 'slow' && foe) foe.slow = 5;
+    else if (kind === 'poison' && foe && amount) foe.poison = { by: from, left: 6, tick: 1, amount: amount * 0.5 };
+  }
+
   function release(skill: Skill): void {
     globalWait = GLOBAL_COOLDOWN;
     if (skill.cooldown) cooling.set(skill.id, skill.cooldown);
-    const amount = between(skill.power) * strength();
+    let amount = between(skill.power) * strength();
     if (skill.mends) {
-      health = Math.min(health + amount, most());
-      float(`+${Math.round(amount)}`, me.x, groundHeight(me.x, me.z) + 2.4, me.z, '#b6f5a8');
       host.chime();
-      drawFrames();
+      host.strike('throw');
+      // A priest's Heal goes to whoever of the party is worst off; the Circle goes to all of them.
+      const people = host.players();
+      const own = people.find((p) => p.id === mine())?.party ?? 0;
+      const mates = people.filter((p) => p.id !== mine() && own && p.party === own && p.hp > 0 && Math.hypot(p.x - me.x, p.z - me.z) < 20);
+      const worst = mates.sort((a, b) => a.hp - b.hp)[0];
+      if (skill.effect === 'friend' && worst && worst.hp < health / most()) return host.send({ t: 'act', kind: 'mendone', foe: worst.id, amount });
+      if (skill.effect === 'party') host.send({ t: 'act', kind: 'mendall', amount });
+      mendBy(amount);
+      return;
+    }
+    if (skill.effect === 'taunt' || skill.effect === 'vanish' || skill.effect === 'bless' || skill.effect === 'guard') {
+      host.strike('throw');
+      host.chime();
+      if (skill.effect === 'guard') guarded = 6;
+      else {
+        const kind = skill.effect === 'vanish' ? 'hide' : skill.effect;
+        host.send({ t: 'act', kind });
+        act(mine(), kind, undefined, undefined);
+      }
+      host.toast(skill.effect === 'taunt' ? 'They all turn on you!' : skill.effect === 'vanish' ? 'You fade from sight' : skill.effect === 'bless' ? 'A blessing settles on you' : 'You raise your guard');
       return;
     }
     const foe = target;
     if (!foe) return;
+    // Out of hiding, the first blow lands twice as hard; so does a backstab on a creature that is busy with someone else.
+    if (unseen > 0) {
+      amount *= 2;
+      unseen = 0;
+      host.send({ t: 'act', kind: 'show' });
+      act(mine(), 'show', undefined, undefined);
+    }
+    if (skill.effect === 'backstab' && foe.prey !== mine()) amount *= 2;
     host.strike(skill.range < 5 ? 'swing' : skill.id === 'arrow' ? 'loose' : 'throw');
+    if (skill.effect === 'whirl') {
+      host.hit(1);
+      for (const one of foes) if (one.mood !== 'gone' && Math.hypot(one.x - me.x, one.z - me.z) < 4.2) hurt(one, amount);
+      return;
+    }
+    if (skill.effect === 'stun' || skill.effect === 'slow' || skill.effect === 'poison') {
+      host.send({ t: 'act', kind: skill.effect, foe: foes.indexOf(foe), amount });
+      act(mine(), skill.effect, foes.indexOf(foe), amount);
+    }
     if (skill.range < 5) {
       if (Math.random() < PLAYER_MISS) {
         host.miss();
@@ -658,7 +781,9 @@ export function buildCombat(host: CombatHost): Combat {
   function use(skill: Skill): void {
     if (!knows(skill) || down > 0) return;
     if (casting || globalWait > 0 || (cooling.get(skill.id) ?? 0) > 0) return host.toast('Not ready yet');
-    if (!skill.mends) {
+    // What is done to oneself or to everything around needs no target.
+    const aimed = !skill.mends && skill.range > 0;
+    if (aimed) {
       target ??= nearest(26);
       if (!target) {
         host.fail();
@@ -688,7 +813,7 @@ export function buildCombat(host: CombatHost): Combat {
     casting = null;
     byId('cast').hidden = true;
     if (!done) return;
-    if (!skill.mends && (!target || Math.hypot(target.x - me.x, target.z - me.z) > skill.range * 1.25)) return host.toast('Your target got away');
+    if (!skill.mends && skill.range > 0 && (!target || Math.hypot(target.x - me.x, target.z - me.z) > skill.range * 1.25)) return host.toast('Your target got away');
     release(skill);
   }
 
@@ -705,9 +830,10 @@ export function buildCombat(host: CombatHost): Combat {
 
   function wake(): void {
     health = most();
-    Object.assign(me, { x: 0, z: 9, ry: Math.PI });
+    const [x, z] = host.wakeSpot();
+    Object.assign(me, { x, z, ry: Math.PI });
     host.woke();
-    host.toast('You wake at the stone ring.');
+    host.toast(x === 0 ? 'You wake at the stone ring.' : 'You wake where you came in.');
     drawFrames();
   }
 
@@ -772,6 +898,12 @@ export function buildCombat(host: CombatHost): Combat {
       const skill = SKILLS.find((s) => s.id === id);
       if (foe && skill && foe.mood !== 'gone') launch(x, z, foe, skill, 0);
     },
+    actFrom(from, kind, index, amount) {
+      act(from, kind, index, amount);
+    },
+    get hidden() {
+      return unseen > 0;
+    },
     hitFrom(index, amount, from) {
       const foe = foes[index];
       if (foe && leads() && amount > 0 && amount < 500) hurt(foe, amount, from);
@@ -783,7 +915,7 @@ export function buildCombat(host: CombatHost): Combat {
       return true;
     },
     book() {
-      return SKILLS.map((skill) => ({
+      return MINE.map((skill) => ({
         skill,
         known: knows(skill),
         facts: factsOf(skill),
@@ -811,7 +943,7 @@ export function buildCombat(host: CombatHost): Combat {
         ['Health', `${Math.ceil(health)} / ${most()}`],
         ['Might', `+${Math.round((strength() - 1) * 100)}%`],
       ];
-      const skills: [string, string][] = SKILLS.filter(knows).map((skill) => [
+      const skills: [string, string][] = MINE.filter((skill) => knows(skill) && skill.power[1] > 0).map((skill) => [
         skill.name,
         `${Math.round(skill.power[0] * strength())}-${Math.round(skill.power[1] * strength())}`,
       ]);
@@ -825,7 +957,7 @@ export function buildCombat(host: CombatHost): Combat {
       return true;
     },
     key(key) {
-      const skill = SKILLS.find((s) => s.key === key);
+      const skill = MINE.find((s) => s.key === key);
       if (skill && knows(skill)) {
         use(skill);
         return true;
@@ -854,6 +986,11 @@ export function buildCombat(host: CombatHost): Combat {
           host.toast('Too far away');
         } else {
           searching = hit;
+          const pelt = KINDS[hit.kind].pelt;
+          if (pelt && !hit.skinned) {
+            hit.skinned = true;
+            host.searched(pelt);
+          }
           host.loot();
           drawLoot();
         }
@@ -888,6 +1025,10 @@ export function buildCombat(host: CombatHost): Combat {
         }
       }
 
+      blessed = Math.max(blessed - dt, 0);
+      guarded = Math.max(guarded - dt, 0);
+      unseen = Math.max(unseen - dt, 0);
+      for (const [id, left] of veiled) left - dt <= 0 ? veiled.delete(id) : veiled.set(id, left - dt);
       let fighting = false;
       const lead = leads();
       const people = host.players();
@@ -899,6 +1040,16 @@ export function buildCombat(host: CombatHost): Combat {
         foe.wait -= dt;
         foe.flinch = Math.max(foe.flinch - dt * 3.5, 0);
         if (foe.taunt && (foe.taunt.left -= dt) <= 0) foe.taunt = null;
+        foe.stun = Math.max(foe.stun - dt, 0);
+        foe.slow = Math.max(foe.slow - dt, 0);
+        if (lead && foe.poison && foe.mood !== 'gone') {
+          foe.poison.left -= dt;
+          if ((foe.poison.tick -= dt) <= 0) {
+            foe.poison.tick = 1;
+            hurt(foe, foe.poison.amount, foe.poison.by);
+          }
+          if (foe.poison.left <= 0) foe.poison = null;
+        }
         // In a fight, and while it is the chosen one, a creature shows how much life it has left.
         foe.bar.visible = foe.mood !== 'gone' && (foe.mood === 'angry' || foe === target || foe.health < kind.health);
         if (foe.bar.visible && foe.painted !== foe.health) {
@@ -937,10 +1088,10 @@ export function buildCombat(host: CombatHost): Combat {
         let goal: { x: number; z: number } | null = null;
         if (lead) {
           const fromHome = Math.hypot(foe.x - foe.home.x, foe.z - foe.home.z);
-          let speed = kind.speed;
+          let speed = kind.speed * (foe.slow > 0 ? 0.5 : 1);
           if (foe.mood === 'calm') {
             // Whoever comes too close is hunted.
-            const near = people.filter((p) => !kind.tame && p.hp > 0 && Math.hypot(p.x - foe.x, p.z - foe.z) < 9.5).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z))[0];
+            const near = people.filter((p) => !kind.tame && p.hp > 0 && !veiled.has(p.id) && Math.hypot(p.x - foe.x, p.z - foe.z) < 9.5).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z))[0];
             if (near) {
               foe.mood = 'angry';
               foe.prey = near.id;
@@ -958,7 +1109,7 @@ export function buildCombat(host: CombatHost): Combat {
               // Each one takes a place of its own around its prey, so a pack surrounds instead of piling up.
               const stand = { x: prey.x + Math.sin(place * 2.4) * 1.45, z: prey.z + Math.cos(place * 2.4) * 1.45 };
               if (Math.hypot(stand.x - foe.x, stand.z - foe.z) > 0.35) goal = stand;
-              if (Math.hypot(prey.x - foe.x, prey.z - foe.z) <= 2.3 && foe.wait <= 0) {
+              if (Math.hypot(prey.x - foe.x, prey.z - foe.z) <= 2.3 && foe.wait <= 0 && foe.stun <= 0) {
                 foe.wait = 1.6;
                 foe.lunge = LUNGE;
                 foe.bites++;
@@ -974,6 +1125,7 @@ export function buildCombat(host: CombatHost): Combat {
             foe.prey = 0;
             if (fromHome < 0.6) Object.assign(foe, { mood: 'calm', health: kind.health, wait: 3, stroll: null });
           }
+          if (foe.stun > 0) goal = null;
           if (goal) {
             const dx = goal.x - foe.x;
             const dz = goal.z - foe.z;

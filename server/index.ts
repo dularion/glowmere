@@ -65,7 +65,7 @@ function parse(raw: string | Buffer): ClientMessage | null {
     if (m.t === 'step' && isToken(m.ware) && isToken(m.id)) return { t: 'step', ware: m.ware, id: m.id };
     if (m.t === 'take' && isToken(m.quest)) return { t: 'take', quest: m.quest };
     if (m.t === 'hit' && Number.isInteger(m.foe) && typeof m.amount === 'number' && Number.isFinite(m.amount)) return { t: 'hit', foe: m.foe as number, amount: m.amount };
-    if (m.t === 'act' && isToken(m.kind)) return { t: 'act', kind: m.kind, foe: Number.isInteger(m.foe) ? (m.foe as number) : undefined, skill: isToken(m.skill) ? m.skill : undefined };
+    if (m.t === 'act' && isToken(m.kind)) return { t: 'act', kind: m.kind, foe: Number.isInteger(m.foe) ? (m.foe as number) : undefined, skill: isToken(m.skill) ? m.skill : undefined, amount: typeof m.amount === 'number' && Number.isFinite(m.amount) ? Math.min(Math.max(m.amount, 0), 2000) : undefined };
     if (m.t === 'foes' && Array.isArray(m.list) && m.list.length <= 80) {
       const rows = m.list.filter((row): row is number[] => Array.isArray(row) && row.length <= 12 && row.every((n) => typeof n === 'number' && Number.isFinite(n)));
       if (rows.length === m.list.length) return { t: 'foes', list: rows };

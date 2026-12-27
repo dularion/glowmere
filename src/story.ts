@@ -1,5 +1,5 @@
 import type { ZoneId } from '../shared/protocol.ts';
-import { BARROW, CELLARS, inLand } from './lands.ts';
+import { BARROW, CELLARS, inLand, landChart } from './lands.ts';
 import type { Quest } from './quests.ts';
 
 /**
@@ -61,6 +61,17 @@ export const FOLK: Folk[] = [
   { id: 'mott', name: 'Cellarhand Mott', role: 'Cellarhand', ...inCellar('stairs', -4, -3), greeting: 'I only came down for a cask of the red. That was Tuesday. I am not going past that door alone.', barks: ['Did you hear that?', 'The big ones carry keys. Do not ask me why.'] },
   { id: 'scout', name: 'Wren Underbough', role: 'Scout', ...inBarrow('threshold', 4, -3), greeting: 'So you came down after all. Good. Step where I step, and if the roots twitch, do not.', barks: ['Something old is awake in here.', 'Stay close.'] },
 ];
+
+// Nobody stands inside a house: whoever was placed within a building's terrace steps out to its edge.
+for (const one of FOLK) {
+  for (const place of landChart(one.zone)?.places ?? []) {
+    const gap = Math.hypot(one.x - place.x, one.z - place.z);
+    const room = place.r * 1.85 + 1.2;
+    if (gap >= room || gap === 0) continue;
+    one.x = place.x + ((one.x - place.x) / gap) * room;
+    one.z = place.z + ((one.z - place.z) / gap) * room;
+  }
+}
 
 /** What a thing a quest asks for looks like. */
 export type Shape = 'crate' | 'sack' | 'candle' | 'trap' | 'notice' | 'cask' | 'root' | 'rune' | 'apple' | 'cat' | 'steel';

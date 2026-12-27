@@ -2271,3 +2271,26 @@ body {
   filter: grayscale(1) brightness(0.75);
   opacity: 0.32;
 }
+
+/* The trades panel: a recipe is a slimmer row under its trade, with its button on the right. */
+.recipe {
+  margin-left: 1.6rem;
+}
+
+.recipe .book-icon {
+  width: 2.6rem;
+  height: 2.6rem;
+}
+
+.recipe-make {
+  grid-column: 3;
+  grid-row: 1;
+  justify-self: end;
+  padding: 0.15rem 0.9rem;
+}
+
+.recipe-make:disabled,
+.talk-pick:disabled {
+  opacity: 0.45;
+  cursor: default;
+}

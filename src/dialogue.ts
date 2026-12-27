@@ -18,6 +18,9 @@ export interface DialogueHost {
   /** The sounds for taking a quest and for handing one in. */
   questTaken(): void;
   questDone(): void;
+  /** For a teacher: whether their trade can be learned now, and learning it. */
+  canLearn(trade: string): 'yes' | 'known' | 'level';
+  learn(trade: string): void;
 }
 
 export interface Dialogue {
@@ -175,6 +178,22 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       pick.type = 'button';
       pick.append(node('span', 'talk-pick-mark', mode === 'turnIn' ? '!' : '?'), node('span', 'talk-pick-title', quest.title));
       pick.addEventListener('click', () => (mode === 'offer' ? offer(npc, quest) : mode === 'turnIn' ? handIn(npc, quest) : waiting(npc, quest)));
+      row.append(pick);
+      list.append(row);
+    }
+    // A teacher offers their trade in the same list, until it is learned.
+    const teaches = NPCS[npc].teaches;
+    if (teaches && host.canLearn(teaches) !== 'known') {
+      const row = node('li', 'talk-list-row');
+      const pick = node('button', 'talk-pick');
+      pick.type = 'button';
+      const ready = host.canLearn(teaches) === 'yes';
+      pick.append(icon('trades', 'talk-pick-icon'), node('span', 'talk-pick-title', ready ? 'Learn this trade' : 'Learn this trade (from level 15)'));
+      (pick as HTMLButtonElement).disabled = !ready;
+      pick.addEventListener('click', () => {
+        host.learn(teaches);
+        close();
+      });
       row.append(pick);
       list.append(row);
     }

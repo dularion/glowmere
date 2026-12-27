@@ -17,7 +17,7 @@ export interface NetHandlers {
   /** Another player hands this one a thing from their bag. */
   onGiven(from: number, name: string, item: string, back: boolean): void;
   /** What another player's figure is doing. */
-  onAct(from: number, kind: string, foe?: number, skill?: string): void;
+  onAct(from: number, kind: string, foe?: number, skill?: string, amount?: number): void;
 }
 
 /** The link to the game server. It reconnects on its own and joins again under the same name. */
@@ -52,7 +52,7 @@ export class Net {
       else if (message.t === 'take') this.handlers.onTake(message.quest, message.from);
       else if (message.t === 'foes') this.handlers.onFoes(message.list);
       else if (message.t === 'hit') this.handlers.onHit(message.foe, message.amount, message.from);
-      else if (message.t === 'act') this.handlers.onAct(message.from, message.kind, message.foe, message.skill);
+      else if (message.t === 'act') this.handlers.onAct(message.from, message.kind, message.foe, message.skill, message.amount);
       else if (message.t === 'invited') this.handlers.onInvited(message.from, message.name);
       else if (message.t === 'given') this.handlers.onGiven(message.from, message.name, message.item, message.back);
       else if (message.t === 'full') {

@@ -23,7 +23,7 @@ export function creator(scene:T.Scene){
       if(o instanceof T.Mesh){o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose();}
     });
   }
-  const labels={body:'Elf',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
+  const labels={calling:'Calling',body:'Elf',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
   for(const key of Object.keys(labels) as (keyof typeof labels)[]){
     const row=document.createElement('fieldset');
     row.dataset.option=key;
@@ -37,6 +37,7 @@ export function creator(scene:T.Scene){
         b.className='swatch';
         b.title=labels[key]+' '+(i+1);
       }else b.textContent=tr(value);
+      if(key==='calling') b.title=tr(['Thorn, light, fire and ice from afar, and a little mending.','Close blows, a thick hide, and a taunt that draws every creature to you.','A little wrath and a great deal of mending, for you and your party.','Quick blades, best from behind, and a way of not being seen.'][i]);
       b.setAttribute('aria-pressed',String(i===look[key]));
       b.onclick=()=>{
         row.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');

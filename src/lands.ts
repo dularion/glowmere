@@ -125,6 +125,12 @@ export const DOORS: Door[] = [
   { zone: 'barrow', x: BARROW.exit[0], z: BARROW.exit[1], r: 2.2, to: inLand('road', 112, 30), ry: Math.PI * 1.5 },
 ];
 
+/** Where someone who was beaten in an area wakes: at the stone ring in the glade, elsewhere where they came in. */
+export function wakeSpot(zone: ZoneId): [number, number] {
+  if (zone === 'glade') return [0, 9];
+  return LANDS[zone].warren?.entry ?? DOORS.find((door) => zoneAt(door.to[0]) === zone)?.to ?? [0, 9];
+}
+
 /** The door to walk through first to get from one area to another, however many areas lie between. */
 export function doorToward(from: ZoneId, to: ZoneId): Door | undefined {
   const first = new Map<ZoneId, Door>();

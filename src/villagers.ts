@@ -6,10 +6,10 @@ import type { NpcId } from './quests.ts';
 
 // Presets refer to the creator's actual options, so reordering swatches won't
 // change a villager's identity. Only the player protocol needs numeric indices.
-type Preset = { [K in keyof Look]: (typeof choices)[K][number] };
+type Preset = { [K in Exclude<keyof Look, 'calling'>]: (typeof choices)[K][number] };
 function preset(values: Preset): Look {
-  const look = {} as Look;
-  for (const key of Object.keys(choices) as (keyof Look)[]) {
+  const look = { calling: 0 } as Look;
+  for (const key of Object.keys(values) as (keyof Preset)[]) {
     const options: readonly string[] = choices[key];
     look[key] = options.indexOf(values[key]);
   }

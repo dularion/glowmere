@@ -25,7 +25,8 @@ import { describe } from './tip.ts';
 import { QUESTS, QuestLog } from './quests.ts';
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
-import { DOORS, doorToward, landWalkable } from './lands.ts';
+import { DOORS, doorToward, landWalkable, wakeSpot } from './lands.ts';
+import { buildTrades, type TradeId, type Trades } from './trades.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -395,7 +396,7 @@ function showXpGain(amount: number): void {
 let levelUpTimer = 0;
 function showLevelUp(level: number): void {
   el('levelup-title').textContent = tr(`Level ${level}`);
-  const { lines, skills } = levelNews(level);
+  const { lines, skills } = levelNews(level, editor.look.calling);
   const part = (className: string, text: string): HTMLElement => {
     const made = document.createElement('span');
     made.className = className;
@@ -427,6 +428,8 @@ function showLevelUp(level: number): void {
  * or being bitten breaks it off.
  */
 let bagNow: Bag | null = null;
+let trades: Trades | null = null;
+let noted = 0;
 let opening: { target: Target; left: number; whole: number } | null = null;
 function stopOpening(why?: string): void {
   if (!opening) return;
@@ -442,6 +445,18 @@ function keepOpening(dt: number): void {
   if (opening.left > 0) return;
   const { target } = opening;
   stopOpening();
+  if (target.node) {
+    // A vein or a herb is used up for a while; the water never is.
+    if (trades?.gathered(target.node) && target.node.shape !== 'ring') {
+      target.live = false;
+      target.object.visible = false;
+      window.setTimeout(() => {
+        target.live = true;
+        target.object.visible = true;
+      }, 75000);
+    }
+    return;
+  }
   if (!target.chest) {
     if (target.ware && log?.note(target.ware, target.id) && target.kindle) showToast('The lamp wakes.');
     return;
@@ -461,7 +476,9 @@ function use(target: Target): void {
     return;
   }
   if (opening || combat?.casting || !target.live) return;
-  const whole = target.chest ? 3 : 1.8;
+  const refusal = target.node ? trades?.refuses(target.node) : null;
+  if (refusal) return showToast(refusal);
+  const whole = target.chest ? 3 : target.node?.shape === 'ring' ? 4 : 1.8;
   opening = { target, left: whole, whole };
   el('cast-name').textContent = tr(target.chest ? 'Opening the chest' : (target.work ?? (target.kindle ? 'Lighting the lamp' : 'Gathering')));
   el<HTMLProgressElement>('cast-bar').value = 0;
@@ -586,8 +603,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
         // The starting tunic's picture takes the colour chosen for this character.
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
+        const questLog = log;
+        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, toast: showToast, sound: () => audio.questStep(), note: (ware) => void questLog.note(ware, `${ware}-${Date.now()}-${noted++}`) });
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
-        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true) });
+        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', calling: editor.look.calling, wakeSpot: () => wakeSpot(zone), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt) });
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
         panels = buildPanels({
@@ -597,7 +616,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
           eat: (heals) => combat?.eat(heals) ?? false,
           title: () => ({ name: name || 'Wanderer', rank: `Level ${log?.level ?? 1} elf of the Dawnglade` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false });
-        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(keeper, wares) });
+        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(keeper, wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
         maps = buildMaps({
           name: who,
           me,
@@ -634,7 +653,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
       combat?.hitFrom(foe, amount, from);
     },
     // What another player's figure does: a pose held, a move made, a spell or an arrow sent on its way.
-    onAct(from, kind, foe, skill) {
+    onAct(from, kind, foe, skill, amount) {
       const figure = figures.get(from);
       if (!figure) return;
       if (kind === 'spell' || kind === 'bow' || kind === 'rest') {
@@ -643,6 +662,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
         figure.elf.hands(kind === 'spell' ? 'cast' : 'rest');
       } else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch') figure.elf.strike(kind);
       else if (kind === 'shot' && foe !== undefined && skill) combat?.shotFrom(figure.target.x, figure.target.z, foe, skill);
+      else combat?.actFrom(from, kind, foe, amount);
     },
     // Something handed over by another player goes into the bag. If the bag is full it goes back to them once.
     onGiven(from, name, item, back) {
@@ -727,7 +747,8 @@ function drawSpells(): void {
         part('book-name', tr(skill.name)),
         part('book-key', known ? tr(`Key ${skill.key}`) : ''),
         part('book-line', facts.map(tr).join(' · ')),
-        part('book-line book-power', known ? tr(`${skill.mends ? 'Heals' : 'Damage'} ${power}`) : lock),
+        part('book-line', skill.does ? tr(skill.does) : ''),
+        part('book-line book-power', known ? (skill.power[1] > 0 ? tr(`${skill.mends ? 'Heals' : 'Damage'} ${power}`) : '') : lock),
       );
       return row;
     }),
@@ -739,6 +760,9 @@ function toggleSpells(): void {
   drawSpells();
 }
 el('menu-spells').addEventListener('click', toggleSpells);
+el('menu-trades').addEventListener('click', () => trades?.toggle());
+el('trades-close').addEventListener('click', () => trades?.close());
+describe(el('menu-trades'), 'Trades', () => ['What you have learned to gather and to make. Key K.']);
 el('spells-close').addEventListener('click', toggleSpells);
 describe(el('menu-spells'), 'Spellbook', () => ['Everything you can do and will learn. Key P.']);
 el('menu-bag').addEventListener('click', () => panels?.toggleBag());
@@ -846,10 +870,12 @@ window.addEventListener('keydown', (event) => {
   if (key === 'b') panels?.toggleBag();
   if (key === 'c') panels?.toggleSheet();
   if (key === 'p') toggleSpells();
+  if (key === 'k') trades?.toggle();
   if (key === 'escape') {
     // Escape closes what is open, one thing at a time. With nothing open, it brings up the menu.
     if (!el('settings').hidden) el('settings').hidden = true;
     else if (!el('spells').hidden) el('spells').hidden = true;
+    else if (trades?.close()) return;
     else if (combat?.closeLoot()) return;
     else if (maps?.closeBig() || panels?.closeAll()) return;
     else if (!el('talk').hidden) dialogue?.close();

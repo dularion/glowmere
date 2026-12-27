@@ -6,6 +6,7 @@ import { sparkle, twinkle } from './sparks.ts';
 import { tr } from './lang.ts';
 import { zoneAt, zoneDisc } from '../shared/protocol.ts';
 import { CHESTS_BEYOND, FOLK, THINGS, type Shape } from './story.ts';
+import { NODES, type Node } from './trades.ts';
 import { BEACON_SPOTS, CHESTS, CRATE_SPOTS, DARK_LAMP_SPOTS, EGG_SPOTS, GLOWCAP_SPOTS, KEEPER_SPOT, LADLE_SPOT, OBSTACLES, POND, SHARD_SPOTS, darkLamp, groundHeight } from './world.ts';
 
 /** Something in the village the player can walk up to and use. */
@@ -57,6 +58,8 @@ export interface Target {
   sparks?: THREE.Points;
   /** What the work on it is called while the bar fills. */
   work?: string;
+  /** A place where a trade gathers: a vein, a herb, a ring on the water. */
+  node?: Node;
 }
 
 const locations: Record<NpcId, {x:number; z:number}> = {
@@ -175,6 +178,7 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   const targets: Target[] = [];
   const folk: { id: NpcId; elf: ReturnType<typeof createVillager>; facing:number; marker: THREE.Sprite }[] = [];
   const spinning: THREE.Object3D[] = [];
+  const rings: THREE.Object3D[] = [];
   const signs = { offer: sign('?'), turnIn: sign('!'), waiting: sign('?', true) };
 
   for (const id of Object.keys(locations) as NpcId[]) {
@@ -279,6 +283,44 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   const chestWood = new THREE.MeshStandardMaterial({ color: '#7a5a38', roughness: 0.85 });
   const brass = new THREE.MeshStandardMaterial({ color: '#c9a25a', roughness: 0.45, metalness: 0.5 });
   const lockStone = glowing('#8ff5e4', 1.2);
+  // Where the trades gather: ore veins, herbs, rings on the water. They stand there for everyone, all the time.
+  const veinRock = new THREE.MeshStandardMaterial({ color: '#6f7578', roughness: 1, flatShading: true });
+  const nugget = { copper: new THREE.MeshStandardMaterial({ color: '#c8703a', roughness: 0.45, metalness: 0.6, flatShading: true }), iron: new THREE.MeshStandardMaterial({ color: '#3a3f4c', roughness: 0.4, metalness: 0.8, flatShading: true }) };
+  const leaf = { silverleaf: new THREE.MeshStandardMaterial({ color: '#b8d8c0', roughness: 0.8, side: THREE.DoubleSide }), duskbloom: glowing('#b070ff', 1.1) };
+  const ripple = new THREE.MeshBasicMaterial({ color: '#d8f4ff', transparent: true, opacity: 0.6, side: THREE.DoubleSide });
+  NODES.forEach((node, i) => {
+    const object = new THREE.Group();
+    if (node.shape === 'copper' || node.shape === 'iron') {
+      const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.75, 0), veinRock);
+      rock.position.y = 0.45;
+      rock.scale.set(1.2, 0.8, 1);
+      object.add(rock);
+      for (let n = 0; n < 5; n++) {
+        const lump = new THREE.Mesh(new THREE.OctahedronGeometry(0.17, 0), nugget[node.shape]);
+        lump.position.set(Math.sin(n * 1.3 + i) * 0.6, 0.5 + Math.cos(n * 2.1) * 0.25, Math.cos(n * 1.3 + i) * 0.5);
+        object.add(lump);
+      }
+    } else if (node.shape === 'ring') {
+      for (const r of [0.5, 0.95]) {
+        const ring = new THREE.Mesh(new THREE.RingGeometry(r, r + 0.07, 20).rotateX(-Math.PI / 2), ripple);
+        ring.position.y = 0.1;
+        object.add(ring);
+      }
+      rings.push(object);
+    } else {
+      for (let n = 0; n < 5; n++) {
+        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.5, 4), leaf[node.shape]);
+        blade.position.set(Math.sin(n * 1.26) * 0.12, 0.25, Math.cos(n * 1.26) * 0.12);
+        blade.rotation.set(Math.cos(n * 1.26) * 0.5, 0, -Math.sin(n * 1.26) * 0.5);
+        object.add(blade);
+      }
+    }
+    object.position.set(node.x, groundHeight(node.x, node.z), node.z);
+    object.rotation.y = i * 2.3;
+    scene.add(object);
+    targets.push({ id: `node-${i}`, object, x: node.x, z: node.z, range: node.shape === 'ring' ? 7 : 2.2, live: true, node, work: node.work });
+  });
+
   // The things the quests beyond the glade ask for.
   for (const kind of THINGS) {
     kind.spots.forEach(([x, z], i) => {
@@ -410,6 +452,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         person.marker.position.y = (NPCS[person.id].wares ? 4.05 : 3.35) + Math.sin(time * 2) * 0.1;
       }
       for (const thing of spinning) thing.rotation.y = time * 1.2;
+      // The rings on the water widen and close, over and over.
+      rings.forEach((ring, i) => ring.scale.setScalar(0.7 + ((time * 0.35 + i * 0.3) % 1) * 0.8));
     },
   };
 }

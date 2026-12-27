@@ -51,7 +51,7 @@ export type ClientMessage =
   /** A hit on a creature, for the leading game to apply. */
   | { t: 'hit'; foe: number; amount: number }
   /** What the player's figure is doing, for the others to see: a pose, or a spell or arrow on its way to a creature. */
-  | { t: 'act'; kind: string; foe?: number; skill?: string };
+  | { t: 'act'; kind: string; foe?: number; skill?: string; amount?: number };
 
 export type ServerMessage =
   | { t: 'welcome'; id: number }
@@ -63,7 +63,7 @@ export type ServerMessage =
   | { t: 'take'; from: number; quest: string }
   | { t: 'foes'; from: number; list: number[][] }
   | { t: 'hit'; from: number; foe: number; amount: number }
-  | { t: 'act'; from: number; kind: string; foe?: number; skill?: string };
+  | { t: 'act'; from: number; kind: string; foe?: number; skill?: string; amount?: number };
 
 /** Whether a text is a short plain token, as quest steps are named. */
 export function isToken(raw: unknown): raw is string {
@@ -98,6 +98,8 @@ export function clampToWorld(x: number, z: number): [number, number] {
 }
 
 export const choices = {
+  // What the character is: it decides the skills. Characters made before there was a choice are mages.
+  calling: ['Mage','Warrior','Priest','Rogue'],
   body: ['Female','Male'],
   outfit:['Robe','Bikini'],
   gaze: ['Amber','Ice','Pearl'],
@@ -111,7 +113,7 @@ export const choices = {
 } as const;
 export type Look = Record<keyof typeof choices,number>;
 export function cleanLook(raw: unknown): Look {
-  const look = {body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,skin:0,hair:0,tunic:0};
+  const look = {calling:0,body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,skin:0,hair:0,tunic:0};
   for(const key of Object.keys(look) as (keyof Look)[]) {
     const n = (raw as Partial<Look> | null)?.[key];
     if(typeof n==='number' && Number.isInteger(n) && n>=0 && n<choices[key].length) look[key]=n;

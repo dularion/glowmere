@@ -14,6 +14,9 @@ const saved = (key: string, fallback: number): number => Math.min(Math.max(Numbe
 /** How long a fight has to be over before the village music returns, in milliseconds. */
 const CALM_AFTER = 4000;
 
+/** The villagers whose greetings are recorded, in public/voice. */
+const VOICED = ['maren', 'tavik', 'odra', 'pell'];
+
 export class GladeAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
@@ -279,6 +282,8 @@ export class GladeAudio {
   greet(who: string, line: number): void {
     if (!this.ctx) return;
     this.speaking?.pause();
+    // Only the four of the glade have recorded voices so far; everyone else greets with the small chime.
+    if (!VOICED.includes(who)) return this.greetingChime();
     const clip = new Audio(`${import.meta.env.BASE_URL}voice/${lang === 'de' ? 'de/' : ''}${who}-${line}.mp3`);
     clip.volume = this.effectsLevel;
     void clip.play();

@@ -1,3 +1,5 @@
+import { DE_FOLK, DE_NAMES, DE_QUESTS } from './de-story.ts';
+import { FOLK, STORY } from './story.ts';
 /** German for every text of the game, keyed by the English text as it stands in the code. */
 
 export const WORDS: Record<string, string> = {
@@ -127,6 +129,76 @@ export const WORDS: Record<string, string> = {
   'Casting interrupted': 'Zauber unterbrochen',
   'You wake at the stone ring.': 'Du wachst am Steinring auf.',
   'You have fallen': 'Du bist gefallen',
+  // Callings and their skills.
+  Calling: 'Berufung',
+  Mage: 'Magierin',
+  Warrior: 'Kriegerin',
+  Priest: 'Priesterin',
+  Rogue: 'Diebin',
+  'Thorn, light, fire and ice from afar, and a little mending.': 'Dornen, Licht, Feuer und Eis aus der Ferne, dazu ein wenig Heilung.',
+  'Close blows, a thick hide, and a taunt that draws every creature to you.': 'Hiebe aus der Nähe, ein dickes Fell und ein Spott, der jeden Gegner auf dich zieht.',
+  'A little wrath and a great deal of mending, for you and your party.': 'Ein wenig Zorn und sehr viel Heilung, für dich und deine Gruppe.',
+  'Quick blades, best from behind, and a way of not being seen.': 'Schnelle Klingen, am besten von hinten, und die Kunst, nicht gesehen zu werden.',
+  'Frost Shard': 'Frostsplitter',
+  Cleave: 'Spalthieb',
+  'Shield Bash': 'Schildschlag',
+  Taunt: 'Spott',
+  Whirlwind: 'Wirbelwind',
+  'Shield Wall': 'Schildwall',
+  Smite: 'Lichtschlag',
+  Heal: 'Heilen',
+  'Circle of Light': 'Lichtkreis',
+  Blessing: 'Segen',
+  Radiance: 'Strahlen',
+  Stab: 'Stich',
+  Backstab: 'Meuchelstich',
+  Vanish: 'Verschwinden',
+  'Poisoned Blade': 'Giftklinge',
+  Flurry: 'Klingenwirbel',
+  'Slows the creature for 5 seconds.': 'Verlangsamt den Gegner 5 Sekunden lang.',
+  'Stuns the creature for a moment.': 'Betäubt den Gegner einen Moment lang.',
+  'Every creature within 14 m attacks you for 6 seconds.': 'Jeder Gegner im Umkreis von 14 m greift 6 Sekunden lang dich an.',
+  'Strikes every creature within 4 m.': 'Trifft jeden Gegner im Umkreis von 4 m.',
+  'For 6 seconds you take far less damage.': '6 Sekunden lang nimmst du viel weniger Schaden.',
+  'Mends whoever in your party needs it most, or yourself.': 'Heilt, wer es in deiner Gruppe am nötigsten hat, sonst dich selbst.',
+  'Mends you and everyone of your party within 18 m.': 'Heilt dich und alle aus deiner Gruppe im Umkreis von 18 m.',
+  'You and your party nearby strike 20% harder for a minute.': 'Du und deine Gruppe in der Nähe schlagt eine Minute lang 20 % härter zu.',
+  'Burns every creature within 4 m.': 'Verbrennt jeden Gegner im Umkreis von 4 m.',
+  'Twice as hard against a creature that is not after you.': 'Doppelt so stark gegen einen Gegner, der nicht hinter dir her ist.',
+  'For 8 seconds no creature sees you. Your next blow strikes twice as hard.': '8 Sekunden lang sieht dich kein Gegner. Dein nächster Hieb trifft doppelt so hart.',
+  'The wound goes on hurting for 6 seconds.': 'Die Wunde schmerzt 6 Sekunden lang weiter.',
+  'They all turn on you!': 'Alle stürzen sich auf dich!',
+  'You fade from sight': 'Du verschwindest aus dem Blick',
+  'A blessing settles on you': 'Ein Segen legt sich auf dich',
+  'You raise your guard': 'Du hebst den Schild',
+  'You wake where you came in.': 'Du erwachst dort, wo du hereingekommen bist.',
+  // Trades.
+  Trades: 'Berufe',
+  Make: 'Herstellen',
+  Mining: 'Bergbau',
+  Blacksmithing: 'Schmiedekunst',
+  Herbalism: 'Kräuterkunde',
+  Alchemy: 'Alchemie',
+  Skinning: 'Kürschnerei',
+  Leatherworking: 'Lederverarbeitung',
+  Fishing: 'Angeln',
+  Cooking: 'Kochen',
+  Picking: 'Pflücken',
+  Material: 'Material',
+  Tool: 'Werkzeug',
+  'Break ore from veins in the rock. Needs a pick.': 'Brich Erz aus den Adern im Fels. Braucht eine Spitzhacke.',
+  'Smelt ore into bars and forge weapons and armour.': 'Schmilz Erz zu Barren und schmiede Waffen und Rüstung.',
+  'Pick the herbs that grow in meadows and dark places.': 'Pflücke die Kräuter, die auf Wiesen und an dunklen Orten wachsen.',
+  'Brew tonics and draughts from herbs.': 'Braue Tränke und Tinkturen aus Kräutern.',
+  'Take the hide of a fallen beast when you search it. Needs a knife.': 'Nimm einem besiegten Tier das Fell ab, wenn du es durchsuchst. Braucht ein Messer.',
+  'Cure hides and sew leather gear.': 'Gerbe Felle und nähe Lederausrüstung.',
+  'Fish where the water rings. Needs a rod.': 'Angle dort, wo das Wasser Ringe zieht. Braucht eine Angel.',
+  'Turn meat and fish into meals that restore far more than bread.': 'Mach aus Fleisch und Fisch Mahlzeiten, die viel mehr Leben zurückgeben als Brot.',
+  'Learn it from its teacher in Amberford': 'Lerne es bei der Lehrmeisterin oder dem Lehrmeister in Bernfurt',
+  'Learn this trade': 'Diesen Beruf lernen',
+  'Learn this trade (from level 15)': 'Diesen Beruf lernen (ab Stufe 15)',
+  'What you have learned to gather and to make. Key K.': 'Was du sammeln und herstellen gelernt hast. Taste K.',
+  'Skinning 25 needed for this hide': 'Für dieses Fell brauchst du Kürschnerei 25',
   'Worn now': 'Gerade angelegt',
   Circlet: 'Stirnreif',
   Mantle: 'Umhang',
@@ -378,6 +450,14 @@ type Build = (match: RegExpExecArray, tr: (text: string) => string) => string;
 
 /** Texts with something changing inside them. The first pattern that fits is used; the general ones come last. */
 export const PATTERNS: [RegExp, Build][] = [
+  [/^Skill (\d+)$/, (m) => `Können ${m[1]}`],
+  [/^Learned in Amberford from level (\d+)$/, (m) => `Lernst du in Bernfurt ab Stufe ${m[1]}`],
+  [/^You have learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} gelernt`],
+  [/^You have not learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} nicht gelernt`],
+  [/^You need a (.+)$/, (m, tr) => `Du brauchst: ${tr(m[1])}`],
+  [/^(.+) (\d+) needed$/, (m, tr) => `Du brauchst ${tr(m[1])} ${m[2]}`],
+  [/^\+1 (.+)$/, (m, tr) => `+1 ${tr(m[1])}`],
+  [/^★ (.+)$/, (m, tr) => `★ ${tr(m[1])}`],
   [/^(.+) in the Dawnglade – Glowmere$/, (m) => `${m[1]} in der Dämmerlichtung – Glowmere`],
   [/^(.+) \(you\)$/, (m) => `${m[1]} (du)`],
   [/^Level (\d+) elf of the Dawnglade$/, (m) => `Elf der Dämmerlichtung, Stufe ${m[1]}`],
@@ -427,3 +507,19 @@ export const PATTERNS: [RegExp, Build][] = [
   // "Name: this · that" and "Label: 2/8": the name and each part are translated on their own.
   [/^([^:]+): (.+)$/, (m, tr) => `${tr(m[1])}: ${m[2].split(' · ').map(tr).join(' · ')}`],
 ];
+
+// The second act is translated by id in de-story.ts; here its texts are entered under their English wording.
+for (const quest of STORY) {
+  const de = DE_QUESTS[quest.id];
+  if (!de) continue;
+  for (const field of ['title', 'offer', 'waiting', 'check', 'thanks'] as const) WORDS[quest[field]] = de[field];
+  if (quest.goal && de.label) WORDS[quest.goal.label] = de.label;
+}
+for (const one of FOLK) {
+  const de = DE_FOLK[one.id];
+  if (!de) continue;
+  WORDS[one.greeting] = de.greeting;
+  if (one.role && de.role) WORDS[one.role] = de.role;
+  one.barks.forEach((bark, i) => (WORDS[bark] = de.barks[i] ?? bark));
+}
+Object.assign(WORDS, DE_NAMES);
