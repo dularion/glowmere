@@ -71,6 +71,21 @@ function reason(reply: KeepReply | null): string {
 }
 
 /**
+ * A new character takes its name on the server, under its PIN. Names are unique there. Returns nothing when
+ * the name is this character's now, otherwise the reason as a line for the player.
+ */
+export async function claimName(name: string, pin: string, look: Look): Promise<string> {
+  if (!isPin(pin)) return 'A PIN has 4 to 8 digits.';
+  const reply = await ask({ t: 'keep', op: 'claim', name, pin, look, state: {}, rev: 0 });
+  // A name that is there already is taken, whoever knows its PIN: a new character must not overwrite it.
+  if (reply && !reply.ok && (reply.why === 'taken' || reply.why === 'stale')) return 'This name is already taken. Choose another one.';
+  if (!reply?.ok) return reason(reply);
+  localStorage.setItem(pinKey(name), pin);
+  setRev(name, reply.rev);
+  return '';
+}
+
+/**
  * Before a character with a PIN enters: if the server has a newer game than this device, it is fetched. Returns
  * the look saved with it, so the figure is the one last played.
  */

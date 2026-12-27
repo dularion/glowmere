@@ -284,7 +284,11 @@ function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardM
   const wood = forest(saplings, giants, bark);
   scene.add(wood.group);
   giants.forEach((giant, i) => OCCLUDERS.push({ x: giant.x, z: giant.z, r: giant.size * 2.2, materials: [wood.trunks[i]] }));
-  scatter(['plant_bushDetailed', 'plant_bushLarge', 'plant_bush', 'plant_bushSmall'], 260, 14, WORLD_RADIUS, 0.7, 1.3, open);
+  // The bushes were in the way and are no longer planted. Their places are still drawn, so that everything
+  // scattered after them stays exactly where it was.
+  const bushes = ['plant_bushDetailed', 'plant_bushLarge', 'plant_bush', 'plant_bushSmall'];
+  scatter(bushes, 260, 14, WORLD_RADIUS, 0.7, 1.3, open);
+  for (const bush of bushes) groups.delete(bush);
   // Thick grass around the village, thinner out in the forest.
   scatter(['grass', 'grass_large', 'grass_leafs', 'grass_leafs'], 1900, 7.5, 60, 0.28, 0.5, open);
   scatter(['grass', 'grass_large', 'grass_leafs', 'grass_leafs'], 2600, 60, WORLD_RADIUS, 0.28, 0.5, open);

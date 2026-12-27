@@ -29,7 +29,7 @@ import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
 import { DOORS, doorToward, landWalkable, wakeSpot } from './lands.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
 import { adminOffered, buildAdmin, type Admin } from './admin.ts';
-import { buildKeepDialog, fetchNewer, keepSaving, pinOf } from './keep.ts';
+import { buildKeepDialog, claimName, fetchNewer, keepSaving, pinOf } from './keep.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -523,10 +523,13 @@ function showFront(screen: 'title' | 'select'): void {
   gate.hidden = true;
   if (screen === 'select') drawRoster();
 }
+/** Whether the form is making a new character; a character from the roster goes through it too. */
+let creating = false;
 function showCreator(): void {
   front.hidden = true;
   gate.hidden = false;
-  el<HTMLInputElement>('gate-name').value = '';
+  creating = true;
+  el<HTMLInputElement>('gate-name').value = el<HTMLInputElement>('gate-pin').value = '';
 }
 function drawRoster(): void {
   const text = (className: string, value: string): HTMLSpanElement => {
@@ -548,6 +551,7 @@ function drawRoster(): void {
     tile.append(portrait, text('roster-name', character.name), text('roster-level', `Level ${level}`), text('roster-places', been));
     tile.addEventListener('click', () => {
       Object.assign(editor.look, character.look);
+      creating = false;
       el<HTMLInputElement>('gate-name').value = character.name;
       el<HTMLFormElement>('gate-form').requestSubmit();
     });
@@ -585,6 +589,19 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   const name = cleanName(el<HTMLInputElement>('gate-name').value);
   audio.start();
   gateNote.hidden = true;
+  const refuse = (line: string): void => {
+    entering = false;
+    gateNote.textContent = tr(line);
+    gateNote.hidden = false;
+  };
+  // A new elf needs a name nobody else has, here and on the server, and a PIN to come back with.
+  if (creating) {
+    if (!name) return refuse('Give your elf a name.');
+    if (loadRoster().some((one) => one.name.toLowerCase() === name.toLowerCase())) return refuse('You already have an elf of this name.');
+    const problem = await claimName(name, el<HTMLInputElement>('gate-pin').value, { ...editor.look });
+    if (problem) return refuse(problem);
+    creating = false;
+  }
   // Entering builds the village, the creatures and the panels: the loading screen covers that.
   void loading(0.5);
   // A character kept on the server comes back as it was last played, on whichever device that was.

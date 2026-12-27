@@ -25,6 +25,26 @@ interface Part {
 const loader = new GLTFLoader();
 const cache = new Map<string, Promise<{ parts: Part[]; height: number }>>();
 
+/** From how far, in metres, a small thing on the ground starts to show, and from where it is all there. */
+const FADE_FROM = 52;
+const FADE_FULL = 34;
+
+/**
+ * The small things on the ground are not there in the distance: they come in grain by grain as the walker nears,
+ * instead of standing in the haze as dark specks. Trees and lamps are no business of this file and always show.
+ */
+function fadesIn(material: THREE.MeshStandardMaterial): void {
+  material.onBeforeCompile = (shader) => {
+    shader.fragmentShader = shader.fragmentShader.replace(
+      '#include <clipping_planes_fragment>',
+      `#include <clipping_planes_fragment>
+      float fadeShare = 1.0 - smoothstep(${FADE_FULL.toFixed(1)}, ${FADE_FROM.toFixed(1)}, length(vViewPosition));
+      if (fadeShare < fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))))) discard;`,
+    );
+  };
+  material.customProgramCacheKey = () => 'fades-in';
+}
+
 function model(name: string): Promise<{ parts: Part[]; height: number }> {
   let entry = cache.get(name);
   if (!entry) {
@@ -41,6 +61,7 @@ function model(name: string): Promise<{ parts: Part[]; height: number }> {
         else if (name.startsWith('flower')) material.color.lerp(new THREE.Color('#4a8068'), 0.6);
         material.roughness = 0.9;
         material.metalness = 0;
+        fadesIn(material);
         parts.push({ geometry: node.geometry, material, local: node.matrixWorld.clone() });
       });
       const box = new THREE.Box3().setFromObject(gltf.scene);

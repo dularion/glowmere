@@ -62,6 +62,8 @@ export const WORDS: Record<string, string> = {
   'Sound effects': 'Soundeffekte',
   Language: 'Sprache',
   'Leave game': 'Spiel verlassen',
+  'Give your elf a name.': 'Gib deinem Elfen einen Namen.', 'You already have an elf of this name.': 'Du hast schon einen Elfen mit diesem Namen.',
+  'This name is already taken. Choose another one.': 'Dieser Name ist schon vergeben. Wähle einen anderen.', 'PIN (4 to 8 digits)': 'PIN (4 bis 8 Ziffern)',
   'Keep your elf safe': 'Elf sichern', 'Fetch an elf': 'Elf holen', 'Fetch an elf from another device': 'Elf von einem anderen Gerät holen', Fetch: 'Holen', Later: 'Später', PIN: 'PIN', Save: 'Hochladen',
   'So far this elf is only saved on this device. Upload it to the server? Choose a PIN of 4 to 8 digits: with the name and this PIN you get back to your game on any device.': 'Dieser Elf ist bisher nur auf diesem Gerät gespeichert. Auf den Server hochladen? Wähle eine PIN aus 4 bis 8 Ziffern: Mit dem Namen und dieser PIN kommst du auf jedem Gerät zurück zu deinem Spielstand.',
   'Enter the name and the PIN of an elf that is kept on the server.': 'Gib den Namen und die PIN eines Elfen ein, der auf dem Server gesichert ist.',
