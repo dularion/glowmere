@@ -22,6 +22,7 @@ Was der ersten Gegend noch fehlt, bevor eine zweite Sinn ergibt.
 
 Der Grund für den neuen Namen (Antonia: „soll in Zukunft mehr als Elfen sein“).
 
+- Die nächste Stadt hinter dem Südweg (Antonia, 27.12.2026): Dorthin führt das Ende der Höhlen-Quests. Als Nächstes zu bauen.
 - Ein zweites Volk mit eigenem Aussehen im Charakter-Editor.
 - Eine zweite Gegend mit eigenem Licht, eigener Musik und eigenem Dorf, erreichbar über den Südweg.
 - Berufe oder Klassen: bisher zaubern und schlagen alle gleich.

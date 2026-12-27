@@ -68,3 +68,19 @@ Testing: use the development copy at http://localhost:5197/ (own server on 5198,
 Shared creatures (since 2026-12-27): the player with the lowest id leads the creatures (AI, health, bites) and sends a `foes` snapshot about eight times a second; the others mirror it and send `hit` for their own blows. Bites and falls travel inside the snapshot as counters. A page that was not reloaded joins with protocol version 1 and gets none of this (`PROTOCOL` in shared/protocol.ts).
 
 Parties (since 2026-12-27, Antonia: "public, but joining doesn't auto-party"): the join message names a party (`room`); the server keeps one world per party (players, state, relays). Empty means a world of one's own. At home the field is prefilled with `HOME_PARTY`; pages from before parties count as that party. Other players' poses and shots travel as `act` messages.
+
+## Hosting
+
+- The game is a static page and one small server. `bun run build` type-checks and writes the page to `dist/`
+  (`bunx vite build --base /some/path/` for an address that is not the root); the server is `bun server/index.ts`.
+- Any web server can serve `dist/`. It has to hand the path `ws` beside the page (a WebSocket) on to the game
+  server: the browser only ever talks to the page's own origin.
+- The game server reads `GAME_PORT` (5198), `GAME_HOST` (127.0.0.1), `GAME_DB` (the SQLite file with accounts and
+  saved games; keep it on a volume that a new deploy does not replace) and `GAME_ADMINS` (account names with
+  admin rights, separated by commas). `bun run admin <user>` gives an existing account admin rights.
+- A game server only talks to pages of its own `PROTOCOL` (`shared/protocol.ts`): page and server have to come
+  from the same commit, and open pages have to be loaded again after a deploy that changed it.
+- A browser keeps its saved games by address; accounts and characters live in the server's file.
+
+Test over a plain http address in the local network too, not only on localhost: that origin is not a secure
+context, so browser features such as `crypto.randomUUID` do not exist there.

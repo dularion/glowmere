@@ -127,19 +127,12 @@ export function buildMaps(host: MapsHost): Maps {
   }
 
   /** Draws the glade in world metres; the caller has already set scale and origin. */
-  function land(pen: CanvasRenderingContext2D, unit: number): void {
+  function land(pen: CanvasRenderingContext2D): void {
     const disc = (x: number, z: number, r: number, fill: string | CanvasGradient | CanvasPattern): void => {
       pen.beginPath();
       pen.arc(x, z, r, 0, Math.PI * 2);
       pen.fillStyle = fill;
       pen.fill();
-    };
-    const ring = (x: number, z: number, r: number, stroke: string, width: number): void => {
-      pen.beginPath();
-      pen.arc(x, z, r, 0, Math.PI * 2);
-      pen.strokeStyle = stroke;
-      pen.lineWidth = width;
-      pen.stroke();
     };
 
     // Forest floor, then the lighter meadow of the clearing fading out into it.
@@ -209,11 +202,6 @@ export function buildMaps(host: MapsHost): Maps {
       roof.addColorStop(0, '#4f9a92');
       roof.addColorStop(1, '#2a6a68');
       disc(hall.x, hall.z, hall.r * 1.15, roof);
-    }
-    for (const camp of CAMPS) {
-      if (!found.has(camp.name)) continue;
-      disc(camp.x, camp.z, 3.6, 'rgba(150, 52, 44, 0.55)');
-      ring(camp.x, camp.z, 3.6, '#e0705c', unit * 1.2);
     }
 
     pen.imageSmoothingEnabled = true;
@@ -348,7 +336,7 @@ export function buildMaps(host: MapsHost): Maps {
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
     pen.translate(-host.me.x, -host.me.z);
-    land(pen, 1 / scale);
+    land(pen);
     marks(pen, 1 / scale, true, SPANS[span] * 0.875);
     pen.restore();
     // A soft shade towards the rim, then the frame: dark ring, gold ring, a small N at the top.
@@ -387,21 +375,22 @@ export function buildMaps(host: MapsHost): Maps {
     pen.save();
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
-    land(pen, 1 / scale);
+    land(pen);
+    pen.restore();
+    // The village's name is written into the map like on an old chart: spaced, slanted, in faded ink, under
+    // everything that is marked. No other place carries a name; only what a quest points at stands out.
+    pen.save();
+    pen.font = `italic 600 ${Math.round(size * 0.04)}px 'Cormorant Garamond', Georgia, serif`;
+    pen.textAlign = 'center';
+    pen.letterSpacing = `${Math.round(size * 0.012)}px`;
+    pen.fillStyle = 'rgba(232, 222, 190, 0.34)';
+    pen.fillText(tr('The Dawnglade'), size / 2, size / 2 - 54 * scale);
+    pen.restore();
+    pen.save();
+    pen.translate(size / 2, size / 2);
+    pen.scale(scale, scale);
     marks(pen, 1 / scale, false, Infinity);
     pen.restore();
-    pen.font = "600 19px 'Cormorant Garamond', Georgia, serif";
-    pen.textAlign = 'center';
-    pen.lineWidth = 4;
-    pen.strokeStyle = '#0a1a20';
-    pen.fillStyle = '#ffe3a3';
-    for (const place of PLACES) {
-      if (!found.has(place.name)) continue;
-      const x = size / 2 + place.x * scale;
-      const y = size / 2 + place.z * scale - 14;
-      pen.strokeText(tr(place.name), x, y);
-      pen.fillText(tr(place.name), x, y);
-    }
   }
 
   mini.hidden = false;
