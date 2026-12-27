@@ -113,7 +113,7 @@ export function buildAdmin(host: AdminHost): Admin {
     const items = select(Object.keys(ITEMS).map((id): [string, string] => [id, tr(ITEMS[id].name)]).sort((a, b) => a[1].localeCompare(b[1])));
     const give = (): void => host.toast(bag.add(items.value) ? `+1 ${ITEMS[items.value].name}` : 'Your bag is full. Make room first.');
 
-    const carried: (Carried | null)[] = [null, 'staff', 'bow', 'wand', 'axe', 'dagger', 'sword', 'mace'];
+    const carried: (Carried | null)[] = [null, 'staff', 'crosier', 'arcane', 'bow', 'wand', 'axe', 'dagger', 'sword', 'mace'];
     const held = select(carried.map((kind) => [kind ?? '', tr(kind ? kind[0].toUpperCase() + kind.slice(1) : 'Nothing')]));
     const shield = node('input', 'admin-check');
     shield.type = 'checkbox';

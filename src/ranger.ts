@@ -168,7 +168,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     elbow.quaternion.slerp(rotation.setFromAxisAngle(axis,bend).multiply(align),weight);
   }
   let staff:T.Group|undefined;
-  let carried:{pole:T.Group;slung:T.Group;hand:Record<string,T.Group>;guard:T.Group}|undefined;
+  let carried:{poles:Record<string,T.Group>;slung:T.Group;hand:Record<string,T.Group>;guard:T.Group}|undefined;
   let time=startAt, phase=0, run=0, speech=0;
   // Fighting: a pose held while a spell or a bowshot is drawn up, and short moves when it is let go.
   const STRIKE=.45;
@@ -237,7 +237,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       // The hand that holds a weapon stays closed around it when it is not casting.
       palms.forEach((palm,i)=>palm.setPose(pose==='rest'&&gripping&&i===1?'grip':pose));
     },
-    /** Shows what is worn in the hands: a staff planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
+    /** Shows what is worn in the hands: a staff, the priest's crosier or the mage's arcane staff planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
     wield(kind:Carried|null,shield=false){
       if(!carried){
         const wood=material('#d8d2c2'), dark=material('#6a4a30'), crystal=new T.MeshStandardMaterial({color:'#12302e',emissive:'#7fe8d8',emissiveIntensity:1.6});
@@ -245,7 +245,74 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         const pole=new T.Group();
         pole.add(new T.Mesh(new T.CylinderGeometry(.022,.03,1.9,6).translate(0,.95,0),wood));
         pole.add(new T.Mesh(new T.OctahedronGeometry(.07,0).translate(0,1.98,0),crystal));
-        group.add(pole);
+        // The priest's staff: pale wood bound in gold, a wrapped grip, and an open golden ring that cradles a light.
+        const gold=new T.MeshStandardMaterial({color:'#e2b64e',roughness:.3,metalness:.85,emissive:'#5a3c08',emissiveIntensity:.35});
+        const glow=new T.MeshStandardMaterial({color:'#ffe9b0',emissive:'#ffc860',emissiveIntensity:.9,flatShading:true});
+        const ribbon=new T.MeshStandardMaterial({color:'#f4efe2',roughness:.9,side:T.DoubleSide});
+        const crosier=new T.Group();
+        const band=(y:number,r:number)=>new T.Mesh(new T.TorusGeometry(r,.009,5,12).rotateX(Math.PI/2).translate(0,y,0),gold);
+        crosier.add(new T.Mesh(new T.CylinderGeometry(.02,.027,1.86,8).translate(0,.95,0),wood));
+        crosier.add(new T.Mesh(new T.ConeGeometry(.03,.1,8).rotateX(Math.PI).translate(0,.05,0),gold));
+        crosier.add(new T.Mesh(new T.CylinderGeometry(.028,.028,.3,8).translate(0,1.12,0),dark));
+        crosier.add(band(.12,.03),band(.95,.03),band(1.29,.03),band(1.6,.027),band(1.84,.026));
+        // The collar under the head: a flared cup with two leaves curling outward.
+        crosier.add(new T.Mesh(new T.CylinderGeometry(.05,.022,.09,8).translate(0,1.9,0),gold));
+        for(const side of [-1,1]){
+          crosier.add(new T.Mesh(new T.ConeGeometry(.022,.16,4).rotateZ(-side*.95).translate(side*.085,1.95,0),gold));
+          const tail=new T.Mesh(new T.PlaneGeometry(.026,.24,1,3).translate(0,-.12,0),ribbon);
+          tail.position.set(side*.032,1.86,.012*side);
+          tail.rotation.z=side*.05;
+          crosier.add(tail,new T.Mesh(new T.SphereGeometry(.014,6,5).translate(side*.044,1.61,.012*side),gold));
+        }
+        // The ring is open at the top, and a small spire stands on each end of it.
+        const ring=new T.Mesh(new T.TorusGeometry(.14,.017,6,22,Math.PI*1.7).rotateZ(Math.PI*.65),gold);
+        ring.position.y=2.1;
+        crosier.add(ring);
+        for(const side of [-1,1])crosier.add(new T.Mesh(new T.ConeGeometry(.02,.09,5).rotateZ(-side*.45).translate(side*.085,2.25,0),gold));
+        const halo=new T.Mesh(new T.IcosahedronGeometry(.062,1),glow);
+        halo.position.y=2.1;
+        crosier.add(halo,new T.Mesh(new T.OctahedronGeometry(.028,0).translate(0,2.32,0),glow));
+        crosier.userData.spin=halo;
+        // The mage's staff: dark gnarled wood bound in copper, three claws round a burning crystal, and shards that circle it.
+        const gnarled=material('#3d2a22'), copper=new T.MeshStandardMaterial({color:'#b8683a',roughness:.4,metalness:.8});
+        const ember=new T.MeshStandardMaterial({color:'#b0200f',emissive:'#ff2a0c',emissiveIntensity:.85,flatShading:true});
+        const arcane=new T.Group();
+        const knot=(y:number,r:number)=>new T.Mesh(new T.TorusGeometry(r,.01,5,10).rotateX(Math.PI/2).translate(0,y,0),copper);
+        // The shaft leans a little this way and that, like a grown branch.
+        const lengths=[.5,.48,.46,.44], lean=[.035,-.05,.045,-.03];
+        let foot=0, off=0;
+        lengths.forEach((length,i)=>{
+          const part=new T.Mesh(new T.CylinderGeometry(.03-.003*i,.034-.003*i,length+.03,7),gnarled);
+          part.position.set(off+lean[i]*length/2,foot+length/2,0);
+          part.rotation.z=-lean[i];
+          arcane.add(part);
+          off+=lean[i]*length; foot+=length;
+          if(i<3)arcane.add(new T.Mesh(new T.SphereGeometry(.036-.003*i,7,5).translate(off,foot,0),gnarled));
+        });
+        arcane.add(knot(.1,.036),knot(1.05,.033),knot(1.16,.033),knot(1.84,.03));
+        arcane.add(new T.Mesh(new T.CylinderGeometry(.03,.03,.11,7).translate(0,1.105,0),copper));
+        const head=new T.Group();
+        head.position.set(off,foot,0);
+        for(let i=0;i<3;i++){
+          const claw=new T.Mesh(new T.TorusGeometry(.13,.014,5,12,Math.PI*.8).rotateZ(-Math.PI*.5).translate(.02,.13,0),gnarled);
+          claw.rotation.y=i*Math.PI*2/3;
+          const tip=new T.Mesh(new T.ConeGeometry(.014,.06,5).rotateZ(.9).translate(.055,.27,0),copper);
+          tip.rotation.y=claw.rotation.y;
+          head.add(claw,tip);
+        }
+        const stone=new T.Mesh(new T.OctahedronGeometry(.075,0).scale(1,1.7,1),ember);
+        stone.position.y=.15;
+        const shards=new T.Group();
+        shards.position.y=.15;
+        for(let i=0;i<4;i++){
+          const a=i*Math.PI/2;
+          shards.add(new T.Mesh(new T.OctahedronGeometry(.02,0).scale(1,2,1).translate(Math.cos(a)*.2,.05*Math.sin(a*2+1),Math.sin(a)*.2),ember));
+        }
+        head.add(stone,shards);
+        arcane.add(head);
+        arcane.userData.spin=shards;
+        arcane.userData.calm=true;
+        group.add(pole,crosier,arcane);
         const slung=new T.Group();
         slung.add(new T.Mesh(new T.TorusGeometry(.34,.011,5,18,2.3).rotateZ(-1.15),material('#9db36a')));
         slung.position.set(.04,.36,-.15);
@@ -275,15 +342,15 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         guard.scale.set(1/limbs[0].mount.scale.x,1/limbs[0].mount.scale.y,1/limbs[0].mount.scale.z);
         guard.position.set(-.07,-.16,.02);
         limbs[0].mount.add(guard);
-        carried={pole,slung,hand,guard};
+        carried={poles:{staff:pole,crosier,arcane},slung,hand,guard};
       }
-      carried.pole.visible=kind==='staff';
+      for(const [name,shape] of Object.entries(carried.poles)) shape.visible=name===kind;
       carried.slung.visible=kind==='bow';
       for(const [name,shape] of Object.entries(carried.hand)) shape.visible=name===kind;
       carried.guard.visible=shield;
       gripping=!!kind&&kind in carried.hand;
       palms[1].setPose(gripping?'grip':'rest');
-      staff=kind==='staff'?carried.pole:undefined;
+      staff=kind?carried.poles[kind]:undefined;
     },
     holdStaff(prop:T.Group){
       staff=prop;
@@ -368,6 +435,12 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       grip.getWorldPosition(staff.position);
       group.worldToLocal(staff.position);
       staff.position.y=0;
+      // The light in a priest's ring pulses; the shards round a mage's crystal only circle.
+      const spin=staff.userData.spin as T.Object3D|undefined;
+      if(spin){
+        spin.rotation.y=time*.9;
+        if(!staff.userData.calm)spin.scale.setScalar(1+.09*Math.sin(time*2.3));
+      }
     }
   }};
 }
