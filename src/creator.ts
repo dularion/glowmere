@@ -31,64 +31,84 @@ export function creator(scene:T.Scene){
     });
   }
   const labels={calling:'Calling',body:'Elf',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',beard:'Beard',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
-  for(const key of Object.keys(labels) as (keyof typeof labels)[]){
+  type Key=keyof typeof labels;
+  // What an option is called. A man's clothes have their own names.
+  const named=(key:Key,i:number)=>key==='outfit'&&look.body?['Vest','Trunks'][i]:choices[key][i];
+  // The calling and the body are picked directly, each from its few buttons. Everything else is stepped through
+  // with a button to either side of what is chosen now: its name, or a patch of its colour.
+  const direct=(key:Key)=>key==='calling'||key==='body';
+  const shown=new Map<Key,()=>void>();
+  function choose(key:Key,i:number){
+    look[key]=i;
+    if(key==='calling'){
+      // A calling comes in its own colours; the colour can still be changed afterwards.
+      look.tunic=CALLING_KIT[i].tunic;
+    }
+    if(key==='outfit'||key==='body'){
+      closeUp=false;portrait.textContent=tr('Face');portrait.setAttribute('aria-pressed','false');
+    }
+    if(key==='body'){
+      // Beards are for the men: the row comes and goes with them, and a woman never keeps one.
+      document.querySelector<HTMLElement>('[data-option=beard]')!.hidden=!i;
+      if(!i)look.beard=0;
+    }
+    if(key==='mark') document.querySelector<HTMLElement>('[data-option=dye]')!.hidden=!i;
+    if(key==='mark'||key==='gaze'||key==='dye'||key==='style'||key==='beard'||key==='hair'){
+      closeUp=true;
+      portrait.textContent=tr('Full body');
+      portrait.setAttribute('aria-pressed','true');
+    }
+    for(const show of shown.values())show();
+    if(key==='outfit'){
+      model.setOutfit(i);
+      return;
+    }
+    dispose();
+    model=ranger(look,true);
+    stage.add(model.group);
+    arm();
+  }
+  for(const key of Object.keys(labels) as Key[]){
     const row=document.createElement('fieldset');
     row.dataset.option=key;
     if(key==='dye') row.hidden=!look.mark;
     if(key==='beard') row.hidden=!look.body;
     row.innerHTML='<legend>'+tr(labels[key])+'</legend>';
-    choices[key].forEach((value,i)=>{
-      const b=document.createElement('button');
-      b.type='button';
-      if(value.startsWith('#')){
-        b.style.backgroundColor=value;
-        b.className='swatch';
-        b.title=labels[key]+' '+(i+1);
-      }else b.textContent=tr(value);
-      if(key==='calling') b.title=tr(['Thorn, light, fire and ice from afar, and a little mending.','Close blows, a thick hide, and a taunt that draws every creature to you.','A little wrath and a great deal of mending, for you and your party.','Quick blades, best from behind, and a way of not being seen.'][i]);
-      b.setAttribute('aria-pressed',String(i===look[key]));
-      b.onclick=()=>{
-        row.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
-        b.setAttribute('aria-pressed','true');
-        look[key]=i;
-        if(key==='calling'){
-          // A calling comes in its own colours; the colour can still be changed afterwards.
-          look.tunic=CALLING_KIT[i].tunic;
-          document.querySelectorAll('[data-option=tunic] button').forEach((swatch,at)=>swatch.setAttribute('aria-pressed',String(at===look.tunic)));
-        }
-        if(key==='outfit'||key==='body'){
-          closeUp=false;portrait.textContent=tr('Face');portrait.setAttribute('aria-pressed','false');
-        }
-        if(key==='outfit'){
-          model.setOutfit(i);
-          return;
-        }
-        if(key==='body'){
-          // Beards are for the men: the row comes and goes with them, and a woman never keeps one.
-          const beards=document.querySelector<HTMLElement>('[data-option=beard]')!;
-          beards.hidden=!i;
-          if(!i){
-            look.beard=0;
-            beards.querySelectorAll('button').forEach((one,at)=>one.setAttribute('aria-pressed',String(at===0)));
-          }
-          const swim=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:last-of-type')!;
-          swim.textContent=tr(i?'Trunks':choices.outfit[1]);
-          const first=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:first-of-type')!;
-          first.textContent=tr(i?'Vest':choices.outfit[0]);
-        }
-        if(key==='mark') document.querySelector<HTMLElement>('[data-option=dye]')!.hidden=!i;
-        if(key==='mark'||key==='gaze'||key==='dye'||key==='style'||key==='beard'||key==='hair'){
-          closeUp=true;
-          portrait.textContent=tr('Full body');
-          portrait.setAttribute('aria-pressed','true');
-        }
-        dispose();
-        model=ranger(look,true);
-        stage.add(model.group);
-        arm();
+    if(direct(key)){
+      const buttons=choices[key].map((value,i)=>{
+        const b=document.createElement('button');
+        b.type='button';
+        b.textContent=tr(value);
+        if(key==='calling') b.title=tr(['Thorn, light, fire and ice from afar, and a little mending.','Close blows, a thick hide, and a taunt that draws every creature to you.','A little wrath and a great deal of mending, for you and your party.','Quick blades, best from behind, and a way of not being seen.'][i]);
+        b.onclick=()=>choose(key,i);
+        row.append(b);
+        return b;
+      });
+      shown.set(key,()=>buttons.forEach((b,i)=>b.setAttribute('aria-pressed',String(i===look[key]))));
+    }else{
+      row.className='stepper';
+      const step=(by:number,sign:string,name:string)=>{
+        const b=document.createElement('button');
+        b.type='button';
+        b.className='step';
+        b.textContent=sign;
+        b.setAttribute('aria-label',tr(labels[key])+': '+tr(name));
+        b.onclick=()=>choose(key,(look[key]+by+choices[key].length)%choices[key].length);
+        return b;
       };
-      row.append(b);
-    });
+      const now=document.createElement('output');
+      now.className='step-now';
+      row.append(step(-1,'◀','Previous'),now,step(1,'▶','Next'));
+      shown.set(key,()=>{
+        const value=choices[key][look[key]];
+        const colour=value.startsWith('#');
+        now.classList.toggle('step-colour',colour);
+        now.style.backgroundColor=colour?value:'';
+        now.textContent=colour?'':tr(named(key,look[key]));
+        now.title=colour?tr(labels[key])+' '+(look[key]+1):'';
+      });
+    }
+    shown.get(key)!();
     document.querySelector('#options')!.append(row);
   }
   document.getElementById('turn')!.onclick=()=>angle+=Math.PI/4;

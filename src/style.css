@@ -420,7 +420,15 @@ kbd {
   border-radius:5px;font-weight:600;font-family:inherit;font-size:16px;
   padding:6px 3px;cursor:pointer;flex:1;
 }
-#options button.swatch {border-radius:50%;aspect-ratio:1;max-width:34px;margin:2px}
+/* An option that is stepped through: a button to either side of what is chosen now. */
+#options fieldset.stepper {display:grid;grid-template-columns:2.4rem 1fr 2.4rem;align-items:stretch}
+#options button.step {flex:none;padding:4px 0;font-size:14px;color:#ffd78c}
+#options .step-now {
+  display:grid;place-items:center;min-height:2rem;padding:2px 8px;
+  border:1px solid #af956955;border-radius:5px;background:#0b171c;
+  color:#ffdf9e;font-weight:600;font-size:16px;text-align:center;
+}
+#options .step-now.step-colour {border-color:#ffd78c88}
 #options button[aria-pressed=true],#options button:hover {outline:1px solid #ffd78c;outline-offset:2px;color:#ffdf9e;background:#413728}
 #view-controls {display:flex;gap:6px;white-space:nowrap;position:fixed;bottom:3%;left:calc(50% + min(195px,23vw));transform:translateX(-50%);padding:7px 18px;border-radius:20px}
 @media(max-width:719px) and (orientation:portrait){
@@ -431,7 +439,6 @@ kbd {
 }
 
 #view-controls button {padding:7px 15px;border-radius:20px}
-#options fieldset[data-option=style],#options fieldset[data-option=mark] {display:grid;grid-template-columns:repeat(3,1fr)}
 #options fieldset[hidden]{display:none}
 
 /* Scroll areas inside dark panels. */
