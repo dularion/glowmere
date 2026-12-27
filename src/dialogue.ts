@@ -1,5 +1,6 @@
 import { ITEMS, icon, itemLine, type Bag } from './bag.ts';
 import { tr } from './lang.ts';
+import { elvenFarewell, elvenGreeting } from './tongue.ts';
 import { TRADES, type TradeId } from './trades.ts';
 import { NPCS, QUESTS, type NpcId, type Quest, type QuestLog } from './quests.ts';
 
@@ -18,6 +19,8 @@ export interface DialogueHost {
   greet(npc: NpcId, line: number): void;
   /** The sounds for taking a quest and for handing one in. */
   questTaken(): void;
+  /** A task is laid before the player. */
+  questOffered(): void;
   questDone(): void;
   /** For a teacher: whether their trade can be learned now, and learning it. */
   canLearn(trade: string): 'yes' | 'known' | 'level' | 'earned';
@@ -51,6 +54,8 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   let barkTimer = 0;
   const barkTurn = new Map<NpcId, number>();
   const voiceTurn = new Map<NpcId, number>();
+  /** The elven word this visit began with; it stays the same while the pages of one visit are turned. */
+  let hailed = '';
 
   function close(): void {
     panel.hidden = true;
@@ -125,6 +130,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   }
 
   function offer(npc: NpcId, quest: Quest): void {
+    host.questOffered();
     show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), node('h4', 'talk-head', 'What to do'), needs(quest), ...gives(quest)], [
       ['Accept', () => {
         log.accept(quest);
@@ -217,7 +223,19 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       row.append(pick);
       list.append(row);
     }
-    show(npc, [node('p', 'talk-line', NPCS[npc].greeting), list], [['Goodbye', close]]);
+    // A word in the elves' tongue first, then what this one has to say today: their greeting, or one of the
+    // things they mutter, a different one on each visit.
+    const lines = [NPCS[npc].greeting, ...NPCS[npc].barks];
+    const said = node('p', 'talk-line', lines[((voiceTurn.get(npc) ?? 1) - 1) % lines.length]);
+    const hail = node('p', 'talk-tongue');
+    hail.textContent = hailed;
+    show(npc, [hail, said, list], [['Goodbye', () => farewell(npc)]]);
+  }
+
+  /** Leaving a villager: they send the wanderer off with a word of parting. */
+  function farewell(npc: NpcId): void {
+    close();
+    host.toast(`${NPCS[npc].name}: ${elvenFarewell()}`);
   }
 
   return {
@@ -245,6 +263,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       // Every visit starts with a short spoken greeting, a different one each time.
       const turn = voiceTurn.get(npc) ?? 0;
       voiceTurn.set(npc, turn + 1);
+      hailed = elvenGreeting();
       host.greet(npc, turn % NPCS[npc].barks.length);
       greet(npc);
     },

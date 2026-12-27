@@ -197,6 +197,15 @@ function paintBar(bar: THREE.Sprite, share: number): void {
 }
 
 /** A cave spider: a dark body on eight bent legs, with a row of pale eyes. The queen is the same, far bigger, with a glowing back. */
+/** A tapering piece of leg from one point to another. */
+function limb(from: THREE.Vector3, to: THREE.Vector3, thick: number, thin: number, material: THREE.Material): THREE.Mesh {
+  const length = from.distanceTo(to);
+  const piece = new THREE.Mesh(new THREE.CylinderGeometry(thin, thick, length, 5), material);
+  piece.position.copy(from).lerp(to, 0.5);
+  piece.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), to.clone().sub(from).normalize());
+  return piece;
+}
+
 function spider(size: number, royal: boolean): THREE.Group {
   const group = new THREE.Group();
   const hide = new THREE.MeshStandardMaterial({ color: royal ? '#2a1838' : '#2b2a24', roughness: 0.9, flatShading: true });
@@ -208,16 +217,14 @@ function spider(size: number, royal: boolean): THREE.Group {
   back.scale.set(1, 0.85, 1.25);
   group.add(head, back);
   for (const side of [-1, 1]) {
-    for (let i = 0; i < 4; i++) {
-      const turn = side * (0.5 + i * 0.5);
-      const upper = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 0.6, 4), hide);
-      upper.position.set(Math.sin(turn) * 0.42, 0.62, Math.cos(turn) * 0.42 * 0.6);
-      upper.rotation.set(0, turn, side * -1.0, 'YXZ');
-      const lower = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.66, 4), hide);
-      lower.position.set(Math.sin(turn) * 0.78, 0.36, Math.cos(turn) * 0.78 * 0.6);
-      lower.rotation.set(0, turn, side * 0.35, 'YXZ');
-      group.add(upper, lower);
-    }
+    // Eight thick legs that reach far out to the sides, each rising to a high knee and coming down well away from
+    // the body, as on a tarantula: the legs are what one sees of it, not the ball in the middle.
+    [0.4, 1.0, 1.65, 2.3].forEach((spread, i) => {
+      const turn = side * spread;
+      const out = (reach: number, height: number): THREE.Vector3 => new THREE.Vector3(Math.sin(turn) * reach, height, Math.cos(turn) * reach - 0.05);
+      const reach = 1.5 + (i === 0 || i === 3 ? 0.15 : 0);
+      group.add(limb(out(0.26, 0.5), out(0.86, 0.82), 0.12, 0.095, hide), limb(out(0.86, 0.82), out(reach, 0.02), 0.095, 0.055, hide));
+    });
     for (let i = 0; i < 2; i++) {
       const eye = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 4), eyes);
       eye.position.set(side * (0.07 + i * 0.08), 0.56 + i * 0.05, 0.54 - i * 0.04);

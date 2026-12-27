@@ -568,7 +568,7 @@ export function buildLands(kit: LandKit): THREE.Group {
   for (const zone of ZONE_IDS) {
     const look = WARREN_LOOKS[zone];
     const warren = LANDS[zone].warren;
-    if (look && warren) whenEntered(zone, () => group.add(buildWarren(warren, kit.stone, look)));
+    if (look && warren) whenEntered(zone, () => group.add(buildWarren(warren, look)));
   }
   // Where the south way leaves the glade stands the same gate as at the ends of the road.
   const gate = prop('gate', kit).group;

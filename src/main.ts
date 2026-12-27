@@ -785,7 +785,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           eat: (heals) => combat?.eat(heals) ?? false,
           title: () => ({ name: name || 'Wanderer', rank: `Level ${log?.level ?? 1} elf of the Dawnglade` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false });
-        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
+        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
         maps = buildMaps({
           name: who,
           me,

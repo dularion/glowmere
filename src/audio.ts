@@ -180,6 +180,11 @@ export class GladeAudio {
     this.clip('quest-taken');
   }
 
+  /** A villager lays a task before the player: one short drum. */
+  questOffered(): void {
+    this.clip('quest-offer');
+  }
+
   /** A blow landing in a fight. `share` is how loud it is: full for the player's own hit, less for a bite taken. */
   hit(share: number): void {
     this.clip('whack', share);

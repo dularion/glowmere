@@ -74,6 +74,34 @@ export function makeWarren(x: number, z: number, r: number, chambers: [number, n
   };
 }
 
+/**
+ * Plain rock for the caves: soft mottling in a few sizes and nothing else. The village's stone has marks cut
+ * into it, which read as runes scattered over a cave floor.
+ */
+let mottle: THREE.DataTexture | null = null;
+function rockTexture(): THREE.DataTexture {
+  if (mottle) return mottle;
+  const size = 256;
+  const data = new Uint8Array(size * size * 4);
+  // The same pattern at every edge, so it repeats without a seam.
+  const wave = (x: number, y: number, turns: number, shift: number): number => Math.sin((x / size) * turns * 6.283 + shift + 1.7 * Math.sin((y / size) * turns * 6.283 + shift)) * Math.cos((y / size) * turns * 6.283 - shift);
+  for (let j = 0; j < size; j++) {
+    for (let i = 0; i < size; i++) {
+      const shade = 0.78 + 0.1 * wave(i, j, 2, 0.4) + 0.07 * wave(i, j, 5, 2.1) + 0.045 * wave(i, j, 11, 4.4) + 0.03 * wave(j, i, 23, 1.3);
+      data.fill(Math.round(255 * Math.min(Math.max(shade, 0), 1)), (j * size + i) * 4, (j * size + i) * 4 + 3);
+      data[(j * size + i) * 4 + 3] = 255;
+    }
+  }
+  mottle = new THREE.DataTexture(data, size, size);
+  mottle.wrapS = mottle.wrapT = THREE.RepeatWrapping;
+  mottle.colorSpace = THREE.SRGBColorSpace;
+  mottle.magFilter = THREE.LinearFilter;
+  mottle.minFilter = THREE.LinearMipmapLinearFilter;
+  mottle.generateMipmaps = true;
+  mottle.needsUpdate = true;
+  return mottle;
+}
+
 export interface WarrenLook {
   /** Colours of the floor, the rock and the small lights along the walls. */
   floor: string;
@@ -85,13 +113,12 @@ export interface WarrenLook {
 }
 
 /** Builds a warren: a stone floor, rock lining every chamber and tunnel, small lights, the way out. */
-export function buildWarren(warren: Warren, stone: THREE.MeshStandardMaterial, look: WarrenLook): THREE.Group {
+export function buildWarren(warren: Warren, look: WarrenLook): THREE.Group {
   const group = new THREE.Group();
   let seed = look.seed;
   const rand = (): number => ((seed = (seed * 16807) % 2147483647) % 10000) / 10000;
 
-  const rockMap = stone.map?.clone() ?? null;
-  if (rockMap) rockMap.wrapS = rockMap.wrapT = THREE.RepeatWrapping;
+  const rockMap = rockTexture();
 
   // Floor and walls are one skin of rock: flat where a walker can stand, then rising in one sweep into the roof.
   // The line where it rises wanders a little and the rock bulges, so no two stretches of wall look alike.

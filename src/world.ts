@@ -616,7 +616,7 @@ export function buildWorld(scene: THREE.Scene): World {
   OBSTACLES.push(...hollow.walls);
   // Outside, the heap is only the cave's face: nobody walks into it, the mouth leads to the inside.
   OBSTACLES.push({ x: CAVE.x, z: CAVE.z, r: CAVE.r - 0.5 });
-  whenEntered('cave', () => scene.add(buildDen(stone)));
+  whenEntered('cave', () => scene.add(buildDen()));
   scene.add(buildLands({ stone, bark, wood: benchWood, hall, obstacles: OBSTACLES, occluder }));
   occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r + 7);
   scene.add(hollow.group);
