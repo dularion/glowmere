@@ -6,8 +6,8 @@ import {
   SEAT_HUES,
   SNAPSHOT_HZ,
   clampToWorld,
-  HOME_PARTY,
-  cleanName, cleanLook, cleanParty, isToken, type Look,
+  PARTY_SIZE,
+  cleanName, cleanLook, isToken, type Look,
   type ClientMessage,
   type PlayerState,
   type ServerMessage,
@@ -21,8 +21,8 @@ interface Seat {
   joined: boolean;
   /** The protocol version the client joined with. */
   version: number;
-  /** The party's world this player is in. Players in different parties never see each other. */
-  room: string;
+  /** The players who have asked this one into their party and not been answered yet. */
+  asked: Set<number>;
   lastMove: number;
 }
 
@@ -39,8 +39,10 @@ function parse(raw: string | Buffer): ClientMessage | null {
     const data: unknown = JSON.parse(String(raw));
     if (typeof data !== 'object' || data === null) return null;
     const m = data as Record<string, unknown>;
-    // A page from before parties existed names none: it belongs to the home party, as everyone did then.
-    if (m.t === 'join') return { t: 'join', name: cleanName(m.name), look: cleanLook(m.look), v: typeof m.v === 'number' ? m.v : 1, room: 'room' in m ? cleanParty(m.room) : HOME_PARTY };
+    if (m.t === 'join') return { t: 'join', name: cleanName(m.name), look: cleanLook(m.look), v: typeof m.v === 'number' ? m.v : 1 };
+    if (m.t === 'invite' && Number.isInteger(m.to)) return { t: 'invite', to: m.to as number };
+    if (m.t === 'accept' && Number.isInteger(m.from)) return { t: 'accept', from: m.from as number };
+    if (m.t === 'leave') return { t: 'leave' };
     if (m.t === 'move') {
       const { x, z, ry } = m;
       if (typeof x !== 'number' || typeof z !== 'number' || typeof ry !== 'number') return null;
@@ -66,16 +68,47 @@ function parse(raw: string | Buffer): ClientMessage | null {
   return null;
 }
 
-/** The players of one party's world. */
-function party(room: string): PlayerState[] {
-  return [...sockets].filter((ws) => ws.data.joined && ws.data.room === room).flatMap((ws) => players.get(ws.data.id) ?? []);
+/**
+ * Parties. Everyone shares the one world, but nobody is in a party by joining: one player asks another,
+ * the other says yes. Quests are shared within a party only.
+ */
+let nextParty = 1;
+const members = (party: number): PlayerState[] => [...players.values()].filter((p) => p.party === party);
+
+function invite(ws: ServerWebSocket<Seat>, to: number): void {
+  const me = players.get(ws.data.id);
+  const target = [...sockets].find((other) => other.data.joined && other.data.id === to);
+  const them = players.get(to);
+  if (!me || !target || !them || to === ws.data.id) return;
+  // Already together, or no room left: nothing to ask.
+  if (me.party && (me.party === them.party || members(me.party).length >= PARTY_SIZE)) return;
+  target.data.asked.add(ws.data.id);
+  send(target, { t: 'invited', from: ws.data.id, name: me.name });
 }
 
-function join(ws: ServerWebSocket<Seat>, name: string, look: Look, wanted: string): void {
+function accept(ws: ServerWebSocket<Seat>, from: number): void {
+  const me = players.get(ws.data.id);
+  const host = players.get(from);
+  if (!me || !host || !ws.data.asked.delete(from)) return;
+  if (host.party && members(host.party).length >= PARTY_SIZE) return;
+  leave(ws.data.id);
+  if (!host.party) host.party = nextParty++;
+  me.party = host.party;
+}
+
+/** Out of the party. A party of one is no party: whoever is left alone is on their own again too. */
+function leave(id: number): void {
+  const me = players.get(id);
+  if (!me || !me.party) return;
+  const was = me.party;
+  me.party = 0;
+  const left = members(was);
+  if (left.length === 1) left[0].party = 0;
+}
+
+function join(ws: ServerWebSocket<Seat>, name: string, look: Look): void {
   if (ws.data.joined) return;
-  // No party named: a world of one's own.
-  const room = wanted.toLowerCase() || `solo-${ws.data.id}`;
-  const there = party(room);
+  const there = [...players.values()];
   if (there.length >= MAX_PLAYERS) {
     send(ws, { t: 'full' });
     ws.close();
@@ -96,9 +129,9 @@ function join(ws: ServerWebSocket<Seat>, name: string, look: Look, wanted: strin
     y: 0,
     hp: 1,
     level: 1,
+    party: 0,
   });
   ws.data.joined = true;
-  ws.data.room = room;
   ws.data.lastMove = performance.now();
   send(ws, { t: 'welcome', id: ws.data.id });
 }
@@ -130,7 +163,7 @@ Bun.serve<Seat>({
   hostname: process.env.GAME_HOST || '127.0.0.1',
   fetch(request, server) {
     // `/ws` at home, `/glowmere/ws` behind the hosted copy's proxy.
-    if (new URL(request.url).pathname.endsWith('/ws') && server.upgrade(request, { data: { id: nextId++, joined: false, version: 1, room: '', lastMove: 0 } })) {
+    if (new URL(request.url).pathname.endsWith('/ws') && server.upgrade(request, { data: { id: nextId++, joined: false, version: 1, asked: new Set<number>(), lastMove: 0 } })) {
       return undefined;
     }
     return new Response('Glowmere game server', { status: 200 });
@@ -145,20 +178,31 @@ Bun.serve<Seat>({
       if (!m) return;
       if (m.t === 'join') {
         ws.data.version = m.v ?? 1;
-        join(ws, m.name, m.look, m.room ?? '');
+        join(ws, m.name, m.look);
       }
       else if (m.t === 'move') move(ws, m);
+      else if (m.t === 'invite') invite(ws, m.to);
+      else if (m.t === 'accept') accept(ws, m.from);
+      else if (m.t === 'leave') leave(ws.data.id);
       else if (ws.data.joined) {
         // A quest step or a quest taken is passed on to everyone else; each game decides whether it counts there.
         // Quest steps, quests taken, the creatures' state and hits on them are passed on as they are; each game decides what they mean there.
         const told: ServerMessage = { ...m, from: ws.data.id };
         // The creatures' state and hits are newer than quest sharing: a page that was not reloaded would not understand them.
         const needs = m.t === 'step' || m.t === 'take' ? 1 : PROTOCOL;
-        for (const other of sockets) if (other !== ws && other.data.joined && other.data.room === ws.data.room && other.data.version >= needs) send(other, told);
+        // Quests are a party's business. The creatures, the blows on them and what the figures do are everybody's.
+        const mine = players.get(ws.data.id)?.party ?? 0;
+        const within = m.t === 'step' || m.t === 'take';
+        for (const other of sockets) {
+          if (other === ws || !other.data.joined || other.data.version < needs) continue;
+          if (within && (!mine || players.get(other.data.id)?.party !== mine)) continue;
+          send(other, told);
+        }
       }
     },
     close(ws) {
       sockets.delete(ws);
+      leave(ws.data.id);
       players.delete(ws.data.id);
     },
   },
@@ -166,14 +210,8 @@ Bun.serve<Seat>({
 
 setInterval(() => {
   if (sockets.size === 0) return;
-  // Each party's world is told about its own players only.
-  const states = new Map<string, string>();
-  for (const ws of sockets) {
-    if (!ws.data.joined) continue;
-    const room = ws.data.room;
-    if (!states.has(room)) states.set(room, JSON.stringify({ t: 'state', players: party(room) } satisfies ServerMessage));
-    ws.send(states.get(room) as string);
-  }
+  const state = JSON.stringify({ t: 'state', players: [...players.values()] } satisfies ServerMessage);
+  for (const ws of sockets) if (ws.data.joined) ws.send(state);
 }, 1000 / SNAPSHOT_HZ);
 
 console.log(`Glowmere server on 127.0.0.1:${PORT}`);

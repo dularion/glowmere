@@ -1,6 +1,8 @@
 /** What the browser and the game server agree on. Both sides import this file. */
 
-export const MAX_PLAYERS = 4;
+/** How many players the world holds, and how many of them can form one party. */
+export const MAX_PLAYERS = 16;
+export const PARTY_SIZE = 4;
 export const WORLD_RADIUS = 130;
 /** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
 export const PROTOCOL = 2;
@@ -9,7 +11,7 @@ export const SNAPSHOT_HZ = 12;
 export const NAME_MAX = 16;
 
 /** One sash colour per seat, as a hue in degrees. */
-export const SEAT_HUES = [172, 38, 286, 338] as const;
+export const SEAT_HUES = [172, 38, 286, 338, 96, 210, 18, 258] as const;
 
 export interface PlayerState {
   id: number;
@@ -25,11 +27,17 @@ export interface PlayerState {
   /** For the others' party frames: health as a share from 0 to 1, and the level. */
   hp: number;
   level: number;
+  /** The party the player belongs to; 0 while they play on their own. Parties are formed by invitation. */
+  party: number;
 }
 
 export type ClientMessage =
   /** `v` is the client's protocol version; newer kinds of message are only passed on to clients that say they know them. */
-  | { t: 'join'; look: Look; name: string; v?: number; room?: string }
+  | { t: 'join'; look: Look; name: string; v?: number }
+  /** Asking another player into one's party, saying yes to such an invitation, and leaving one's party. */
+  | { t: 'invite'; to: number }
+  | { t: 'accept'; from: number }
+  | { t: 'leave' }
   | { t: 'move'; x: number; z: number; ry: number; moving: boolean; y: number; hp: number; level: number }
   /** One step of a quest done (a thing picked up, a creature driven off), told to the others so it counts for them too. */
   | { t: 'step'; ware: string; id: string }
@@ -46,6 +54,7 @@ export type ServerMessage =
   | { t: 'welcome'; id: number }
   | { t: 'full' }
   | { t: 'state'; players: PlayerState[] }
+  | { t: 'invited'; from: number; name: string }
   | { t: 'step'; from: number; ware: string; id: string }
   | { t: 'take'; from: number; quest: string }
   | { t: 'foes'; from: number; list: number[][] }
@@ -55,18 +64,6 @@ export type ServerMessage =
 /** Whether a text is a short plain token, as quest steps are named. */
 export function isToken(raw: unknown): raw is string {
   return typeof raw === 'string' && /^[a-z0-9-]{1,48}$/i.test(raw);
-}
-
-/**
- * A party is a group that plays in a world of its own: its members see each other, share quests and fight
- * the same creatures. Nobody is put into one by joining the server; a player names the party they want.
- * At home the field starts with this name, so a family lands together without typing anything.
- */
-export const HOME_PARTY = 'Zuhause';
-export const PARTY_MAX = 20;
-export function cleanParty(raw: unknown): string {
-  if (typeof raw !== 'string') return '';
-  return raw.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, PARTY_MAX);
 }
 
 export function cleanName(raw: unknown): string {

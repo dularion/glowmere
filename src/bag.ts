@@ -131,6 +131,8 @@ export class Bag {
   constructor(
     private readonly key: string,
     private readonly onChange: () => void,
+    /** Told whenever glimmer comes in: picked up, paid out or earned by selling. */
+    private readonly onCoins: () => void = () => {},
   ) {
     try {
       const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -195,12 +197,14 @@ export class Bag {
     const fits = this.fits(id);
     if (fits) this.saved.items.push(id);
     this.saved.coins += coins;
+    if (coins > 0) this.onCoins();
     this.changed();
     return fits;
   }
 
   earn(coins: number): void {
     this.saved.coins += coins;
+    if (coins > 0) this.onCoins();
     this.changed();
   }
 
@@ -248,6 +252,7 @@ export class Bag {
   sell(id: string): void {
     if (!this.take(id)) return;
     this.saved.coins += ITEMS[id].worth;
+    this.onCoins();
     this.changed();
   }
 

@@ -258,7 +258,7 @@ export interface CombatHost {
   /** The player's own voice saying that something is too far away. */
   tooFar(): void;
   /** Everyone in the round, this player included: where they stand and their health as a share from 0 to 1. */
-  players(): { id: number; x: number; z: number; hp: number }[];
+  players(): { id: number; x: number; z: number; hp: number; party: number }[];
   myId(): number;
   /** To the other players: the creatures' state from the leading game, or a hit on one of them. */
   send(message: { t: 'foes'; list: number[][] } | { t: 'hit'; foe: number; amount: number } | { t: 'act'; kind: string; foe?: number; skill?: string }): void;
@@ -486,8 +486,12 @@ export function buildCombat(host: CombatHost): Combat {
     foe.lunge = 0;
     foe.body.rotation.x = 0;
     if (target === foe) target = null;
-    // The same name for this fall in every game, so it counts once for a quest however many saw it.
-    log.note(foe.kind, `fallen-${foes.indexOf(foe)}-${foe.deaths}`, false);
+    // It counts for a quest when the player or someone of their party was there. The same name for this fall
+    // in every game, so it counts once however many saw it.
+    const people = host.players();
+    const own = people.find((p) => p.id === mine())?.party ?? 0;
+    const there = people.some((p) => (p.id === mine() || (own && p.party === own)) && Math.hypot(foe.x - p.x, foe.z - p.z) <= 45);
+    if (there) log.note(foe.kind, `fallen-${foes.indexOf(foe)}-${foe.deaths}`, false);
     if (Math.hypot(foe.x - me.x, foe.z - me.z) > 45) return drawFrames();
     const before = log.level;
     log.gain(KINDS[foe.kind].xp);

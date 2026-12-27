@@ -12,6 +12,8 @@ export interface NetHandlers {
   /** The creatures' state from the leading game, and another player's hit on one of them. */
   onFoes(list: number[][]): void;
   onHit(foe: number, amount: number, from: number): void;
+  /** Another player asks this one into their party. */
+  onInvited(from: number, name: string): void;
   /** What another player's figure is doing. */
   onAct(from: number, kind: string, foe?: number, skill?: string): void;
 }
@@ -24,8 +26,6 @@ export class Net {
   constructor(
     private readonly look: Look,
     private readonly name: string,
-    /** The party to play with; empty for a world of one's own. */
-    private readonly party: string,
     private readonly handlers: NetHandlers,
   ) {
     this.connect();
@@ -38,7 +38,7 @@ export class Net {
     this.socket = socket;
     socket.addEventListener('open', () => {
       this.handlers.onConnection(true);
-      this.send({ t: 'join', name: this.name, look:this.look, v: PROTOCOL, room: this.party });
+      this.send({ t: 'join', name: this.name, look:this.look, v: PROTOCOL });
     });
     socket.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data)) as ServerMessage;
@@ -49,6 +49,7 @@ export class Net {
       else if (message.t === 'foes') this.handlers.onFoes(message.list);
       else if (message.t === 'hit') this.handlers.onHit(message.foe, message.amount, message.from);
       else if (message.t === 'act') this.handlers.onAct(message.from, message.kind, message.foe, message.skill);
+      else if (message.t === 'invited') this.handlers.onInvited(message.from, message.name);
       else if (message.t === 'full') {
         this.stopped = true;
         this.handlers.onFull();

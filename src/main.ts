@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { choices, HOME_PARTY, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanName, cleanParty, type PlayerState } from '../shared/protocol.ts';
+import { choices, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanName, type PlayerState } from '../shared/protocol.ts';
 import { GladeAudio } from './audio.ts';
 import { ranger } from "./ranger.ts";
 import { creator } from "./creator.ts";
@@ -163,12 +163,34 @@ function showToast(text: string): void {
  * The party: one frame per player with portrait, level, name and health. The player's own frame is
  * always the first. The frames are built when someone comes or goes and filled in every frame.
  */
+/** The party this player is in; 0 while they play on their own. */
+const myParty = (): number => figures.get(myId)?.target.party ?? 0;
+
+/**
+ * A small question in the middle of the screen with two answers: asking someone into the party, or being asked.
+ */
+function ask(text: string, yes: string, then: () => void, no: string): void {
+  el('ask-text').textContent = text;
+  el('ask-yes').textContent = tr(yes);
+  el('ask-no').textContent = tr(no);
+  el('ask-yes').onclick = () => {
+    el('ask').hidden = true;
+    then();
+  };
+  el('ask-no').onclick = () => (el('ask').hidden = true);
+  el('ask').hidden = false;
+}
+el('party-leave').addEventListener('click', () => {
+  net?.send({ t: 'leave' });
+  el('settings').hidden = true;
+});
+
 const partyCards = new Map<number, { hp: HTMLProgressElement; text: HTMLElement; level: HTMLElement }>();
 const partyFaces = new Map<string, string>();
 function listPlayers(players: PlayerState[]): void {
   partyCards.clear();
   hudPlayers.replaceChildren(
-    ...[...players].sort((a, b) => Number(b.id === myId) - Number(a.id === myId)).map((p) => {
+    ...players.filter((p) => p.id === myId || (myParty() && p.party === myParty())).sort((a, b) => Number(b.id === myId) - Number(a.id === myId)).map((p) => {
       const part = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => {
         const made = document.createElement(tag);
         made.className = className;
@@ -264,12 +286,15 @@ function onState(players: PlayerState[]): void {
     });
     figures.delete(id);
   }
-  const key = players.map((p) => `${p.id}:${p.name}`).join('|');
+  const key = players.map((p) => `${p.id}:${p.name}:${p.party}`).join('|');
   if (key !== listed) {
     // Someone came or went: the running quests and everything done in them are told again, so a newcomer catches up.
     if (listed) shareProgress();
     listed = key;
     listPlayers(players);
+    const mates = players.filter((p) => myParty() && p.party === myParty()).length;
+    el('party-name').textContent = mates > 1 ? tr(`Party of ${mates}`) : '';
+    el('party-leave').hidden = mates < 2;
   }
 }
 
@@ -456,21 +481,6 @@ function drawRoster(): void {
 el('front-start').addEventListener('click', () => showFront('select'));
 el('front-back').addEventListener('click', () => showFront('title'));
 el('gate-back').addEventListener('click', () => showFront('select'));
-// The party: whoever names the same one plays in the same world. The two fields (on the character list and in
-// the creator) show the same value, remembered on this device. At home it starts with the family's party;
-// on the open internet it starts empty, which means playing alone.
-const PARTY_KEY = 'glimmerholt.party';
-const atHome = /^(localhost|127\.|192\.168\.|10\.)|\.(local|fritz\.box)$/.test(location.hostname);
-const partyFields = [...document.querySelectorAll<HTMLInputElement>('.party-input')];
-const party = (): string => cleanParty(partyFields[0]?.value);
-for (const field of partyFields) {
-  field.value = localStorage.getItem(PARTY_KEY) ?? (atHome ? HOME_PARTY : '');
-  field.addEventListener('input', () => {
-    for (const other of partyFields) if (other !== field) other.value = field.value;
-    localStorage.setItem(PARTY_KEY, field.value);
-  });
-}
-
 // "Start a new elf" in the settings comes back here and goes straight to the creator.
 const OPEN_CREATOR = 'glimmerholt.open-creator';
 if (sessionStorage.getItem(OPEN_CREATOR)) {
@@ -485,8 +495,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
   gateNote.hidden = true;
   // Entering builds the village, the creatures and the panels: the loading screen covers that.
   void loading(0.5);
-  el('party-name').textContent = party() ? tr(`Party: ${party()}`) : tr('Playing alone');
-  net = new Net({...editor.look},name, party(), {
+  net = new Net({...editor.look},name, {
     onWelcome(id) {
       myId = id;
       if (name) remember(name, editor.look);
@@ -505,13 +514,13 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
           combat?.levelChanged();
           showGear();
           drawSpells();
-        });
+        }, () => audio.coin());
         wornNow = () => bag.worn;
         // The starting tunic's picture takes the colour chosen for this character.
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
-        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Opening interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true) });
+        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Opening interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true) });
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
         panels = buildPanels({
@@ -527,7 +536,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
           me,
           foes: combat.foes,
           targets: village.targets,
-          others: () => [...figures].filter(([id]) => id !== myId).map(([, figure]) => figure.target),
+          others: () => [...figures].filter(([id]) => id !== myId).map(([, figure]) => ({ ...figure.target, friend: !!myParty() && figure.target.party === myParty() })),
           objectives,
           toast: showToast,
           gain: (xp) => log?.gain(xp),
@@ -568,6 +577,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
         figure.elf.hands(kind === 'spell' ? 'cast' : 'rest');
       } else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch') figure.elf.strike(kind);
       else if (kind === 'shot' && foe !== undefined && skill) combat?.shotFrom(figure.target.x, figure.target.z, foe, skill);
+    },
+    onInvited(from, name) {
+      audio.questStep();
+      ask(tr(`${name} invites you to a party`), 'Accept', () => net?.send({ t: 'accept', from }), 'Decline');
     },
     onFull() {
       void loading(1);
@@ -693,6 +706,14 @@ canvas.addEventListener('pointerup', (event) => {
   if (pointer.dragged || !myId) return;
   ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
   if (combat?.pick(ray)) return;
+  // A click on another player: ask them into the party, unless they are in it already.
+  const other = [...figures].find(([id, figure]) => id !== myId && ray.intersectObject(figure.elf.group, true).length > 0);
+  if (other) {
+    const [id, figure] = other;
+    if (myParty() && figure.target.party === myParty()) showToast(`${figure.target.name} is in your party`);
+    else ask(figure.target.name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); showToast('Invitation sent'); }, 'Close');
+    return;
+  }
   const tapped = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
   // A click on the ground or into the air does nothing: walking is done with the keys.
   if (tapped) reach(tapped);

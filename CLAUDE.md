@@ -67,7 +67,7 @@ Testing: use the development copy at http://localhost:5197/ (own server on 5198,
 
 Shared creatures (since 2026-12-27): the player with the lowest id leads the creatures (AI, health, bites) and sends a `foes` snapshot about eight times a second; the others mirror it and send `hit` for their own blows. Bites and falls travel inside the snapshot as counters. A page that was not reloaded joins with protocol version 1 and gets none of this (`PROTOCOL` in shared/protocol.ts).
 
-Parties (since 2026-12-27, Antonia: "public, but joining doesn't auto-party"): the join message names a party (`room`); the server keeps one world per party (players, state, relays). Empty means a world of one's own. At home the field is prefilled with `HOME_PARTY`; pages from before parties count as that party. Other players' poses and shots travel as `act` messages.
+Parties (since 2026-12-27, Antonia: "public, but joining doesn't auto-party", then: invitations like in the genre): one world for everyone (`MAX_PLAYERS`), parties of up to `PARTY_SIZE` formed by `invite` / `accept` / `leave`; the server keeps each player's `party` in the state. Quest steps and takes are relayed within a party only; creatures, hits and poses go to everyone. Parties do not survive a reload. Other players' poses and shots travel as `act` messages.
 
 ## Hosting
 

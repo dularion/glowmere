@@ -38,7 +38,7 @@ export interface MapsHost {
   foes: Foe[];
   targets: Target[];
   /** The other players, each with the hue of their party frame. */
-  others(): { x: number; z: number; hue: number }[];
+  others(): { x: number; z: number; hue: number; friend: boolean }[];
   /** Where the running quests want the player to go: the quest's number in the list, a spot, and whether it is ready to hand in. */
   objectives(): { n: number; x: number; z: number; ready: boolean }[];
   toast(text: string): void;
@@ -248,6 +248,11 @@ export function buildMaps(host: MapsHost): Maps {
     // The other players, in the colour of their party frame. Someone further away than the map shows
     // sits at its rim, in their direction.
     for (const other of host.others()) {
+      // Someone who is not in the party is a small grey dot, and only while they are in view.
+      if (!other.friend) {
+        if (Math.hypot(other.x - x, other.z - z) <= reach) dot(other.x, other.z, unit * 2.6, '#aab4b8');
+        continue;
+      }
       const away = Math.hypot(other.x - x, other.z - z);
       const pull = away > reach ? reach / away : 1;
       const ox = x + (other.x - x) * pull;

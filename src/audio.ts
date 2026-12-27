@@ -154,6 +154,11 @@ export class GladeAudio {
     this.tune('quest-ready', 0.75);
   }
 
+  /** Glimmer coming in: picked up, paid out or earned by selling. */
+  coin(): void {
+    this.clip('coin', 0.8);
+  }
+
   /** A new quest: a drum figure. */
   questTaken(): void {
     this.clip('quest-taken');

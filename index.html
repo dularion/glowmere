@@ -22,7 +22,6 @@
       </div>
       <div class="front-select">
         <h2 class="front-head" data-tr>Who will you be tonight?</h2>
-        <label class="party-pick"><span class="party-label" data-tr>Party</span><input class="gate-name party-input" type="text" maxlength="20" autocomplete="off" placeholder="Leave empty to play alone" data-tr-placeholder /></label>
         <div id="front-roster" class="roster"></div>
         <button id="front-back" class="talk-button" type="button" data-tr>Back</button>
       </div>
@@ -33,7 +32,6 @@
       <p class="gate-sub" data-tr>Create your elf</p>
       <form id="gate-form" class="gate-form" novalidate>
         <div id="options"></div><input id="gate-name" class="gate-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name" data-tr-placeholder data-tr-label />
-        <label class="party-pick"><span class="party-label" data-tr>Party</span><input class="gate-name party-input" type="text" maxlength="20" autocomplete="off" placeholder="Leave empty to play alone" data-tr-placeholder /></label>
         <button class="gate-enter" type="submit" data-tr>Enter the glade</button>
       </form>
       <button id="gate-back" class="talk-button gate-back" type="button" data-tr>Back to your characters</button>
@@ -149,6 +147,7 @@
       <label class="setting"><span data-tr>Sound effects</span> <input id="volume-effects" class="setting-slider" type="range" min="0" max="100" step="5" /></label>
       <label class="setting"><span data-tr>Language</span> <select id="language" class="setting-select"><option value="en">English</option><option value="de">Deutsch</option></select></label>
       <div class="setting-actions">
+        <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
         <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
         <button id="settings-new" class="talk-button" type="button" data-tr>Start a new elf</button>
       </div>
@@ -163,6 +162,11 @@
     <section id="spells" class="talk book" hidden aria-label="Spellbook">
       <header class="talk-top"><h2 class="talk-name" data-tr>Spellbook</h2><button id="spells-close" class="talk-close" type="button" aria-label="Close">×</button></header>
       <ul id="spells-list" class="talk-body book-list"></ul>
+    </section>
+
+    <section id="ask" class="ask" hidden role="dialog" aria-labelledby="ask-text">
+      <p id="ask-text" class="ask-text"></p>
+      <div class="ask-actions"><button id="ask-yes" class="talk-button talk-button-main" type="button"></button><button id="ask-no" class="talk-button" type="button"></button></div>
     </section>
 
     <p id="fallen" class="fallen" hidden role="status" data-tr>You have fallen</p>

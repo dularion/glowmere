@@ -2177,21 +2177,7 @@ body {
   color: #8a7a5c;
 }
 
-/* The party field on the start screens, and the party's name under the frames in the game. */
-.party-pick {
-  display: grid;
-  gap: 0.25rem;
-  justify-items: center;
-  margin: 0.4rem 0 0.8rem;
-}
-
-.party-label {
-  font-size: 1rem;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--ink-soft);
-}
-
+/* The party's size under the frames in the game. */
 .party-name-line {
   margin: 0;
   padding-left: 0.4rem;
@@ -2210,4 +2196,32 @@ body {
 
 .panel-loot .tiles {
   grid-template-columns: repeat(2, 3.6rem);
+}
+
+/* A question with two answers, in the upper middle of the screen: an invitation to a party. */
+.ask {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 20;
+  display: grid;
+  gap: 0.8rem;
+  justify-items: center;
+  padding: 1rem 1.6rem 1.1rem;
+  border: 1px solid var(--amber);
+  border-radius: 1rem;
+  background: rgba(16, 24, 28, 0.94);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+}
+
+.ask-text {
+  margin: 0;
+  font-size: 1.4rem;
+  color: #ffe3a3;
+}
+
+.ask-actions {
+  display: flex;
+  gap: 0.6rem;
 }
