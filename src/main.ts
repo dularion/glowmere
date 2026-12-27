@@ -509,7 +509,9 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
   const who = name || 'wanderer';
   const keyName = `glimmerholt.key.${who}`;
   const atName = `glimmerholt.at.${who}`;
-  if (!localStorage.getItem(keyName)) localStorage.setItem(keyName, crypto.randomUUID());
+  // Made from plain random numbers: the browser's own id maker only exists on https and on localhost, not on a
+  // device that reaches the game over the home network.
+  if (!localStorage.getItem(keyName)) localStorage.setItem(keyName, Array.from({ length: 4 }, () => Math.random().toString(36).slice(2, 10)).join('-'));
   const savePlace = (): void => {
     if (myId) localStorage.setItem(atName, JSON.stringify({ x: Math.round(me.x * 10) / 10, z: Math.round(me.z * 10) / 10 }));
   };
