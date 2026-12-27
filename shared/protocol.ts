@@ -69,6 +69,16 @@ export type ServerMessage =
   | { t: 'hit'; from: number; foe: number; amount: number }
   | { t: 'act'; from: number; kind: string; foe?: number; skill?: string; amount?: number };
 
+/** Experience a level takes: the same for the first ten, then a little more with every level. */
+export const xpFor = (level: number): number => (level < 10 ? 320 : 320 + 80 * (level - 9));
+/** The level a sum of experience amounts to, and how far into that level it reaches (0 to 1). */
+export function levelOf(xp: number): { level: number; share: number } {
+  let level = 1;
+  let left = xp;
+  while (left >= xpFor(level)) left -= xpFor(level++);
+  return { level, share: left / xpFor(level) };
+}
+
 /**
  * Accounts and their characters on the server. `register` makes an account of a user name and a PIN, `login`
  * answers with all its characters, `save` stores one character (a new name is taken by it). `rev` is the save
@@ -76,7 +86,8 @@ export type ServerMessage =
  */
 export interface KeepRequest {
   t: 'keep';
-  op: 'register' | 'login' | 'save';
+  /** `overview` is for accounts with admin rights: everyone's accounts and characters. */
+  op: 'register' | 'login' | 'save' | 'overview';
   user: string;
   pin: string;
   /** The character, for `save`. */
@@ -84,6 +95,24 @@ export interface KeepRequest {
   look?: Look;
   state?: Record<string, string>;
   rev?: number;
+}
+
+/** One character as the overview of all accounts shows it. */
+export interface CharacterSummary {
+  account: string;
+  admin: boolean;
+  name: string;
+  level: number;
+  /** The land it stood in when it was last saved. */
+  zone: string;
+  calling: number;
+  /** Quests handed in, and quests running. */
+  done: number;
+  running: number;
+  coins: number;
+  saves: number;
+  /** When it was last saved, in milliseconds since 1970. */
+  saved: number;
 }
 
 export interface KeptCharacter {
@@ -95,11 +124,11 @@ export interface KeptCharacter {
 
 /**
  * `why`: `taken` the user name or the character's name belongs to someone else, `pin` wrong PIN, `unknown` no such
- * account, `wait` too many wrong PINs, `stale` a newer save exists, `bad` unusable request.
+ * account, `wait` too many wrong PINs, `stale` a newer save exists, `bad` unusable request, `denied` not an admin.
  */
 export type KeepReply =
-  | { t: 'kept'; ok: true; rev?: number; characters?: KeptCharacter[] }
-  | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad'; rev?: number };
+  | { t: 'kept'; ok: true; rev?: number; characters?: KeptCharacter[]; admin?: boolean; overview?: CharacterSummary[] }
+  | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad' | 'denied'; rev?: number };
 
 /** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */
 export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow'].map((zone) => `rooms.${zone}`)];

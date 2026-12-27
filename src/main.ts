@@ -29,7 +29,7 @@ import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
 import { DOORS, LANDS, doorToward, landWalkable, wakeSpot } from './lands.ts';
 import { roofOver } from './warren.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
-import { adminOffered, buildAdmin, type Admin } from './admin.ts';
+import { buildAdmin, type Admin } from './admin.ts';
 import { buildTouch } from './touch.ts';
 import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 
@@ -749,7 +749,8 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         const questLog = log;
         trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware) => void questLog.note(ware, `${ware}-${Date.now()}-${noted++}`) });
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
-        if (adminOffered) {
+        el('settings-admin').hidden = !account()?.admin;
+        if (account()?.admin) {
           const male = (): boolean => editor.look.body === 1;
           const mine = (): Figure['elf'] | undefined => figures.get(myId)?.elf;
           admin = buildAdmin({
@@ -912,7 +913,6 @@ el('settings-leave').addEventListener('click', () => {
   localStorage.removeItem(PLAYING);
   location.reload();
 });
-el('settings-admin').hidden = !adminOffered;
 el('settings-admin').addEventListener('click', () => {
   el('settings').hidden = true;
   admin?.toggle();

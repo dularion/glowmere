@@ -2,36 +2,18 @@ import { ITEMS, type Bag, type Carried } from './bag.ts';
 import { tr } from './lang.ts';
 import { LANDS, wakeSpot } from './lands.ts';
 import { NPCS, QUESTS, type NpcId, type QuestLog } from './quests.ts';
-import { ZONE_IDS } from '../shared/protocol.ts';
+import { overview } from './keep.ts';
+import { ZONE_IDS, choices, type ZoneId } from '../shared/protocol.ts';
 
 /**
- * The workshop: a panel for trying things out without playing up to them. It sets the level, travels to any
- * land or person, starts any quest, hands out any item and plays every pose and sound.
+ * The workshop: a panel for trying things out without playing up to them, and for looking after the game. It
+ * sets the level, travels to any land or person, starts any quest, hands out any item, plays every pose and
+ * sound, and lists every account with its characters.
  *
- * It opens with a password. Only the password's hash is known here, and only where the build was given one
- * (`VITE_ADMIN_HASH` in `.env.local`); without it the workshop does not exist. The check runs in the browser,
- * so it keeps a curious child out and nobody else: whoever reads the code can get past it, and all it changes
- * is the character saved on that device.
+ * It is there for accounts with admin rights, which the server hands out (`bun run admin <user name>`). What the
+ * tools change is the character saved on this device; the list of everyone's characters comes from the server,
+ * which checks the rights itself before it answers.
  */
-
-const HASH: string | undefined = import.meta.env.VITE_ADMIN_HASH;
-const UNLOCKED = 'glimmerholt.admin';
-
-/** A small string hash (cyrb53). `crypto.subtle` is no help here: the game also runs over plain http in the Wi-Fi. */
-export function hashOf(text: string): string {
-  let a = 0xdeadbeef ^ text.length;
-  let b = 0x41c6ce57 ^ text.length;
-  for (const letter of text) {
-    const code = letter.codePointAt(0) ?? 0;
-    a = Math.imul(a ^ code, 2654435761);
-    b = Math.imul(b ^ code, 1597334677);
-  }
-  a = Math.imul(a ^ (a >>> 16), 2246822507) ^ Math.imul(b ^ (b >>> 13), 3266489909);
-  b = Math.imul(b ^ (b >>> 16), 2246822507) ^ Math.imul(a ^ (a >>> 13), 3266489909);
-  return (4294967296 * (2097151 & b) + (a >>> 0)).toString(16);
-}
-
-export const adminOffered = !!HASH;
 
 /** What the workshop may reach of the running game. */
 export interface AdminHost {
@@ -98,28 +80,6 @@ export function buildAdmin(host: AdminHost): Admin {
     return made;
   };
 
-  function lock(): void {
-    const field = node('input', 'setting-select admin-select');
-    field.type = 'password';
-    field.autocomplete = 'off';
-    field.setAttribute('aria-label', tr('Password'));
-    const wrong = node('p', 'panel-hint');
-    const tryIt = (): void => {
-      if (hashOf(field.value) !== HASH) {
-        wrong.textContent = tr('Wrong password');
-        return;
-      }
-      sessionStorage.setItem(UNLOCKED, '1');
-      tools();
-    };
-    field.addEventListener('keydown', (event) => {
-      event.stopPropagation();
-      if (event.key === 'Enter') tryIt();
-    });
-    body.replaceChildren(part('Password', row(field, button('Unlock', tryIt)), wrong));
-    field.focus();
-  }
-
   function tools(): void {
     const { log, bag } = host;
 
@@ -167,7 +127,30 @@ export function buildAdmin(host: AdminHost): Admin {
       if (!host.creature(pose)) host.toast('No creature nearby');
     };
 
+    // Everyone who plays here: asked from the server each time the list is opened.
+    const players = node('div', 'admin-players');
+    const list = async (): Promise<void> => {
+      players.textContent = tr('Loading...');
+      const all = await overview();
+      if (typeof all === 'string') {
+        players.textContent = tr(all);
+        return;
+      }
+      const table = node('table', 'admin-table');
+      const head = table.createTHead().insertRow();
+      for (const title of ['Account', 'Elf', 'Level', 'Calling', 'Land', 'Quests', 'Glimmer', 'Saved']) head.append(node('th', '', title));
+      const rows = table.createTBody();
+      for (const one of all) {
+        const row = rows.insertRow();
+        const when = new Date(one.saved).toLocaleString(document.documentElement.lang || undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+        const cells = [`${one.account}${one.admin ? ' ★' : ''}`, one.name, String(one.level), tr(choices.calling[one.calling]), tr(LANDS[one.zone as ZoneId]?.name ?? one.zone), `${one.done} ✓ · ${one.running} …`, String(one.coins), when];
+        for (const text of cells) row.insertCell().textContent = text;
+      }
+      players.replaceChildren(table);
+    };
+
     body.replaceChildren(
+      part('Players', row(button('Show everyone', () => void list())), players),
       part('Level', row(level, button('Set level', setLevel))),
       part('Travel', row(lands, button('Go', () => host.travel(...wakeSpot(lands.value as (typeof ZONE_IDS)[number])))), row(people, button('Go', () => toPerson(people.value as NpcId)))),
       part('Quest', row(quests), row(button('Start quest', () => start(false)), button('Ready to hand in', () => start(true)), button('Go to quest giver', () => toPerson(chosen().giver)), button('Go to hand-in', () => toPerson(chosen().turnIn)))),
@@ -183,12 +166,10 @@ export function buildAdmin(host: AdminHost): Admin {
     );
   }
 
-  const draw = (): void => (sessionStorage.getItem(UNLOCKED) ? tools() : lock());
-
   return {
     toggle() {
       panel.hidden = !panel.hidden;
-      if (!panel.hidden) draw();
+      if (!panel.hidden) tools();
     },
     close() {
       const open = !panel.hidden;

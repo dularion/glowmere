@@ -78,6 +78,8 @@ export const WORDS: Record<string, string> = {
   'Too many wrong PINs. Wait five minutes.': 'Zu viele falsche PINs. Warte fünf Minuten.',
   'A newer game of this elf is on the server. Reload the page to fetch it.': 'Auf dem Server liegt ein neuerer Spielstand dieses Elfen. Lade die Seite neu, um ihn zu holen.',
   'A PIN has 4 to 8 digits.': 'Eine PIN hat 4 bis 8 Ziffern.', 'Your elf is kept on the server now.': 'Dein Elf ist jetzt auf dem Server gesichert.',
+  Players: 'Spieler', 'Show everyone': 'Alle anzeigen', 'Loading...': 'Lädt...', Account: 'Konto', Land: 'Gebiet', Saved: 'Gesichert', Glimmer: 'Glimmer',
+  'This account has no admin rights.': 'Dieses Konto hat keine Adminrechte.',
   Workshop: 'Werkstatt', Password: 'Passwort', Unlock: 'Öffnen', 'Wrong password': 'Falsches Passwort', 'Set level': 'Stufe setzen', Travel: 'Reisen', Go: 'Hin',
   'Start quest': 'Quest starten', 'Ready to hand in': 'Fertig zum Abgeben', 'Go to quest giver': 'Zum Questgeber', 'Go to hand-in': 'Zur Abgabe', Item: 'Gegenstand', Give: 'Geben',
   '+100 glimmer': '+100 Glimmer', Poses: 'Posen', Sounds: 'Töne', Swing: 'Schlag', Throw: 'Wurf', 'Loose arrow': 'Pfeil lösen', Flinch: 'Zucken', Jump: 'Sprung', Cast: 'Zaubern',

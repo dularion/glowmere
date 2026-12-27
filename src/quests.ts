@@ -1,3 +1,4 @@
+import { levelOf, xpFor } from '../shared/protocol.ts';
 /** The Dawnglade's quests: who gives them, what they ask for, and one player's progress through them. */
 
 import { FOLK, STORY } from './story.ts';
@@ -311,15 +312,7 @@ interface Saved {
   quests: Record<string, { phase: 'active' | 'ready' | 'done'; got: string[] }>;
 }
 
-/** Experience a level takes: the same for the first ten, then a little more with every level. */
-const xpFor = (level: number): number => (level < 10 ? 320 : 320 + 80 * (level - 9));
-/** The level a sum of experience amounts to, and how far into that level it reaches (0 to 1). */
-export function levelOf(xp: number): { level: number; share: number } {
-  let level = 1;
-  let left = xp;
-  while (left >= xpFor(level)) left -= xpFor(level++);
-  return { level, share: left / xpFor(level) };
-}
+export { levelOf };
 
 export class QuestLog {
   private saved: Saved = { xp: 0, quests: {} };

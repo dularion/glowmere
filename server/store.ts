@@ -1,7 +1,7 @@
 import { Database } from 'bun:sqlite';
 import { mkdirSync } from 'node:fs';
 import { dirname } from 'node:path';
-import { cleanLook, cleanName, isPin, isSavedState, type KeepReply, type KeepRequest, type KeptCharacter } from '../shared/protocol.ts';
+import { cleanLook, cleanName, isPin, isSavedState, levelOf, zoneAt, type CharacterSummary, type KeepReply, type KeepRequest, type KeptCharacter } from '../shared/protocol.ts';
 
 /**
  * The players' accounts and their characters, so everyone gets back to their game from any device. An account
@@ -52,7 +52,43 @@ export function openStore(file: string): Store {
     })();
   }
 
-  const findAccount = db.query<{ pin: string }, [string]>('SELECT pin FROM accounts WHERE id = ?');
+  // Admin rights belong to an account. They are given on the server, by `bun run admin <user name>` or by naming
+  // the account in GAME_ADMINS, never from inside the game.
+  if (!db.query<{ name: string }, []>('PRAGMA table_info(accounts)').all().some((column) => column.name === 'admin')) db.run('ALTER TABLE accounts ADD COLUMN admin INTEGER NOT NULL DEFAULT 0');
+  const named = (process.env.GAME_ADMINS ?? '').split(',').map((one) => one.trim().toLowerCase()).filter(Boolean);
+  for (const one of named) db.run('UPDATE accounts SET admin = 1 WHERE id = ?', [one]);
+  const findAccount = db.query<{ pin: string; admin: number }, [string]>('SELECT pin, admin FROM accounts WHERE id = ?');
+  const everyone = db.query<CharacterRow & { owner: string; admin: number; updated: number }, []>(
+    'SELECT c.name, c.account, c.look, c.state, c.rev, c.updated, a.name AS owner, a.admin FROM characters c JOIN accounts a ON a.id = c.account ORDER BY c.updated DESC',
+  );
+  const read = (text: string | undefined): Record<string, unknown> => {
+    try {
+      const parsed: unknown = JSON.parse(text ?? 'null');
+      return parsed && typeof parsed === 'object' ? (parsed as Record<string, unknown>) : {};
+    } catch {
+      return {};
+    }
+  };
+  /** What the overview says about one character, read from its saved state. */
+  function summary(row: CharacterRow & { owner: string; admin: number; updated: number }): CharacterSummary {
+    const state = read(row.state) as Record<string, string>;
+    const quests = read(state.quests);
+    const phases = Object.values((quests.quests ?? {}) as Record<string, { phase?: string }>).map((one) => one?.phase);
+    const at = read(state.at);
+    return {
+      account: row.owner,
+      admin: row.admin === 1,
+      name: row.name,
+      level: levelOf(Number(quests.xp) || 0).level,
+      zone: typeof at.x === 'number' ? zoneAt(at.x) : 'glade',
+      calling: cleanLook(read(row.look)).calling,
+      done: phases.filter((phase) => phase === 'done').length,
+      running: phases.filter((phase) => phase === 'active' || phase === 'ready').length,
+      coins: Number(read(state.bag).coins) || 0,
+      saves: row.rev,
+      saved: row.updated,
+    };
+  }
   const createAccount = db.query('INSERT INTO accounts (id, name, pin) VALUES (?, ?, ?)');
   const findCharacter = db.query<CharacterRow, [string]>('SELECT name, account, look, state, rev FROM characters WHERE id = ?');
   const charactersOf = db.query<CharacterRow, [string]>('SELECT name, account, look, state, rev FROM characters WHERE account = ? ORDER BY updated DESC');
@@ -80,7 +116,8 @@ export function openStore(file: string): Store {
       if (request.op === 'register') {
         if (account) return no('taken');
         createAccount.run(id, user, await Bun.password.hash(request.pin));
-        return { t: 'kept', ok: true, characters: [] };
+        if (named.includes(id)) db.run('UPDATE accounts SET admin = 1 WHERE id = ?', [id]);
+        return { t: 'kept', ok: true, characters: [], admin: named.includes(id) };
       }
       if (!account) return no('unknown');
       if (!(await Bun.password.verify(request.pin, account.pin))) {
@@ -90,7 +127,11 @@ export function openStore(file: string): Store {
       wrong.delete(id);
       if (request.op === 'login') {
         const kept: KeptCharacter[] = charactersOf.all(id).map((row) => ({ name: row.name, look: cleanLook(JSON.parse(row.look)), rev: row.rev, state: JSON.parse(row.state) as Record<string, string> }));
-        return { t: 'kept', ok: true, characters: kept };
+        return { t: 'kept', ok: true, characters: kept, admin: account.admin === 1 };
+      }
+      if (request.op === 'overview') {
+        if (account.admin !== 1) return no('denied');
+        return { t: 'kept', ok: true, overview: everyone.all().map(summary) };
       }
       const name = cleanName(request.name);
       if (!name || !isSavedState(request.state)) return no('bad');

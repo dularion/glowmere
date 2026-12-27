@@ -1,5 +1,5 @@
 import { tr } from './lang.ts';
-import { SAVED_KINDS, cleanName, isPin, type KeepReply, type KeepRequest, type KeptCharacter, type Look } from '../shared/protocol.ts';
+import { SAVED_KINDS, cleanName, isPin, type CharacterSummary, type KeepReply, type KeepRequest, type KeptCharacter, type Look } from '../shared/protocol.ts';
 
 /**
  * The player's account on the game server and the characters kept there, so they get back to their game from
@@ -18,13 +18,15 @@ const revOf = (name: string): number => Number(localStorage.getItem(revKey(name)
 interface Account {
   user: string;
   pin: string;
+  /** What the server said at the last sign-in. It only decides what is shown: the server checks again whenever it matters. */
+  admin: boolean;
 }
 
 /** Who is signed in on this device, if anyone. */
 export function account(): Account | null {
   try {
     const saved = JSON.parse(localStorage.getItem(ACCOUNT) ?? 'null') as Partial<Account> | null;
-    return saved && typeof saved.user === 'string' && isPin(saved.pin) ? { user: saved.user, pin: saved.pin } : null;
+    return saved && typeof saved.user === 'string' && isPin(saved.pin) ? { user: saved.user, pin: saved.pin, admin: saved.admin === true } : null;
   } catch {
     return null;
   }
@@ -88,6 +90,7 @@ function reason(reply: KeepReply | null, what: 'user' | 'elf' = 'user'): string 
     wait: 'Too many wrong PINs. Wait five minutes.',
     stale: 'A newer game of this elf is on the server. Reload the page to fetch it.',
     bad: 'Enter a user name and a PIN of 4 to 8 digits.',
+    denied: 'This account has no admin rights.',
   }[reply.why];
 }
 
@@ -113,7 +116,7 @@ export async function signIn(user: string, pin: string, register: boolean): Prom
   if (!name || !isPin(pin)) return 'Enter a user name and a PIN of 4 to 8 digits.';
   const reply = await ask({ t: 'keep', op: register ? 'register' : 'login', user: name, pin });
   if (!reply?.ok) return reason(reply);
-  localStorage.setItem(ACCOUNT, JSON.stringify({ user: name, pin }));
+  localStorage.setItem(ACCOUNT, JSON.stringify({ user: name, pin, admin: reply.admin === true }));
   take(name, reply.characters ?? []);
   return reply.characters ?? [];
 }
@@ -124,6 +127,14 @@ export async function pull(): Promise<KeptCharacter[] | null> {
   if (!me) return null;
   const kept = await signIn(me.user, me.pin, false);
   return typeof kept === 'string' ? null : kept;
+}
+
+/** For an account with admin rights: every account's characters, or the reason there is no answer. */
+export async function overview(): Promise<CharacterSummary[] | string> {
+  const me = account();
+  if (!me) return 'Sign in';
+  const reply = await ask({ t: 'keep', op: 'overview', user: me.user, pin: me.pin });
+  return reply?.ok ? (reply.overview ?? []) : reason(reply);
 }
 
 /** Saves one character under the account. Returns nothing when it worked, otherwise the reply to look at. */
