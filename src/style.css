@@ -1733,6 +1733,52 @@ body {
   color: var(--amber);
 }
 
+/* Touch controls: a thumb stick for walking and a button for jumping. Only on a touched device, and only in the game. */
+.stick,
+.touch-jump {
+  display: none;
+  position: fixed;
+  bottom: 8.5rem;
+  z-index: 30;
+  border: 2px solid rgba(255, 215, 140, 0.55);
+  border-radius: 50%;
+  background: rgba(8, 18, 22, 0.45);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.stick {
+  left: 2rem;
+  width: 9.5rem;
+  height: 9.5rem;
+}
+
+.stick-knob {
+  position: absolute;
+  inset: 31%;
+  border-radius: 50%;
+  background: rgba(255, 215, 140, 0.75);
+  box-shadow: 0 0 14px rgba(255, 215, 140, 0.5);
+}
+
+.touch-jump {
+  right: 2.4rem;
+  width: 5.5rem;
+  height: 5.5rem;
+  color: #ffd78c;
+  font-size: 1.8rem;
+}
+
+body.touch.in-game .stick {
+  display: block;
+}
+
+body.touch.in-game .touch-jump {
+  display: grid;
+  place-items: center;
+}
+
 /* The workshop: tools for trying things out, on the right so the figure stays in view. */
 .panel-admin {
   top: 1rem;

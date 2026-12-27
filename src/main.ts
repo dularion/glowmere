@@ -30,6 +30,7 @@ import { DOORS, LANDS, doorToward, landWalkable, wakeSpot } from './lands.ts';
 import { roofOver } from './warren.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
 import { adminOffered, buildAdmin, type Admin } from './admin.ts';
+import { buildTouch } from './touch.ts';
 import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -729,6 +730,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       gate.hidden = true;
       editor.close(camera);
       el('hud').hidden = false;
+      document.body.classList.add('in-game');
       el('bar').hidden = false;
       document.title = tr(`${name || 'Wanderer'} in the Dawnglade – Glowmere`);
       if (!log) {
@@ -758,7 +760,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             strike: (kind) => mine()?.strike(kind),
             channel: (kind) => mine()?.channel(kind),
             wield: (kind, shield) => mine()?.wield(kind, shield),
-            jump: () => { if (air.y === 0) { air.v = 6.4; audio.jump(male()); } },
+            jump,
             creature(pose) {
               const near = combat?.foes.filter((foe) => foe.mood !== 'gone').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
               if (!near || Math.hypot(near.x - me.x, near.z - me.z) > 40) return false;
@@ -982,7 +984,12 @@ const keys = new Set<string>();
 const pointer = { down: false, dragged: false, x: 0, y: 0 };
 const ray = new THREE.Raycaster();
 
+/** The fingers on the picture, and how far apart two of them were: two fingers zoom instead of turning. */
+const fingers = new Map<number, { x: number; y: number }>();
+let spread = 0;
 canvas.addEventListener('pointerdown', (event) => {
+  if (event.pointerType === 'touch') fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  spread = 0;
   canvas.setPointerCapture(event.pointerId);
   Object.assign(pointer, { down: true, dragged: false, x: event.clientX, y: event.clientY });
 });
@@ -999,6 +1006,16 @@ canvas.addEventListener('pointermove', (event) => {
     canvas.classList.toggle('scene-take', !over && !!combat?.carries(ray));
     return;
   }
+  if (fingers.has(event.pointerId)) fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+  if (fingers.size === 2) {
+    const [a, b] = [...fingers.values()];
+    const apart = Math.hypot(a.x - b.x, a.y - b.y);
+    if (spread) view.distance = Math.min(Math.max((view.distance * spread) / apart, 1.4), 22);
+    spread = apart;
+    pointer.dragged = true;
+    Object.assign(pointer, { x: event.clientX, y: event.clientY });
+    return;
+  }
   const dx = event.clientX - pointer.x;
   const dy = event.clientY - pointer.y;
   if (!pointer.dragged && Math.hypot(dx, dy) < 6) return;
@@ -1009,7 +1026,9 @@ canvas.addEventListener('pointermove', (event) => {
   view.pitch = Math.min(Math.max(view.pitch + dy * 0.004, -0.45), 1.25);
 });
 canvas.addEventListener('pointerup', (event) => {
-  pointer.down = false;
+  fingers.delete(event.pointerId);
+  spread = 0;
+  pointer.down = fingers.size > 0;
   if (pointer.dragged || !myId) return;
   ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
   if (combat?.pick(ray)) return;
@@ -1017,7 +1036,10 @@ canvas.addEventListener('pointerup', (event) => {
   // A click on the ground or into the air does nothing: walking is done with the keys.
   if (tapped) reach(tapped);
 });
-canvas.addEventListener('pointercancel', () => (pointer.down = false));
+canvas.addEventListener('pointercancel', (event) => {
+  fingers.delete(event.pointerId);
+  pointer.down = false;
+});
 
 /**
  * A right click on another player opens a small menu: ask them into the party, or hand them
@@ -1055,10 +1077,7 @@ window.addEventListener('keydown', (event) => {
   const key = event.key.toLowerCase();
   if (key === 'tab' || key === ' ') event.preventDefault();
   if (key === ' ') {
-    if (!event.repeat && air.y === 0) {
-      air.v = 6.4;
-      audio.jump(editor.look.body === 1);
-    }
+    if (!event.repeat) jump();
     return;
   }
   // Walking on by itself: two quick taps on W start it; one more tap on W, or S, stops it.
@@ -1099,6 +1118,14 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 
+/** A jump, from the space bar, the touch button or the workshop: only from the ground, and not while beaten. */
+function jump(): void {
+  if (!myId || air.y !== 0 || combat?.fallen) return;
+  air.v = 6.4;
+  audio.jump(editor.look.body === 1);
+}
+const stick = buildTouch(jump);
+
 function steer(dt: number): void {
   // Beaten and lying down: no walking until the player wakes.
   if (combat?.fallen) {
@@ -1106,14 +1133,15 @@ function steer(dt: number): void {
     me.moving = false;
     return;
   }
-  const ahead = autoWalk ? 1 : Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
-  const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
+  // The keys and the thumb stick together; the stick also says how fast.
+  const ahead = (autoWalk ? 1 : Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'))) - stick.y;
+  const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')) + stick.x;
   const dx = -Math.sin(view.yaw) * ahead + Math.cos(view.yaw) * side;
   const dz = -Math.cos(view.yaw) * ahead - Math.sin(view.yaw) * side;
   const length = Math.hypot(dx, dz);
   me.moving = length > 0;
   if (!me.moving) return;
-  const step = MOVE_SPEED * dt;
+  const step = MOVE_SPEED * dt * Math.min(length, 1);
   const from = { x: me.x, z: me.z };
   [me.x, me.z] = clampToWorld(me.x + (dx / length) * step, me.z + (dz / length) * step);
   // Inside the cave only chambers and tunnels can be walked. Against rock the walker slides along it, or stops.
