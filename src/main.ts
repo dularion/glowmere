@@ -995,6 +995,8 @@ canvas.addEventListener('pointermove', (event) => {
     // A hand over someone to talk to, a small gear over a thing to work on.
     canvas.classList.toggle('scene-clickable', !!over?.npc);
     canvas.classList.toggle('scene-work', !!over && !over.npc);
+    // A reaching hand over a fallen creature that can be searched.
+    canvas.classList.toggle('scene-take', !over && !!combat?.carries(ray));
     return;
   }
   const dx = event.clientX - pointer.x;

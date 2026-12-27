@@ -1360,6 +1360,12 @@ body {
   cursor: url('/cursors/work.svg') 16 16, pointer;
 }
 
+/* A reaching hand over a fallen creature that still carries something, and over each thing it carries. */
+.scene-take,
+.panel-loot .tile {
+  cursor: url('/cursors/take.svg') 13 6, grab;
+}
+
 /* Painted icons: skills, bag, items, menu. */
 .skill-icon {
   display: block;

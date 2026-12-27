@@ -113,6 +113,22 @@ export function buildWarren(warren: Warren, stone: THREE.MeshStandardMaterial, l
   const floorColour = new THREE.Color(look.floor);
   const rockColour = new THREE.Color(look.rock);
   const shade = new THREE.Color();
+  // The rock is not one grey. Broad patches of it are damp and dark or dry and pale; moss in the colour of the
+  // cave's glow creeps over the floor and the foot of the walls; bands of ochre and of a cold blue run through
+  // the walls where other stone shows.
+  const moss = new THREE.Color('#5f9a3c');
+  const ochre = new THREE.Color('#c98a3e');
+  const slate = new THREE.Color('#6f7fd0');
+  const pale = new THREE.Color('#d8d2c0');
+  const stain = (x: number, z: number, rise: number): void => {
+    const damp = wander(x * 0.45 + 7, z * 0.45 - 3);
+    shade.multiplyScalar(1 + 0.5 * damp + 0.15 * bulge(x * 0.5, z * 0.5));
+    shade.lerp(pale, 0.35 * ease(0.35, 0.9, -damp));
+    shade.lerp(moss, 0.8 * ease(0.1, 0.6, wander(x * 0.8 - 11, z * 0.8 + 5)) * (1 - ease(0.15, 0.55, rise)));
+    const seam = Math.sin(x * 0.42 + z * 0.3 + 2.4 * wander(x * 0.6, z * 0.6));
+    shade.lerp(ochre, 0.85 * ease(0.6, 0.9, seam) * ease(0.06, 0.3, rise));
+    shade.lerp(slate, 0.7 * ease(0.65, 0.92, -seam) * ease(0.06, 0.3, rise));
+  };
   for (let j = 0; j < side; j++) {
     for (let i = 0; i < side; i++) {
       const at = j * side + i;
@@ -124,6 +140,7 @@ export function buildWarren(warren: Warren, stone: THREE.MeshStandardMaterial, l
       const rise = ease(-0.35, 2.7, gap + 0.5 * (wander(x, z) - 1));
       positions.set([x, rise * (WARREN_ROOF + 1.4) + rise * (1 - rise) * 2.2 * bulge(x, z), z], at * 3);
       shade.copy(floorColour).lerp(rockColour, ease(0, 0.2, rise)).multiplyScalar(1 - 0.35 * rise);
+      stain(x, z, rise);
       colours.set([shade.r, shade.g, shade.b], at * 3);
       uvs.set([x / 5, z / 5], at * 2);
     }
@@ -153,9 +170,11 @@ export function buildWarren(warren: Warren, stone: THREE.MeshStandardMaterial, l
   // around the room. Seen from below, so its faces are turned the other way.
   const above = new Float32Array(positions);
   const aboveColours = new Float32Array(side * side * 3);
-  shade.copy(rockColour);
   for (let at = 0; at < side * side; at++) {
     above[at * 3 + 1] = roofOver(gaps[at]) + 0.45 * bulge(above[at * 3] * 0.6 + 9, above[at * 3 + 2] * 0.6);
+    // The roof carries the same patches and seams as the walls it grows out of, and no moss.
+    shade.copy(rockColour);
+    stain(above[at * 3] + 40, above[at * 3 + 2] - 25, 1);
     aboveColours.set([shade.r, shade.g, shade.b], at * 3);
   }
   const vault = new THREE.BufferGeometry();

@@ -361,6 +361,8 @@ export interface Combat {
   update(dt: number, time: number): void;
   /** A number key, Tab or Escape. True when the key meant something here. */
   key(key: string): boolean;
+  /** Whether the pointer is over a fallen creature that still carries something. */
+  carries(ray: THREE.Raycaster): boolean;
   /** Picks the creature under the pointer as the target. */
   pick(ray: THREE.Raycaster): boolean;
   /** Redraws what depends on the level and the worn gear: health, locked skills. */
@@ -984,6 +986,7 @@ export function buildCombat(host: CombatHost): Combat {
       }
       return false;
     },
+    carries: (ray) => foes.some((f) => f.body.visible && !!f.loot && ray.intersectObject(f.body, true).length > 0),
     pick(ray) {
       const hit = foes.find((f) => f.body.visible && (f.mood !== 'gone' || f.loot) && ray.intersectObject(f.body, true).length > 0);
       if (!hit) return false;
