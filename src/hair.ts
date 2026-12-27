@@ -37,7 +37,7 @@ function locksOf(style:number):Row[][]{
     const long=style===0||style===6;
     // A mane is fuller across the back.
     const full=style===6?1.18:1;
-    locks.push([[0,.178,-.042,.059,.03],[0,.106,-.098,.141,.064],
+    locks.push([[0,.158,-.042,.059,.024],[0,.1,-.098,.141,.06],
       [0,-.016,-.109,.162*full,.065],[0,-.124,-.124,.172*full,.074*full],
       [0,long?-.35:-.201,long?-.21:-.16,.19*full,.052*full],
       [0,long?-.643:-.25,long?-.231:-.17,.202*full,.04],
@@ -47,8 +47,8 @@ function locksOf(style:number):Row[][]{
     if(loose||style===2){
       const end=style===0?-.371:style===3||style===7?-.236:style===6?-.2:s<0?-.127:-.176;
       const curl=style===0?.178:style===3||style===7?.118:style===6?.05:.071;
-      locks.push([[s*.008,.183,.026,.057,.015,s*1.39],
-        [s*.071,.175,.064,.08,.032,s*1.06],
+      locks.push([[s*.008,.166,.026,.05,.013,s*1.39],
+        [s*.071,.156,.062,.07,.026,s*1.06],
         [s*.135,.103,.057,.086,.029,s*1.22],
         [s*.152,.02,.046,.078,.026,s*1.34],
         [s*.151,end*.36,.05,.067,.028,s*1.35],
@@ -123,8 +123,16 @@ function shapeOf(style:number){
   const melt=(a:number,b:number,r:number)=>Math.min(a,b)-Math.max(0,r-Math.abs(a-b))**2/(4*r);
   // How far along the nearest lock the last asked point lies: 0 at its root and on the cap, 1 at its very end.
   let along=0;
+  // How far above the hairline the last asked point lies, where the cap is what was found there.
+  let rim=1;
+  // Hair lies in clumps, not as one smooth shell: rounded ridges with a narrow valley between them, running the
+  // way the painted strands run, a little wavy and never all the same height.
+  const clumps=(x:number,y:number,z:number)=>{
+    const across=x+.55*z+.012*Math.sin(y*31+x*9);
+    return Math.abs(Math.sin(across*52))*(.6+.4*Math.sin(across*17+1.3))+.35*Math.abs(Math.sin(across*118+y*6));
+  };
   function distance(x:number,y:number,z:number){
-    along=0;
+    along=0;rim=1;
     // The cap: a little way off the skull, down to the hairline in front and to the nape behind. Away from the
     // head there is no need to ask.
     let hair=1;
@@ -133,8 +141,10 @@ function shapeOf(style:number){
       const brow=.097+.018*Math.sin(Math.abs(turn)*4.3)-.054*smooth(Math.abs(turn),.58,1.08);
       const edge=T.MathUtils.lerp(-.137,brow,smooth(front,-.56,.75));
       const back=z<0?(loose?.155:.171):.16;
-      const skull=(Math.hypot(x/.172,(y-.024)/.192,(z+.003)/(back+.015))-1)*.16;
-      hair=Math.max(skull,edge-y);
+      const skull=(Math.hypot(x/.172,(y-.024)/.174,(z+.003)/(back+.015))-1)*.16;
+      // The clumps stand highest on the crown and lie flat towards the hairline, where single hairs begin.
+      hair=Math.max(skull-.011*clumps(x,y,z)*smooth(y-edge,0,.07),edge-y);
+      rim=y-edge;
     }
     for(const {rings,low,high} of locks){
       if(x<low[0]||x>high[0]||y<low[1]||y>high[1]||z<low[2]||z>high[2])continue;
@@ -146,10 +156,11 @@ function shapeOf(style:number){
         const w=a[3]+(b[3]-a[3])*t,d=a[4]+(b[4]-a[4])*t,angle=a[5]+(b[5]-a[5])*t;
         const qx=x-a[0]-ax*t,qy=y-a[1]-ay*t,qz=z-a[2]-az*t;
         const across=qx*Math.cos(angle)-qz*Math.sin(angle),deep=qx*Math.sin(angle)+qz*Math.cos(angle);
-        const gap=(Math.hypot(across/w,deep/d,qy/((w+d)/2))-1)*Math.min(w,d);
+        // A lock is a bundle too: grooves run down its length.
+        const gap=(Math.hypot(across/w,deep/d,qy/((w+d)/2))-1)*Math.min(w,d)-Math.min(.009,.3*d)*Math.abs(Math.sin(across*58+i*.4+2.1*angle));
         if(gap<lock){lock=gap;at=(i+t)/(rings.length-1);}
       }
-      if(lock<hair)along=at;
+      if(lock<hair){along=at;rim=1;}
       hair=melt(hair,lock,.022);
     }
     return hair;
@@ -188,16 +199,18 @@ function shapeOf(style:number){
   // The grain runs across the hair in fine strands. Down its length the texture follows each lock from root to
   // end: the cap takes the first quarter, a lock the rest, so the sheen sits where a lock bends and the shader
   // knows where the ends are.
-  const uv:number[]=[];
+  const uv:number[]=[], rims:number[]=[];
   for(let i=0;i<count;i++){
     const x=points[3*i],y=points[3*i+1],z=points[3*i+2];
     distance(x,y,z);
     uv.push((x+.55*z)*3.2,along>0?.25+.75*along:.25*Math.min(Math.max((.21-y)/.34,0),1));
+    rims.push(rim);
   }
   const g=new T.BufferGeometry();
   g.setIndex(indices);
   g.setAttribute('position',new T.Float32BufferAttribute(points,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('rim',new T.Float32BufferAttribute(rims,1));
   g.computeVertexNormals();
   mc.geometry.dispose();
   shapes.set(style,g);
@@ -224,16 +237,20 @@ export function hairstyle(head:T.Group,l:Look){
   const swing={value:0};
   material.onBeforeCompile=shader=>{
     shader.uniforms.swing=swing;
-    shader.vertexShader='uniform float swing;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+    shader.vertexShader='uniform float swing;\nattribute float rim;\nvarying float vRim;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      vRim=rim;
       float bend=swing*smoothstep(0.02,-0.42,transformed.y-${PIVOT[1].toFixed(3)})*smoothstep(0.0,-0.09,transformed.z);
       vec3 hung=transformed-vec3(0.0,${PIVOT[1].toFixed(3)},${PIVOT[2].toFixed(3)});
       transformed=vec3(hung.x,hung.y*cos(bend)-hung.z*sin(bend),hung.y*sin(bend)+hung.z*cos(bend))+vec3(0.0,${PIVOT[1].toFixed(3)},${PIVOT[2].toFixed(3)});`);
     // Hair does not end in a rounded lump: towards the end of a lock each strand stops at its own length.
-    shader.fragmentShader=shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
+    // Nor does it begin in a clean line like the edge of a cap: at the hairline the strands start one by one.
+    shader.fragmentShader='varying float vRim;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
       float strand=fract(sin(floor(vMapUv.x*110.0)*12.9898)*43758.5453);
+      float wisp=fract(sin(floor(vMapUv.x*260.0)*78.233)*43758.5453);
+      if(vRim<0.004+0.016*wisp*wisp+0.006*strand) discard;
       if((vMapUv.y-0.25)/0.75>0.78+0.22*strand) discard;`);
   };
-  material.customProgramCacheKey=()=>'hair-swing';
+  material.customProgramCacheKey=()=>'hair-swing-rim';
   const mesh=new T.Mesh(shapeOf(style),material);
   mesh.castShadow=true;
   mesh.onBeforeRender=()=>{swing.value=tail.rotation.x;};
