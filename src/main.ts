@@ -749,7 +749,6 @@ canvas.addEventListener('pointerup', (event) => {
   if (pointer.dragged || !myId) return;
   ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
   if (combat?.pick(ray)) return;
-  if (playerMenu()) return;
   const tapped = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
   // A click on the ground or into the air does nothing: walking is done with the keys.
   if (tapped) reach(tapped);
@@ -757,7 +756,7 @@ canvas.addEventListener('pointerup', (event) => {
 canvas.addEventListener('pointercancel', () => (pointer.down = false));
 
 /**
- * A click or a right click on another player opens a small menu: ask them into the party, or hand them
+ * A right click on another player opens a small menu: ask them into the party, or hand them
  * something from the bag. The ray has been set by whoever calls. True when a player was under the pointer.
  */
 function playerMenu(): boolean {
