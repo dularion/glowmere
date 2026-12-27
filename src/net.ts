@@ -28,6 +28,8 @@ export class Net {
   constructor(
     private readonly look: Look,
     private readonly name: string,
+    /** What the character brings back from last time: its token, and where it stood. */
+    private readonly resume: () => { key: string; x?: number; z?: number },
     private readonly handlers: NetHandlers,
   ) {
     this.connect();
@@ -40,7 +42,7 @@ export class Net {
     this.socket = socket;
     socket.addEventListener('open', () => {
       this.handlers.onConnection(true);
-      this.send({ t: 'join', name: this.name, look:this.look, v: PROTOCOL });
+      this.send({ t: 'join', name: this.name, look:this.look, v: PROTOCOL, ...this.resume() });
     });
     socket.addEventListener('message', (event) => {
       const message = JSON.parse(String(event.data)) as ServerMessage;

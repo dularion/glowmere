@@ -503,7 +503,29 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
   gateNote.hidden = true;
   // Entering builds the village, the creatures and the panels: the loading screen covers that.
   void loading(0.5);
-  net = new Net({...editor.look},name, {
+  // The character's token and last place are kept on this device, so a reload brings it back to its party and its spot.
+  const who = name || 'wanderer';
+  const keyName = `glimmerholt.key.${who}`;
+  const atName = `glimmerholt.at.${who}`;
+  if (!localStorage.getItem(keyName)) localStorage.setItem(keyName, crypto.randomUUID());
+  const savePlace = (): void => {
+    if (myId) localStorage.setItem(atName, JSON.stringify({ x: Math.round(me.x * 10) / 10, z: Math.round(me.z * 10) / 10 }));
+  };
+  window.setInterval(savePlace, 3000);
+  window.addEventListener('pagehide', savePlace);
+  const resume = (): { key: string; x?: number; z?: number } => {
+    const key = localStorage.getItem(keyName) ?? '';
+    // While the game runs, a reconnect comes back to where the player stands now.
+    if (myId) return { key, x: me.x, z: me.z };
+    try {
+      const at = JSON.parse(localStorage.getItem(atName) ?? 'null') as { x?: unknown; z?: unknown } | null;
+      if (at && typeof at.x === 'number' && typeof at.z === 'number') return { key, x: at.x, z: at.z };
+    } catch {
+      // unreadable place: start at the ring
+    }
+    return { key };
+  };
+  net = new Net({...editor.look},name, resume, {
     onWelcome(id) {
       myId = id;
       if (name) remember(name, editor.look);
@@ -598,7 +620,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
       }
     },
     onInvited(from, name) {
-      audio.questStep();
+      audio.partyCall();
       ask(tr(`${name} invites you to a party`), 'Accept', () => net?.send({ t: 'accept', from }), 'Decline');
     },
     onFull() {
@@ -749,7 +771,7 @@ function playerMenu(): boolean {
     });
   }];
   if (myParty() && figure.target.party === myParty()) ask(name, give[0], give[1], 'Close');
-  else ask(name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); showToast('Invitation sent'); }, 'Close', give);
+  else ask(name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); audio.partyCall(); showToast('Invitation sent'); }, 'Close', give);
   return true;
 }
 canvas.addEventListener('contextmenu', (event) => {

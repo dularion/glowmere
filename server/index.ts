@@ -23,6 +23,10 @@ interface Seat {
   version: number;
   /** The players who have asked this one into their party and not been answered yet. */
   asked: Set<number>;
+  /** How many steps in a row were refused as too long. */
+  refused: number;
+  /** The token the character joined with; the party it was in is remembered under it. */
+  key: string;
   lastMove: number;
 }
 
@@ -39,7 +43,10 @@ function parse(raw: string | Buffer): ClientMessage | null {
     const data: unknown = JSON.parse(String(raw));
     if (typeof data !== 'object' || data === null) return null;
     const m = data as Record<string, unknown>;
-    if (m.t === 'join') return { t: 'join', name: cleanName(m.name), look: cleanLook(m.look), v: typeof m.v === 'number' ? m.v : 1 };
+    if (m.t === 'join') {
+      const spot = (n: unknown): number | undefined => (typeof n === 'number' && Number.isFinite(n) ? n : undefined);
+      return { t: 'join', name: cleanName(m.name), look: cleanLook(m.look), v: typeof m.v === 'number' ? m.v : 1, key: isToken(m.key) ? m.key : undefined, x: spot(m.x), z: spot(m.z) };
+    }
     if (m.t === 'invite' && Number.isInteger(m.to)) return { t: 'invite', to: m.to as number };
     if (m.t === 'accept' && Number.isInteger(m.from)) return { t: 'accept', from: m.from as number };
     if (m.t === 'leave') return { t: 'leave' };
@@ -74,6 +81,9 @@ function parse(raw: string | Buffer): ClientMessage | null {
  * the other says yes. Quests are shared within a party only.
  */
 let nextParty = 1;
+/** Which party each character was in, by its token, for as long as the server runs: a reload brings a player back into it. */
+const remembered = new Map<string, number>();
+const keyOf = (id: number): string => [...sockets].find((ws) => ws.data.id === id)?.data.key ?? '';
 const members = (party: number): PlayerState[] => [...players.values()].filter((p) => p.party === party);
 
 function invite(ws: ServerWebSocket<Seat>, to: number): void {
@@ -95,6 +105,7 @@ function accept(ws: ServerWebSocket<Seat>, from: number): void {
   leave(ws.data.id);
   if (!host.party) host.party = nextParty++;
   me.party = host.party;
+  for (const id of [from, ws.data.id]) if (keyOf(id)) remembered.set(keyOf(id), host.party);
 }
 
 /** Out of the party. A party of one is no party: whoever is left alone is on their own again too. */
@@ -103,11 +114,15 @@ function leave(id: number): void {
   if (!me || !me.party) return;
   const was = me.party;
   me.party = 0;
+  remembered.delete(keyOf(id));
   const left = members(was);
-  if (left.length === 1) left[0].party = 0;
+  if (left.length === 1) {
+    left[0].party = 0;
+    remembered.delete(keyOf(left[0].id));
+  }
 }
 
-function join(ws: ServerWebSocket<Seat>, name: string, look: Look): void {
+function join(ws: ServerWebSocket<Seat>, name: string, look: Look, at?: { x: number; z: number }): void {
   if (ws.data.joined) return;
   const there = [...players.values()];
   if (there.length >= MAX_PLAYERS) {
@@ -130,8 +145,11 @@ function join(ws: ServerWebSocket<Seat>, name: string, look: Look): void {
     y: 0,
     hp: 1,
     level: 1,
-    party: 0,
+    party: remembered.get(ws.data.key) ?? 0,
   });
+  // Back where they stood when they left, if their game says where that was.
+  const player = players.get(ws.data.id);
+  if (player && at) [player.x, player.z] = clampToWorld(at.x, at.z);
   ws.data.joined = true;
   ws.data.lastMove = performance.now();
   send(ws, { t: 'welcome', id: ws.data.id });
@@ -146,9 +164,12 @@ function move(ws: ServerWebSocket<Seat>, m: Extract<ClientMessage, { t: 'move' }
   const [x, z] = clampToWorld(m.x, m.z);
   // A step longer than the walking speed allows is dropped, so nobody teleports.
   const allowed = MOVE_SPEED * seconds * 1.5 + 0.5;
-  if (Math.hypot(x - player.x, z - player.z) <= allowed) {
+  // If the game keeps saying the player is somewhere else for a second, it is believed: otherwise a player whose
+  // connection dropped would stand in the wrong place for everyone else for good.
+  if (Math.hypot(x - player.x, z - player.z) <= allowed || ++ws.data.refused > 12) {
     player.x = x;
     player.z = z;
+    ws.data.refused = 0;
   }
   player.ry = m.ry;
   player.moving = m.moving;
@@ -164,7 +185,7 @@ Bun.serve<Seat>({
   hostname: process.env.GAME_HOST || '127.0.0.1',
   fetch(request, server) {
     // `/ws` at home, `/glowmere/ws` behind the hosted copy's proxy.
-    if (new URL(request.url).pathname.endsWith('/ws') && server.upgrade(request, { data: { id: nextId++, joined: false, version: 1, asked: new Set<number>(), lastMove: 0 } })) {
+    if (new URL(request.url).pathname.endsWith('/ws') && server.upgrade(request, { data: { id: nextId++, joined: false, version: 1, asked: new Set<number>(), key: '', refused: 0, lastMove: 0 } })) {
       return undefined;
     }
     return new Response('Glowmere game server', { status: 200 });
@@ -179,7 +200,8 @@ Bun.serve<Seat>({
       if (!m) return;
       if (m.t === 'join') {
         ws.data.version = m.v ?? 1;
-        join(ws, m.name, m.look);
+        ws.data.key = m.key ?? '';
+        join(ws, m.name, m.look, m.x !== undefined && m.z !== undefined ? { x: m.x, z: m.z } : undefined);
       }
       else if (m.t === 'move') move(ws, m);
       else if (m.t === 'invite') invite(ws, m.to);
@@ -208,9 +230,9 @@ Bun.serve<Seat>({
       }
     },
     close(ws) {
-      sockets.delete(ws);
-      leave(ws.data.id);
+      // Going offline is not leaving the party: it is remembered, so a reload brings the player back into it.
       players.delete(ws.data.id);
+      sockets.delete(ws);
     },
   },
 });

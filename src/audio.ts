@@ -159,6 +159,11 @@ export class GladeAudio {
     this.clip('coin', 0.8);
   }
 
+  /** Asking someone into the party, or being asked: a short drum call. */
+  partyCall(): void {
+    this.clip('party-call', 0.85);
+  }
+
   /** A new quest: a drum figure. */
   questTaken(): void {
     this.clip('quest-taken');

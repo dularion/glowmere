@@ -33,7 +33,8 @@ export interface PlayerState {
 
 export type ClientMessage =
   /** `v` is the client's protocol version; newer kinds of message are only passed on to clients that say they know them. */
-  | { t: 'join'; look: Look; name: string; v?: number }
+  /** `key` is a token the character keeps on its device: with it the server knows a returning player's party. `x`, `z`: where they stood last. */
+  | { t: 'join'; look: Look; name: string; v?: number; key?: string; x?: number; z?: number }
   /** Asking another player into one's party, saying yes to such an invitation, and leaving one's party. */
   | { t: 'invite'; to: number }
   | { t: 'accept'; from: number }
