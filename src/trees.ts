@@ -185,12 +185,6 @@ export function cave(x: number, y: number, z: number, face: number, room: number
     shroom.position.set(Math.sin(a) * d, 0.3 + rand() * 0.2, Math.cos(a) * d);
     group.add(shroom);
   }
-  // A few lights of its own, or nothing could be seen in there.
-  for (const [lx, lz] of [[0, 0], [room * 0.55, 0], [-room * 0.55, 0], [0, room * 0.55], [0, -room * 0.55]]) {
-    const glow = new THREE.PointLight('#7fe8d8', 7, room * 1.3, 2);
-    glow.position.set(lx, 2.2, lz);
-    group.add(glow);
-  }
   group.position.set(x, y, z);
   return { group, walls };
 }

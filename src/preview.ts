@@ -13,6 +13,8 @@ export interface Preview {
   charm(id: string | undefined): void;
   /** Shows worn gear on the figure's clothes. */
   dress(garb: Garb): void;
+  /** Shows the weapon the figure carries. */
+  wield(kind: 'staff' | 'wand' | 'bow' | null): void;
 }
 
 export function createPreview(canvas: HTMLCanvasElement, look: Look): Preview {
@@ -46,6 +48,7 @@ export function createPreview(canvas: HTMLCanvasElement, look: Look): Preview {
     },
     charm: (id) => figure.charm(id),
     dress: (garb) => figure.dress(garb),
+    wield: (kind) => figure.wield(kind),
   };
 }
 

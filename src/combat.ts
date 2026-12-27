@@ -78,7 +78,8 @@ export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: num
   { name: 'Thornling Hollow', kind: 'thornling', ...CAMP_SPOTS.hollow, count: 5 },
   { name: 'Bramble Rise', kind: 'thornling', ...CAMP_SPOTS.rise, count: 4 },
   { name: 'Gloomcap Dell', kind: 'gloomcap', ...CAMP_SPOTS.dell, count: 3 },
-  { name: 'Spider Nest', kind: 'spider', ...CAMP_SPOTS.cavern, count: 10, inside: true },
+  { name: 'Spider Nest', kind: 'spider', ...CAMP_SPOTS.cavern, count: 6, inside: true },
+  { name: 'Deep Nest', kind: 'spider', ...CAMP_SPOTS.deep, count: 6, inside: true },
   { name: "The Queen's Web", kind: 'queen', ...CAMP_SPOTS.web, count: 1, inside: true },
 ];
 

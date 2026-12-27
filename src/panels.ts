@@ -1,6 +1,6 @@
 import { BAG_SIZE, ITEMS, SLOTS, buyPrice, icon, itemFacts, type Bag, type Slot } from './bag.ts';
 import { tr } from './lang.ts';
-import { describe, hideTip } from './tip.ts';
+import { describe, hideTip, type Compared } from './tip.ts';
 
 /**
  * The character sheet (figure in the middle, gear slots around it, numbers below), the bag and the
@@ -51,6 +51,20 @@ function span(className: string, text: string): HTMLSpanElement {
  * One place in the bag or at the merchant's: the item's picture and, for a stack, how many. What the
  * item is and what a click does is on the card that shows while it is pointed at.
  */
+/** The picture that stands, greyed, in an empty gear place. */
+const GHOSTS: Record<Slot, string> = { circlet: 'reed-circlet', charm: 'dewglass-charm', mantle: 'dusk-mantle', tunic: 'moss-tunic', wraps: 'thornhide-wraps', gloves: 'weaver-gloves', sash: 'cord-sash', leggings: 'moss-leggings', boots: 'reed-boots', band: 'humming-band', weapon: 'birch-wand', offhand: 'glow-lantern' };
+
+/** What is worn in each place right now; set when the panels are built. */
+let wornNow: (slot: Slot) => string | undefined = () => undefined;
+
+/** For a piece of gear: what is worn in its place at the moment, as a card to compare with. */
+function worn(id: string): Compared | null {
+  const slot = ITEMS[id].slot;
+  const current = slot ? wornNow(slot) : undefined;
+  if (!current || current === id) return null;
+  return { label: 'Worn now', picture: icon(current, 'tip-picture'), title: ITEMS[current].name, lines: itemFacts(current) };
+}
+
 function tile(id: string | undefined, count: number, action: string, act?: () => void): HTMLElement {
   const made = document.createElement(act ? 'button' : 'div');
   made.className = id ? 'tile' : 'tile tile-empty';
@@ -62,17 +76,20 @@ function tile(id: string | undefined, count: number, action: string, act?: () =>
   if (act) made.addEventListener('click', act);
   made.append(icon(id, 'tile-icon'));
   if (count > 1) made.append(span('tile-count', String(count)));
-  describe(made, ITEMS[id].name, () => [...itemFacts(id), action]);
+  describe(made, ITEMS[id].name, () => [...itemFacts(id), action], () => worn(id));
   return made;
 }
 
 export function buildPanels(host: PanelsHost): Panels {
   const { bag } = host;
+  wornNow = (slot) => bag.worn[slot];
   const gear = byId('gear');
   const shop = byId('shop');
   const sheet = byId('sheet');
   let wares: string[] = [];
   let giving: { name: string; give: (id: string) => void } | null = null;
+  /** The place of the bag that is being dragged, while it is. */
+  let dragged: number | null = null;
   let sinceNumbers = 0;
 
   /** One gear slot on the character sheet: the worn item's picture, or the slot's name while it is empty. */
@@ -90,7 +107,11 @@ export function buildPanels(host: PanelsHost): Panels {
         bag.takeOff(which);
       });
     } else {
-      made.append(span('slot-label', label));
+      // An empty place shows a grey picture of the kind of thing that goes there; its name is for hovering and screen readers.
+      made.setAttribute('role', 'img');
+      made.setAttribute('aria-label', tr(label));
+      made.append(icon(GHOSTS[which], 'slot-icon slot-ghost'));
+      describe(made, label, () => ['Nothing worn here.']);
     }
     return made;
   }
@@ -120,8 +141,8 @@ export function buildPanels(host: PanelsHost): Panels {
     drawNumbers();
 
     hideTip();
-    const stacks = bag.stacks;
-    const slots: HTMLElement[] = stacks.map(({ id, count }) => {
+    const places = bag.places;
+    const filled = ({ id, count }: { id: string; count: number }): HTMLElement => {
       const item = ITEMS[id];
       const to = giving;
       if (to) return tile(id, count, `Click to give it to ${to.name}.`, () => to.give(id));
@@ -141,11 +162,27 @@ export function buildPanels(host: PanelsHost): Panels {
           if (host.eat(item.heals ?? 0)) bag.spend(id);
         });
       return tile(id, count, 'Sell it to a merchant.');
+    };
+    // Every thing keeps its place; a place can be dragged onto another to sort the bag as one likes.
+    const slots: HTMLElement[] = places.map((entry, index) => {
+      const made = entry ? filled(entry) : tile(undefined, 0, '');
+      made.draggable = entry !== null;
+      made.addEventListener('dragstart', (event) => {
+        dragged = index;
+        event.dataTransfer?.setData('text/plain', String(index));
+        hideTip();
+      });
+      made.addEventListener('dragover', (event) => event.preventDefault());
+      made.addEventListener('drop', (event) => {
+        event.preventDefault();
+        if (dragged !== null) bag.move(dragged, index);
+        dragged = null;
+      });
+      return made;
     });
-    while (slots.length < BAG_SIZE) slots.push(tile(undefined, 0, ''));
     byId('gear-bag').replaceChildren(...slots);
-    byId('gear-coins').textContent = tr(`${bag.coins} glimmer`);
-    byId('bag-count').textContent = tr(`${stacks.length} of ${BAG_SIZE} places`);
+    byId('gear-coins').textContent = String(bag.coins);
+    byId('bag-count').textContent = tr(`${places.filter(Boolean).length} of ${BAG_SIZE} places`);
     const hint = byId('gear-hint');
     hint.hidden = giving === null;
     if (giving) hint.textContent = tr(`Giving to ${giving.name}: click what you want to hand over.`);
@@ -161,7 +198,7 @@ export function buildPanels(host: PanelsHost): Panels {
         row.addEventListener('click', () => {
           if (!bag.buy(id)) host.toast(bag.coins < buyPrice(id) ? 'Not enough glimmer' : 'Your bag is full');
         });
-        describe(row, ITEMS[id].name, () => [...itemFacts(id), `Click to buy it for ${buyPrice(id)} glimmer.`]);
+        describe(row, ITEMS[id].name, () => [...itemFacts(id), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id));
         return row;
       }),
     );

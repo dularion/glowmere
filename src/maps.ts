@@ -1,4 +1,5 @@
-import { WORLD_RADIUS } from '../shared/protocol.ts';
+import { WORLD_RADIUS, zoneAt, type ZoneId } from '../shared/protocol.ts';
+import { DEN, DEN_EXIT, ROOMS, TUNNELS, roomAt } from './den.ts';
 import { tr } from './lang.ts';
 import { CAMPS, type Foe } from './combat.ts';
 import type { Target } from './village.ts';
@@ -37,6 +38,8 @@ export interface MapsHost {
   me: { x: number; z: number; ry: number };
   foes: Foe[];
   targets: Target[];
+  /** The area the player is in: each has a map of its own. */
+  zone(): ZoneId;
   /** The other players, each with the hue of their party frame. */
   others(): { x: number; z: number; hue: number; friend: boolean }[];
   /** Where the running quests want the player to go: the quest's number in the list, a spot, and whether it is ready to hand in. */
@@ -73,8 +76,48 @@ export function buildMaps(host: MapsHost): Maps {
   let lastCell = -1;
 
   /** Uncovers the cells around the player and finds places. Returns whether anything changed. */
+  // Inside the cave the map grows chamber by chamber: a chamber is drawn once the player has stood in it.
+  const denKey = `glimmerholt.den.${host.name}`;
+  const rooms = new Set<string>(JSON.parse(localStorage.getItem(denKey) ?? '[]') as string[]);
+  function denLand(pen: CanvasRenderingContext2D): void {
+    pen.lineCap = 'round';
+    for (const [from, to] of TUNNELS) {
+      if (!rooms.has(from) && !rooms.has(to)) continue;
+      const a = ROOMS.find((r) => r.id === from);
+      const b = ROOMS.find((r) => r.id === to);
+      if (!a || !b) continue;
+      pen.beginPath();
+      pen.moveTo(a.x, a.z);
+      pen.lineTo(b.x, b.z);
+      pen.strokeStyle = '#3d4a4d';
+      pen.lineWidth = 6.2;
+      pen.stroke();
+    }
+    for (const room of ROOMS) {
+      if (!rooms.has(room.id)) continue;
+      pen.beginPath();
+      pen.arc(room.x, room.z, room.r, 0, Math.PI * 2);
+      pen.fillStyle = '#4a595d';
+      pen.fill();
+    }
+    // The way out, as a pale mark.
+    if (rooms.has('mouth')) {
+      pen.beginPath();
+      pen.arc(DEN_EXIT[0], DEN_EXIT[1] + 1, 2.2, 0, Math.PI * 2);
+      pen.fillStyle = '#9fd0d6';
+      pen.fill();
+    }
+  }
+
   function explore(): boolean {
     const { x, z } = host.me;
+    if (host.zone() !== 'glade') {
+      const room = roomAt(x, z);
+      if (!room || rooms.has(room.id)) return false;
+      rooms.add(room.id);
+      localStorage.setItem(denKey, JSON.stringify([...rooms]));
+      return true;
+    }
     const here = Math.floor((x + EXTENT) / cellSize) + Math.floor((z + EXTENT) / cellSize) * CELLS;
     if (here === lastCell) return false;
     lastCell = here;
@@ -236,18 +279,20 @@ export function buildMaps(host: MapsHost): Maps {
       pen.fillText(glyph, 0, 0);
       pen.restore();
     };
+    const here = host.zone();
     for (const target of host.targets) {
-      if (target.npc) {
+      if (target.npc && zoneAt(target.x) === here) {
         if (target.marked) sign(target.x, target.z, target.marked === 'turnIn' ? '!' : '?', target.marked === 'waiting');
         else dot(target.x, target.z, unit * 2.2, '#b9b3a3');
       }
       // Things a quest wants are not drawn one by one; the numbered badge says where to look.
     }
-    if (withFoes) for (const foe of host.foes) if (foe.mood !== 'gone') dot(foe.x, foe.z, unit * 2.4, '#b8584a');
+    if (withFoes) for (const foe of host.foes) if (foe.mood !== 'gone' && zoneAt(foe.x) === here) dot(foe.x, foe.z, unit * 2.4, '#b8584a');
     const { x, z, ry } = host.me;
     // The other players, in the colour of their party frame. Someone further away than the map shows
     // sits at its rim, in their direction.
     for (const other of host.others()) {
+      if (zoneAt(other.x) !== here) continue;
       // Someone who is not in the party is a small grey dot, and only while they are in view.
       if (!other.friend) {
         if (Math.hypot(other.x - x, other.z - z) <= reach) dot(other.x, other.z, unit * 2.6, '#aab4b8');
@@ -264,6 +309,8 @@ export function buildMaps(host: MapsHost): Maps {
     }
     // Where to go for each running quest: a round badge with the quest's number from the list.
     for (const goal of host.objectives()) {
+      // Inside the cave a badge only shows in a chamber the player has found: the rest has to be explored.
+      if (here !== 'glade' && !rooms.has(roomAt(goal.x, goal.z)?.id ?? 'mouth')) continue;
       let gx = goal.x;
       let gz = goal.z;
       const away = Math.hypot(gx - x, gz - z);
@@ -341,7 +388,8 @@ export function buildMaps(host: MapsHost): Maps {
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
     pen.translate(-host.me.x, -host.me.z);
-    land(pen);
+    if (host.zone() === 'glade') land(pen);
+    else denLand(pen);
     marks(pen, 1 / scale, true, SPANS[span] * 0.875);
     pen.restore();
     // A soft shade towards the rim, then the frame: dark ring, gold ring, a small N at the top.
@@ -373,13 +421,24 @@ export function buildMaps(host: MapsHost): Maps {
     const pen = big.getContext('2d');
     if (!pen) return;
     const size = big.width;
-    const scale = size / (EXTENT * 2);
+    const inside = host.zone() !== 'glade';
+    const scale = size / ((inside ? DEN.r + 8 : EXTENT) * 2);
+    const title = panel.querySelector('.panel-title');
+    if (title) title.textContent = tr(inside ? 'The Gloom Cave' : 'The Dawnglade');
     pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.fillStyle = '#0a1a20';
+    pen.fillStyle = inside ? '#060c0e' : '#0a1a20';
     pen.fillRect(0, 0, size, size);
     pen.save();
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
+    if (inside) {
+      // The cave has a map of its own, centred on the warren.
+      pen.translate(-DEN.x, -DEN.z);
+      denLand(pen);
+      marks(pen, 1 / scale, false, Infinity);
+      pen.restore();
+      return;
+    }
     land(pen);
     pen.restore();
     // The village's name is written into the map like on an old chart: spaced, slanted, in faded ink, under

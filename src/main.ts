@@ -8,7 +8,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { choices, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanName, type PlayerState } from '../shared/protocol.ts';
+import { choices, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanName, zoneAt, type PlayerState, type ZoneId } from '../shared/protocol.ts';
 import { GladeAudio } from './audio.ts';
 import { ranger } from "./ranger.ts";
 import { creator } from "./creator.ts";
@@ -24,7 +24,8 @@ import { loadRoster, remember, story } from './roster.ts';
 import { describe } from './tip.ts';
 import { QUESTS, QuestLog, WARES, type Ware } from './quests.ts';
 import { buildVillage, type Target, type Village } from './village.ts';
-import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
+import { CAVE, CAVE_MOUTH, CAVE_OUTSIDE, DEN_ENTRY, OBSTACLES, buildWorld, groundHeight } from './world.ts';
+import { DEN_EXIT, denWalkable } from './den.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -135,7 +136,33 @@ function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
     const z = left.reduce((sum, t) => sum + t.z, 0) / left.length;
     const close = left.every((t) => Math.hypot(t.x - x, t.z - z) < 12);
     return close ? [{ n, x, z, ready: false }] : left.map((t) => ({ n, x: t.x, z: t.z, ready: false }));
+  }).map((goal) => {
+    // What lies in another area is shown at the door that leads there.
+    if (zoneAt(goal.x) === zone) return goal;
+    const [x, z] = zone === 'glade' ? CAVE_MOUTH : DEN_EXIT;
+    return { ...goal, x, z };
   });
+}
+
+/**
+ * The area the player is in. Walking into a door (the cave's mouth outside, the pale arch inside) brings up the
+ * loading screen and puts the player into the other area.
+ */
+let zone: ZoneId = 'glade';
+function travel([x, z]: [number, number], ry: number): void {
+  autoWalk = false;
+  void loading(0.5);
+  Object.assign(me, { x, z, ry });
+  window.setTimeout(() => void loading(1), 800);
+}
+function doors(): void {
+  const now = zoneAt(me.x);
+  if (now !== zone) {
+    zone = now;
+    world.enter(zone);
+  }
+  if (zone === 'glade' && Math.hypot(me.x - CAVE_MOUTH[0], me.z - CAVE_MOUTH[1]) < 2.8) travel(DEN_ENTRY, Math.PI);
+  else if (zone === 'cave' && Math.hypot(me.x - DEN_EXIT[0], me.z - DEN_EXIT[1]) < 2.2) travel(CAVE_OUTSIDE, CAVE.face);
 }
 
 let countTimer = 0;
@@ -244,16 +271,19 @@ function showGear(): void {
   const colour = (slot: Slot): string | undefined => ITEMS[worn[slot] ?? '']?.colour;
   const garb = { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps') };
   const elf = figures.get(myId)?.elf;
+  const carried = ITEMS[worn.weapon ?? '']?.carried ?? null;
   elf?.charm(worn.charm);
   elf?.dress(garb);
+  elf?.wield(carried);
   preview?.charm(worn.charm);
   preview?.dress(garb);
+  preview?.wield(carried);
 }
 
 /** Tells the other players which quests are running here and what has been done in them. */
 function shareProgress(): void {
+  // Only which quests are running. What each player gathers is their own; creatures driven off count through the fight itself.
   for (const quest of log?.taken() ?? []) net?.send({ t: 'take', quest });
-  for (const step of log?.steps() ?? []) net?.send({ t: 'step', ...step });
 }
 // Told again every now and then, so players who met before this existed, or missed a message, end up level.
 window.setInterval(shareProgress, 12000);
@@ -391,10 +421,12 @@ function showLevelUp(level: number): void {
   levelUpTimer = window.setTimeout(() => (el('levelup').hidden = true), skills.length ? 2800 : 1800);
 }
 
-/** Opening a treasure chest takes a moment. Walking off, starting a skill or being bitten breaks it off. */
-const OPENING = 3;
+/**
+ * Working on a thing takes a moment: gathering, lighting a lamp, opening a chest. Walking off, starting a skill
+ * or being bitten breaks it off.
+ */
 let bagNow: Bag | null = null;
-let opening: { target: Target; left: number } | null = null;
+let opening: { target: Target; left: number; whole: number } | null = null;
 function stopOpening(why?: string): void {
   if (!opening) return;
   opening = null;
@@ -403,13 +435,16 @@ function stopOpening(why?: string): void {
 }
 function keepOpening(dt: number): void {
   if (!opening || !bagNow) return;
-  if (me.moving || combat?.casting || combat?.fallen) return stopOpening('Opening interrupted');
+  if (me.moving || combat?.casting || combat?.fallen) return stopOpening('Interrupted');
   opening.left -= dt;
-  el<HTMLProgressElement>('cast-bar').value = 1 - opening.left / OPENING;
+  el<HTMLProgressElement>('cast-bar').value = 1 - opening.left / opening.whole;
   if (opening.left > 0) return;
   const { target } = opening;
   stopOpening();
-  if (!target.chest) return;
+  if (!target.chest) {
+    if (target.ware && log?.note(target.ware, target.id) && target.kindle) showToast('The lamp wakes.');
+    return;
+  }
   if (!bagNow.add(target.chest.item)) return showToast('Your bag is full. Make room first.');
   bagNow.earn(target.chest.coins);
   bagNow.open(target.id);
@@ -420,25 +455,22 @@ function keepOpening(dt: number): void {
 
 function use(target: Target): void {
   if (!log) return;
-  if (target.chest) {
-    if (opening || combat?.casting) return;
-    opening = { target, left: OPENING };
-    el('cast-name').textContent = tr('Opening the chest');
-    el<HTMLProgressElement>('cast-bar').value = 0;
-    el('cast').hidden = false;
-    audio.bag('open');
-    return;
-  }
   if (target.npc) {
     dialogue?.open(target.npc);
     return;
   }
-  if (target.ware && log.note(target.ware, target.id) && target.kindle) showToast('The lamp wakes.');
+  if (opening || combat?.casting || !target.live) return;
+  const whole = target.chest ? 3 : 1.8;
+  opening = { target, left: whole, whole };
+  el('cast-name').textContent = tr(target.chest ? 'Opening the chest' : target.kindle ? 'Lighting the lamp' : 'Gathering');
+  el<HTMLProgressElement>('cast-bar').value = 0;
+  el('cast').hidden = false;
+  if (target.chest) audio.bag('open');
 }
 
 /** A click or E on someone or something: it works from close by. From further off nothing moves; the player walks there themselves. */
 function reach(target: Target): void {
-  if (Math.hypot(me.x - target.x, me.z - target.z) <= (target.npc ? 5 : target.range)) return use(target);
+  if (Math.hypot(me.x - target.x, me.z - target.z) <= (target.npc ? 5 : Math.max(target.range, 3.2))) return use(target);
   audio.tooFar(editor.look.body === 1);
   showToast('Too far away');
 }
@@ -541,7 +573,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
       el('bar').hidden = false;
       document.title = tr(`${name || 'Wanderer'} in the Dawnglade – Glowmere`);
       if (!log) {
-        log = new QuestLog(`glimmerholt.quests.${name || 'wanderer'}`, showProgress, showCount, (ware, id) => net?.send({ t: 'step', ware, id }), (quest) => net?.send({ t: 'take', quest }));
+        log = new QuestLog(`glimmerholt.quests.${name || 'wanderer'}`, showProgress, showCount, undefined, (quest) => net?.send({ t: 'take', quest }));
         const who = name || 'wanderer';
         const bag = new Bag(`glimmerholt.bag.${who}`, () => {
           panels?.draw();
@@ -554,7 +586,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
-        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Opening interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true) });
+        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true) });
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
         panels = buildPanels({
@@ -572,6 +604,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
           targets: village.targets,
           others: () => [...figures].filter(([id]) => id !== myId).map(([, figure]) => ({ ...figure.target, friend: !!myParty() && figure.target.party === myParty() })),
           objectives,
+          zone: () => zone,
           toast: showToast,
           gain: (xp) => log?.gain(xp),
         });
@@ -585,15 +618,13 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
     onStep(ware, id) {
       if ((WARES as readonly string[]).includes(ware)) log?.note(ware as Ware, id, false);
     },
-    // A quest another player took is taken here too, if it is on offer. Either way, what has already
-    // been done for it here is told again, so whoever took it catches up.
+    // A quest someone in the party has running runs here too from now on.
     onTake(quest) {
       const taken = log?.join(quest);
       if (taken) {
         audio.questTaken();
         showToast(`Quest accepted: ${taken.title}`);
       }
-      for (const step of log?.steps(quest) ?? []) net?.send({ t: 'step', ...step });
     },
     onFoes(list) {
       combat?.foesFrom(list);
@@ -733,8 +764,10 @@ canvas.addEventListener('pointermove', (event) => {
     // A hand cursor over anyone or anything that can be clicked.
     if (!myId || !village) return;
     ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
-    const over = village.targets.some((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
-    canvas.classList.toggle('scene-clickable', over);
+    const over = village.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
+    // A hand over someone to talk to, a small gear over a thing to work on.
+    canvas.classList.toggle('scene-clickable', !!over?.npc);
+    canvas.classList.toggle('scene-work', !!over && !over.npc);
     return;
   }
   const dx = event.clientX - pointer.x;
@@ -850,7 +883,14 @@ function steer(dt: number): void {
   me.moving = length > 0;
   if (!me.moving) return;
   const step = MOVE_SPEED * dt;
+  const from = { x: me.x, z: me.z };
   [me.x, me.z] = clampToWorld(me.x + (dx / length) * step, me.z + (dz / length) * step);
+  // Inside the cave only chambers and tunnels can be walked. Against rock the walker slides along it, or stops.
+  if (zone === 'cave' && !denWalkable(me.x, me.z, -0.5)) {
+    if (denWalkable(me.x, from.z, -0.5)) me.z = from.z;
+    else if (denWalkable(from.x, me.z, -0.5)) me.x = from.x;
+    else Object.assign(me, from);
+  }
   for (const o of OBSTACLES) {
     const gap = Math.hypot(me.x - o.x, me.z - o.z);
     if (gap < o.r && gap > 0) {
@@ -860,11 +900,8 @@ function steer(dt: number): void {
   }
   me.ry = Math.atan2(dx, dz);
 
-  // Walking over a quest item picks it up. People are never spoken to by walking up to them, only by a click.
+  // Nothing happens by walking up to it: things are worked on and people are spoken to by a click.
   // Walking away from a talk ends it.
-  for (const target of village?.targets ?? []) {
-    if (target.ware && target.ware !== 'lamp' && target.live && Math.hypot(me.x - target.x, me.z - target.z) < 1.1) use(target);
-  }
   const partner = village?.targets.find((t) => t.npc && t.npc === dialogue?.withNpc);
   if (partner && Math.hypot(me.x - partner.x, me.z - partner.z) > 6) {
     dialogue?.close();
@@ -896,6 +933,7 @@ renderer.setAnimationLoop(() => {
 
   if (myId) {
     steer(dt);
+    doors();
     if (air.v !== 0 || air.y > 0) {
       air.v -= 17 * dt;
       air.y = Math.max(air.y + air.v * dt, 0);

@@ -160,6 +160,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     elbow.quaternion.slerp(rotation.setFromAxisAngle(axis,bend).multiply(align),weight);
   }
   let staff:T.Group|undefined;
+  let carried:{pole:T.Group;stick:T.Group;slung:T.Group}|undefined;
   let time=startAt, phase=0, run=0, speech=0;
   // Fighting: a pose held while a spell or a bowshot is drawn up, and short moves when it is let go.
   const STRIKE=.45;
@@ -226,6 +227,32 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     },
     hands(pose:HandPose){
       for(const palm of palms)palm.setPose(pose);
+    },
+    /** Shows the weapon that is worn: a staff planted beside the figure, a wand in the hand, a bow on the back. */
+    wield(kind:'staff'|'wand'|'bow'|null){
+      if(!carried){
+        const wood=material('#d8d2c2'), crystal=new T.MeshStandardMaterial({color:'#12302e',emissive:'#7fe8d8',emissiveIntensity:1.6});
+        const pole=new T.Group();
+        pole.add(new T.Mesh(new T.CylinderGeometry(.022,.03,1.9,6).translate(0,.95,0),wood));
+        pole.add(new T.Mesh(new T.OctahedronGeometry(.07,0).translate(0,1.98,0),crystal));
+        const stick=new T.Group();
+        stick.add(new T.Mesh(new T.CylinderGeometry(.012,.018,.5,5).translate(0,-.2,0),wood));
+        stick.add(new T.Mesh(new T.OctahedronGeometry(.03,0).translate(0,-.47,0),crystal));
+        stick.scale.set(1/limbs[1].mount.scale.x,1/limbs[1].mount.scale.y,1/limbs[1].mount.scale.z);
+        stick.rotation.x=-.5;
+        grip.add(stick);
+        const slung=new T.Group();
+        slung.add(new T.Mesh(new T.TorusGeometry(.34,.011,5,18,2.3).rotateZ(-1.15),material('#9db36a')));
+        slung.position.set(.04,.36,-.15);
+        slung.rotation.z=.75;
+        chest.add(slung);
+        group.add(pole);
+        carried={pole,stick,slung};
+      }
+      carried.pole.visible=kind==='staff';
+      carried.stick.visible=kind==='wand';
+      carried.slung.visible=kind==='bow';
+      staff=kind==='staff'?carried.pole:undefined;
     },
     holdStaff(prop:T.Group){
       staff=prop;

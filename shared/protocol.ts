@@ -75,11 +75,24 @@ export function cleanName(raw: unknown): string {
   return raw.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, NAME_MAX);
 }
 
-/** Keeps a position inside the glade. */
+/**
+ * The areas of the game. Each is a round piece of the same map of coordinates, far enough from the others that
+ * they never meet: the glade outside, and insides such as the Gloom Cave that are entered through a door.
+ */
+export const ZONES = {
+  glade: { x: 0, z: 0, r: WORLD_RADIUS },
+  cave: { x: 1000, z: 0, r: 125 },
+} as const;
+export type ZoneId = keyof typeof ZONES;
+/** The area a spot lies in. */
+export const zoneAt = (x: number): ZoneId => (x > 500 ? 'cave' : 'glade');
+
+/** Keeps a position inside its area. */
 export function clampToWorld(x: number, z: number): [number, number] {
-  const d = Math.hypot(x, z);
-  if (d <= WORLD_RADIUS) return [x, z];
-  return [(x / d) * WORLD_RADIUS, (z / d) * WORLD_RADIUS];
+  const zone = ZONES[zoneAt(x)];
+  const d = Math.hypot(x - zone.x, z - zone.z);
+  if (d <= zone.r) return [x, z];
+  return [zone.x + ((x - zone.x) / d) * zone.r, zone.z + ((z - zone.z) / d) * zone.r];
 }
 
 export const choices = {

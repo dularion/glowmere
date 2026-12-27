@@ -127,13 +127,13 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     if (NPCS[id].wares) {
       const trade = nameplate(tr('Merchant'), '#9fe8d8');
       trade.scale.multiplyScalar(0.62);
-      trade.position.y = 1.93;
+      trade.position.y = 2.42;
       elf.group.add(trade);
     }
     if (NPCS[id].wares) {
       const trade = new THREE.Sprite(tradeSign());
       trade.scale.setScalar(0.55);
-      trade.position.y = 2.62;
+      trade.position.y = 2.92;
       elf.group.add(trade);
     }
     scene.add(elf.group);
@@ -324,7 +324,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         const delta = yaw-rotation.y;
         rotation.y += Math.atan2(Math.sin(delta),Math.cos(delta)) * (1-Math.exp(-dt*5));
         person.elf.update(dt, speaking);
-        person.marker.position.y = 3.35 + Math.sin(time * 2) * 0.1;
+        // A merchant's quest mark floats above the bag sign instead of on it.
+        person.marker.position.y = (NPCS[person.id].wares ? 4.05 : 3.35) + Math.sin(time * 2) * 0.1;
       }
       for (const thing of spinning) thing.rotation.y = time * 1.2;
     },

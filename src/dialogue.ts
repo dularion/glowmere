@@ -178,11 +178,20 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       row.append(pick);
       list.append(row);
     }
-    const trade = (): void => {
-      close();
-      host.trade(NPCS[npc].name, wares ?? []);
-    };
-    show(npc, [node('p', 'talk-line', NPCS[npc].greeting), list], wares ? [['Trade', trade], ['Goodbye', close]] : [['Goodbye', close]]);
+    // Trading stands in the list like a quest does, with the bag for its mark.
+    if (wares) {
+      const row = node('li', 'talk-list-row');
+      const pick = node('button', 'talk-pick');
+      pick.type = 'button';
+      pick.append(icon('bag', 'talk-pick-icon'), node('span', 'talk-pick-title', 'Trade'));
+      pick.addEventListener('click', () => {
+        close();
+        host.trade(NPCS[npc].name, wares);
+      });
+      row.append(pick);
+      list.append(row);
+    }
+    show(npc, [node('p', 'talk-line', NPCS[npc].greeting), list], [['Goodbye', close]]);
   }
 
   return {

@@ -1305,6 +1305,11 @@ body {
   cursor: pointer;
 }
 
+/* A small gear over a thing that can be worked on: gathered, lit, opened. */
+.scene-work {
+  cursor: url('/cursors/work.svg') 16 16, pointer;
+}
+
 /* Painted icons: skills, bag, items, menu. */
 .skill-icon {
   display: block;
@@ -2224,4 +2229,45 @@ body {
 .ask-actions {
   display: flex;
   gap: 0.6rem;
+}
+
+/* The bag as the mark of trading in a villager's list, and the coin that stands for the word glimmer in a text. */
+.talk-pick-icon {
+  width: 1.9rem;
+  height: 1.9rem;
+  border-radius: 50%;
+}
+
+.coin-inline {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.1em;
+  border-radius: 50%;
+  vertical-align: -0.14em;
+}
+
+/* The comparison card: a small label, then the worn thing's picture and name. */
+.tip-label {
+  font-size: 0.9rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.tip-head {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.tip-picture {
+  width: 2.4rem;
+  height: 2.4rem;
+  border-radius: 0.4rem;
+}
+
+/* The grey picture in an empty gear place. */
+.slot-ghost {
+  filter: grayscale(1) brightness(0.75);
+  opacity: 0.32;
 }

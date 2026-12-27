@@ -25,7 +25,7 @@ export const NPCS: Record<NpcId, { name: string; greeting: string; barks: string
     name: 'Pell Quillfeather',
     greeting: 'Thorns, spores, anything odd you find out there: I pay in glimmer. And I have a few things you will not find in the grass.',
     barks: ['Fair prices, mostly.', 'Everything here fell off a very honest cart.'],
-    wares: ['forest-bread', 'dew-tonic', 'moss-tunic', 'reed-boots', 'birch-wand', 'reed-bow', 'peddler-gloves'],
+    wares: ['forest-bread', 'dew-tonic', 'moss-tunic', 'reed-boots', 'birch-wand', 'reed-bow', 'peddler-gloves', 'reed-circlet', 'dusk-mantle', 'weaver-gloves', 'cord-sash', 'moss-leggings', 'glow-lantern'],
   },
 };
 

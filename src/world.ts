@@ -3,6 +3,8 @@ import { WORLD_RADIUS } from '../shared/protocol.ts';
 import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
 import { plant, type Spot } from './flora.ts';
 import { cave, forest, type TreeSpot } from './trees.ts';
+import { DEN_ENTRY, buildDen, inRoom } from './den.ts';
+import type { ZoneId } from '../shared/protocol.ts';
 import { grainTexture, grassTexture, scaleTexture, softDot, stoneTexture } from './textures.ts';
 
 /** Seeded, so every device builds the same glade. */
@@ -48,17 +50,22 @@ const CAVE_LEVEL = smooth(70, 140, Math.hypot(CAVE.x, CAVE.z)) * 9;
 
 /** Treasure chests in out-of-the-way places: what each holds. Every character can open each one once. */
 export const CHESTS: { id: string; x: number; z: number; coins: number; item: string }[] = [
-  { id: 'chest-cave', x: inCave(-9.5, 2.5)[0], z: inCave(-9.5, 2.5)[1], coins: 30, item: 'dew-tonic' },
+  { id: 'chest-cave', x: inRoom('hoard')[0], z: inRoom('hoard')[1], coins: 40, item: 'dew-tonic' },
   { id: 'chest-north', x: -3, z: -64, coins: 12, item: 'forest-bread' },
   { id: 'chest-west', x: -106, z: -42, coins: 20, item: 'dew-tonic' },
   { id: 'chest-south', x: 42, z: 112, coins: 18, item: 'forest-bread' },
   { id: 'chest-east', x: 113, z: -18, coins: 25, item: 'willowpan-soup' },
 ];
-export const GLOWCAP_SPOTS: [number, number][] = [inCave(15, 0), inCave(13, 3), inCave(12, -3), inCave(8, 1), inCave(7, 5), inCave(6, -5), inCave(17, 2)];
-/** The spiders' eggs lie deeper in. */
-export const EGG_SPOTS: [number, number][] = [inCave(-2, 6), inCave(-4, -6), inCave(-7, 3), inCave(1, 8), inCave(0, -8), inCave(-8, -3), inCave(2, 0)];
+/** Glowcaps grow outside, around the cave's mouth. */
+export const GLOWCAP_SPOTS: [number, number][] = [inCave(19, 0), inCave(18, 4), inCave(18, -4), inCave(22, 1), inCave(23, 6), inCave(21, -7), inCave(25, 2)];
+/** The spiders' eggs lie inside, spread over the chambers of the warren. */
+export const EGG_SPOTS: [number, number][] = [inRoom('west-hall', 3, 2), inRoom('west-hall', -5, -3), inRoom('east-hall', 3, 2), inRoom('west-nook', -2, 1), inRoom('east-nook', 2, 2), inRoom('silk-hall', 2, -3), inRoom('far-nook', 1, -2), inRoom('antechamber', -3, 1)];
+/** Where the cave's mouth lets a walker in, outside; they arrive inside at `DEN_ENTRY`. */
+export const CAVE_MOUTH = inCave(14.5, 0);
+export const CAVE_OUTSIDE = inCave(20, 0);
+export { DEN_ENTRY };
 /** Where the creatures live, and the cave behind the gloomcaps' dell; it opens towards them. */
-export const CAMP_SPOTS = { hollow: { x: -86, z: 64 }, rise: { x: 66, z: 70 }, dell: { x: 84, z: -72 }, cavern: { x: CAVE.x, z: CAVE.z }, web: { x: inCave(-6, 0)[0], z: inCave(-6, 0)[1] } };
+export const CAMP_SPOTS = { hollow: { x: -86, z: 64 }, rise: { x: 66, z: 70 }, dell: { x: 84, z: -72 }, cavern: { x: inRoom('nest')[0], z: inRoom('nest')[1] }, deep: { x: inRoom('deep-nest')[0], z: inRoom('deep-nest')[1] }, web: { x: inRoom('throne')[0], z: inRoom('throne')[1] } };
 const CLEAR: [number, number][] = [...CHESTS.map((c): [number, number] => [c.x, c.z]), ...SHARD_SPOTS, ...DARK_LAMP_SPOTS, ...BEACON_SPOTS, ...CRATE_SPOTS, LADLE_SPOT, ...Object.values(CAMP_SPOTS).map((c): [number, number] => [c.x, c.z]), [CAVE.x, CAVE.z]];
 
 /** The bud halls of the village; each door looks at the stone ring. */
@@ -111,6 +118,8 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
  * It levels out around the pond, which lies in a dip.
  */
 export function groundHeight(x: number, z: number): number {
+  // Insides have a level floor.
+  if (x > 500) return 0;
   const d = Math.hypot(x, z);
   const fromPond = Math.hypot(x - POND.x, z - POND.z);
   const gentle = Math.sin(x * 0.09) * Math.cos(z * 0.075) * 1.3 + Math.sin((x + z) * 0.034) * 1.6;
@@ -547,16 +556,20 @@ export interface World {
   update(eye: THREE.Vector3, focus: THREE.Vector3): void;
   /** The stone ring finds its voice again: its runes burn brighter and light the middle of the glade. */
   awaken(): void;
+  /** Sets air and light for the area the player is in: dusk outside, near darkness in the cave. */
+  enter(zone: ZoneId): void;
 }
 
 export function buildWorld(scene: THREE.Scene): World {
   const rand = seeded(20261226);
   scene.fog = new THREE.Fog(HAZE, 14, 105);
-  scene.add(sky(), stars(rand));
+  const heaven = [sky(), stars(rand)];
+  scene.add(...heaven);
 
   // Even light from all around carries the scene, so nothing has a black side. The moon only adds a
   // little direction, and nothing casts a hard shadow; figures get a soft blob under their feet instead.
-  scene.add(new THREE.HemisphereLight('#86c6d6', '#4c6a5e', 1.0));
+  const air = new THREE.HemisphereLight('#86c6d6', '#4c6a5e', 1.0);
+  scene.add(air);
   const sun = new THREE.DirectionalLight('#b9d2ff', 0.36);
   sun.position.set(-45, 60, -50);
   scene.add(sun);
@@ -594,6 +607,9 @@ export function buildWorld(scene: THREE.Scene): World {
   flora(scene, rand, bark);
   const hollow = cave(CAVE.x, groundHeight(CAVE.x, CAVE.z) - 0.3, CAVE.z, CAVE.face, CAVE.r, new THREE.MeshStandardMaterial({ map: stoneMap, color: '#6f7a7c', roughness: 1, flatShading: true }));
   OBSTACLES.push(...hollow.walls);
+  // Outside, the heap is only the cave's face: nobody walks into it, the mouth leads to the inside.
+  OBSTACLES.push({ x: CAVE.x, z: CAVE.z, r: CAVE.r - 0.5 });
+  scene.add(buildDen(stone));
   occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r + 7);
   scene.add(hollow.group);
 
@@ -607,6 +623,19 @@ export function buildWorld(scene: THREE.Scene): World {
     awaken() {
       awake = true;
       ringLight.intensity = 20;
+    },
+    enter(zone) {
+      const inside = zone !== 'glade';
+      const fog = scene.fog as THREE.Fog;
+      fog.color.set(inside ? '#071417' : HAZE);
+      fog.near = inside ? 9 : 14;
+      fog.far = inside ? 60 : 105;
+      scene.background = inside ? new THREE.Color('#071417') : null;
+      for (const part of heaven) part.visible = !inside;
+      // Dim, but bright enough to find one's way: the pale caps tint everything a little.
+      air.intensity = inside ? 1.5 : 1.0;
+      air.color.set(inside ? '#a8e6de' : '#86c6d6');
+      sun.intensity = inside ? 0 : 0.36;
     },
     // Lamps and runes burn steadily: nothing in the village flickers.
     update(eye, focus) {

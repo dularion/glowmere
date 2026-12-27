@@ -2,15 +2,21 @@ import { tr } from './lang.ts';
 
 /** Everything a player can carry, wear, eat, drink or sell, and the bag that holds it. */
 
-export type Slot = 'charm' | 'tunic' | 'wraps' | 'band' | 'boots' | 'weapon';
+export type Slot = 'circlet' | 'charm' | 'mantle' | 'tunic' | 'wraps' | 'gloves' | 'sash' | 'leggings' | 'boots' | 'band' | 'weapon' | 'offhand';
 /** The gear slots and where they sit on the character sheet: left of the figure, right of it, or below. */
 export const SLOTS: { slot: Slot; label: string; side: 'left' | 'right' | 'hands' }[] = [
+  { slot: 'circlet', label: 'Circlet', side: 'left' },
   { slot: 'charm', label: 'Charm', side: 'left' },
+  { slot: 'mantle', label: 'Mantle', side: 'left' },
   { slot: 'tunic', label: 'Tunic', side: 'left' },
   { slot: 'wraps', label: 'Wraps', side: 'left' },
-  { slot: 'band', label: 'Band', side: 'right' },
+  { slot: 'gloves', label: 'Gloves', side: 'right' },
+  { slot: 'sash', label: 'Sash', side: 'right' },
+  { slot: 'leggings', label: 'Leggings', side: 'right' },
   { slot: 'boots', label: 'Boots', side: 'right' },
+  { slot: 'band', label: 'Band', side: 'right' },
   { slot: 'weapon', label: 'Weapon', side: 'hands' },
+  { slot: 'offhand', label: 'Off hand', side: 'hands' },
 ];
 
 export interface Item {
@@ -27,6 +33,8 @@ export interface Item {
   worth: number;
   /** What else it does, as a line for its card. */
   note?: string;
+  /** How a weapon shows on the figure: a staff beside it, a wand in the hand, a bow on the back. */
+  carried?: 'staff' | 'wand' | 'bow';
   /** The colour it gives the figure's clothes while it is worn: cloth for a tunic, leather for boots and wraps. */
   colour?: string;
 }
@@ -38,10 +46,16 @@ export const ITEMS: Record<string, Item> = {
   'bramble-sling': { name: 'Bramble Sling', kind: 'gear', slot: 'weapon', might: 0.08, worth: 8 },
   'ring-shard-pendant': { name: 'Ring-Shard Pendant', kind: 'gear', slot: 'charm', health: 30, worth: 12 },
   'humming-band': { name: 'Humming Band', kind: 'gear', slot: 'band', might: 0.1, worth: 12 },
-  'reed-bow': { name: 'Reed Bow', kind: 'gear', slot: 'weapon', might: 0.06, worth: 9, note: 'Lets you shoot arrows.' },
-  'webwood-staff': { name: 'Webwood Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30 },
+  'reed-bow': { name: 'Reed Bow', kind: 'gear', slot: 'weapon', might: 0.06, worth: 9, note: 'Lets you shoot arrows.', carried: 'bow' },
+  'webwood-staff': { name: 'Webwood Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff' },
   'silkweave-tunic': { name: 'Silkweave Tunic', kind: 'gear', slot: 'tunic', health: 35, worth: 24, colour: '#cfc6e2' },
-  'birch-wand': { name: 'Birch Wand', kind: 'gear', slot: 'weapon', might: 0.04, worth: 5 },
+  'reed-circlet': { name: 'Reed Circlet', kind: 'gear', slot: 'circlet', health: 10, worth: 6 },
+  'dusk-mantle': { name: 'Dusk Mantle', kind: 'gear', slot: 'mantle', health: 15, worth: 8 },
+  'weaver-gloves': { name: "Weaver's Gloves", kind: 'gear', slot: 'gloves', might: 0.03, worth: 6 },
+  'cord-sash': { name: 'Cord Sash', kind: 'gear', slot: 'sash', health: 10, worth: 5 },
+  'moss-leggings': { name: 'Moss Leggings', kind: 'gear', slot: 'leggings', health: 15, worth: 8 },
+  'glow-lantern': { name: 'Glow Lantern', kind: 'gear', slot: 'offhand', might: 0.05, worth: 9 },
+  'birch-wand': { name: 'Birch Wand', kind: 'gear', slot: 'weapon', might: 0.04, worth: 5, carried: 'staff' },
   'peddler-gloves': { name: "Peddler's Gloves", kind: 'gear', slot: 'wraps', health: 10, worth: 4, colour: '#6f6a8c' },
   // No colour of its own: it shows the cloth colour chosen for the character.
   'wanderer-tunic': { name: "Wanderer's Tunic", kind: 'gear', slot: 'tunic', health: 5, worth: 2 },
@@ -88,6 +102,11 @@ export function icon(name: string, className: string): HTMLImageElement {
   return img;
 }
 
+/** A text in which every amount of glimmer shows the coin instead of the word: "8 glimmer" becomes 8 and a coin. */
+export function withCoins(text: string): (string | HTMLImageElement)[] {
+  return text.split(/(\d+) [Gg]limmer/).flatMap((part, i) => (i % 2 ? [`${part} `, icon('coin', 'coin-inline')] : part ? [part] : []));
+}
+
 /** How many different things fit in the bag; equal things share a place. */
 export const BAG_SIZE = 16;
 export const buyPrice = (id: string): number => ITEMS[id].worth * 3;
@@ -123,6 +142,8 @@ interface Saved {
   kit?: boolean;
   /** The treasure chests this character has opened. */
   chests?: string[];
+  /** Which kind of thing lies in which place of the bag. A place stays where it is when another one empties. */
+  places?: (string | null)[];
 }
 
 export class Bag {
@@ -145,6 +166,7 @@ export class Bag {
           worn: Object.fromEntries(Object.entries(loaded.worn).filter(([slot, id]) => id in ITEMS && ITEMS[id].slot === slot)),
           kit: loaded.kit === true,
           chests: Array.isArray(loaded.chests) ? loaded.chests.filter((id) => typeof id === 'string') : [],
+          places: Array.isArray(loaded.places) ? loaded.places.map((id) => (typeof id === 'string' ? id : null)) : undefined,
         };
       }
     } catch {
@@ -159,7 +181,33 @@ export class Bag {
     }
   }
 
+  /** Keeps the places in step with what is in the bag: a kind that is gone frees its place, a new kind takes the first free one. */
+  private settle(): (string | null)[] {
+    const places = Array.from({ length: BAG_SIZE }, (_, i) => this.saved.places?.[i] ?? null).map((id) => (id && this.saved.items.includes(id) ? id : null));
+    for (const id of this.saved.items) {
+      if (places.includes(id)) continue;
+      const free = places.indexOf(null);
+      if (free >= 0) places[free] = id;
+    }
+    this.saved.places = places;
+    return places;
+  }
+
+  /** The bag's places as they lie: what is in each, and how many, or nothing. */
+  get places(): ({ id: string; count: number } | null)[] {
+    return this.settle().map((id) => (id ? { id, count: this.saved.items.filter((item) => item === id).length } : null));
+  }
+
+  /** Puts what lies in one place into another; what lay there goes the other way. */
+  move(from: number, to: number): void {
+    const places = this.settle();
+    if (from === to || !places[from] || to < 0 || to >= BAG_SIZE) return;
+    [places[from], places[to]] = [places[to], places[from]];
+    this.changed();
+  }
+
   private changed(): void {
+    this.settle();
     localStorage.setItem(this.key, JSON.stringify(this.saved));
     this.onChange();
   }
@@ -263,6 +311,8 @@ export class Bag {
   buy(id: string): boolean {
     if (this.saved.coins < buyPrice(id) || !this.fits(id)) return false;
     this.saved.coins -= buyPrice(id);
+    // Coins changing hands clink, whichever way they go.
+    this.onCoins();
     this.saved.items.push(id);
     this.changed();
     return true;
