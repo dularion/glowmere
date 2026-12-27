@@ -269,7 +269,9 @@ function onState(players: PlayerState[]): void {
       const elf = ranger(p.look, false, Math.random() * 14);
       // Turn first, then tilt: a figure that falls, falls along the way it faces.
       elf.group.rotation.order = 'YXZ';
-      elf.group.add(nameplate(p.name, `hsl(${p.hue} 80% 75%)`), blobShadow(0.55));
+      // Everyone else carries their name over their head. The player's own figure does not: they know who they are.
+      if (p.id !== myId) elf.group.add(nameplate(p.name, `hsl(${p.hue} 80% 75%)`));
+      elf.group.add(blobShadow(0.55));
       elf.group.position.set(p.x, footing(p.x, p.z), p.z);
       scene.add(elf.group);
       figure = { elf, target: p, lift: 0, channel: null };
