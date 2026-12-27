@@ -14,6 +14,8 @@ export interface NetHandlers {
   onHit(foe: number, amount: number, from: number): void;
   /** Another player asks this one into their party. */
   onInvited(from: number, name: string): void;
+  /** Another player hands this one a thing from their bag. */
+  onGiven(from: number, name: string, item: string, back: boolean): void;
   /** What another player's figure is doing. */
   onAct(from: number, kind: string, foe?: number, skill?: string): void;
 }
@@ -50,6 +52,7 @@ export class Net {
       else if (message.t === 'hit') this.handlers.onHit(message.foe, message.amount, message.from);
       else if (message.t === 'act') this.handlers.onAct(message.from, message.kind, message.foe, message.skill);
       else if (message.t === 'invited') this.handlers.onInvited(message.from, message.name);
+      else if (message.t === 'given') this.handlers.onGiven(message.from, message.name, message.item, message.back);
       else if (message.t === 'full') {
         this.stopped = true;
         this.handlers.onFull();

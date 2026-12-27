@@ -43,6 +43,7 @@ function parse(raw: string | Buffer): ClientMessage | null {
     if (m.t === 'invite' && Number.isInteger(m.to)) return { t: 'invite', to: m.to as number };
     if (m.t === 'accept' && Number.isInteger(m.from)) return { t: 'accept', from: m.from as number };
     if (m.t === 'leave') return { t: 'leave' };
+    if (m.t === 'give' && Number.isInteger(m.to) && isToken(m.item)) return { t: 'give', to: m.to as number, item: m.item, back: m.back === true };
     if (m.t === 'move') {
       const { x, z, ry } = m;
       if (typeof x !== 'number' || typeof z !== 'number' || typeof ry !== 'number') return null;
@@ -184,6 +185,12 @@ Bun.serve<Seat>({
       else if (m.t === 'invite') invite(ws, m.to);
       else if (m.t === 'accept') accept(ws, m.from);
       else if (m.t === 'leave') leave(ws.data.id);
+      else if (m.t === 'give') {
+        // A thing handed over goes to that one player; their game puts it into their bag.
+        const target = [...sockets].find((other) => other.data.joined && other.data.id === m.to && other !== ws);
+        const giver = players.get(ws.data.id);
+        if (target && giver) send(target, { t: 'given', from: ws.data.id, name: giver.name, item: m.item, back: m.back === true });
+      }
       else if (ws.data.joined) {
         // A quest step or a quest taken is passed on to everyone else; each game decides whether it counts there.
         // Quest steps, quests taken, the creatures' state and hits on them are passed on as they are; each game decides what they mean there.

@@ -38,6 +38,8 @@ export type ClientMessage =
   | { t: 'invite'; to: number }
   | { t: 'accept'; from: number }
   | { t: 'leave' }
+  /** Handing one thing from the bag to another player. `back` marks a thing that comes back because their bag was full. */
+  | { t: 'give'; to: number; item: string; back?: boolean }
   | { t: 'move'; x: number; z: number; ry: number; moving: boolean; y: number; hp: number; level: number }
   /** One step of a quest done (a thing picked up, a creature driven off), told to the others so it counts for them too. */
   | { t: 'step'; ware: string; id: string }
@@ -55,6 +57,7 @@ export type ServerMessage =
   | { t: 'full' }
   | { t: 'state'; players: PlayerState[] }
   | { t: 'invited'; from: number; name: string }
+  | { t: 'given'; from: number; name: string; item: string; back: boolean }
   | { t: 'step'; from: number; ware: string; id: string }
   | { t: 'take'; from: number; quest: string }
   | { t: 'foes'; from: number; list: number[][] }

@@ -245,8 +245,11 @@ export class Bag {
   }
 
   /** Uses up one of an item, e.g. bread that was eaten. */
-  spend(id: string): void {
-    if (this.take(id)) this.changed();
+  /** Takes one of an item out of the bag for good. False when there was none. */
+  spend(id: string): boolean {
+    if (!this.take(id)) return false;
+    this.changed();
+    return true;
   }
 
   sell(id: string): void {

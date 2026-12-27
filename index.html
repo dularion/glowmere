@@ -102,6 +102,7 @@
 
       <section id="gear" class="panel panel-gear" hidden aria-label="Bag">
         <header class="panel-head"><h2 class="panel-title" data-tr>Bag</h2><button id="gear-close" class="panel-close" type="button" aria-label="Close">×</button></header>
+        <p id="gear-hint" class="panel-hint" hidden></p>
         <div id="gear-bag" class="tiles"></div>
         <p class="panel-purse"><span id="bag-count" class="panel-count"></span><img class="bar-icon" src="/icons/coin.png" alt="" /> <span id="gear-coins"></span></p>
       </section>
@@ -166,7 +167,7 @@
 
     <section id="ask" class="ask" hidden role="dialog" aria-labelledby="ask-text">
       <p id="ask-text" class="ask-text"></p>
-      <div class="ask-actions"><button id="ask-yes" class="talk-button talk-button-main" type="button"></button><button id="ask-no" class="talk-button" type="button"></button></div>
+      <div class="ask-actions"><button id="ask-yes" class="talk-button talk-button-main" type="button"></button><button id="ask-more" class="talk-button" type="button" hidden></button><button id="ask-no" class="talk-button" type="button"></button></div>
     </section>
 
     <p id="fallen" class="fallen" hidden role="status" data-tr>You have fallen</p>

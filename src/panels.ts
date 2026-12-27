@@ -30,6 +30,8 @@ export interface Panels {
   toggleSheet(): void;
   /** Whether the character sheet is showing, so its figure only needs drawing then. */
   readonly sheetOpen: boolean;
+  /** Opens the bag for handing things to another player: a click on a thing gives it away. Ends when the bag is closed. */
+  giveTo(name: string, give: (id: string) => void): void;
   openShop(keeper: string, wares: string[]): void;
   closeShop(): void;
   /** Closes whatever is open. True when something was. */
@@ -70,6 +72,7 @@ export function buildPanels(host: PanelsHost): Panels {
   const shop = byId('shop');
   const sheet = byId('sheet');
   let wares: string[] = [];
+  let giving: { name: string; give: (id: string) => void } | null = null;
   let sinceNumbers = 0;
 
   /** One gear slot on the character sheet: the worn item's picture, or the slot's name while it is empty. */
@@ -120,6 +123,8 @@ export function buildPanels(host: PanelsHost): Panels {
     const stacks = bag.stacks;
     const slots: HTMLElement[] = stacks.map(({ id, count }) => {
       const item = ITEMS[id];
+      const to = giving;
+      if (to) return tile(id, count, `Click to give it to ${to.name}.`, () => to.give(id));
       if (selling) return tile(id, count, `Click to sell one for ${item.worth} glimmer.`, () => bag.sell(id));
       if (item.kind === 'gear')
         return tile(id, count, 'Click to wear it.', () => {
@@ -141,6 +146,9 @@ export function buildPanels(host: PanelsHost): Panels {
     byId('gear-bag').replaceChildren(...slots);
     byId('gear-coins').textContent = tr(`${bag.coins} glimmer`);
     byId('bag-count').textContent = tr(`${stacks.length} of ${BAG_SIZE} places`);
+    const hint = byId('gear-hint');
+    hint.hidden = giving === null;
+    if (giving) hint.textContent = tr(`Giving to ${giving.name}: click what you want to hand over.`);
     // The merchant's wares as a list: picture, name and price, two to a row. What costs too much shows its price in red.
     byId('shop-wares').replaceChildren(
       ...wares.map((id) => {
@@ -159,7 +167,10 @@ export function buildPanels(host: PanelsHost): Panels {
     );
   }
 
-  byId('gear-close').addEventListener('click', () => (gear.hidden = true));
+  byId('gear-close').addEventListener('click', () => {
+    gear.hidden = true;
+    giving = null;
+  });
   byId('sheet-close').addEventListener('click', () => (sheet.hidden = true));
   byId('shop-close').addEventListener('click', () => {
     shop.hidden = true;
@@ -178,6 +189,7 @@ export function buildPanels(host: PanelsHost): Panels {
     // The bag brings the character sheet with it, so putting something on is seen at once.
     toggleBag() {
       gear.hidden = !gear.hidden;
+      giving = null;
       sheet.hidden = gear.hidden;
       if (!gear.hidden) host.rustle('open');
       draw();
@@ -189,6 +201,13 @@ export function buildPanels(host: PanelsHost): Panels {
     },
     get sheetOpen() {
       return !sheet.hidden;
+    },
+    giveTo(name, give) {
+      giving = { name, give };
+      shop.hidden = true;
+      gear.hidden = false;
+      host.rustle('open');
+      draw();
     },
     openShop(keeper, list) {
       wares = list;

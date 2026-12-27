@@ -169,8 +169,16 @@ const myParty = (): number => figures.get(myId)?.target.party ?? 0;
 /**
  * A small question in the middle of the screen with two answers: asking someone into the party, or being asked.
  */
-function ask(text: string, yes: string, then: () => void, no: string): void {
+function ask(text: string, yes: string, then: () => void, no: string, more?: [string, () => void]): void {
   el('ask-text').textContent = text;
+  el('ask-more').hidden = !more;
+  if (more) {
+    el('ask-more').textContent = tr(more[0]);
+    el('ask-more').onclick = () => {
+      el('ask').hidden = true;
+      more[1]();
+    };
+  }
   el('ask-yes').textContent = tr(yes);
   el('ask-no').textContent = tr(no);
   el('ask-yes').onclick = () => {
@@ -578,6 +586,17 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
       } else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch') figure.elf.strike(kind);
       else if (kind === 'shot' && foe !== undefined && skill) combat?.shotFrom(figure.target.x, figure.target.z, foe, skill);
     },
+    // Something handed over by another player goes into the bag. If the bag is full it goes back to them once.
+    onGiven(from, name, item, back) {
+      if (!(item in ITEMS) || !bagNow) return;
+      if (bagNow.add(item)) {
+        audio.bag('equip');
+        showToast(back ? `Their bag is full, you keep it: ${ITEMS[item].name}` : `${name} gave you: ${ITEMS[item].name}`);
+      } else if (!back) {
+        net?.send({ t: 'give', to: from, item, back: true });
+        showToast('Your bag is full. Make room first.');
+      }
+    },
     onInvited(from, name) {
       audio.questStep();
       ask(tr(`${name} invites you to a party`), 'Accept', () => net?.send({ t: 'accept', from }), 'Decline');
@@ -706,19 +725,39 @@ canvas.addEventListener('pointerup', (event) => {
   if (pointer.dragged || !myId) return;
   ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
   if (combat?.pick(ray)) return;
-  // A click on another player: ask them into the party, unless they are in it already.
-  const other = [...figures].find(([id, figure]) => id !== myId && ray.intersectObject(figure.elf.group, true).length > 0);
-  if (other) {
-    const [id, figure] = other;
-    if (myParty() && figure.target.party === myParty()) showToast(`${figure.target.name} is in your party`);
-    else ask(figure.target.name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); showToast('Invitation sent'); }, 'Close');
-    return;
-  }
+  if (playerMenu()) return;
   const tapped = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
   // A click on the ground or into the air does nothing: walking is done with the keys.
   if (tapped) reach(tapped);
 });
 canvas.addEventListener('pointercancel', () => (pointer.down = false));
+
+/**
+ * A click or a right click on another player opens a small menu: ask them into the party, or hand them
+ * something from the bag. The ray has been set by whoever calls. True when a player was under the pointer.
+ */
+function playerMenu(): boolean {
+  const other = [...figures].find(([id, figure]) => id !== myId && ray.intersectObject(figure.elf.group, true).length > 0);
+  if (!other) return false;
+  const [id, figure] = other;
+  const name = figure.target.name;
+  const give: [string, () => void] = ['Give something', () => {
+    panels?.giveTo(name, (item) => {
+      if (!bagNow?.spend(item)) return;
+      net?.send({ t: 'give', to: id, item });
+      showToast(`Given to ${name}: ${ITEMS[item].name}`);
+    });
+  }];
+  if (myParty() && figure.target.party === myParty()) ask(name, give[0], give[1], 'Close');
+  else ask(name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); showToast('Invitation sent'); }, 'Close', give);
+  return true;
+}
+canvas.addEventListener('contextmenu', (event) => {
+  event.preventDefault();
+  if (!myId) return;
+  ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
+  playerMenu();
+});
 canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
   view.distance = Math.min(Math.max(view.distance * (1 + event.deltaY * 0.0012), 1.4), 22);
