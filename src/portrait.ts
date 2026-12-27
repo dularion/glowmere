@@ -71,31 +71,47 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
   head.updateMatrix();
   const point=new T.Vector3();
   const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
-  const neck=male?.101:.072;
-  // Front height, half width, chin/face projection, rear, side height.
+  const neck=male?.084:.059;
+  // Where the torso's open rim lies, seen from the head: its height, its front and back in the middle, its width.
+  const lerp=T.MathUtils.lerp, toHead=head.matrix.clone().invert();
+  const edge=rim.map(k=>new T.Vector3(pos[3*k],pos[3*k+1],pos[3*k+2]).applyMatrix4(toHead));
+  const middle=edge.filter(v=>Math.abs(v.x)<.035);
+  const front=Math.max(...middle.map(v=>v.z)), rear=Math.min(...middle.map(v=>v.z));
+  const base=edge.reduce((y,v)=>y+v.y,0)/edge.length+.006;
+  const wide=Math.min(Math.max(...edge.filter(v=>Math.abs(v.z-(front+rear)/2)<.025).map(v=>Math.abs(v.x))),neck*2);
+  // How far back the nape lies above that.
+  const column=male?-.108:-.068;
+  // How low the throat lies under the chin.
+  const throat=male?-.168:-.158;
+  // Front height, half width, chin/face projection, rear, side height, and how much higher the ring lies at the
+  // back than at the side: where the neck runs into the head, that line climbs behind the ear towards the back of
+  // the skull. Level all the way round, it would read as the rim of a lid.
   const rows=[
-    [-.198,neck,male?.056:.042,male?-.117:-.102,-.198],
-    [-.174,neck*.98,male?.06:.048,male?-.116:-.101,-.167],
-    [-.158,neck,.075,male?-.114:-.1,-.143],
+    // The neck begins exactly where the torso ends and comes in to its own width on the way up, so there is
+    // no step where the two meet.
+    [base,wide,front,rear,base],
+    [lerp(base,throat,.45),lerp(wide,male?neck:.061,.4),lerp(front,male?.06:.022,.4),lerp(rear,column,.4),lerp(base,male?-.143:-.15,.45)],
+    // A woman's neck widens into the jaw and the skull little by little from here on, not all at once under the ear.
+    [throat,male?.088:.068,male?.07:.04,column,male?-.143:-.15,.012],
     // The jaw tapers towards a small chin; the cheeks keep their width.
     // A man's jaw stays broad down to a square chin that stands forward.
-    [-.163,male?.106:.076,male?.112:.1,-.105,-.126],
-    [-.15,male?.114:.086,male?.127:.123,-.107,-.114],
-    [-.134,male?.119:.094,male?.13:.128,-.11,-.105],
-    [-.111,male?.121:.102,.129,-.113,-.094],
-    [-.094,male?.12:.109,.13,-.116,-.081],
+    [male?-.178:-.163,male?.084:.078,male?.108:.1,male?-.113:-.078,male?-.126:-.13,.02],
+    [male?-.166:-.15,male?.097:.088,male?.126:.123,male?-.113:-.09,male?-.114:-.116,.024],
+    [male?-.148:-.134,male?.107:.096,male?.13:.128,male?-.113:-.101,-.105,.022],
+    [male?-.122:-.111,male?.114:.103,.129,male?-.113:-.109,-.094,.016],
+    [-.094,male?.12:.109,.13,-.116,-.081,.008],
     [-.065,male?.123:.119,.131,-.122,-.06],
     ...CROWN,
   ];
-  const control=rows[0].map((_,k)=>new T.CatmullRomCurve3(
-    rows.map((row,i)=>new T.Vector3(row[k],i,0)),false,'catmullrom'));
+  const control=[0,1,2,3,4,5].map(k=>new T.CatmullRomCurve3(
+    rows.map((row,i)=>new T.Vector3(row[k]??0,i,0)),false,'catmullrom'));
   const rings=(rows.length-1)*7;
   const smooth=T.MathUtils.smoothstep;
   for(let i=0;i<=rings;i++){
-    const [fy,w,tip,back,sy]=control.map(curve=>curve.getPoint(i/rings).x);
+    const [fy,w,tip,back,sy,climb]=control.map(curve=>curve.getPoint(i/rings).x);
     for(let j=0;j<(i===rings?1:sides);j++){
       const a=2*Math.PI*j/sides,x=w*Math.sin(a),front=Math.cos(a);
-      const y=T.MathUtils.lerp(sy,fy,Math.max(front,0)**3);
+      const y=T.MathUtils.lerp(sy,fy,Math.max(front,0)**3)+climb*smooth(-front,0,.9);
       let z=T.MathUtils.lerp(back,tip,(front+1)/2);
       if(front>0){
         // A gently dished bridge that runs out into the tip of the nose, full lips, a small chin.
@@ -106,9 +122,9 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
           +.011*bell((Math.abs(x)-.017)/.009,(y+.06)/.008)
           +.0125*mouth*bell(x/.027,(y+.091)/.0072)
           +.0115*mouth*bell(x/.024,(y+.1045)/.0075)
-          -(male?.011:.007)*bell((Math.abs(x)-.054)/.035,(y+.014)/.026)
+          -(male?.016:.007)*bell((Math.abs(x)-.054)/.035,(y+.014)/.026)
           +.006*bell((Math.abs(x)-.067)/.032,(y+.046)/.024)
-          +(male?.008*bell(x/.075,(y-.012)/.011)+.009*bell(x/.036,(y+.14)/.014):.004*bell(x/.022,(y+.137)/.012)));
+          +(male?.014*bell(x/.08,(y-.014)/.011)+.007*bell((Math.abs(x)-.078)/.026,(y+.038)/.016)-.007*bell((Math.abs(x)-.07)/.028,(y+.092)/.03)+.009*bell(x/.03,(y+.152)/.016):.004*bell(x/.022,(y+.137)/.012)));
       }
       point.set(x,y,z).applyMatrix4(head.matrix);
       pos.push(point.x,point.y,point.z);
@@ -140,16 +156,18 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
   const neighbours=new Map<number,number[]>();
   for(let k=0;k<indices.length;k++){
     const v=indices[k];
-    if(pos[3*v+1]<.473||v>=start+11*sides)continue;
+    if(pos[3*v+1]<.462||v>=start+14*sides)continue;
     if(!neighbours.has(v))neighbours.set(v,[]);
     neighbours.get(v)!.push(indices[k%3===2?k-2:k+1]);
   }
-  for(let pass=0;pass<6;pass++){
-    const previous=pos.slice();
+  // Each pass towards the neighbours is followed by one away from them: smoothing one way only draws the neck in
+  // to a waist where torso and head meet.
+  for(let pass=0;pass<16;pass++){
+    const previous=pos.slice(), step=pass%2?-.5:.48;
     for(const [v,edges] of neighbours){
       for(let d=0;d<3;d++){
         const average=edges.reduce((sum,k)=>sum+previous[3*k+d],0)/edges.length;
-        pos[3*v+d]=T.MathUtils.lerp(previous[3*v+d],average,.48);
+        pos[3*v+d]=T.MathUtils.lerp(previous[3*v+d],average,step);
       }
     }
   }

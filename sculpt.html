@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="de">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Körper formen – Werkstatt – Glowmere</title>
+  </head>
+  <body class="sculptor">
+    <canvas id="view"></canvas>
+    <aside id="tools" aria-label="Werkzeuge">
+      <h1>Körper formen</h1>
+      <fieldset>
+        <legend>Figur</legend>
+        <div class="row" id="body" role="group" aria-label="Geschlecht">
+          <button type="button" data-value="0">Frau</button>
+          <button type="button" data-value="1">Mann</button>
+        </div>
+        <div class="row" id="outfit" role="group" aria-label="Kleidung">
+          <button type="button" data-value="1">Haut</button>
+          <button type="button" data-value="0">Kleidung</button>
+        </div>
+        <label class="check"><input type="checkbox" id="wire" /> Nur das Netz zeigen <kbd>W</kbd></label>
+        <label class="check"><input type="checkbox" id="hair" checked /> Haare zeigen</label>
+      </fieldset>
+      <fieldset>
+        <legend>Pinsel</legend>
+        <div class="row" id="mode" role="group" aria-label="Richtung">
+          <button type="button" data-value="1">Aufwölben</button>
+          <button type="button" data-value="-1">Eindrücken</button>
+        </div>
+        <label>Größe <output id="sizeOut"></output><input type="range" id="size" min="1" max="12" step="0.5" value="4" /></label>
+        <label>Stärke <output id="strengthOut"></output><input type="range" id="strength" min="0.5" max="8" step="0.5" value="2" /></label>
+        <label class="check"><input type="checkbox" id="mirror" checked /> Links und rechts zugleich</label>
+        <p class="hint">Auf der Figur ziehen formt, <kbd>X</kbd> wechselt die Richtung.</p>
+        <p class="hint">Neben der Figur ziehen dreht die Ansicht, mit <kbd>Umschalt</kbd> verschiebt es sie, Rad oder zwei Finger zoomen. Mit gehaltener <kbd>Leertaste</kbd> dreht auch ein Zug auf der Figur.</p>
+      </fieldset>
+      <fieldset>
+        <legend>Bewegung</legend>
+        <div class="grid" id="motion" role="group" aria-label="Bewegung">
+          <button type="button" data-value="idle">Stehen</button>
+          <button type="button" data-value="run">Laufen</button>
+          <button type="button" data-value="leap">Springen</button>
+          <button type="button" data-value="stoop">Bücken</button>
+          <button type="button" data-value="spell">Sammeln</button>
+          <button type="button" data-value="throw">Loslassen</button>
+          <button type="button" data-value="hold">Halten</button>
+          <button type="button" data-value="self">Auf sich</button>
+          <button type="button" data-value="bow">Bogen</button>
+          <button type="button" data-value="swing">Schlagen</button>
+        </div>
+        <label class="check"><input type="checkbox" id="pause" /> Anhalten <kbd>P</kbd></label>
+      </fieldset>
+      <fieldset>
+        <legend>Striche</legend>
+        <p id="count" aria-live="polite"></p>
+        <div class="row">
+          <button type="button" id="undo">Zurück <kbd>Z</kbd></button>
+          <button type="button" id="save">Speichern</button>
+        </div>
+        <button type="button" id="clear" class="quiet">Gespeicherte Striche dieser Figur löschen</button>
+        <p id="note" role="status"></p>
+      </fieldset>
+    </aside>
+    <script type="module" src="/src/sculptor.ts"></script>
+  </body>
+</html>

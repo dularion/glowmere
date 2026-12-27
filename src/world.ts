@@ -29,6 +29,16 @@ const HAZE = '#17525c';
 
 // The pond lies a good walk west of the village, at the end of its own way.
 export const POND = { x: -58, z: 30, r: 9 };
+/**
+ * The pond is no circle: its bank swings in and out. How far the bank lies from the pond's middle in the
+ * direction `a` (0 is towards +z, as everywhere: x = sin, z = cos); `POND.r` is its mean.
+ */
+export const pondRim = (a: number): number => POND.r * (1 + 0.17 * Math.sin(2 * a + 0.6) + 0.11 * Math.sin(3 * a + 2.1) + 0.05 * Math.sin(5 * a + 0.9));
+/** How far a place is from the pond's middle, counted as if the pond were round: at the bank it is `POND.r` everywhere. */
+export const pondAway = (x: number, z: number): number => {
+  const [dx, dz] = [x - POND.x, z - POND.z];
+  return (Math.hypot(dx, dz) * POND.r) / pondRim(Math.atan2(dx, dz));
+};
 export const KEEPER_SPOT = { x: 2.8, z: 3.4 };
 
 /** Where quests send the player, far out from the village. Nothing big may grow on these spots. */
@@ -124,7 +134,7 @@ export function groundHeight(x: number, z: number): number {
   // Insides have a level floor.
   if (x > 500) return 0;
   const d = Math.hypot(x, z);
-  const fromPond = Math.hypot(x - POND.x, z - POND.z);
+  const fromPond = pondAway(x, z);
   const gentle = Math.sin(x * 0.09) * Math.cos(z * 0.075) * 1.3 + Math.sin((x + z) * 0.034) * 1.6;
   const wild = Math.sin(x * 0.047 + 2) * Math.cos(z * 0.041 - 1) * 3.6 + Math.sin(x * 0.17 + z * 0.11) * Math.cos(z * 0.19 - x * 0.07) * 0.6;
   const rise = smooth(70, 140, d) * 9;
@@ -193,7 +203,7 @@ function ground(): THREE.Mesh {
     const patch = 0.5 + 0.5 * Math.sin(x * 0.21 + Math.sin(z * 0.17) * 2);
     tint.copy(meadow).lerp(moss, patch * 0.7);
     tint.lerp(earth, 1 - smooth(5.5, 9, Math.hypot(x, z)));
-    tint.lerp(shore, 1 - smooth(POND.r, POND.r + 3, Math.hypot(x - POND.x, z - POND.z)));
+    tint.lerp(shore, 1 - smooth(POND.r, POND.r + 3, pondAway(x, z)));
     colors.set([tint.r, tint.g, tint.b], i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -209,7 +219,7 @@ function ground(): THREE.Mesh {
 function free(x: number, z: number): boolean {
   return (
     Math.hypot(x, z) > 46 &&
-    Math.hypot(x - POND.x, z - POND.z) > POND.r + 2.5 &&
+    pondAway(x, z) > POND.r + 2.5 &&
     Math.hypot(x - CAVE.x, z - CAVE.z) > CAVE.r + 9 &&
     ELDERS.every((e) => Math.hypot(x - e.x, z - e.z) > 7) &&
     CLEAR.every(([cx, cz]) => Math.hypot(x - cx, z - cz) > 9) &&
@@ -229,7 +239,7 @@ function offWays(x: number, z: number, gap: number): boolean {
 /** Whether something small may grow here: off the ways, the ring, the halls and the water. */
 function open(x: number, z: number): boolean {
   if (Math.hypot(x - CAVE.x, z - CAVE.z) < CAVE.r + 5) return false;
-  if (Math.hypot(x, z) < 8 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 0.5) return false;
+  if (Math.hypot(x, z) < 8 || pondAway(x, z) < POND.r + 0.5) return false;
   if (OBSTACLES.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.8)) return false;
   return offWays(x, z, 1.8);
 }
@@ -293,11 +303,12 @@ function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardM
   scatter(['grass', 'grass_large', 'grass_leafs', 'grass_leafs'], 1900, 7.5, 60, 0.28, 0.5, open);
   scatter(['grass', 'grass_large', 'grass_leafs', 'grass_leafs'], 2600, 60, WORLD_RADIUS, 0.28, 0.5, open);
   scatter(['flower_purpleA', 'flower_purpleB', 'flower_yellowA', 'flower_yellowB', 'flower_redA', 'flower_yellowC'], 600, 8, 100, 0.2, 0.34, open);
-  scatter(['mushroom_tanGroup', 'mushroom_tan', 'mushroom_redGroup', 'mushroom_tanTall'], 220, 20, 120, 0.5, 0.9, open);
+  // The single broad cap is left out: it lay in the grass like a pale lump.
+  scatter(['mushroom_tanGroup', 'mushroom_tanTall', 'mushroom_redGroup', 'mushroom_tanTall'], 220, 20, 120, 0.5, 0.9, open);
   scatter(['stump_old', 'stump_oldTall', 'log'], 50, 12, 115, 0.7, 1.1, open);
   for (let i = 0; i < 12; i++) {
     const a = rand() * 6.28;
-    const d = rand() * (POND.r - 1.5);
+    const d = rand() * (pondRim(a) - 2);
     put('lily_large', { x: POND.x + Math.sin(a) * d, y: groundHeight(POND.x, POND.z) + 0.76, z: POND.z + Math.cos(a) * d, turn: rand() * 6.28, height: 0.3 });
   }
 
@@ -336,7 +347,11 @@ function stoneRing(rand: () => number, stone: THREE.Material): { group: THREE.Gr
 
 function pond(): THREE.Mesh {
   const water = new THREE.Mesh(
-    new THREE.CircleGeometry(POND.r, 28),
+    // A little wider than the bank all round: the land itself cuts the water's edge, so it follows the ground.
+    new THREE.ShapeGeometry(new THREE.Shape(Array.from({ length: 64 }, (_, k) => {
+      const a = (k / 64) * Math.PI * 2;
+      return new THREE.Vector2(Math.sin(a) * pondRim(a) * 1.1, -Math.cos(a) * pondRim(a) * 1.1);
+    }))),
     new THREE.MeshStandardMaterial({ color: '#1f6f78', emissive: '#1fa6a0', emissiveIntensity: 0.3, roughness: 0.75, transparent: true, opacity: 0.88 }),
   );
   water.rotation.x = -Math.PI / 2;
@@ -508,7 +523,7 @@ function lights(rand: () => number, stone: THREE.Material): { group: THREE.Group
   const low: [number, number][] = [[-1.9, 7.6], [1.9, 7.6]];
   for (let i = 0; i < 7; i++) {
     const a = (i / 7) * Math.PI * 2 + 0.4;
-    low.push([POND.x + Math.sin(a) * (POND.r + 1.2), POND.z + Math.cos(a) * (POND.r + 1.2)]);
+    low.push([POND.x + Math.sin(a) * (pondRim(a) + 1.2), POND.z + Math.cos(a) * (pondRim(a) + 1.2)]);
   }
   low.forEach(([x, z], i) => {
     const lamp = new THREE.Group();

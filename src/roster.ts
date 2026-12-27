@@ -57,6 +57,43 @@ export function remember(name: string, look: Look): void {
   localStorage.removeItem(OLD_KEY);
 }
 
+/** An elf that was begun in the creator and not named yet. Drafts stay on this device. */
+export interface Draft {
+  id: string;
+  look: Look;
+  portrait: string;
+  /** When it was last worked on, in milliseconds since 1970. */
+  saved: number;
+}
+
+const draftsKey = (user: string): string => `glimmerholt.drafts.${user.toLowerCase()}`;
+
+/** The drafts of one account, the most recent first. */
+export function loadDrafts(user: string): Draft[] {
+  const saved = read(draftsKey(user));
+  if (!Array.isArray(saved)) return [];
+  return (saved as Partial<Draft>[])
+    .filter((entry) => typeof entry?.id === 'string')
+    .map((entry) => {
+      const look = cleanLook(entry.look);
+      return { id: entry.id!, look, portrait: portraitOf(look), saved: Number(entry.saved) || 0 };
+    })
+    .sort((a, b) => b.saved - a.saved);
+}
+
+/** Keeps a draft, new or worked on again, and returns its id. */
+export function keepDraft(user: string, look: Look, id?: string): string {
+  const mine = id ?? `${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+  const others = loadDrafts(user).filter((draft) => draft.id !== mine);
+  localStorage.setItem(draftsKey(user), JSON.stringify([{ id: mine, look: { ...look }, saved: Date.now() }, ...others.map(({ id, look, saved }) => ({ id, look, saved }))].slice(0, 12)));
+  return mine;
+}
+
+/** Forgets a draft: it became a character, or was thrown away. */
+export function dropDraft(user: string, id: string): void {
+  localStorage.setItem(draftsKey(user), JSON.stringify(loadDrafts(user).filter((draft) => draft.id !== id).map(({ id, look, saved }) => ({ id, look, saved }))));
+}
+
 /** What a character has done so far: its level and the places it has found. */
 export function story(name: string): { level: number; places: string[] } {
   const quests = read(`glimmerholt.quests.${name}`) as { xp?: unknown } | null;

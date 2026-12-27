@@ -36,7 +36,7 @@ function rows(lines: string[], lastIsAction: boolean): HTMLElement[] {
   });
 }
 
-function show(anchor: HTMLElement, title: string, lines: string[], other: Compared | null): void {
+function show(anchor: { getBoundingClientRect(): DOMRect }, title: string, lines: string[], other: Compared | null): void {
   card ??= make();
   beside ??= make();
   const head = document.createElement('strong');
@@ -72,6 +72,11 @@ function show(anchor: HTMLElement, title: string, lines: string[], other: Compar
 export function hideTip(): void {
   if (card) card.hidden = true;
   if (beside) beside.hidden = true;
+}
+
+/** Shows a card beside a spot on the screen, for things that are drawn and are no elements of their own (marks on a map). */
+export function showTipAt(spot: DOMRect, title: string, lines: string[]): void {
+  show({ getBoundingClientRect: () => spot }, title, lines, null);
 }
 
 /** Gives an element a card. `lines` is asked each time, so the card is always current; `other` adds a comparison. */

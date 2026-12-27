@@ -8,6 +8,7 @@ import { sparkle, twinkle } from './sparks.ts';
 import { BEASTS, type Beast, type KindOf } from './beasts.ts';
 import { CAMPS_BEYOND } from './lands.ts';
 import { zoneAt, type ZoneId } from '../shared/protocol.ts';
+import type { Channel, Strike } from './ranger.ts';
 
 /** What the player can do in a fight. Distances in metres, times in seconds. */
 export interface Skill {
@@ -72,7 +73,7 @@ const BAR_PLACES = 8;
 /** How long a creature takes to topple over, and how long the player lies before waking. */
 const DYING = 0.9;
 /** How long a fallen creature lies before it is back, how long it takes to sink away, and from how far it can be searched. */
-const LYING = 30;
+const LYING = 120;
 const LYING_ELITE = 240;
 const FADING = 0.6;
 const LOOT_REACH = 4.5;
@@ -109,9 +110,10 @@ const KINDS: Record<Kind, KindOf> = {
 };
 
 /** Where the creatures live. The maps show these once they are discovered. */
-export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: number; /** Inside the cave: the map names the cave, not the nest. */ inside?: boolean }[] = [
-  { name: 'Thornling Hollow', kind: 'thornling', ...CAMP_SPOTS.hollow, count: 5 },
-  { name: 'Bramble Rise', kind: 'thornling', ...CAMP_SPOTS.rise, count: 4 },
+export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: number; /** Inside the cave: the map names the cave, not the nest. */ inside?: boolean; /** How far from its middle the camp reaches, in metres, when it is wider than usual. */ spread?: number }[] = [
+  // Fifteen thornlings in all, scattered thinly over two wide camps: more than the ten the herb quest asks for.
+  { name: 'Thornling Hollow', kind: 'thornling', ...CAMP_SPOTS.hollow, count: 8, spread: 22 },
+  { name: 'Bramble Rise', kind: 'thornling', ...CAMP_SPOTS.rise, count: 7, spread: 24 },
   { name: 'Gloomcap Dell', kind: 'gloomcap', ...CAMP_SPOTS.dell, count: 3 },
   { name: 'Spider Nest', kind: 'spider', ...CAMP_SPOTS.cavern, count: 6, inside: true },
   { name: 'Deep Nest', kind: 'spider', ...CAMP_SPOTS.deep, count: 6, inside: true },
@@ -127,6 +129,10 @@ export interface Foe {
   x: number;
   z: number;
   home: { x: number; z: number };
+  /** The name over its head. */
+  plate: THREE.Object3D;
+  /** Lives in a chamber under ground, where there is little room to roam. */
+  inside: boolean;
   mood: 'calm' | 'angry' | 'homing' | 'gone';
   /** Seconds until the next bite, the next stroll or the return to life, depending on the mood. */
   wait: number;
@@ -292,6 +298,12 @@ function gloomcap(): THREE.Group {
   return group;
 }
 
+export interface FightKept {
+  health: number;
+  /** Index, place, health, and whether it was after the player. */
+  foes: [number, number, number, number, boolean][];
+}
+
 export interface CombatHost {
   scene: THREE.Scene;
   log: QuestLog;
@@ -327,7 +339,7 @@ export interface CombatHost {
   /** The rustle of taking what a fallen creature carried. */
   loot(): void;
   /** The player's figure makes the move that goes with a skill (a swing, a thrown spell, a loosed arrow) or flinches from a bite. */
-  strike(kind: 'swing' | 'throw' | 'loose' | 'flinch'): void;
+  strike(kind: Strike): void;
   /** The player has been beaten and lies down; a little later they wake at the stone ring. */
   fallen(): void;
   woke(): void;
@@ -346,7 +358,9 @@ export interface Combat {
   /** Whether a creature is after the player right now. */
   readonly fighting: boolean;
   /** What the player is drawing up right now: a spell, a bowshot, or nothing. */
-  readonly channel: 'spell' | 'bow' | null;
+  readonly channel: Channel | null;
+  /** The skill that is being drawn up, for the colour of its light. */
+  readonly channelSkill: string | undefined;
   /** Whether the player lies beaten on the ground. */
   readonly fallen: boolean;
   /** From the leading game: where every creature is and how it fares. */
@@ -361,6 +375,10 @@ export interface Combat {
   hitFrom(foe: number, amount: number, from: number): void;
   /** Closes the bag of a searched creature. True when it was open. */
   closeLoot(): boolean;
+  /** The fight as it stands, to be picked up again after a reload: the player's health and every creature that is not at rest. */
+  keep(): FightKept;
+  /** Picks a kept fight up again: the creatures stand where they stood, hurt as they were, and those that hunted the player still do. */
+  resume(kept: FightKept): void;
   /** Every skill there is, for the spellbook: whether it is learned, its facts and what it does right now. */
   book(): { skill: Skill; known: boolean; facts: string[]; power: string }[];
   /** The player's health now and at most, for the party frame. */
@@ -371,7 +389,8 @@ export interface Combat {
   /** Whether the pointer is over a fallen creature that still carries something. */
   carries(ray: THREE.Raycaster): boolean;
   /** Picks the creature under the pointer as the target. */
-  pick(ray: THREE.Raycaster): boolean;
+  /** A click into the world. With `all` (Ctrl held) a fallen creature's loot is taken at once, as far as the bag has room. */
+  pick(ray: THREE.Raycaster, all?: boolean): boolean;
   /** Redraws what depends on the level and the worn gear: health, locked skills. */
   levelChanged(): void;
   /** Gives health back, e.g. from a tonic. False at full health. */
@@ -402,10 +421,25 @@ export function buildCombat(host: CombatHost): Combat {
   let seed = 7;
   const rand = (): number => ((seed = (seed * 16807) % 2147483647) % 1000) / 1000;
 
+  // Falls are counted on from the moment this game was opened, not from nought: a quest remembers each fall by
+  // its creature and this number, and after a reload the same numbers came round again and were not counted.
+  const born = Math.floor(Date.now() / 1000);
   for (const camp of CAMPS) {
     for (let i = 0; i < camp.count; i++) {
       const a = (i / camp.count) * Math.PI * 2 + rand();
-      const home = { x: camp.x + Math.sin(a) * (2.5 + rand() * 3), z: camp.z + Math.cos(a) * (2.5 + rand() * 3) };
+      // Under the open sky a camp is spread wide, each creature with room of its own. In a chamber they stay close.
+      const [near, wide] = camp.inside ? [2.5, 3] : camp.spread ? [4, camp.spread - 4] : [5, 9];
+      let home = { x: camp.x + Math.sin(a) * (near + rand() * wide), z: camp.z + Math.cos(a) * (near + rand() * wide) };
+      if (camp.spread) {
+        // In a wide camp some live near the middle and some far out, and nobody within ten metres of a neighbour:
+        // a new place is tried until one is free.
+        const taken = foes.filter((foe) => foe.kind === camp.kind);
+        for (let tries = 0; tries < 40; tries++) {
+          const [turn, out] = [rand() * Math.PI * 2, near + Math.sqrt(rand()) * wide];
+          home = { x: camp.x + Math.sin(turn) * out, z: camp.z + Math.cos(turn) * out };
+          if (taken.every((foe) => Math.hypot(foe.home.x - home.x, foe.home.z - home.z) >= 10)) break;
+        }
+      }
       const beast = KINDS[camp.kind].make?.();
       const body = beast ? beast.group : camp.kind === 'thornling' ? thornling() : camp.kind === 'gloomcap' ? gloomcap() : spider(camp.kind === 'queen' ? 2.4 : 0.8, camp.kind === 'queen');
       body.traverse((part) => {
@@ -426,7 +460,7 @@ export function buildCombat(host: CombatHost): Combat {
       // It stands at home from the start: a land nobody is in is never moved, and would otherwise sit at the world's origin.
       body.position.set(home.x, groundHeight(home.x, home.z), home.z);
       scene.add(body);
-      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, health: KINDS[camp.kind].health, ...home, home, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: 0, tx: home.x, tz: home.z, beast, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false });
+      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, plate, health: KINDS[camp.kind].health, ...home, home, inside: !!camp.inside, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: born, tx: home.x, tz: home.z, beast, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false });
       // What only wakes for a quest starts out away.
       if (KINDS[camp.kind].wakes) {
         const sleeper = foes[foes.length - 1];
@@ -705,7 +739,7 @@ export function buildCombat(host: CombatHost): Combat {
     let amount = between(skill.power) * strength();
     if (skill.mends) {
       host.cue('shimmer');
-      host.strike('throw');
+      host.strike('self');
       // A priest's Heal goes to whoever of the party is worst off; the Circle goes to all of them.
       const people = host.players();
       const own = people.find((p) => p.id === mine())?.party ?? 0;
@@ -717,7 +751,7 @@ export function buildCombat(host: CombatHost): Combat {
       return;
     }
     if (skill.effect === 'taunt' || skill.effect === 'vanish' || skill.effect === 'bless' || skill.effect === 'guard') {
-      host.strike('throw');
+      host.strike('self');
       host.cue(skill.effect === 'taunt' ? 'roar' : skill.effect === 'vanish' ? 'whoosh' : 'shimmer');
       if (skill.effect === 'guard') guarded = 6;
       else {
@@ -866,7 +900,12 @@ export function buildCombat(host: CombatHost): Combat {
       return inFight;
     },
     get channel() {
-      return casting ? (casting.skill.id === 'arrow' ? 'bow' : 'spell') : null;
+      if (!casting) return null;
+      // What is cast on the caster or their party is drawn up with raised hands; what flies at a creature is gathered.
+      return casting.skill.id === 'arrow' ? 'bow' : casting.skill.mends || casting.skill.range === 0 ? 'self' : 'spell';
+    },
+    get channelSkill() {
+      return casting?.skill.id;
     },
     get fallen() {
       return down > 0;
@@ -924,6 +963,23 @@ export function buildCombat(host: CombatHost): Combat {
     hitFrom(index, amount, from) {
       const foe = foes[index];
       if (foe && leads() && amount > 0 && amount < 500) hurt(foe, amount, from);
+    },
+    keep() {
+      const stirred = foes.flatMap((foe, i): FightKept['foes'] => {
+        const hunting = foe.mood === 'angry' && foe.prey === mine();
+        if (foe.mood === 'gone' || foe.dying > 0 || (!hunting && foe.health >= KINDS[foe.kind].health)) return [];
+        return [[i, Math.round(foe.x * 10) / 10, Math.round(foe.z * 10) / 10, Math.round(foe.health), hunting]];
+      });
+      return { health: Math.round(health), foes: stirred };
+    },
+    resume(kept) {
+      if (kept.health > 0) health = Math.min(kept.health, most());
+      for (const [i, x, z, left, hunting] of kept.foes) {
+        const foe = foes[i];
+        if (!foe || foe.mood === 'gone' || left <= 0) continue;
+        Object.assign(foe, { x, z, tx: x, tz: z, health: Math.min(left, KINDS[foe.kind].health), stroll: null });
+        if (hunting) Object.assign(foe, { mood: 'angry', prey: mine(), wait: 1.2 });
+      }
     },
     closeLoot() {
       if (!searching) return false;
@@ -994,7 +1050,7 @@ export function buildCombat(host: CombatHost): Combat {
       return false;
     },
     carries: (ray) => foes.some((f) => f.body.visible && !!f.loot && ray.intersectObject(f.body, true).length > 0),
-    pick(ray) {
+    pick(ray, all = false) {
       const hit = foes.find((f) => f.body.visible && (f.mood !== 'gone' || f.loot) && ray.intersectObject(f.body, true).length > 0);
       if (!hit) return false;
       // A fallen creature is searched: what it carried goes into the bag.
@@ -1008,6 +1064,14 @@ export function buildCombat(host: CombatHost): Combat {
           if (pelt && !hit.skinned) {
             hit.skinned = true;
             host.searched(pelt);
+          }
+          if (all) {
+            // Everything at once. What does not fit stays, and the window opens on it.
+            const loot = hit.loot;
+            bag.earn(loot.coins);
+            loot.coins = 0;
+            if (loot.item && bag.add(loot.item)) loot.item = null;
+            if (loot.item) host.toast('I have no more space.');
           }
           host.loot();
           drawLoot();
@@ -1070,6 +1134,8 @@ export function buildCombat(host: CombatHost): Combat {
         }
         // In a fight, and while it is the chosen one, a creature shows how much life it has left.
         foe.bar.visible = foe.mood !== 'gone' && (foe.mood === 'angry' || foe === target || foe.health < kind.health);
+        // A fallen creature carries no name: only the living are named.
+        foe.plate.visible = foe.mood !== 'gone';
         if (foe.bar.visible && foe.painted !== foe.health) {
           paintBar(foe.bar, foe.health / kind.health);
           foe.painted = foe.health;
@@ -1080,13 +1146,13 @@ export function buildCombat(host: CombatHost): Combat {
             foe.dying = Math.max(foe.dying - dt, 0);
             foe.body.rotation.z = Math.min((1 - foe.dying / DYING) * 2.2, 1) * 1.5;
           } else if (foe.body.visible) {
-            // Emptied, or left lying too long: it sinks away into the ground.
+            // It lies where it fell, searched or not, until shortly before it comes back: then it sinks into the ground.
             foe.glint.visible = foe.loot !== null;
             if (foe.glint.visible) {
               foe.glint.position.set(foe.x, groundHeight(foe.x, foe.z), foe.z);
               twinkle(foe.glint, time);
             }
-            if (foe.loot === null || foe.wait < 4) {
+            if (foe.wait < 4) {
               foe.fading += dt;
               foe.body.scale.setScalar(Math.max(1 - foe.fading / FADING, 0.01));
               if (foe.fading >= FADING) {
@@ -1114,8 +1180,12 @@ export function buildCombat(host: CombatHost): Combat {
               foe.mood = 'angry';
               foe.prey = near.id;
             } else if (foe.wait <= 0) {
-              foe.stroll = { x: foe.home.x + (Math.random() - 0.5) * 6, z: foe.home.z + (Math.random() - 0.5) * 6 };
-              foe.wait = 4 + Math.random() * 5;
+              // A calm creature goes about its day round its home: mostly a few steps, now and then a longer walk,
+              // with a rest in between.
+              const roam = (foe.inside ? 3 : 7) * (Math.random() < 0.3 ? 1 : 0.45);
+              const way = Math.random() * Math.PI * 2;
+              foe.stroll = { x: foe.home.x + Math.sin(way) * roam * Math.random(), z: foe.home.z + Math.cos(way) * roam * Math.random() };
+              foe.wait = 2.5 + Math.random() * 6;
             }
             goal = foe.stroll;
             speed = 1.1;

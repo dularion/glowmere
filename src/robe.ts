@@ -45,10 +45,11 @@ export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
   // The upper rings follow the hip contours. Below them, add progressively
   // more slack at the back and let the forward knee lift just its own panel.
   let running=true;
-  function update(time:number,run:number,phase:number){
+  // `posed`: the legs are in a pose other than standing (kneeling), so the cloth is laid over them anew.
+  function update(time:number,run:number,phase:number,posed=false){
     mesh.rotation.z=.005*Math.sin(time*1.7)*(1-run);
-    if(!running&&run<.001)return;
-    running=run>=.001;
+    if(!running&&run<.001&&!posed)return;
+    running=run>=.001||posed;
     // Both the legs and the spine move under hips. SkinnedMesh refreshes
     // its inverse bind transform in updateMatrixWorld, before sampling.
     hips.updateWorldMatrix(true,false);

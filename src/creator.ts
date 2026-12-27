@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { tr } from './lang.ts';
-import { choices, cleanLook } from '../shared/protocol.ts';
+import { choices, cleanLook, type Look } from '../shared/protocol.ts';
 import { ranger } from './ranger.ts';
 import { CALLING_KIT, ITEMS } from './bag.ts';
 
@@ -40,13 +40,15 @@ export function creator(scene:T.Scene){
   // The swept crest is a man's cut.
   const offered=(key:Key,i:number)=>!(key==='style'&&i===10&&!look.body);
   const shown=new Map<Key,()=>void>();
+  let touched=false;
   function choose(key:Key,i:number){
+    touched=true;
     look[key]=i;
     if(key==='calling'){
       // A calling comes in its own colours; the colour can still be changed afterwards.
       look.tunic=CALLING_KIT[i].tunic;
     }
-    if(key==='outfit'||key==='body'){
+    if(key==='outfit'||key==='body'||key==='tunic'){
       closeUp=false;portrait.textContent=tr('Face');portrait.setAttribute('aria-pressed','false');
     }
     if(key==='body'){
@@ -72,6 +74,9 @@ export function creator(scene:T.Scene){
     arm();
   }
   for(const key of Object.keys(labels) as Key[]){
+    // Which clothes an elf wears is not a choice of the creator: it follows from the calling. Only the
+    // development copy keeps the switch, to look at a body without its clothes.
+    if(key==='outfit'&&!import.meta.env.DEV)continue;
     const row=document.createElement('fieldset');
     row.dataset.option=key;
     if(key==='dye') row.hidden=!look.mark;
@@ -145,7 +150,23 @@ export function creator(scene:T.Scene){
   canvas.addEventListener('pointermove',e=>{
     if(!panel.hidden && e.buttons) angle+=e.movementX*.012;
   });
+  /** Rebuilds the figure and the rows from the look as it stands now. */
+  function redraw(){
+    for(const [key,hidden] of [['beard',!look.body],['dye',!look.mark]] as const){
+      const row=document.querySelector<HTMLElement>(`[data-option=${key}]`);
+      if(row)row.hidden=hidden;
+    }
+    for(const show of shown.values())show();
+    dispose();
+    model=ranger(look,true);
+    stage.add(model.group);
+    arm();
+  }
   return {look,show(on:boolean){stage.visible=on;},
+  /** Puts another look into the creator: a draft that is taken up again, or a fresh elf. */
+  load(next:Look){Object.assign(look,next);touched=false;closeUp=false;redraw();},
+  /** Whether anything was chosen since the look was loaded. */
+  touched:()=>touched,
   /** Keeps the figure alive while it only stands in the picture, as on the title screen. */
   idle(dt:number){model.group.rotation.y=angle;model.update(dt,false);},close(camera:T.PerspectiveCamera){
     camera.zoom=1;

@@ -90,6 +90,35 @@ tested in the browser yet.
   (end of the frame loop in `src/main.ts`).
 - **Callings set out with a kit**: `CALLING_KIT` in `src/bag.ts` (tunic colour, weapon, off hand), used by the
   creator and by a new character's bag.
+- **Shaping bodies by hand**: `sculpt.html` (development copy only, `src/sculptor.ts`) is a brush that pushes the
+  skin out or in, with a wireframe view and the figure's movements. Its strokes are places in space, saved to
+  `src/dabs.json` through the dev server (`/__dabs` in `vite.config.ts`, this computer only) and laid over every
+  body when it is built (`applyDabs` in `src/dabs.ts`). They survive changes to the code that shapes the body.
+- **The body's picture has a front half and a back half** (`frontAndBack` in `src/body.ts`): `paint(…, back)` paints
+  what differs behind (a vest closed at the back, a bikini's strap, the spine instead of the belly).
+- **Shoulders**: the arm turns about the middle of the shoulder ball (`SHOULDER`), and the skin round it is shared
+  between chest and arm gradually (`along` in `sculpt`). The test page `_automatic_testing/hair.html` shows every
+  hairstyle or a body in three views (`?body=1&outfit=1&skin=2&channel=spell&run=9`).
+- **Casting poses** (`src/ranger.ts`): `channel(kind, colour)` holds `spell` (gathering, side-on with a ball of
+  light), `self` (hands raised, for what is cast on the caster), `hold` (arms thrust forward) or `bow`;
+  `stoop` is bending down to something on the ground (a chest, a herb, a vein: `opening` in `src/main.ts`).
+  `strike('throw')` lets a spell go, `strike('self')` raises the hands for an instant. `combat.channel` picks the
+  pose from the skill, and the `act` message carries the skill id so other players see the colour.
+- **Before the game** (`showFront` in `src/main.ts`): title, sign-in, then the main menu (enter the world, options,
+  admin area for admins, sign out), then the characters. The options are the game's own settings panel
+  (`showOptions`); the admin area lists everyone with `playerList` from `src/admin.ts`.
+- **Creator**: look first, then the name as a second step. Leaving without a name keeps a draft on the device
+  (`loadDrafts` in `src/roster.ts`), shown on the start screen. The clothing switch exists in dev mode only.
+- **Pointer over the world**: `pointsAt` in `src/main.ts` names what the pointer is over (`quest-offer`, `quest-ready`,
+  `quest-waiting`, `trade`, `talk`, `work`, `take`), written to `data-over` on the canvas; the picture is a rule
+  `[data-over='…']` in `src/style.css` and a file in `public/cursors/`. A new kind needs all three.
+- **Quest marks**: one mark a quest (`nextPlace` in `src/main.ts`); spread-out things come one after the other, round
+  from the north. The maps show a quest's card when its mark is pointed at (`about` in `MapsHost`).
+- **The pond's bank** is `pondRim` / `pondAway` in `src/world.ts`; ground, water, walking, plants, lanterns and the
+  map all use it. Camps may carry `spread` (metres) in `CAMPS`.
+- **A reload keeps** where the player looks and a running fight (`glimmerholt.at.<name>`, `glimmerholt.fight.<name>`,
+  the fight for 20 seconds; `keep` / `resume` in `src/combat.ts`). Creatures are still simulated in the leading
+  browser, so a reload by a lone player resets them otherwise; falls are counted on from the time the game was opened.
 - In dev mode `window.glowmereMe`, `glowmereRenderer` and `glowmereScene` are there for tests and measuring.
 - **Creature snapshots are sparse**: each row starts with the creature's index, only creatures of areas with a player
   in them are sent, at most 60 rows a message. `PROTOCOL` is 3; restart the game server after changing the protocol.

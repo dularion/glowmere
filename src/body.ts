@@ -2,9 +2,14 @@ import * as T from 'three';
 import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js';
 import {choices,type Look} from '../shared/protocol.ts';
 import {facePixels,joinHead} from './portrait.ts';
+import {applyDabs,DABS} from './dabs.ts';
 
+/** How high the shoulder joint lies: in the middle of the shoulder ball. */
+export const SHOULDER=.36;
 // The shoulder pivot and rest vertices must move together.
-export const shoulderX=(body:number)=>body?.274:.206;
+// A man's side from the waist up to the armpit: a broad back, drawn in hard to the waist.
+const manSide=(y:number)=>.14+.075*T.MathUtils.smoothstep(y,.05,.27);
+export const shoulderX=(body:number)=>body?.284:.19;
 
 const cache=new Map<number,T.BufferGeometry>();
 function sculpt(body:number,head:T.Group){
@@ -24,21 +29,22 @@ function sculpt(body:number,head:T.Group){
     // Flare the lats above the belt. The arm has a separate deltoid,
     // biceps and forearm profile with a smaller radius at the elbow.
     const w=body
-      ?.14+.086*smooth(y,.06,.3)+.05*smooth(y,.302,.39)+.006*(1-smooth(y,-.065,.07))
-      :.112+.045*smooth(y,.106,.286)+.077*smooth(y,.305,.382)+.056*(1-smooth(y,-.045,.098));
-    const d=body?.1+.056*smooth(y,.1,.3)+.008*(1-smooth(y,-.055,.087))
-      :.094+.024*smooth(y,.1,.29)+.052*(1-smooth(y,-.063,.108));
+      ?manSide(y)+.03*smooth(y,.302,.39)+.006*(1-smooth(y,-.065,.07))
+      :.112+.045*smooth(y,.06,.2)+.064*smooth(y,.305,.382)+.056*(1-smooth(y,-.045,.098));
+    const d=body?.1+.048*smooth(y,.1,.3)+.008*(1-smooth(y,-.055,.087))
+      :.094+.017*smooth(y,.1,.29)+.052*(1-smooth(y,-.063,.108));
     const armX=armLine(y)+(body?.012*bulge(.235,.09):0);
     const armR=body
       // A round shoulder muscle, widest below the joint, an upper arm that swells and a strong forearm.
-      ?.046+.022*smooth(y,.24,.33)+.031*bulge(.235,.085)+.016*bulge(.11,.06)+.024*bulge(-.019,.077)-.01*(1-smooth(y,-.19,-.043))
-      :.037+.014*smooth(y,.121,.254)+.009*smooth(y,.283,.36)+.006*bulge(-.015,.055)-.009*(1-smooth(y,-.19,-.046));
+      ?.044+.006*smooth(y,.24,.33)+.036*bulge(.225,.075)+.026*bulge(.105,.06)+.026*bulge(-.019,.077)-.01*(1-smooth(y,-.19,-.043))
+      :.037+.014*smooth(y,.121,.254)+.004*smooth(y,.283,.36)+.006*bulge(-.015,.055)-.009*(1-smooth(y,-.19,-.046));
     for(let i=0;i<n;i++){
       const x=Math.abs(size*(2*i/n-1));
       // The muscle from neck to shoulder slopes down from high on the neck.
-      const shoulder=body?.478-.062*smooth(x,.04,.2)-.026*smooth(x,.2,.286)
-        :.439-.021*smooth(x,.037,.225)-.024*smooth(x,.18,.27);
-      const contour=body?.046*Math.exp(-(((x-.096)/.092)**2+((y-.309)/.084)**4))
+      const shoulder=body?.44-.046*smooth(x,.05,.22)-.02*smooth(x,.2,.286)
+        :.436-.046*smooth(x,.03,.2)-.022*smooth(x,.16,.25);
+      // A man's chest muscles are a broad, flat plate, not a round swelling.
+      const contour=body?.02*Math.exp(-(((x-.1)/.11)**2+((y-.325)/.1)**4))
         :.069*Math.exp(-(((x-.075)/.075)**2+Math.abs((y-.296)/.069)**2.45));
       for(let k=0;k<n;k++){
         const z=size*(2*k/n-1);
@@ -46,19 +52,26 @@ function sculpt(body:number,head:T.Group){
         // plain air and need none of the arithmetic below. That saves well over a third of the work.
         if(z<-.23||(z>.245&&y>-.9)){mc.field[i+n*(j+n*k)]=-1;continue;}
         const trunk=Math.hypot(x*d/w,z-contour*.77)-d-contour*.23;
-        const blade=.029*smooth(y,.275,.446)*smooth(-z,.018,.104);
-        const torso=-blend(-trunk-blade,-Math.max(y-shoulder,-.131-y),.078);
-        const neck=Math.hypot(x*.88,z,Math.max(0,.39-y,y-.518))-(body?.075:.049);
-        const arm=Math.hypot(x-armX,z*.89,Math.max(0,y-(body?.322:.349),-.186-y))-armR;
+        // A man has shoulder blades that stand out. A woman's upper back is cut away instead, more and more towards the
+        // neck, so it runs up into the nape in one line without a hump.
+        const blade=body?.029*smooth(y,.275,.446)*smooth(-z,.018,.104):-.05*smooth(y,.27,.46)*smooth(-z,.018,.09);
+        // The muscle to the shoulder is high at the back only. In front a man's chest falls away below the collarbones
+        // towards the pit of the throat, or it would stand out under the neck as a shelf.
+        // A woman's shoulders fall away towards the back instead, so the nape runs down into the back as a slope and
+        // not onto a level shelf.
+        const top=shoulder-(body?.06*smooth(z,-.01,.12)*(1-smooth(x,.09,.2)):.06*smooth(-z,-.01,.11)*(1-.5*smooth(x,.07,.16)));
+        const torso=-blend(-trunk-blade,-Math.max(y-top,-.131-y),.078);
+        const neck=Math.hypot(x*.88,z,Math.max(0,.39-y,y-.518))-(body?.064:.044);
+        const arm=Math.hypot(x-armX,z*.89,Math.max(0,y-(body?.32:.334),-.186-y))-armR;
         // Continue the wrist into the palm in the same bind pose. Both are
         // weighted to the forearm, so no separate joint seam appears on flexion.
         // Only the wrist is left here; the hand itself is its own surface (hand.ts) that starts inside it.
         const palm=Math.hypot(x-armX,(z-.012)*.79,Math.max(0,y+.186,-.192-y))-(body?.021:.017);
         const sleeve=blend(arm,palm,.017);
         const legX=.0882/(body?1.02:.84);
-        const radius=.039+(body?.062:.051)*smooth(y,-.557,-.165)
+        const radius=.039+(body?.062*smooth(y,-.6,-.25):.051*smooth(y,-.557,-.165))
           +.013*Math.exp(-((y+.55)**2)/.006)
-          +.027*Math.exp(-((y+.735)**2)/.019);
+          +(body?.035:.027)*Math.exp(-((y+.735)**2)/.019);
         let leg=Math.hypot((x-legX)*(body?1:.95),z+.013*Math.exp(-((y+.73)**2)/.014),Math.max(0,y+.105,-1.063-y))-radius;
         if(y<-.975 && z>-.104 && z<.24){
           // Heel, instep, ball and toe tips share the calf's isosurface.
@@ -76,7 +89,7 @@ function sculpt(body:number,head:T.Group){
           }
         }
         const pelvis=blend(torso,leg,body?.065:.091);
-        mc.field[i+n*(j+n*k)]=-blend(blend(pelvis,neck,.056),sleeve,.008+.053*smooth(y,.302,.39));
+        mc.field[i+n*(j+n*k)]=-blend(blend(pelvis,neck,body?.062:.046),sleeve,.008+(body?.09:.075)*smooth(y,body?.2:.265,.36));
       }
     }
   }
@@ -107,15 +120,21 @@ function sculpt(body:number,head:T.Group){
   const uv=[],weights=[],bones=[];
   for(let i=0;i<count;i++){
     const x=pos.getX(i), y=pos.getY(i);
-    const upper=body?smooth(Math.abs(x),.181,.259+.052*smooth(y,.28,.4))
-      :smooth(Math.abs(x),.164-.028*smooth(y,.305,.39),.258-.068*(1-smooth(y,.29,.403)));
-    // Keep the split inside the air gap below the armpit, including at the
-    // widest point of the hips. Blend from the armpit up to the shoulder.
-    const split=body?.192+.018*smooth(y,.145,.218):.172+.27*Math.max(0,.069-y);
-    const w=T.MathUtils.lerp(Number(Math.abs(x)>split),upper,body?smooth(y,.21,.272):smooth(y,.23,.297));
+    // Below the armpit arm and side are apart and each keeps to itself; from the armpit up the border
+    // between them widens little by little into the broad band over the shoulder. A sudden change there leaves a
+    // flap of skin hanging in the armpit.
+    const split=body?.2+.012*smooth(y,.145,.218):.172+.27*Math.max(0,.069-y);
+    const open=smooth(y,body?.17:.21,body?.3:.33);
+    const upper=body?smooth(Math.abs(x),T.MathUtils.lerp(split,.196,open),T.MathUtils.lerp(split+.008,.27+.052*smooth(y,.28,.4),open))
+      :smooth(Math.abs(x),T.MathUtils.lerp(split,.164-.028*smooth(y,.305,.39),open),T.MathUtils.lerp(split+.008,.258-.068*(1-smooth(y,.29,.403)),open));
+    // Round the shoulder the skin is shared out between chest and arm little by little, by how far down the arm
+    // and out from the joint a point lies: the top of the shoulder stays with the chest, the upper arm goes with
+    // the arm, and what lies between stretches like cloth when the arm moves, without a fold or a dip.
+    const along=SHOULDER-.034-y+.6*(Math.abs(x)-shoulderX(body));
+    const w=upper*(body?smooth(along,-.07,.1):.5+.5*smooth(along,-.13,.1));
     const forearm=1-smooth(y,.008,.123);
     const side=x<0?0:1;
-    const thigh=(1-smooth(y,-.18,.035))*(1-w)*T.MathUtils.lerp(smooth(Math.abs(x),0,.087),1,smooth(-y,.16,.34));
+    const thigh=(1-smooth(y,-.18,.035))*(1-w)*T.MathUtils.lerp(smooth(Math.abs(x),.006,.05),1,smooth(-y,.09,.22));
     if(!body){
       // Preserve the underarm gap and the ankle line while shaping the silhouette.
       const ax=Math.abs(x);
@@ -131,8 +150,9 @@ function sculpt(body:number,head:T.Group){
     // Shape the sagittal profile in the bind pose. Keep the arms, shoulder
     // sockets and knee pivots independent of the waist and pelvic tilt.
     const curve=(at:number,r:number)=>Math.exp(-(((y-at)/r)**2));
-    const lumbar=body?.014*curve(.135,.14):.046*curve(.129,.14)+.012*curve(.248,.12);
-    const spine=lumbar-.017*curve(.364,.102)+.026*smooth(y,.41,.54);
+    // A woman's rib cage runs straight down to below the shoulder blades; only then does the back hollow.
+    const lumbar=body?.014*curve(.135,.14):.046*curve(.105,.1)+.006*curve(.248,.12);
+    const spine=lumbar-(body?.017:.006)*curve(.364,.102)+.026*smooth(y,.41,.54);
     const stance=-(body?.016:.029)*curve(-.084,.13)+.036*curve(-.543,.137)-.012*curve(-.77,.16);
     const depth=1+.12*curve(-.26,.15)+.09*curve(-.73,.12)-(body?0:.173*curve(-.067,.109));
     const rear=smooth(-pos.getZ(i),.01,.085);
@@ -172,6 +192,8 @@ function sculpt(body:number,head:T.Group){
   g.setAttribute('skinIndex',new T.Uint16BufferAttribute(bones,4));
   g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
   joinHead(g,rim,!!body,head);
+  // What was shaped by hand with the brush comes on top of what the code built.
+  applyDabs(g,body,DABS);
   // Only the rib cage expands during inhalation. Its endpoints stay fixed.
   const p=g.attributes.position, breath=new T.BufferAttribute(new Float32Array(p.count*3),3);
   for(let i=0;i<p.count;i++){
@@ -187,7 +209,9 @@ function sculpt(body:number,head:T.Group){
 }
 
 /** Worn gear that changes the painted clothes: the colour of the cloth, the boots and the forearm wraps. */
-export interface Garb{tunic?:string;boots?:string;wraps?:string}
+export interface Garb{tunic?:string;boots?:string;wraps?:string;
+  /** A charm is worn: its cord is painted round the neck, down to where the pendant hangs. */
+  cord?:boolean}
 /** Who goes in trousers instead of a long robe: those who fight up close, warriors and rogues. Mages and priests wear the robe, men and women alike. */
 export const inTrousers=(l:Look)=>l.calling===1||l.calling===3;
 
@@ -197,18 +221,20 @@ export function bodyMap(l:Look,garb:Garb={}){
   const skin=new T.Color(choices.skin[l.skin]), fabric=new T.Color(garb.tunic??choices.tunic[l.tunic]);
   const gold=new T.Color('#ceaa71'),c=new T.Color();
   // The clothes are the same left and right: one half is painted and the other is its mirror image.
-  for(let j=0;j<h;j++)for(let i=n/2;i<n;i++){
+  // `back` paints the same clothes as seen from behind, where they differ.
+  const paint=(pixels:Uint8Array,back:boolean,from:number,to:number)=>{for(let j=from;j<to;j++)for(let i=n/2;i<n;i++){
     const x=Math.abs(i/n-.5)*.76,y=j/h*1.8-1.2;
     const smooth=T.MathUtils.smoothstep;
-    const bottom=.223+.012*Math.cos(x*38);
+    // From behind a bikini top is one level strap; the shoulder straps run down into it.
+    const bottom=back?.23:.223+.012*Math.cos(x*38);
     // The cups are lower than they are wide; the straps make up the rest of the way to the shoulder.
-    const top=.251+.088*smooth(x,0,.112)-.068*smooth(x,.118,.158);
+    const top=back?.252:.251+.088*smooth(x,0,.112)-.068*smooth(x,.118,.158);
     const strapCenter=.116-.024*smooth(y,.316,.441);
     const strapWidth=.018-.007*smooth(y,.308,.39);
     const strapEdge=strapWidth-Math.abs(x-strapCenter);
-    const strap=strapEdge>0 && y>.311 && y<.455;
+    const strap=strapEdge>0 && y>(back?.25:.311) && y<.455;
     const band=y>bottom && y<top && x<.164;
-    const clasp=Math.hypot(x,(y-.248)*.83);
+    const clasp=back?1:Math.hypot(x,(y-.248)*.83);
     const waistline=.025-.017*Math.cos(x*20);
     const bandDepth=T.MathUtils.lerp(.155,.028,T.MathUtils.smoothstep(x,.013,.128));
     const brief=x<.213 && y<waistline && y>waistline-bandDepth;
@@ -216,18 +242,25 @@ export function bodyMap(l:Look,garb:Garb={}){
     const trim=brief?waistline-y<.004:
       (band&&border<.005)||(strap&&!band&&strapEdge<.003);
     c.copy(skin);
-    const armhole=.203-.062*smooth(y,.24,.415)-x;
-    if(!l.outfit && x>.19 && y>-.177 && y<.016){
+    const armhole=.214-.05*smooth(y,.24,.415)-x;
+    // Below the armpit a man's vest ends at his side: the inside of the upper arm lies right next to it on the
+    // cloth, and would otherwise be painted with it.
+    const side=.935*manSide(y)+.012;
+    // The forearm's wrap has a strip of its own, well outside the hips: nearer in, the hips would wear its gold edges.
+    if(!l.outfit && x>.232 && y>-.177 && y<.016){
       const edge=Math.min(.016-y,y+.177);
       c.set(edge<.012||Math.abs(edge-.021)<.002?'#dfb159':garb.wraps??'#382635');
     }else if(!l.outfit && y<-.013 && x<.214){
-      if(y>-.135)c.copy(fabric).multiplyScalar(.56);
-      // Trousers are slate with a faint weave, over brown boots; under a robe there are dark leggings.
-      else if(pants)c.set(y<-.774?garb.boots??'#3b2a1e':'#39474a').multiplyScalar(y<-.774?1:.9+.1*Math.cos(x*210));
-      else c.set(y<-.774?garb.boots??'#382635':'#282033');
+      // Under a robe the hips are of the robe's own cloth, so nothing shows where the skirt's top lies on them.
+      if(y>(pants?-.135:-.3))c.copy(fabric).multiplyScalar(pants?.56:.8);
+      // Trousers are slate with a faint weave, over brown boots. Under a robe there are plain dark ones of the
+      // same make, seen when the figure bends, kneels or leaps.
+      else c.set(y<-.774?garb.boots??(pants?'#3b2a1e':'#382635'):pants?'#39474a':'#2c3238').multiplyScalar(y<-.774?1:.9+.1*Math.cos(x*210));
       if(Math.abs(y+.793)<.009||y<-1.135)c.copy(gold);
-    }else if(l.outfit===0 && y>-.19 && y<(l.body?.46:.448) && (l.body?armhole>0:x<.179||y>.196)){
-      const neckline=l.body?.225+.268*smooth(x,0,.102):.346+.112*smooth(x,0,.115);
+    }else if(l.outfit===0 && y>-.19 && y<(l.body?.44:.448) && (l.body?armhole>0&&(y>.24||x<side):x<.179||y>.196)){
+      // A man's vest is closed up to the top at the back; the opening and its lacing are in front only. A woman's
+      // tunic has its deep neckline in front and a shallow one, close under the neck, behind.
+      const neckline=l.body?(back?.5:.305+.2*smooth(x,0,.088)):back?.428+.03*smooth(x,0,.1):.346+.112*smooth(x,0,.115);
       const piping=Math.abs(y-neckline);
       const belt=Math.abs(y-.033);
       const stitch=Math.abs(x-.036-y*.18);
@@ -237,9 +270,10 @@ export function bodyMap(l:Look,garb:Garb={}){
         if(belt<.027||piping<.025||hem<.009||(l.body&&armhole<.024))c.multiplyScalar(.34);
         if(Math.abs(belt-.021)<.003||piping<.006||Math.abs(piping-.02)<.0025||(l.body&&armhole<.005)||
           (stitch<.002&&x<.14&&y>.058)||hem<.003)c.copy(gold);
-        if(Math.abs(y-.033)+x*.85<.021)c.set('#7adacb');
+        // The belt's stone is its clasp, in front.
+        if(!back&&Math.abs(y-.033)+x*.85<.021)c.set('#7adacb');
         // A man's vest is laced down the front: a darker opening with a cord crossing it.
-        if(l.body && y>.07 && y<neckline-.03 && x<.03){
+        if(l.body && !back && y>.07 && y<neckline-.03 && x<.03){
           if(x<.011)c.multiplyScalar(.5);
           const zig=Math.abs(((y*26)%1+1)%1-.5)*2;
           if(Math.abs(x-.024*zig)<.0032)c.set('#e8dcc0');
@@ -256,7 +290,7 @@ export function bodyMap(l:Look,garb:Garb={}){
       if(band&&border>.005&&border<.012)c.multiplyScalar(.55);
       if(band&&Math.abs(border-.014)<.0016)c.lerp(gold,.6);
       // Twin scrolls are woven into the cloth, so they follow the body.
-      if(band||strap){
+      if(!back&&(band||strap)){
         const dx=x-.084,dy=y-.266;
         const arc=Math.hypot(dx,dy)+.005*Math.atan2(dy,dx);
         const knot=Math.hypot((x-.114)*1.48,y-.347);
@@ -277,42 +311,79 @@ export function bodyMap(l:Look,garb:Garb={}){
         -.105*soft(x/.008,0)-.083*soft((x-.075-.12*y)/.014,0));
       const collar=-.32*soft((x-.079)/.07,(y-.391-.22*x)/.009)+.115*soft((x-.079)/.066,(y-.407-.22*x)/.013);
       const thigh=.075*soft((x-.099)/.036,(y+.29)/.152)-.046*soft((x-.15)/.02,(y+.31)/.13);
-      c.multiplyScalar(1+abs+collar+thigh-.13*soft((x-.107)/.05,(y+.596)/.026)-.34*soft(x/.006,(y-.06)/.008));
+      // From behind there is no belly and no collarbone: the groove of the spine, the inner edges of the shoulder
+      // blades and two dimples over the hips.
+      const spine=-.2*soft(x/.011,(y-.2)/.21)-.13*soft((x-.07-.3*(y-.3))/.013,(y-.31)/.065)
+        +.07*soft((x-.12)/.05,(y-.32)/.06)-.14*soft((x-.032)/.012,(y-.035)/.011);
+      c.multiplyScalar(1+thigh-.13*soft((x-.107)/.05,(y+.596)/.026)+(back?spine:abs+collar-.34*soft(x/.006,(y-.06)/.008)));
       if(l.body){
         const pec=soft((x-.1)/.095,(y-.317)/.081);
         const core=soft((x-.048)/.048,(y-.169)/.105);
-        c.multiplyScalar(1+.22*pec-.31*soft((x-.093)/.086,(y-.243-.35*x*x)/.015)
-          -.22*soft(x/.012,(y-.253)/.145)+.16*core*Math.cos(102*y-.6)
-          -.16*soft((x-.064-.21*y)/.014,(y-.17)/.095));
+        // The chest is a broad plate with a clear lower edge and a line down its middle, under the pit of the throat.
+        if(!back)c.multiplyScalar(1+.2*pec-.42*soft((x-.093)/.09,(y-.243-.35*x*x)/.017)
+          -.3*soft(x/.012,(y-.253)/.145)+.16*core*Math.cos(102*y-.6)
+          -.16*soft((x-.064-.21*y)/.014,(y-.17)/.095)-.24*soft(x/.022,(y-.418)/.02));
         // The arm's muscles, painted where the sculpture swells: the shoulder cap with the notch under it, the
         // upper arm, the crease of the elbow and the forearm.
-        const onArm=soft((x-.274)/.06,0);
-        c.multiplyScalar(1+onArm*(.15*soft((x-.274)/.05,(y-.26)/.06)
-          -.27*soft((y-.168-.8*Math.abs(x-.272))/.013,0)
-          +.14*soft((x-.262)/.028,(y-.1)/.055)-.1*soft((x-.292)/.012,(y-.1)/.07)
-          -.18*soft(0,(y-.012)/.012)+.09*soft((x-.282)/.03,(y+.075)/.06)));
+        const onArm=soft((x-.278)/.06,0);
+        c.multiplyScalar(1+onArm*(.15*soft((x-.278)/.05,(y-.26)/.06)
+          -.27*soft((y-.168-.8*Math.abs(x-.276))/.013,0)
+          +.14*soft((x-.266)/.028,(y-.1)/.055)-.1*soft((x-.296)/.012,(y-.1)/.07)
+          -.18*soft(0,(y-.012)/.012)+.09*soft((x-.286)/.03,(y+.075)/.06)));
+      }
+    }
+    if(garb.cord&&x<.094){
+      // The chain of a charm lies on the skin in the same wide curve as the neckline below it: from the base of the
+      // neck at the shoulders down to the breastbone in front, in a shallow curve low on the nape behind, where it meets the front. It is a row of small
+      // golden links, each painted round (lit from above, dark below and between), which reads as relief.
+      const lie=back?.447+.015*smooth(x,0,.088):.386+.076*smooth(x,0,.088), off=(y-lie)/(back?.0036:.0058);
+      if(Math.abs(off)<1){
+        const along=(x/.0105)%1*2-1, round=Math.sqrt(Math.max(0,1-off*off)*Math.max(0,1-along*along));
+        c.set('#d9b25f').multiplyScalar(.28+.62*round+.5*Math.max(0,round-.55)*Math.max(0,off+.2));
       }
     }
     const grain=.019*Math.sin(i*12.23+j*31.4)*Math.cos(i*23.4-j*9.6);
     c.multiplyScalar(1+grain);
     const rgb=c.getHex(),k=4*(j*n+i);
-    // Keep the entire rig and its weights. Hide only the covered leg texels
-    // under the moving skirt, leaving the forearm strip and boots intact.
-    const covered=!l.outfit&&!pants&&x<.214&&y<-.123&&y>-.708;
-    pixels[k]=rgb>>16;pixels[k+1]=rgb>>8;pixels[k+2]=rgb;pixels[k+3]=covered?0:255;
+    pixels[k]=rgb>>16;pixels[k+1]=rgb>>8;pixels[k+2]=rgb;pixels[k+3]=255;
     pixels.copyWithin(4*(j*n+n-1-i),k,k+4);
-  }
+  }};
+  paint(pixels,false,0,h);
   pixels.set(facePixels(l),n*h*4);
-  const map=new T.DataTexture(pixels,n,h+n);
+  // The picture is twice as wide as one view: the left half is the front, the right half the back (see
+  // `frontAndBack`). The back is a copy of the front, repainted from the hips up to the neck, where the two differ.
+  const rear=pixels.slice();
+  paint(rear,true,Math.floor(1.17/1.8*h),Math.ceil(1.7/1.8*h));
+  const wide=new Uint8Array(2*pixels.length);
+  for(let j=0;j<h+n;j++){
+    wide.set(pixels.subarray(4*j*n,4*(j+1)*n),8*j*n);
+    wide.set(rear.subarray(4*j*n,4*(j+1)*n),8*j*n+4*n);
+  }
+  const map=new T.DataTexture(wide,2*n,h+n);
+  // Whatever reads this picture without `frontAndBack` (shadows do) reads the front half.
+  map.repeat.set(.5,1);
   map.colorSpace=T.SRGBColorSpace;
   map.magFilter=map.minFilter=T.LinearFilter;
   map.needsUpdate=true;
   return map;
 }
 
+/** Makes a material read the front half of the body's picture on the front of the figure and the back half behind. */
+function frontAndBack(material:T.MeshStandardMaterial){
+  material.onBeforeCompile=shader=>{
+    shader.vertexShader='varying float vDepth;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vDepth=position.z;');
+    shader.fragmentShader='varying float vDepth;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#ifdef USE_MAP
+      diffuseColor*=texture2D(map,vMapUv+vec2(vDepth<-.004?.5:0.,0.));
+    #endif`);
+  };
+  material.customProgramCacheKey=()=>'body-front-and-back';
+}
+
 export function rigBody(chest:T.Group,joints:T.Group[],look:Look){
   const geometry=sculpt(look.body,joints[10]);
-  const mesh=new T.SkinnedMesh(geometry,new T.MeshStandardMaterial({map:bodyMap(look),alphaTest:look.outfit?0:.5}));
+  const material=new T.MeshStandardMaterial({map:bodyMap(look)});
+  frontAndBack(material);
+  const mesh=new T.SkinnedMesh(geometry,material);
   const bones=[chest,...joints].map(parent=>{
     const bone=new T.Bone();
     parent.add(bone);

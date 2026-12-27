@@ -21,6 +21,19 @@
         <p class="front-tag" data-tr>A village at dusk, and lamps to light</p>
         <button id="front-start" class="gate-enter" type="button" data-tr>Enter game</button>
       </div>
+      <nav class="front-menu" aria-label="Main menu" data-tr-label>
+        <img class="front-logo-image front-menu-logo" src="/logo.png" alt="Glowmere" />
+        <p class="front-menu-user"><span data-tr>Signed in as</span> <strong id="menu-user"></strong></p>
+        <button id="menu-enter" class="gate-enter menu-button" type="button" data-tr>Enter the world</button>
+        <button id="menu-options" class="menu-button" type="button" data-tr>Options</button>
+        <button id="menu-admin" class="menu-button" type="button" hidden data-tr>Admin area</button>
+        <button id="menu-signout" class="menu-button" type="button" data-tr>Sign out</button>
+      </nav>
+      <div class="front-admin">
+        <h2 class="front-head" data-tr>Admin area</h2>
+        <div id="front-admin-body" class="front-admin-body"></div>
+        <button id="front-admin-back" class="talk-button" type="button" data-tr>Back</button>
+      </div>
       <div class="front-login">
         <h2 class="front-head" data-tr>Sign in</h2>
         <input id="login-user" class="gate-name" type="text" maxlength="16" autocomplete="username" placeholder="User name" aria-label="User name" data-tr-placeholder data-tr-label />
@@ -42,10 +55,16 @@
       <h1 class="gate-title">Glowmere</h1>
       <p class="gate-sub" data-tr>Create your elf</p>
       <form id="gate-form" class="gate-form" novalidate>
-        <div id="options"></div><input id="gate-name" class="gate-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name" data-tr-placeholder data-tr-label />
+        <div id="options"></div>
+        <button id="gate-next" class="gate-enter" type="button" data-tr>Name your elf</button>
+        <div id="gate-naming" class="gate-naming" hidden>
+        <input id="gate-name" class="gate-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name" data-tr-placeholder data-tr-label />
         <button class="gate-enter" type="submit" data-tr>Enter the glade</button>
+        <button id="gate-look" class="talk-button" type="button" data-tr>Back to the look</button>
+        </div>
       </form>
       <button id="gate-back" class="talk-button gate-back" type="button" data-tr>Back to your characters</button>
+      <button id="gate-discard" class="talk-button gate-back" type="button" hidden data-tr>Discard this draft</button>
       <p id="gate-note" class="gate-note" hidden></p>
       <div id="view-controls"><button id="turn" type="button">↻ Rotate</button><button id="portrait" type="button" aria-pressed="false">Face</button><button id="stride" type="button" aria-pressed="false">Run</button><button id="wire" type="button" aria-pressed="false">Wireframe</button></div>
     </section>
@@ -62,7 +81,7 @@
       <ul id="quests-list" class="quests-list"></ul>
     </aside>
 
-    <canvas id="minimap" class="minimap" width="184" height="184" hidden aria-label="Minimap"></canvas>
+    <canvas id="minimap" class="minimap" width="216" height="216" hidden aria-label="Minimap"></canvas>
     <div id="minimap-zoom" class="minimap-zoom" hidden>
       <button id="minimap-in" class="minimap-button" type="button" aria-label="Zoom in" data-tr-label>+</button>
       <button id="minimap-out" class="minimap-button" type="button" aria-label="Zoom out" data-tr-label>−</button>
@@ -89,7 +108,6 @@
       <p id="bar-info" class="bar-info" aria-live="polite"></p>
       <progress id="level-bar" class="bar-xp" max="1" value="0" aria-label="Progress to the next level"></progress>
       <div class="bar-row">
-        <span id="level-badge" class="bar-level" aria-label="Level">1</span>
         <div id="skills" class="bar-skills"></div>
         <div class="bar-menu">
           <button id="menu-quests" class="bar-button" type="button" aria-pressed="true" aria-label="Quests"><img class="bar-icon" src="/icons/quests.png" alt="" /></button>

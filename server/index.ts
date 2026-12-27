@@ -145,8 +145,10 @@ function join(ws: ServerWebSocket<Seat>, name: string, look: Look, at?: { x: num
     look,
     name: name || `Wanderer ${ws.data.id}`,
     hue,
-    x: Math.sin(angle) * 3,
-    z: 9 + Math.cos(angle) * 3,
+    // A newcomer arrives on the South Way, a little outside the village, and walks in from there. Whoever has
+    // been here before is put back where they stood (see `resume`).
+    x: Math.sin(angle) * 2,
+    z: 40 + Math.cos(angle) * 2,
     ry: Math.PI,
     moving: false,
     y: 0,

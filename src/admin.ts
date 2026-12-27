@@ -45,6 +45,37 @@ export interface Admin {
   close(): boolean;
 }
 
+/** Everyone who plays here, as a table: asked from the server each time `list` is called. Admins only. */
+export function playerList(): { players: HTMLDivElement; list: () => Promise<void> } {
+  const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] => {
+    const made = document.createElement(tag);
+    made.className = className;
+    if (text) made.textContent = tr(text);
+    return made;
+  };
+  const players = node('div', 'admin-players');
+  const list = async (): Promise<void> => {
+    players.textContent = tr('Loading...');
+    const all = await overview();
+    if (typeof all === 'string') {
+      players.textContent = tr(all);
+      return;
+    }
+    const table = node('table', 'admin-table');
+    const head = table.createTHead().insertRow();
+    for (const title of ['Account', 'Elf', 'Level', 'Calling', 'Land', 'Quests', 'Glimmer', 'Saved']) head.append(node('th', '', title));
+    const rows = table.createTBody();
+    for (const one of all) {
+      const row = rows.insertRow();
+      const when = new Date(one.saved).toLocaleString(document.documentElement.lang || undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
+      const cells = [`${one.account}${one.admin ? ' ★' : ''}`, one.name, String(one.level), tr(choices.calling[one.calling]), tr(LANDS[one.zone as ZoneId]?.name ?? one.zone), `${one.done} ✓ · ${one.running} …`, String(one.coins), when];
+      for (const text of cells) row.insertCell().textContent = text;
+    }
+    players.replaceChildren(table);
+  };
+  return { players, list };
+}
+
 export function buildAdmin(host: AdminHost): Admin {
   const panel = document.getElementById('admin') as HTMLElement;
   const body = document.getElementById('admin-body') as HTMLElement;
@@ -154,27 +185,7 @@ export function buildAdmin(host: AdminHost): Admin {
       if (!host.creature(which)) host.toast('No creature nearby');
     };
 
-    // Everyone who plays here: asked from the server each time the list is opened.
-    const players = node('div', 'admin-players');
-    const list = async (): Promise<void> => {
-      players.textContent = tr('Loading...');
-      const all = await overview();
-      if (typeof all === 'string') {
-        players.textContent = tr(all);
-        return;
-      }
-      const table = node('table', 'admin-table');
-      const head = table.createTHead().insertRow();
-      for (const title of ['Account', 'Elf', 'Level', 'Calling', 'Land', 'Quests', 'Glimmer', 'Saved']) head.append(node('th', '', title));
-      const rows = table.createTBody();
-      for (const one of all) {
-        const row = rows.insertRow();
-        const when = new Date(one.saved).toLocaleString(document.documentElement.lang || undefined, { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-        const cells = [`${one.account}${one.admin ? ' ★' : ''}`, one.name, String(one.level), tr(choices.calling[one.calling]), tr(LANDS[one.zone as ZoneId]?.name ?? one.zone), `${one.done} ✓ · ${one.running} …`, String(one.coins), when];
-        for (const text of cells) row.insertCell().textContent = text;
-      }
-      players.replaceChildren(table);
-    };
+    const { players, list } = playerList();
 
     body.replaceChildren(
       part('Players', row(button('Show everyone', () => void list())), players),

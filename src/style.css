@@ -422,6 +422,10 @@ kbd {
 .gate-sub {margin:0;color:var(--amber);font-size:16px}
 .gate-form {display:grid;width:100%;gap:12px}
 .gate-name {width:100%}
+.gate-naming {display:grid;gap:12px}
+.gate-naming[hidden],#options[hidden],.gate-enter[hidden],.gate-back[hidden] {display:none}
+.roster-draft {border-style:dashed}
+.roster-draft .roster-name {color:var(--ink-soft);font-style:italic}
 #options fieldset {border:none;border-top:1px solid #deb67155;margin:0;padding:8px 0 12px;display:flex;justify-content:center;gap:6px;min-width:0}
 #options legend {padding:0 10px;color:var(--ink-soft);font-size:17px}
 #options button,#view-controls button {
@@ -483,18 +487,22 @@ kbd {
 .quest-gem {
   display: grid;
   place-items: center;
-  width: 1.25rem;
-  height: 1.25rem;
-  margin-top: 0.15rem;
+  width: 1.45rem;
+  height: 1.45rem;
+  margin: 0.2rem 0 0;
   rotate: none;
+  border: 2px solid var(--amber);
   border-radius: 50%;
-  font-size: 0.85rem;
-  font-weight: 600;
-  color: #10201c;
+  background: #9ff7e6;
+  /* The same badge as on the map: a bright disc with the quest's letter, on a dark ring. */
+  box-shadow: 0 0 0 0.28rem rgba(6, 14, 17, 0.88);
+  font-size: 1rem;
+  font-weight: 700;
+  color: #07161a;
 }
 
 .quest-gem::before {
-  content: counter(quest);
+  content: counter(quest, upper-alpha);
 }
 
 .quest {
@@ -628,14 +636,20 @@ button.talk-reward {
 }
 
 /* Minimap, health frames, cast bar. */
+/* The canvas is a little larger than the round map in its middle: the marks of places that are out of view sit
+   outside the rim. The round map itself stays where it was. */
 .minimap {
   position: fixed;
-  top: 1rem;
-  right: 1rem;
-  width: 11.5rem;
-  height: 11.5rem;
-  border-radius: 50%;
-  box-shadow: 0 0 18px rgba(0, 0, 0, 0.5);
+  top: 0;
+  right: 0;
+  width: 13.5rem;
+  height: 13.5rem;
+  filter: drop-shadow(0 0 9px rgba(0, 0, 0, 0.5));
+}
+
+/* The pointer is over a quest's mark on a map. */
+.map-pointing {
+  cursor: help;
 }
 
 /* Whoever is chosen, creature or villager, has a frame beside the player's own: the same card, turned round. */
@@ -839,18 +853,6 @@ button.talk-reward {
   gap: 0.6rem;
 }
 
-.bar-level {
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 2.5rem;
-  height: 2.5rem;
-  border: 1px solid var(--edge);
-  border-radius: 50%;
-  font-size: 1.45rem;
-  font-weight: 600;
-  color: var(--amber);
-}
 
 .bar-skills {
   display: flex;
@@ -1301,7 +1303,8 @@ button.tile:focus-visible {
 
 .bigmap-canvas {
   display: block;
-  width: min(70vh, 44rem, calc(100vw - 4rem));
+  /* As large as the panel may be tall, less its head and padding: the map never needs to scroll. */
+  width: min(calc(100vh - 19rem), 44rem, calc(100vw - 4rem));
   height: auto;
   margin-top: 0.5rem;
   border-radius: 0.6rem;
@@ -1360,17 +1363,36 @@ body {
   -webkit-user-select: none;
 }
 
-.scene-clickable {
+/* The pointer over the world shows what a click would do; `pointsAt` in main.ts names what it is over. */
+[data-over='talk'] {
   cursor: pointer;
 }
 
+/* The golden sign of a quest to take or to hand in, the silver one of a quest still running. */
+[data-over='quest-offer'] {
+  cursor: url('/cursors/quest-offer.svg') 16 16, pointer;
+}
+
+[data-over='quest-ready'] {
+  cursor: url('/cursors/quest-ready.svg') 16 16, pointer;
+}
+
+[data-over='quest-waiting'] {
+  cursor: url('/cursors/quest-waiting.svg') 16 16, pointer;
+}
+
+/* A purse over a merchant. */
+[data-over='trade'] {
+  cursor: url('/cursors/trade.svg') 16 16, pointer;
+}
+
 /* A small gear over a thing that can be worked on: gathered, lit, opened. */
-.scene-work {
+[data-over='work'] {
   cursor: url('/cursors/work.svg') 16 16, pointer;
 }
 
 /* A reaching hand over a fallen creature that still carries something, and over each thing it carries. */
-.scene-take,
+[data-over='take'],
 .panel-loot .tile {
   cursor: url('/cursors/take.svg') 13 6, grab;
 }
@@ -1900,11 +1922,12 @@ body.touch.in-game .touch-jump {
 
 .quest-open {
   display: grid;
-  grid-template-columns: 1.25rem 1fr;
-  column-gap: 0.55rem;
+  /* The badge and the dark ring round it have a column of their own, clear of the text. */
+  grid-template-columns: 1.6rem 1fr;
+  column-gap: 0.75rem;
   align-items: start;
   width: 100%;
-  padding: 0.15rem 0.3rem;
+  padding: 0.25rem 0.3rem 0.25rem 0.4rem;
   border: 1px solid transparent;
   border-radius: 0.5rem;
   background: none;
@@ -1939,11 +1962,99 @@ body.touch.in-game .touch-jump {
   text-align: center;
 }
 
-.front[data-screen='title'] .front-select,
-.front[data-screen='select'] .front-title,
-.front[data-screen='login'] .front-title,
-.front[data-screen='login'] .front-select,
-.front:not([data-screen='login']) .front-login {
+.front:not([data-screen='title']) .front-title,
+.front:not([data-screen='select']) .front-select,
+.front:not([data-screen='login']) .front-login,
+.front:not([data-screen='menu']) .front-menu,
+.front:not([data-screen='admin']) .front-admin {
+  display: none;
+}
+
+/* The main menu: the logo over a column of buttons of one width, as on a game's title screen. */
+.front-menu {
+  display: grid;
+  justify-items: center;
+  gap: 0.75rem;
+  text-align: center;
+}
+
+.front-menu-logo {
+  width: min(40rem, 88vw);
+}
+
+/* The corner's language choice is for the screens before signing in; after that it is in the options. */
+.front:not([data-screen='title']):not([data-screen='login']) .front-language {
+  display: none;
+}
+
+.front-menu-user {
+  margin: 0 0 0.6rem;
+  color: var(--ink-soft);
+  font-size: 1.15rem;
+}
+
+.front-menu-user strong {
+  color: #ffe3a3;
+  font-weight: 600;
+}
+
+.menu-button {
+  width: min(24rem, 84vw);
+  padding: 0.65rem 1.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(12, 22, 26, 0.88);
+  font: inherit;
+  font-size: 1.45rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.menu-button:hover,
+.menu-button:focus-visible {
+  border-color: var(--amber);
+  box-shadow: 0 0 24px rgba(242, 192, 107, 0.45);
+  outline: none;
+}
+
+.menu-button[hidden] {
+  display: none;
+}
+
+.front-admin {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  width: min(64rem, 94vw);
+  max-height: 86vh;
+}
+
+.front-admin-body {
+  display: grid;
+  gap: 0.8rem;
+  justify-items: center;
+  width: 100%;
+  padding: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: rgba(12, 22, 26, 0.9);
+  overflow: auto;
+  scrollbar-color: var(--edge) transparent;
+  scrollbar-width: thin;
+}
+
+.front-admin-body::-webkit-scrollbar {
+  width: 8px;
+  height: 8px;
+}
+
+.front-admin-body::-webkit-scrollbar-thumb {
+  background: var(--edge);
+  border-radius: 4px;
+}
+
+/* Before the game the options are the game's settings panel without what belongs to a running game. */
+.front-options .setting-actions {
   display: none;
 }
 

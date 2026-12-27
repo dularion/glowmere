@@ -1,10 +1,11 @@
 import { WORLD_RADIUS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
 import { LANDS, landChart } from './lands.ts';
 import { tr } from './lang.ts';
+import { hideTip, showTipAt } from './tip.ts';
 import { CAMPS, type Foe } from './combat.ts';
 import type { Target } from './village.ts';
 import { grassTexture, stoneTexture } from './textures.ts';
-import { CAVE, ELDERS, HALLS, POND, WAYS } from './world.ts';
+import { CAVE, ELDERS, HALLS, POND, WAYS, pondRim } from './world.ts';
 
 /**
  * The round minimap and the big map. Both draw the same picture of the Dawnglade; what the player
@@ -18,6 +19,12 @@ const SIGHT = 18;
 /** How many metres the minimap shows to each side, from closest to widest. */
 const SPANS = [18, 32, 56, 95];
 const SPAN_KEY = 'glimmerholt.minimap';
+
+/** A running quest's letter, by its place in the list: A for the first. The map and the quest list use the same. */
+export const questLetter = (n: number): string => String.fromCharCode(64 + ((n - 1) % 26) + 1);
+
+/** The room round the small map, in canvas dots, for marks of what lies out of view. */
+const MINI_MARGIN = 16;
 
 const PLACES: { name: string; x: number; z: number; reach: number }[] = [
   { name: 'The Stone Ring', x: 0, z: 0, reach: 8 },
@@ -44,6 +51,8 @@ export interface MapsHost {
   others(): { x: number; z: number; hue: number; friend: boolean }[];
   /** Where the running quests want the player to go: the quest's number in the list, a spot, and whether it is ready to hand in. */
   objectives(): { n: number; x: number; z: number; ready: boolean }[];
+  /** The card of the quest with this number in the list, shown when its mark on a map is pointed at. */
+  about(n: number): { title: string; lines: string[] } | null;
   toast(text: string): void;
   gain(xp: number): void;
 }
@@ -256,12 +265,33 @@ export function buildMaps(host: MapsHost): Maps {
     disc(0, 0, EXTENT, brushed(pen, grassTile, 14));
     pen.globalCompositeOperation = 'source-over';
 
-    // The pond: a pale shore, deep water, a lighter shallow patch.
-    disc(POND.x, POND.z, POND.r + 1.1, '#7fa08a');
-    const water = pen.createRadialGradient(POND.x - 1.5, POND.z - 1.5, 1, POND.x, POND.z, POND.r);
-    water.addColorStop(0, '#4fa9a6');
-    water.addColorStop(1, '#236f78');
-    disc(POND.x, POND.z, POND.r, water);
+    // The pond is part of the land: an uneven bank of damp earth fading into the grass, dark still water inside
+    // it, without a bright rim. Nothing about it should look like a mark.
+    const bank = (r: number): void => {
+      pen.beginPath();
+      for (let k = 0; k <= 48; k++) {
+        const a = (k / 48) * Math.PI * 2;
+        const out = pondRim(a) + r - POND.r;
+        pen.lineTo(POND.x + Math.sin(a) * out, POND.z + Math.cos(a) * out);
+      }
+      pen.closePath();
+    };
+    const damp = pen.createRadialGradient(POND.x, POND.z, POND.r * 0.8, POND.x, POND.z, POND.r + 4);
+    damp.addColorStop(0, 'rgba(20, 44, 38, 0.85)');
+    damp.addColorStop(1, 'rgba(20, 44, 38, 0)');
+    disc(POND.x, POND.z, POND.r + 5, damp);
+    const water = pen.createRadialGradient(POND.x - 1.5, POND.z - 1.5, 1, POND.x, POND.z, POND.r + 1);
+    water.addColorStop(0, '#2c6a6e');
+    water.addColorStop(0.7, '#1f5158');
+    water.addColorStop(1, '#183f44');
+    bank(POND.r);
+    pen.fillStyle = water;
+    pen.fill();
+    pen.globalCompositeOperation = 'multiply';
+    bank(POND.r);
+    pen.fillStyle = brushed(pen, grassTile, 22);
+    pen.fill();
+    pen.globalCompositeOperation = 'source-over';
 
     // Cobbled ways: a dark edge under a pale middle.
     pen.lineCap = 'round';
@@ -303,16 +333,19 @@ export function buildMaps(host: MapsHost): Maps {
 
     // No trees on the map: it shows the land, the ways, the water and the halls, and what a quest points at.
 
-    // The halls from above: stone terrace, gold eave, scaled teal roof, the gem on the spire.
+    // The halls from above, quiet like the standing stones: a shadow, a stone terrace under the stone texture and
+    // a dark slate roof. No bright ring and no glowing teal, which read as marks.
     for (const hall of HALLS) {
-      disc(hall.x + 0.6, hall.z + 0.8, hall.r * 1.75, 'rgba(8, 24, 20, 0.45)');
-      disc(hall.x, hall.z, hall.r * 1.75, '#a9aeb0');
-      disc(hall.x, hall.z, hall.r * 1.3, '#8f7c52');
-      const roof = pen.createRadialGradient(hall.x - hall.r * 0.3, hall.z - hall.r * 0.3, 0.2, hall.x, hall.z, hall.r * 1.15);
-      roof.addColorStop(0, '#4f9a92');
-      roof.addColorStop(1, '#2a6a68');
-      disc(hall.x, hall.z, hall.r * 1.15, roof);
+      disc(hall.x + 0.6, hall.z + 0.8, hall.r * 1.6, 'rgba(8, 24, 20, 0.45)');
+      disc(hall.x, hall.z, hall.r * 1.6, '#7d7868');
+      const roof = pen.createRadialGradient(hall.x - hall.r * 0.3, hall.z - hall.r * 0.3, 0.2, hall.x, hall.z, hall.r * 1.2);
+      roof.addColorStop(0, '#4b5d5f');
+      roof.addColorStop(1, '#2b393c');
+      disc(hall.x, hall.z, hall.r * 1.2, roof);
     }
+    pen.globalCompositeOperation = 'multiply';
+    for (const hall of HALLS) disc(hall.x, hall.z, hall.r * 1.6, brushed(pen, stoneTile, 9));
+    pen.globalCompositeOperation = 'source-over';
 
     pen.imageSmoothingEnabled = true;
     pen.imageSmoothingQuality = 'high';
@@ -320,6 +353,52 @@ export function buildMaps(host: MapsHost): Maps {
   }
 
   /** `reach` is how far the map shows around the player; what lies further is marked at the rim, in its direction. */
+  /** Where the running quests send the player, as far as it may be shown. */
+  function inSight(): ReturnType<MapsHost['objectives']> {
+    const here = host.zone();
+    const warren = LANDS[here].warren;
+    // Inside the cave a badge only shows in a chamber the player has found: the rest has to be explored.
+    return host.objectives().filter((goal) => !warren || roomsOf(here).has(warren.roomAt(goal.x, goal.z)?.id ?? warren.rooms[0].id));
+  }
+
+  /** Where the quest marks are on a map's canvas, in its own dots: the small map's or the big one's. */
+  function spots(small: boolean): { n: number; x: number; y: number; r: number }[] {
+    if (small) {
+      const size = mini.width - 2 * MINI_MARGIN;
+      const scale = size / (SPANS[span] * 2);
+      const reach = SPANS[span] * 0.875;
+      const mid = MINI_MARGIN + size / 2;
+      return inSight().map((goal) => {
+        const [dx, dz] = [goal.x - host.me.x, goal.z - host.me.z];
+        const away = Math.hypot(dx, dz);
+        if (away <= reach) return { n: goal.n, x: mid + dx * scale, y: mid + dz * scale, r: 15 };
+        return { n: goal.n, x: mid + (dx / away) * (size / 2 - 3), y: mid + (dz / away) * (size / 2 - 3), r: 9.5 };
+      });
+    }
+    const zone = host.zone();
+    const disc = zoneDisc(zone);
+    const inside = zone !== 'glade';
+    const scale = big.width / ((inside ? (LANDS[zone].warren?.r ?? disc.r) + 8 : EXTENT) * 2);
+    return inSight().map((goal) => ({ n: goal.n, x: big.width / 2 + (goal.x - (inside ? disc.x : 0)) * scale, y: big.height / 2 + (goal.z - (inside ? disc.z : 0)) * scale, r: 15 }));
+  }
+  // Pointing at a quest's mark, on either map, shows the quest's card.
+  for (const [canvas, small] of [[mini, true], [big, false]] as const) {
+    canvas.addEventListener('pointermove', (event) => {
+      const box = canvas.getBoundingClientRect();
+      const k = canvas.width / box.width;
+      const [x, y] = [(event.clientX - box.left) * k, (event.clientY - box.top) * k];
+      const hit = spots(small).find((spot) => Math.hypot(spot.x - x, spot.y - y) <= spot.r + 2);
+      const card = hit ? host.about(hit.n) : null;
+      canvas.classList.toggle('map-pointing', !!card);
+      if (!hit || !card) return hideTip();
+      showTipAt(new DOMRect(box.left + (hit.x - hit.r) / k, box.top + (hit.y - hit.r) / k, (2 * hit.r) / k, (2 * hit.r) / k), card.title, card.lines);
+    });
+    canvas.addEventListener('pointerleave', () => {
+      canvas.classList.remove('map-pointing');
+      hideTip();
+    });
+  }
+
   function marks(pen: CanvasRenderingContext2D, unit: number, withFoes: boolean, reach: number): void {
     const dot = (x: number, z: number, r: number, fill: string): void => {
       pen.beginPath();
@@ -374,19 +453,14 @@ export function buildMaps(host: MapsHost): Maps {
       dot(ox, oz, unit * 7.6, '#ffffff');
       dot(ox, oz, unit * 5.4, `hsl(${other.hue} 90% 60%)`);
     }
-    // Where to go for each running quest: a round badge with the quest's number from the list.
-    for (const goal of host.objectives()) {
-      // Inside the cave a badge only shows in a chamber the player has found: the rest has to be explored.
-      const warren = LANDS[here].warren;
-      if (warren && !roomsOf(here).has(warren.roomAt(goal.x, goal.z)?.id ?? warren.rooms[0].id)) continue;
-      let gx = goal.x;
-      let gz = goal.z;
-      const away = Math.hypot(gx - x, gz - z);
-      if (away > reach) {
-        gx = x + ((gx - x) / away) * reach;
-        gz = z + ((gz - z) / away) * reach;
-      }
-      // A quest that is ready to hand in shows as the golden `!`, also at the map's edge while its taker is far away.
+    // Where to go for each running quest: a round badge with the quest's letter from the list, on a dark disc so
+    // it stands out from the land under it.
+    for (const goal of inSight()) {
+      const gx = goal.x;
+      const gz = goal.z;
+      // What lies beyond the small map's rim is not drawn on it: it gets a small mark outside the rim (`beyond`).
+      if (Math.hypot(gx - x, gz - z) > reach) continue;
+      // A quest that is ready to hand in shows as the golden `!`.
       if (goal.ready) {
         sign(gx, gz, '!', false);
         continue;
@@ -395,31 +469,36 @@ export function buildMaps(host: MapsHost): Maps {
       pen.translate(gx, gz);
       pen.scale(unit, unit);
       pen.beginPath();
-      pen.arc(0, 0, 9, 0, Math.PI * 2);
-      pen.fillStyle = '#7ff0dc';
-      pen.strokeStyle = '#0c1a1e';
-      pen.lineWidth = 2;
+      pen.arc(0, 0, 15, 0, Math.PI * 2);
+      pen.fillStyle = 'rgba(6, 14, 17, 0.88)';
+      pen.fill();
+      pen.beginPath();
+      pen.arc(0, 0, 10.5, 0, Math.PI * 2);
+      pen.fillStyle = '#9ff7e6';
+      pen.strokeStyle = '#f2c06b';
+      pen.lineWidth = 2.6;
       pen.fill();
       pen.stroke();
-      pen.font = "700 13px 'Cormorant Garamond', Georgia, serif";
+      pen.font = "700 16px 'Cormorant Garamond', Georgia, serif";
       pen.textAlign = 'center';
       pen.textBaseline = 'middle';
-      pen.fillStyle = '#10201c';
-      pen.fillText(String(goal.n), 0, 1);
+      pen.fillStyle = '#07161a';
+      pen.fillText(questLetter(goal.n), 0, 1);
       pen.restore();
     }
     pen.save();
     pen.translate(x, z);
     pen.rotate(-ry + Math.PI);
     pen.beginPath();
-    pen.moveTo(0, -unit * 9);
-    pen.lineTo(unit * 6, unit * 6.5);
-    pen.lineTo(0, unit * 3);
-    pen.lineTo(-unit * 6, unit * 6.5);
+    // The player's own arrow: golden and larger than everything else that is marked, so it is found at a glance.
+    pen.moveTo(0, -unit * 14);
+    pen.lineTo(unit * 9.5, unit * 10);
+    pen.lineTo(0, unit * 4.5);
+    pen.lineTo(-unit * 9.5, unit * 10);
     pen.closePath();
-    pen.fillStyle = '#ffffff';
-    pen.strokeStyle = '#0c1a1e';
-    pen.lineWidth = unit * 1.6;
+    pen.fillStyle = '#ffd23a';
+    pen.strokeStyle = '#2a1a00';
+    pen.lineWidth = unit * 2.4;
     pen.lineJoin = 'round';
     pen.fill();
     pen.stroke();
@@ -443,10 +522,13 @@ export function buildMaps(host: MapsHost): Maps {
   function drawMini(): void {
     const pen = mini.getContext('2d');
     if (!pen) return;
-    const size = mini.width;
+    // The round map sits in the middle of its canvas, with a margin round it for what lies out of view.
+    const size = mini.width - 2 * MINI_MARGIN;
     const scale = size / (SPANS[span] * 2);
+    const reach = SPANS[span] * 0.875;
     pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.clearRect(0, 0, size, size);
+    pen.clearRect(0, 0, mini.width, mini.height);
+    pen.translate(MINI_MARGIN, MINI_MARGIN);
     pen.save();
     pen.beginPath();
     pen.arc(size / 2, size / 2, size / 2 - 2, 0, Math.PI * 2);
@@ -457,7 +539,7 @@ export function buildMaps(host: MapsHost): Maps {
     pen.scale(scale, scale);
     pen.translate(-host.me.x, -host.me.z);
     landOf(pen, host.zone());
-    marks(pen, 1 / scale, true, SPANS[span] * 0.875);
+    marks(pen, 1 / scale, true, reach);
     pen.restore();
     // A soft shade towards the rim, then the frame: dark ring, gold ring, a small N at the top.
     const shade = pen.createRadialGradient(size / 2, size / 2, size * 0.3, size / 2, size / 2, size / 2);
@@ -482,6 +564,31 @@ export function buildMaps(host: MapsHost): Maps {
     pen.strokeText('N', size / 2, 15);
     pen.fillStyle = '#ffe3a3';
     pen.fillText('N', size / 2, 15);
+    // What a quest wants that is not in view yet: a smaller mark across the rim, in its direction. It moves
+    // onto the map once the place comes into view.
+    for (const goal of inSight()) {
+      const away = Math.hypot(goal.x - host.me.x, goal.z - host.me.z);
+      if (away <= reach) continue;
+      // The mark sits on the gold rim, half on the map and half outside it.
+      const out = size / 2 - 3;
+      pen.save();
+      pen.translate(size / 2 + ((goal.x - host.me.x) / away) * out, size / 2 + ((goal.z - host.me.z) / away) * out);
+      pen.beginPath();
+      pen.arc(0, 0, 9.5, 0, Math.PI * 2);
+      pen.fillStyle = 'rgba(6, 14, 17, 0.9)';
+      pen.fill();
+      pen.beginPath();
+      pen.arc(0, 0, 6.8, 0, Math.PI * 2);
+      pen.fillStyle = goal.ready ? '#ffd23a' : '#9ff7e6';
+      pen.strokeStyle = '#f2c06b';
+      pen.lineWidth = 1.6;
+      pen.fill();
+      pen.stroke();
+      pen.font = "700 11px 'Cormorant Garamond', Georgia, serif";
+      pen.fillStyle = '#07161a';
+      pen.fillText(goal.ready ? '!' : questLetter(goal.n), 0, 0.5);
+      pen.restore();
+    }
   }
 
   /** Writes an area's name into its map like on an old chart: spaced, slanted, in faded ink. */

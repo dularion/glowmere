@@ -160,9 +160,12 @@ export class GladeAudio {
     this.clip('quest-step', 0.7);
   }
 
-  /** Everything a quest asked for is done out in the field; now it only has to be handed in. */
+  /**
+   * Everything a quest asked for is done out in the field; now it only has to be handed in. A short swell of a
+   * cymbal over the music, which plays on.
+   */
   questReady(): void {
-    this.tune('quest-ready', 0.75);
+    this.clip('quest-ready', 0.75);
   }
 
   /** Glimmer coming in: picked up, paid out or earned by selling. */
@@ -190,9 +193,9 @@ export class GladeAudio {
     this.clip('whack', share);
   }
 
-  /** The player's own voice when a bite lands: one grunt for a man, one of five pain noises for a woman. */
+  /** The player's own voice when a bite lands: one grunt for a man, one of six pain noises for a woman. */
   hurt(male: boolean): void {
-    this.clip(male ? 'hurt' : `hurt-f-${1 + Math.floor(Math.random() * 5)}`, 0.8);
+    this.clip(male ? 'hurt' : `hurt-f-${1 + Math.floor(Math.random() * 6)}`, 0.8);
   }
 
   /** A burst of fire, for the flare. */
@@ -213,6 +216,23 @@ export class GladeAudio {
   /** The rustle of a backpack: long when a bag is opened, short when something is put on or taken off. */
   bag(what: 'open' | 'equip'): void {
     this.clip(`bag-${what}`);
+  }
+
+  /** The rustle of hands busy with something on the ground, for as long as the work lasts (public/audio/rustle.mp3). */
+  private rustling: HTMLAudioElement | null = null;
+
+  rustle(on: boolean): void {
+    if (!on) {
+      this.rustling?.pause();
+      this.rustling = null;
+      return;
+    }
+    if (!this.ctx || this.rustling) return;
+    const clip = new Audio(`${import.meta.env.BASE_URL}audio/rustle.mp3`);
+    clip.loop = true;
+    clip.volume = this.effectsLevel * 0.6;
+    void clip.play();
+    this.rustling = clip;
   }
 
   /** A long tune for a big moment. Only one plays at a time; the next one cuts the last one short. */
@@ -238,20 +258,25 @@ export class GladeAudio {
     this.tune('quest-won', 0.7);
   }
 
-  /** A new level: the orchestral win. */
+  /** A new level: the last, held note of the orchestral win (level-up.mp3 is the whole of it, with its build-up). */
   levelUp(): void {
-    this.tune('level-up', 0.75);
+    this.tune('level-up-end', 0.75);
   }
 
   /**
-   * The short "hup" of someone jumping, made in the browser: a breath of noise, then a buzzing tone that
-   * rises through two mouth-shaped filters. Higher for a woman, lower for a man.
+   * The short "hup" of someone jumping. A man's is made in the browser: a breath of noise, then a buzzing tone
+   * that rises through two mouth-shaped filters.
    */
   jump(male: boolean): void {
     const ctx = this.ctx;
     if (!ctx || !this.master) return;
+    // A woman's jump is a recorded breath (public/audio/jump-f.mp3); a man's is still made here.
+    if (!male) {
+      this.clip('jump-f', 0.6);
+      return;
+    }
     const now = ctx.currentTime;
-    const pitch = male ? 138 : 262;
+    const pitch = 138;
     const out = ctx.createGain();
     out.gain.setValueAtTime(0, now);
     out.gain.linearRampToValueAtTime(0.55, now + 0.035);

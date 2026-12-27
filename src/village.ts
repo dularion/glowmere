@@ -7,7 +7,7 @@ import { tr } from './lang.ts';
 import { zoneAt, zoneDisc } from '../shared/protocol.ts';
 import { CHESTS_BEYOND, FOLK, THINGS, type Shape } from './story.ts';
 import { NODES, type Node } from './trades.ts';
-import { BEACON_SPOTS, CHESTS, CRATE_SPOTS, DARK_LAMP_SPOTS, EGG_SPOTS, GLOWCAP_SPOTS, KEEPER_SPOT, LADLE_SPOT, OBSTACLES, POND, SHARD_SPOTS, darkLamp, groundHeight } from './world.ts';
+import { BEACON_SPOTS, CHESTS, CRATE_SPOTS, DARK_LAMP_SPOTS, EGG_SPOTS, GLOWCAP_SPOTS, KEEPER_SPOT, LADLE_SPOT, OBSTACLES, POND, SHARD_SPOTS, pondRim, darkLamp, groundHeight } from './world.ts';
 
 /** Something in the village the player can walk up to and use. */
 /** The bag picture in a golden ring: the sign of a merchant. */
@@ -240,7 +240,7 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   for (let i = 0; i < 9; i++) {
     const a = i * 0.7 + 0.85;
     // Some stand at the water, some a little way off in the grass.
-    const out = POND.r + 1.6 + (i % 3) * 2.4;
+    const out = pondRim(a) + 1.6 + (i % 3) * 2.4;
     const bell = new THREE.Group();
     const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.7, 4), stem);
     stalk.position.y = 0.35;
