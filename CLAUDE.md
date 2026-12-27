@@ -68,10 +68,12 @@ tested in the browser yet.
   (`accounts.admin`, given with `bun run admin <user>`, or `GAME_DB=data/glowmere-5198.sqlite bun run admin <user>`
   for the dev copy, or by naming accounts in `GAME_ADMINS`). Its tools change the character saved on the device;
   its list of all players comes from the server (`keep` op `overview`), which checks the rights itself.
-- **Hair is one surface per style** (`src/hair.ts`): `locksOf(style)` lists the locks as rings, `shapeOf` melts
-  them and the skull cap into one distance field and meshes it once per style (cached). The texture's v runs 0 to
-  0.25 over the cap and 0.25 to 1 along a lock; the shader cuts ragged ends from that and bends everything behind
-  the head by the angle the figure puts on the returned `tail` group. Only the beard is still a separate sheet.
+- **Hair is low-poly and laid on the skull** (`src/hair.ts`): `STYLES` lists each style as a hairline (`SWEPT` or
+  `PARTED`), an optional `fall` (hanging hair) and optional `strands` (tubes for knots, tails, plaits). `shapeOf`
+  builds one grid of 28 columns on the head's own rings (`CROWN` in `src/portrait.ts`); every column ends on the
+  hairline or runs on down as hanging hair with broad points. 700 to 1,400 triangles a style: keep it that way, many
+  figures share a screen. Movement is a vertex attribute `sway` and one `drift` uniform (back when running via
+  `stream()`, up when falling, found from the head's own movement).
 - **Lazy building**: the lands beyond the glade (`whenEntered` / `raise` in `src/lands.ts`, called from
   `world.enter`), their villagers (`settle` in `src/village.ts`) and hand poses are built on first use, because
   building everything at load froze slow computers. Building a figure is the costly part (`sculpt`, `bodyMap`,

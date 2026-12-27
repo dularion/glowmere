@@ -54,6 +54,13 @@ export function facePixels(look:Look){
   return data;
 }
 
+/**
+ * The top of the head from the temples up, the same for everyone: height, half width, how far the front and the
+ * back stand out, and the height again for the sides. The hair is laid on this.
+ */
+export const CROWN=[[-.034,.13,.132,-.13,-.034],[.02,.135,.133,-.134,.02],
+  [.083,.129,.128,-.128,.083],[.14,.085,.084,-.086,.14],[.164,0,0,0,.164]];
+
 // Loft the neck, underjaw and face directly onto the torso's open neck loop.
 // The front drops into the chin while the sides sweep up below the ears.
 export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.Object3D){
@@ -78,8 +85,7 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
     [-.111,male?.121:.102,.129,-.113,-.094],
     [-.094,male?.12:.109,.13,-.116,-.081],
     [-.065,male?.123:.119,.131,-.122,-.06],
-    [-.034,.13,.132,-.13,-.034],[.02,.135,.133,-.134,.02],
-    [.083,.129,.128,-.128,.083],[.14,.085,.084,-.086,.14],[.164,0,0,0,.164],
+    ...CROWN,
   ];
   const control=rows[0].map((_,k)=>new T.CatmullRomCurve3(
     rows.map((row,i)=>new T.Vector3(row[k],i,0)),false,'catmullrom'));

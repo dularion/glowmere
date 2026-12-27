@@ -1,6 +1,6 @@
 import * as T from 'three';
-import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js';
 import {choices,type Look} from '../shared/protocol.ts';
+import {CROWN} from './portrait.ts';
 
 const tau=Math.PI*2;
 const smooth=T.MathUtils.smoothstep;
@@ -15,7 +15,7 @@ function fibres(){
     const sweep=Math.sin(12*a+.8*Math.cos(4*a+v*5));
     const strands=.066*Math.sin(71*a+v*4)+.053*Math.cos(167*a-v*8)+.041*Math.cos(222*a+v*7);
     const sheen=Math.exp(-(((v-.32-.06*Math.sin(3*a))/.105)**2));
-    const shade=(.71+.1*sweep+.064*Math.sin(27*a)+strands+.17*sheen)
+    const shade=(.66+.17*sweep+.09*Math.sin(27*a)+1.3*strands+.3*sheen)
       *(.78+.22*smooth(v,0,.19)-.18*smooth(v,.68,1));
     const k=(j*w+i)*4;
     data.fill(Math.min(255,255*shade),k,k+3);data[k+3]=255;
@@ -24,198 +24,151 @@ function fibres(){
 }
 const grain=fibres();
 
-// One ring of a lock: where its middle is, how wide and how deep it is there, and how far it is turned.
-type Row=[number,number,number,number,number,number?];
+const lerp=T.MathUtils.lerp;
 type Surface=(u:number,t:number)=>T.Vector3;
+// One ring of a strand: where its middle is, how wide and how deep it is there, and how far it is turned.
+type Row=[number,number,number,number,number,number?];
 
-/** Every lock of a hairstyle, each as rings from its root to its end, in the head's own space. */
-function locksOf(style:number):Row[][]{
-  const locks:Row[][]=[];
-  // Mane and war braids hang loose like the riverfall; the others are swept up or back.
-  const loose=style===0||style===3||style===6||style===7;
-  if(loose){
-    const long=style===0||style===6;
-    // A mane is fuller across the back.
-    const full=style===6?1.18:1;
-    locks.push([[0,.158,-.042,.059,.024],[0,.1,-.098,.141,.06],
-      [0,-.016,-.109,.162*full,.065],[0,-.124,-.124,.172*full,.074*full],
-      [0,long?-.35:-.201,long?-.21:-.16,.19*full,.052*full],
-      [0,long?-.643:-.25,long?-.231:-.17,.202*full,.04],
-      [0,long?-.96:-.306,long?-.181:-.161,.126,.012]]);
-  }
-  for(const s of [-1,1]){
-    if(loose||style===2){
-      const end=style===0?-.371:style===3||style===7?-.236:style===6?-.2:s<0?-.127:-.176;
-      const curl=style===0?.178:style===3||style===7?.118:style===6?.05:.071;
-      locks.push([[s*.008,.166,.026,.05,.013,s*1.39],
-        [s*.071,.156,.062,.07,.026,s*1.06],
-        [s*.135,.103,.057,.086,.029,s*1.22],
-        [s*.152,.02,.046,.078,.026,s*1.34],
-        [s*.151,end*.36,.05,.067,.028,s*1.35],
-        [s*.148,end*.75,curl*.69,.059,.022,s*1.22],
-        [s*.103,end,curl,.028,.008,s*.82]]);
-    }else{
-      locks.push([[s*.111,.101,.063,.017,.01,s],
-        [s*.136,.049,.051,.039,.014,s*1.2],[s*.14,-.014,.042,.026,.01,s*1.31],
-        [s*.121,-.081,.054,.008,.006,s*1.2]]);
-    }
-    // Two bound braids hang down in front of the shoulders.
-    if(style===7)locks.push([[s*.118,.06,.04,.026,.02],[s*.146,-.04,.07,.03,.026],
-      [s*.15,-.17,.1,.028,.026],[s*.148,-.3,.115,.026,.024],
-      [s*.146,-.42,.118,.022,.02],[s*.146,-.5,.115,.01,.008]]);
-    // Under the knot, a thick plait hangs in front of each shoulder: it swells and narrows turn by turn, is
-    // bound with a ring near its end and opens into a tuft below it.
-    if(style===9)locks.push([[s*.112,.05,.04,.024,.02],[s*.142,-.02,.07,.042,.036],[s*.15,-.07,.088,.032,.028],
-      [s*.154,-.12,.098,.045,.038],[s*.156,-.17,.106,.032,.028],[s*.156,-.22,.112,.045,.038],
-      [s*.156,-.27,.116,.032,.028],[s*.156,-.32,.119,.043,.037],[s*.156,-.365,.121,.026,.023],
-      [s*.156,-.415,.122,.048,.04],[s*.156,-.475,.122,.038,.032],[s*.156,-.545,.12,.01,.008]]);
-    // A wing of hair sweeps up and back from each temple.
-    if(style===10)locks.push([[s*.1,.12,.075,.05,.03,s*.7],[s*.155,.165,.02,.062,.036,s*1],
-      [s*.185,.175,-.055,.056,.03,s*1.2],[s*.2,.155,-.135,.014,.01,s*1.3]]);
-    if(style===4)locks.push([[s*.087,.054,-.111,.036,.019],[s*.139,.053,-.165,.056,.055],
-      [s*.194,-.062,-.197,.072,.062],[s*.205,-.29,-.231,.059,.047],
-      [s*.232,-.57,-.211,.035,.01]]);
-  }
-  if(style===1||style===8||style===9){
-    locks.push([[0,.277,-.089,.02,.02],[0,.259,-.096,.07,.061],
-      [0,.205,-.103,.091,.084],[0,.147,-.103,.073,.065],[0,.112,-.096,.022,.021]]);
-  }else if(style===5){
-    locks.push([[0,.119,-.108,.04,.027],[0,.153,-.18,.082,.062],
-      [0,.054,-.23,.094,.063],[0,-.207,-.265,.088,.046],
-      [0,-.431,-.294,.076,.034],[0,-.656,-.264,.045,.01]]);
-  }
-  if(style===10){
-    // Short hair brushed up and back in tufts that end in points, the middle ones highest, and cropped at the nape.
-    for(const [x,high] of [[-.085,0],[-.045,.02],[0,.035],[.045,.02],[.085,0]]){
-      locks.push([[x,.165,.09,.034,.022],[x*1.2,.235+high,.03,.046,.03],
-        [x*1.4,.262+high,-.05,.038,.026],[x*1.55,.235+high,-.15,.01,.008]]);
-    }
-    locks.push([[0,.1,-.14,.125,.04],[0,.0,-.162,.12,.04],[0,-.085,-.152,.07,.012]]);
-  }
-  // Under the knot the rest hangs down the back to the shoulders.
-  if(style===8)locks.push([[0,.02,-.135,.11,.045],[0,-.09,-.15,.135,.05],
-    [0,-.23,-.165,.13,.04],[0,-.36,-.16,.08,.012]]);
-  return locks;
+// The skull under the hair, read off the head's own rings: for each height its half width, its middle from front
+// to back and its half depth there.
+const skullCurves=[0,1,2,3].map(k=>new T.CatmullRomCurve3(CROWN.map((row,i)=>new T.Vector3(row[k],i,0)),false,'catmullrom'));
+const SKULL=Array.from({length:81},(_,i)=>skullCurves.map(c=>c.getPoint(i/80).x));
+const TOP=CROWN[CROWN.length-1][0], EAR=CROWN[0][0];
+function skullAt(y:number){
+  let i=1;
+  while(i<SKULL.length-1&&SKULL[i][0]<y)i++;
+  const a=SKULL[i-1],b=SKULL[i],t=Math.min(Math.max((y-a[0])/(b[0]-a[0]),0),1);
+  const at=(k:number)=>a[k]+(b[k]-a[k])*t;
+  return {wide:at(1),middle:(at(2)+at(3))/2,deep:(at(2)-at(3))/2};
 }
 
-/** Where the long hair at the back swings from, and the hair's surface for each style, made once. */
-const PIVOT:[number,number,number]=[0,.077,-.126];
-/** How far the fringe hangs below the hairline. */
-const FRINGE=.04;
+// A hairline: how high the hair begins, by how far round the head from straight ahead (0) to the nape (pi).
+type Line=[number,number][];
+const heightOn=(line:Line,turn:number)=>{
+  let i=1;
+  while(i<line.length-1&&line[i][0]<turn)i++;
+  const [a,b]=[line[i-1],line[i]];
+  return lerp(a[1],b[1],smooth(turn,a[0],b[0]));
+};
+// Brushed back from the forehead, round the ear, down to the nape.
+const SWEPT:Line=[[0,.104],[.5,.108],[.9,.082],[1.15,.02],[1.32,-.03],[1.5,.012],[1.9,-.01],[2.3,-.1],[Math.PI,-.122]];
+// Parted in the middle: highest at the parting, coming down over the temples.
+const PARTED:Line=[[0,.127],[.2,.119],[.5,.094],[.8,.06],[1,.03],[1.3,-.03],[1.5,.012],[1.9,-.01],[2.3,-.1],[Math.PI,-.122]];
+
+// Hair that hangs: from which turn of the head on, how long at the sides and at the back, how far it spreads, and
+// how deep the points at its ends are cut.
+type Fall={from:number;side:number;back:number;flare:number;points:number};
+// A strand of its own (a knot, a tail, a plait) as rings of [x, y, z, radius], and how much its two ends move.
+type Strand={path:number[][];sway:[number,number]};
+type Style={line:Line;lift:number;fall?:Fall;strands?:Strand[]};
+
+const plait=(s:number,path:number[][]):Strand=>({path:path.map(([x,y,z,r])=>[s*x,y,z,r]),sway:[0,1]});
+const bun:Strand={path:[[0,.165,-.055,.028],[0,.21,-.08,.06],[0,.258,-.09,.056],[0,.296,-.088,.018]],sway:[0,0]};
+// A plait swells and narrows turn by turn.
+const turns=(x:number,z:number,from:number,to:number,thick:number)=>
+  Array.from({length:9},(_,i)=>[x+.012*Math.min(i,3),lerp(from,to,i/8),z+.01*Math.min(i,4),i===8?.008:thick*(i%2?1:.72)]);
+const STYLES:Style[]=[
+  // Riverfall: long and straight, parted, strands framing the face.
+  {line:PARTED,lift:.011,fall:{from:.8,side:.34,back:.62,flare:.28,points:.07}},
+  // High knot.
+  {line:SWEPT,lift:.009,strands:[bun]},
+  // Windswept: short and tousled.
+  {line:PARTED,lift:.02,fall:{from:.9,side:.09,back:.13,flare:.55,points:.085}},
+  // Bob.
+  {line:PARTED,lift:.012,fall:{from:.75,side:.16,back:.19,flare:.24,points:.03}},
+  // Twins: two plaits down the back.
+  {line:SWEPT,lift:.009,strands:[-1,1].map(s=>plait(s,[[.1,-.01,-.1,.03],[.15,-.12,-.15,.04],[.18,-.3,-.19,.04],[.195,-.48,-.2,.032],[.2,-.6,-.19,.006]]))},
+  // Ponytail.
+  {line:SWEPT,lift:.009,strands:[{path:[[0,.138,-.1,.028],[0,.15,-.15,.046],[0,.085,-.192,.052],[0,-.15,-.215,.048],[0,-.42,-.23,.034],[0,-.64,-.22,.006]],sway:[0,1]}]},
+  // Mane: long and full.
+  {line:PARTED,lift:.017,fall:{from:.8,side:.3,back:.8,flare:.46,points:.1}},
+  // War braids: shoulder length, a bound plait in front of each shoulder.
+  {line:PARTED,lift:.012,fall:{from:.9,side:.19,back:.3,flare:.3,points:.05},
+    strands:[-1,1].map(s=>plait(s,[[.122,.01,.055,.02],[.146,-.1,.085,.026],[.15,-.26,.11,.026],[.148,-.42,.118,.022],[.146,-.5,.115,.006]]))},
+  // Topknot with the rest left long down the back.
+  {line:SWEPT,lift:.009,fall:{from:2,side:.2,back:.36,flare:.3,points:.06},strands:[bun]},
+  // Knot and braids.
+  {line:SWEPT,lift:.009,strands:[bun,...[-1,1].map(s=>plait(s,turns(.12,.05,.03,-.545,.04)))]},
+  // Swept crest: short, brushed up and back in tufts that end in points, the middle ones highest.
+  {line:SWEPT,lift:.01,strands:[[-.075,0],[-.038,.018],[0,.03],[.038,.018],[.075,0]].map(([x,high])=>
+    ({path:[[x,.14,.075,.03],[x*1.15,.2+high,.02,.034],[x*1.3,.225+high,-.06,.024],[x*1.45,.205+high,-.15,.004]],sway:[0,.25] as [number,number]}))},
+];
+
+// How deep each point at the end of hanging hair is cut: the same row of points on every head.
+const CUT=[.2,1,.45,.85,.1,.7,.3,.95,.5,.15,.8,.35,1,.6];
 const shapes=new Map<number,T.BufferGeometry>();
 
 /**
- * A hairstyle as one surface. The cap on the skull and every lock are rounded shapes that melt into each other
- * where they meet, the way the body's limbs do, so there is no seam where a lock leaves the head: the whole
- * head of hair is a single skin, not strips laid on top of one another.
+ * A hairstyle with few faces, the way it is done where many figures share a screen. The hair on the head is a thin
+ * shell laid on the skull itself, each column of it ending exactly on the hairline, so that line is smooth. Where
+ * hair hangs, the same columns simply run on downwards and end in broad points. Knots, tails and plaits are plain
+ * tubes. Every corner knows how freely it moves (`sway`), and the strands themselves are painted.
  */
 function shapeOf(style:number){
   const made=shapes.get(style);
   if(made)return made;
-  const loose=style===0||style===3||style===6||style===7;
-  // Each lock becomes a row of short pieces along a smooth line through its rings.
-  const locks=locksOf(style).map((rows,phase)=>{
-    const curves=[0,1,2,3,4,5].map(k=>new T.CatmullRomCurve3(rows.map((row,i)=>new T.Vector3(row[k]??0,i,0)),false,'catmullrom'));
-    const steps=4*(rows.length-1);
-    const rings=Array.from({length:steps+1},(_,i)=>curves.map(c=>c.getPoint(i/steps).x));
-    const reach=Math.max(...rings.map(r=>Math.max(r[3],r[4])))+.03;
-    const low=[0,1,2].map(k=>Math.min(...rings.map(r=>r[k]))-reach), high=[0,1,2].map(k=>Math.max(...rings.map(r=>r[k]))+reach);
-    return {rings,low,high,phase};
+  const {line,lift,fall,strands=[]}=STYLES[style]??STYLES[0];
+  const xyz:number[]=[], uv:number[]=[], sway:number[]=[], index:number[]=[];
+  const grid=(across:number,down:number,at:(i:number,j:number)=>[number,number,number,number,number,number])=>{
+    const first=xyz.length/3;
+    for(let j=0;j<=down;j++)for(let i=0;i<=across;i++){
+      const [x,y,z,u,v,free]=at(i,j);
+      xyz.push(x,y,z);uv.push(u,v);sway.push(free);
+      const b=first+j*(across+1)+i;
+      if(j<down&&i<across)index.push(b,b+across+1,b+1,b+1,b+across+1,b+across+2);
+    }
+  };
+  const ring=skullAt(EAR);
+  // The shell and what hangs from it. Half of the rows lie on the skull, the other half hang.
+  const columns=28, rows=13, onSkull=7;
+  grid(columns,rows,(i,j)=>{
+    const a=tau*i/columns-Math.PI, turn=Math.abs(a), side=Math.sin(a), front=Math.cos(a);
+    const hangs=fall?smooth(turn,fall.from-.15,fall.from+.15):0;
+    const length=fall?lerp(fall.side,fall.back,smooth(turn,1.5,2.4))+fall.points*CUT[i%CUT.length]*(j===rows?1:0):0;
+    const end=lerp(heightOn(line,turn),-length,hangs);
+    const turnAt=Math.max(end,EAR);
+    const crown=TOP+.5*lift;
+    const y=j<=onSkull?crown-(crown-turnAt)*(1-Math.cos(j/onSkull*Math.PI/2)):lerp(turnAt,end,(j-onSkull)/(rows-onSkull));
+    const u=i/columns*4, v=j/rows;
+    if(y>=EAR){
+      // On the skull: a little way off it, drawn in to a single point over the crown.
+      // It is rounded over the crown, where it stands a little higher so the skin never shows between the rows.
+      const {wide,middle,deep}=skullAt(Math.min(y,TOP-.004));
+      const close=y>TOP?Math.sqrt(Math.max(0,1-((y-TOP)/(.5*lift))**2)):1, off=lift+.006*smooth(y,.09,TOP);
+      return [(wide+off)*close*side,y+.004*smooth(y,.09,TOP),middle+(deep+off)*close*front,u,v,0];
+    }
+    // Below the ears: hair that hangs spreads a little, goes behind the shoulders at the back and lies in front
+    // of them at the sides; hair that ends at the nape follows the neck inwards.
+    const depth=EAR-y, spread=smooth(depth,0,.22), behind=smooth(-front,-.2,.3);
+    const out=lerp(1-depth,1+(fall?.flare??0)*spread*lerp(.4,1,behind),hangs);
+    const x=(ring.wide+lift)*side*out;
+    const z=ring.middle+(ring.deep+lift)*front*lerp(1-depth,1+.55*spread*behind,hangs)+.09*smooth(depth,.12,.4)*(1-behind)*hangs;
+    return [x,y,z,u,v,Math.min(1,depth/.45)**1.5];
   });
-  const melt=(a:number,b:number,r:number)=>Math.min(a,b)-Math.max(0,r-Math.abs(a-b))**2/(4*r);
-  // How far along the nearest lock the last asked point lies: 0 at its root and on the cap, 1 at its very end.
-  let along=0;
-  // How far above the hairline the last asked point lies, where the cap is what was found there.
-  // And how far round the head from straight ahead, so the fringe can be cut into points there.
-  let rim=1, round=0;
-  function distance(x:number,y:number,z:number){
-    along=0;rim=1;round=0;
-    // The cap: a little way off the skull, down to the hairline in front and to the nape behind. Away from the
-    // head there is no need to ask.
-    let hair=1;
-    if(Math.abs(x)<.21&&y>-.18&&y<.26&&z>-.22&&z<.21){
-      const front=z/Math.hypot(x,z||1e-6), turn=Math.atan2(x,z);
-      const brow=.097+.018*Math.sin(Math.abs(turn)*4.3)-.054*smooth(Math.abs(turn),.58,1.08);
-      // Across the forehead the hair reaches a little lower than the hairline: that part is cut into a fringe.
-      const edge=T.MathUtils.lerp(-.137,brow-FRINGE*smooth(front,.2,.62),smooth(front,-.56,.75));
-      const back=z<0?(loose?.155:.171):.16;
-      const skull=(Math.hypot(x/.172,(y-.024)/.174,(z+.003)/(back+.015))-1)*.16;
-      hair=Math.max(skull,edge-y);
-      // Only across the forehead: at the temples and the nape a lock lies over the edge.
-      rim=y-edge+.1*(1-smooth(front,.2,.62));
-      round=turn;
-    }
-    for(const {rings,low,high,phase} of locks){
-      if(x<low[0]||x>high[0]||y<low[1]||y>high[1]||z<low[2]||z>high[2])continue;
-      let lock=Infinity,at=0;
-      for(let i=0;i<rings.length-1;i++){
-        const a=rings[i],b=rings[i+1];
-        const ax=b[0]-a[0],ay=b[1]-a[1],az=b[2]-a[2];
-        const t=Math.min(Math.max(((x-a[0])*ax+(y-a[1])*ay+(z-a[2])*az)/(ax*ax+ay*ay+az*az),0),1);
-        const w=a[3]+(b[3]-a[3])*t,d=a[4]+(b[4]-a[4])*t,angle=a[5]+(b[5]-a[5])*t;
-        const qx=x-a[0]-ax*t,qy=y-a[1]-ay*t,qz=z-a[2]-az*t;
-        const across=qx*Math.cos(angle)-qz*Math.sin(angle),deep=qx*Math.sin(angle)+qz*Math.cos(angle);
-        // A lock is a bundle too: grooves run down its length.
-        const gap=(Math.hypot(across/w,deep/d,qy/((w+d)/2))-1)*Math.min(w,d)-(w>.045?Math.min(.009,.3*d):0)*Math.abs(Math.sin(across*58+phase));
-        if(gap<lock){lock=gap;at=(i+t)/(rings.length-1);}
-      }
-      if(lock<hair){along=at;rim=1;}
-      hair=melt(hair,lock,.022);
-    }
-    return hair;
-  }
-  // The box the hair fits in: as tall as its longest lock, so short hair is not meshed more coarsely than long.
-  const bottom=Math.min(-.16,...locks.map(lock=>lock.low[1]));
-  const centre=[0,(.37+bottom)/2,-.08], half=[.31,(.37-bottom)/2,.29];
-  const n=66;
-  const mc=new MarchingCubes(n,new T.MeshBasicMaterial(),false,false,90000);
-  mc.isolation=0;
-  for(let k=0;k<n;k++)for(let j=0;j<n;j++)for(let i=0;i<n;i++){
-    mc.field[i+n*(j+n*k)]=-distance(centre[0]+half[0]*(2*i/n-1),centre[1]+half[1]*(2*j/n-1),centre[2]+half[2]*(2*k/n-1));
-  }
-  mc.update();
-  const from=mc.geometry.attributes.position, order=mc.geometry.index!.array;
-  const points:number[]=[], indices:number[]=[], used=new Map<number,number>();
-  for(let i=0;i<mc.geometry.drawRange.count;i++){
-    const v=order[i];
-    if(!used.has(v)){
-      used.set(v,used.size);
-      points.push(centre[0]+half[0]*from.getX(v),centre[1]+half[1]*from.getY(v),centre[2]+half[2]*from.getZ(v));
-    }
-    indices.push(used.get(v)!);
-  }
-  // Relax the surface along its edges, so the grid it was cut on does not show.
-  const count=used.size, sums=new Float32Array(count*3), degree=new Uint16Array(count);
-  for(let pass=0;pass<2;pass++){
-    sums.fill(0);degree.fill(0);
-    for(let i=0;i<indices.length;i++){
-      const a=indices[i],b=indices[i%3===2?i-2:i+1];
-      degree[a]++;
-      for(let j=0;j<3;j++)sums[3*a+j]+=points[3*b+j];
-    }
-    for(let i=0;i<count*3;i++)points[i]=T.MathUtils.lerp(points[i],sums[i]/(degree[Math.floor(i/3)]||1),.5);
-  }
-  // The grain runs across the hair in fine strands. Down its length the texture follows each lock from root to
-  // end: the cap takes the first quarter, a lock the rest, so the sheen sits where a lock bends and the shader
-  // knows where the ends are.
-  const uv:number[]=[], rims:number[]=[];
-  for(let i=0;i<count;i++){
-    const x=points[3*i],y=points[3*i+1],z=points[3*i+2];
-    distance(x,y,z);
-    uv.push((x+.55*z)*3.2,along>0?.25+.75*along:.25*Math.min(Math.max((.21-y)/.34,0),1));
-    rims.push(rim,round);
+  // Strands of their own: a tube along a smooth line through the rings, closing to a point at its end.
+  for(const {path,sway:[from,to]} of strands){
+    const curves=[0,1,2,3].map(k=>new T.CatmullRomCurve3(path.map((ringOf,i)=>new T.Vector3(ringOf[k],i,0)),false,'catmullrom'));
+    const steps=3*(path.length-1), sides=6;
+    const middle=Array.from({length:steps+1},(_,j)=>curves.map(c=>c.getPoint(j/steps).x));
+    grid(sides,steps,(i,j)=>{
+      const [x,y,z,r]=middle[j], next=middle[Math.min(j+1,steps)], before=middle[Math.max(j-1,0)];
+      const along=new T.Vector3(next[0]-before[0],next[1]-before[1],next[2]-before[2]).normalize();
+      const across=new T.Vector3(1,0,0).cross(along).normalize(), other=along.clone().cross(across);
+      const a=tau*i/sides, p=across.multiplyScalar(Math.cos(a)*r).addScaledVector(other,Math.sin(a)*r);
+      return [x+p.x,y+p.y,z+p.z,i/sides,.25+.75*j/steps,lerp(from,to,(j/steps)**2)];
+    });
   }
   const g=new T.BufferGeometry();
-  g.setIndex(indices);
-  g.setAttribute('position',new T.Float32BufferAttribute(points,3));
+  g.setIndex(index);
+  g.setAttribute('position',new T.Float32BufferAttribute(xyz,3));
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
-  g.setAttribute('rim',new T.Float32BufferAttribute(rims,2));
+  g.setAttribute('sway',new T.Float32BufferAttribute(sway,1));
   g.computeVertexNormals();
-  mc.geometry.dispose();
   shapes.set(style,g);
   return g;
 }
 
+/** Puts the hair (and a man's beard) on a head. `stream` says how hard the air pulls the hair back, 0 at rest. */
 export function hairstyle(head:T.Group,l:Look){
   const map=new T.DataTexture(grain,1024,256);
   map.wrapS=T.RepeatWrapping;
@@ -228,49 +181,40 @@ export function hairstyle(head:T.Group,l:Look){
   // The strands also stand a little proud of the surface, so light catches them one by one.
   const material=new T.MeshStandardMaterial({color,map,bumpMap:map,bumpScale:1.6,roughness:.5,side:T.DoubleSide});
   const style=l.style;
-  // The figure turns this little group to say how far the long hair swings; the hair itself is one piece, so the
-  // swing is done where it is drawn: everything behind the head bends about the nape, more the lower it hangs.
-  const tail=new T.Group();
-  tail.position.set(...PIVOT);
-  head.add(tail);
-  const swing={value:0};
+  // Hair moves where it is drawn: every corner is pushed by the same small drift, as far as it is free to move.
+  // Backwards when the figure runs, up when it falls and down when it leaps, found from how the head itself moves.
+  const drift={value:new T.Vector3()};
   material.onBeforeCompile=shader=>{
-    shader.uniforms.swing=swing;
-    shader.vertexShader='uniform float swing;\nattribute vec2 rim;\nvarying vec2 vRim;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
-      vRim=rim;
-      float bend=swing*smoothstep(0.02,-0.42,transformed.y-${PIVOT[1].toFixed(3)})*smoothstep(0.0,-0.09,transformed.z);
-      vec3 hung=transformed-vec3(0.0,${PIVOT[1].toFixed(3)},${PIVOT[2].toFixed(3)});
-      transformed=vec3(hung.x,hung.y*cos(bend)-hung.z*sin(bend),hung.y*sin(bend)+hung.z*cos(bend))+vec3(0.0,${PIVOT[1].toFixed(3)},${PIVOT[2].toFixed(3)});`);
-    // Hair does not end in a rounded lump: towards the end of a lock each strand stops at its own length.
-    // Nor does it begin in a clean line like the edge of a cap: over the forehead it is cut into a jagged fringe,
-    // points of different lengths side by side.
-    shader.fragmentShader='varying vec2 vRim;\n'+shader.fragmentShader.replace('#include <clipping_planes_fragment>',`#include <clipping_planes_fragment>
-      float strand=fract(sin(floor(vMapUv.x*110.0)*12.9898)*43758.5453);
-      float place=vRim.y*6.3+0.35+0.22*sin(vRim.y*9.0);
-      float point=abs(fract(place)-0.5)*2.0;
-      float reach=0.55+0.45*fract(sin(floor(place)*91.7)*4375.85);
-      if(vRim.x<${(FRINGE+.012).toFixed(3)}*(1.0-reach*(1.0-point))) discard;
-      if((vMapUv.y-0.25)/0.75>0.78+0.22*strand) discard;`);
+    shader.uniforms.drift=drift;
+    shader.vertexShader='uniform vec3 drift;\nattribute float sway;\n'+shader.vertexShader.replace('#include <begin_vertex>',`#include <begin_vertex>
+      transformed+=drift*sway;`);
   };
-  material.customProgramCacheKey=()=>'hair-swing-fringe';
+  material.customProgramCacheKey=()=>'hair-drift';
   const mesh=new T.Mesh(shapeOf(style),material);
   mesh.castShadow=true;
-  mesh.onBeforeRender=()=>{swing.value=tail.rotation.x;};
+  const where=new T.Vector3();
+  let pulled=0, follow:number|undefined, last=performance.now();
+  mesh.onBeforeRender=()=>{
+    const now=performance.now(), dt=Math.min((now-last)/1000,.1);
+    last=now;
+    head.getWorldPosition(where);
+    follow=follow===undefined?where.y:follow+(where.y-follow)*(1-Math.exp(-dt*9));
+    const lag=follow-where.y;
+    drift.value.set(0,T.MathUtils.clamp(lag*(lag>0?.8:.35),-.07,.15),-.3*pulled);
+  };
   head.add(mesh);
   if(style===9)for(const s of [-1,1]){
-    const ring=new T.Mesh(new T.CylinderGeometry(.036,.036,.032,12),new T.MeshStandardMaterial({color:'#d8b266',metalness:.5,roughness:.35}));
-    ring.position.set(s*.156,-.365,.121);
-    head.add(ring);
+    const band=new T.Mesh(new T.CylinderGeometry(.036,.036,.032,12),new T.MeshStandardMaterial({color:'#d8b266',metalness:.5,roughness:.35}));
+    band.position.set(s*.156,-.365,.1);
+    head.add(band);
   }
-  // The beard is its own small piece on the face.
-  // Join all fixed sections in one draw, and the swinging lengths in another.
+  // The beard is its own small piece on the face, all of it in one draw.
   function layer(parent:T.Group){
     const xyz:number[]=[],uv:number[]=[],index:number[]=[];
     function patch(width:number,rows:number,repeats:number,sample:Surface){
       const offset=xyz.length/3;
       for(let i=0;i<=rows;i++)for(let j=0;j<=width;j++){
         const t=i/rows,u=j/width,p=sample(u,t);
-        if(parent===tail)p.sub(tail.position);
         xyz.push(p.x,p.y,p.z);
         uv.push(u*repeats,t);
         const b=offset+i*(width+1)+j;
@@ -331,5 +275,5 @@ export function hairstyle(head:T.Group,l:Look){
       [s*.062,-.092,.116,.005,.002,s*1.1]],.004,.2);
   }
   cap.finish();
-  return tail;
+  return {stream(amount:number){pulled=amount;}};
 }

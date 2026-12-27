@@ -93,7 +93,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     hand.add(made.group);
     return made;
   });
-  const tail=hairstyle(head,l);
+  const hair=hairstyle(head,l);
   const bodyMesh=rigBody(chest,[...limbs.map(a=>a.arm),...limbs.map(a=>a.leg),...limbs.map(a=>a.knee),...limbs.map(a=>a.elbow),...limbs.map(a=>a.foot),head],l);
   // Women's first clothing is a robe with a long skirt. Men start in a laced vest and trousers,
   // which are painted onto the body, so they get no skirt.
@@ -427,7 +427,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       head.rotation.x-=.3*jolt;
       hips.position.y-=.05*jolt;
     }
-    tail.rotation.x=.05+.38*run+.055*Math.sin(time*2);
+    hair.stream(.38*run+.03*Math.sin(time*2)+.05*run*Math.sin(phase*2));
     for(const {s,arm,elbow,leg,knee,foot,eye} of limbs){
       eye.scale.y=Math.min(1,Math.abs(time%4.7-3)*13+.05);
       arm.position.y=.399+.0035*breath;
