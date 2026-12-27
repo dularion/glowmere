@@ -19,7 +19,8 @@ export function facePixels(look:Look){
   // A man's lips are close to the colour of his skin, and his cheeks carry no blush.
   if(look.body) lips.lerp(base,.62).multiplyScalar(.74);
   const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
-  for(let j=0;j<n;j++)for(let i=0;i<n;i++){
+  // A face is painted on one side and mirrored onto the other.
+  for(let j=0;j<n;j++)for(let i=n/2;i<n;i++){
     const x=Math.abs(i/n-.5)*360,y=(j/n-.5)*360;
     const painted=paint[look.mark].some(poly=>{
       let inside=false;
@@ -48,6 +49,7 @@ export function facePixels(look:Look){
     }
     const k=(j*n+i)*4,h=c.getHex();
     data[k]=h>>16;data[k+1]=h>>8;data[k+2]=h;data[k+3]=255;
+    data.copyWithin((j*n+n-1-i)*4,k,k+4);
   }
   return data;
 }

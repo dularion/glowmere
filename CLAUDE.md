@@ -68,6 +68,11 @@ tested in the browser yet.
   build finds `VITE_ADMIN_HASH` in `.env.local` (git-ignored; the hash comes from `hashOf`, same code in
   `_automatic_testing/hash.ts`). CI builds have none, so the hosted game has no workshop. In tests, skip the
   password with `sessionStorage['glimmerholt.admin'] = '1'`; never type the password into a Playwright script.
+- **Lazy building**: the lands beyond the glade (`whenEntered` / `raise` in `src/lands.ts`, called from
+  `world.enter`), their villagers (`settle` in `src/village.ts`) and hand poses are built on first use, because
+  building everything at load froze slow computers. Building a figure is the costly part (`sculpt`, `bodyMap`,
+  `handGeometry`): `bun _automatic_testing/time-figure.ts` times it. `performance.measure` entries `world` and
+  `figure` time the two load steps; throttle the CPU sixfold in a browser test to see what a slow laptop sees.
 - **Lights and far lands**: only the `LAMPS_LIT` nearest point lights are visible (`lightNearest` in `src/main.ts`),
   and the village draws only the folk of the player's area. Every new `PointLight` is picked up by itself.
 - **Warrens are closed rooms**: `buildWarren` stands tall boulders from floor to roof (`WARREN_ROOF`) and hangs a

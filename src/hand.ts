@@ -74,6 +74,9 @@ function distance(p: Point, bones: Chain[]): number {
   const wrist = Math.hypot(x / 0.9, Math.max(0, y - 0.004, -0.004 - y), z / 1.25) - 0.0165;
   let hand = blend(slab, wrist, 0.012);
   bones.forEach((chain, c) => {
+    // A finger only matters close to it: further away the palm alone decides, and the finger's bones are not measured.
+    const [nearX, nearY, nearZ] = chain.points[1];
+    if (Math.hypot(x - nearX, y - nearY, z - nearZ) > 0.075) return;
     let finger = Infinity;
     for (let k = 0; k < chain.points.length - 1; k++) {
       finger = Math.min(finger, bone(p, chain.points[k], chain.points[k + 1], chain.radii[k], chain.radii[k + 1]));
@@ -90,7 +93,7 @@ const cache = new Map<HandPose, T.BufferGeometry>();
 export function handGeometry(pose: HandPose): T.BufferGeometry {
   const cached = cache.get(pose);
   if (cached) return cached;
-  const n = 76;
+  const n = 64;
   const half = 0.085;
   const centre: Point = [-0.006, -0.062, 0.016];
   const mc = new MarchingCubes(n, new T.MeshBasicMaterial(), false, false, 40000);
@@ -137,17 +140,17 @@ export interface Hand {
 /** A hand ready to hang on a wrist joint: both poses are there, one of them visible. */
 export function createHand(skin: T.Material): Hand {
   const group = new T.Group();
-  const meshes = (['rest', 'cast', 'grip'] as HandPose[]).map((pose) => {
-    const mesh = new T.Mesh(handGeometry(pose), skin);
-    mesh.castShadow = true;
-    mesh.visible = pose === 'rest';
-    group.add(mesh);
-    return { pose, mesh };
-  });
-  return {
-    group,
-    setPose(pose) {
-      for (const entry of meshes) entry.mesh.visible = entry.pose === pose;
-    },
+  // A pose's surface is only made when a hand first takes it: most hands never cast or grip.
+  const meshes = new Map<HandPose, T.Mesh>();
+  const show = (pose: HandPose): void => {
+    if (!meshes.has(pose)) {
+      const mesh = new T.Mesh(handGeometry(pose), skin);
+      mesh.castShadow = true;
+      group.add(mesh);
+      meshes.set(pose, mesh);
+    }
+    for (const [name, mesh] of meshes) mesh.visible = name === pose;
   };
+  show('rest');
+  return { group, setPose: show };
 }

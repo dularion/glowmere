@@ -183,7 +183,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   const rings: THREE.Object3D[] = [];
   const signs = { offer: sign('?'), turnIn: sign('!'), waiting: sign('?', true) };
 
-  for (const id of Object.keys(locations) as NpcId[]) {
+  // Shaping a figure takes time. The folk of a land are made when a walker first comes there, not all at once.
+  const settle = (id: NpcId): void => {
     const {x,z} = locations[id];
     const elf = createVillager(id);
     // The glade's folk look towards the ring; everyone else looks towards the middle line of their land, where the ways run.
@@ -216,6 +217,11 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     folk.push({ id, elf, facing, marker });
     targets.push({ id, npc:id, object:elf.group, x,z, range:2.6, live:true });
     if (id !== 'maren') OBSTACLES.push({ x,z, r:0.7 });
+  };
+  const unsettled = new Map<string, NpcId[]>();
+  for (const id of Object.keys(locations) as NpcId[]) {
+    const zone = zoneAt(locations[id].x);
+    unsettled.set(zone, [...(unsettled.get(zone) ?? []), id]);
   }
 
   const place = (id: string, ware: Ware, object: THREE.Object3D, x: number, z: number, range: number, kindle?: () => void, work?: string): void => {
@@ -408,7 +414,7 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     place(`glowcap-${i}`, 'glowcap', shroom, x, z, 1.4);
   });
 
-  return {
+  const village: Village = {
     targets,
     refresh() {
       for (const person of folk) {
@@ -442,6 +448,12 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     update(time, dt, listener, speaker) {
       for (const target of targets) if (target.sparks?.visible && target.object.visible) twinkle(target.sparks, time);
       const here = zoneAt(listener.x);
+      const arriving = unsettled.get(here);
+      if (arriving) {
+        unsettled.delete(here);
+        arriving.forEach(settle);
+        village.refresh();
+      }
       for (const person of folk) {
         // Only the folk of the land the player is in are drawn and move.
         person.elf.group.visible = zoneAt(person.elf.group.position.x) === here;
@@ -460,4 +472,5 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
       rings.forEach((ring, i) => ring.scale.setScalar(0.7 + ((time * 0.35 + i * 0.3) % 1) * 0.8));
     },
   };
+  return village;
 }

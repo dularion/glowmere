@@ -546,23 +546,40 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   return group;
 }
 
-/** Builds every land beyond the glade and its cave, and the mouths of the dungeons where they open into a land. */
+/**
+ * A land beyond the glade is raised when a walker first steps into it, not while the game loads: building all
+ * of them at once kept a slow computer busy for so long that the browser called the page unresponsive.
+ */
+const unbuilt = new Map<ZoneId, (() => void)[]>();
+export function whenEntered(zone: ZoneId, build: () => void): void {
+  unbuilt.set(zone, [...(unbuilt.get(zone) ?? []), build]);
+}
+/** Raises whatever of a land is still waiting to be built. */
+export function raise(zone: ZoneId): void {
+  const waiting = unbuilt.get(zone);
+  unbuilt.delete(zone);
+  for (const build of waiting ?? []) build();
+}
+
+/** Sets up every land beyond the glade and its cave, each to be built on first entry, and the gate that leads out of the glade. */
 export function buildLands(kit: LandKit): THREE.Group {
   const group = new THREE.Group();
-  for (const plan of OPEN) group.add(buildOpen(plan, kit));
+  for (const plan of OPEN) whenEntered(plan.zone, () => group.add(buildOpen(plan, kit)));
   for (const zone of ZONE_IDS) {
     const look = WARREN_LOOKS[zone];
     const warren = LANDS[zone].warren;
-    if (look && warren) group.add(buildWarren(warren, kit.stone, look));
+    if (look && warren) whenEntered(zone, () => group.add(buildWarren(warren, kit.stone, look)));
   }
   // Where the south way leaves the glade stands the same gate as at the ends of the road.
   const gate = prop('gate', kit).group;
   gate.position.set(0, 0, 127);
   group.add(gate);
   // The barrow shows on the road as a heap of rock with a dark mouth.
-  const [bx, bz] = inLand('road', 128, 30);
-  const mound = cave(bx, -0.3, bz, -Math.PI / 2, 8, new THREE.MeshStandardMaterial({ map: kit.stone.map, color: '#6a6478', roughness: 1, flatShading: true }));
-  kit.obstacles.push(...mound.walls, { x: bx, z: bz, r: 7.5 });
-  group.add(mound.group);
+  whenEntered('road', () => {
+    const [bx, bz] = inLand('road', 128, 30);
+    const mound = cave(bx, -0.3, bz, -Math.PI / 2, 8, new THREE.MeshStandardMaterial({ map: kit.stone.map, color: '#6a6478', roughness: 1, flatShading: true }));
+    kit.obstacles.push(...mound.walls, { x: bx, z: bz, r: 7.5 });
+    group.add(mound.group);
+  });
   return group;
 }

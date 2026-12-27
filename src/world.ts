@@ -4,7 +4,7 @@ import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
 import { plant, type Spot } from './flora.ts';
 import { cave, forest, type TreeSpot } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
-import { DOORS, LANDS, buildLands } from './lands.ts';
+import { DOORS, LANDS, buildLands, raise, whenEntered } from './lands.ts';
 import type { ZoneId } from '../shared/protocol.ts';
 import { grainTexture, grassTexture, scaleTexture, softDot, stoneTexture } from './textures.ts';
 
@@ -616,7 +616,7 @@ export function buildWorld(scene: THREE.Scene): World {
   OBSTACLES.push(...hollow.walls);
   // Outside, the heap is only the cave's face: nobody walks into it, the mouth leads to the inside.
   OBSTACLES.push({ x: CAVE.x, z: CAVE.z, r: CAVE.r - 0.5 });
-  scene.add(buildDen(stone));
+  whenEntered('cave', () => scene.add(buildDen(stone)));
   scene.add(buildLands({ stone, bark, wood: benchWood, hall, obstacles: OBSTACLES, occluder }));
   occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r + 7);
   scene.add(hollow.group);
@@ -633,6 +633,7 @@ export function buildWorld(scene: THREE.Scene): World {
       ringLight.intensity = 20;
     },
     enter(zone) {
+      raise(zone);
       const look = LANDS[zone].air;
       const fog = scene.fog as THREE.Fog;
       fog.color.set(look.fog || HAZE);

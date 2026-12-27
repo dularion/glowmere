@@ -42,6 +42,9 @@ function sculpt(body:number,head:T.Group){
         :.069*Math.exp(-(((x-.075)/.075)**2+Math.abs((y-.296)/.069)**2.45));
       for(let k=0;k<n;k++){
         const z=size*(2*k/n-1);
+        // Nothing of the body reaches this far to the back or, above the feet, to the front: those cells are
+        // plain air and need none of the arithmetic below. That saves well over a third of the work.
+        if(z<-.23||(z>.245&&y>-.9)){mc.field[i+n*(j+n*k)]=-1;continue;}
         const trunk=Math.hypot(x*d/w,z-contour*.77)-d-contour*.23;
         const blade=.029*smooth(y,.275,.446)*smooth(-z,.018,.104);
         const torso=-blend(-trunk-blade,-Math.max(y-shoulder,-.131-y),.078);
@@ -193,7 +196,8 @@ export function bodyMap(l:Look,garb:Garb={}){
   const n=512,h=1024,pixels=new Uint8Array(n*(h+n)*4);
   const skin=new T.Color(choices.skin[l.skin]), fabric=new T.Color(garb.tunic??choices.tunic[l.tunic]);
   const gold=new T.Color('#ceaa71'),c=new T.Color();
-  for(let j=0;j<h;j++)for(let i=0;i<n;i++){
+  // The clothes are the same left and right: one half is painted and the other is its mirror image.
+  for(let j=0;j<h;j++)for(let i=n/2;i<n;i++){
     const x=Math.abs(i/n-.5)*.76,y=j/h*1.8-1.2;
     const smooth=T.MathUtils.smoothstep;
     const bottom=.223+.012*Math.cos(x*38);
@@ -296,6 +300,7 @@ export function bodyMap(l:Look,garb:Garb={}){
     // under the moving skirt, leaving the forearm strip and boots intact.
     const covered=!l.outfit&&!pants&&x<.214&&y<-.123&&y>-.708;
     pixels[k]=rgb>>16;pixels[k+1]=rgb>>8;pixels[k+2]=rgb;pixels[k+3]=covered?0:255;
+    pixels.copyWithin(4*(j*n+n-1-i),k,k+4);
   }
   pixels.set(facePixels(l),n*h*4);
   const map=new T.DataTexture(pixels,n,h+n);

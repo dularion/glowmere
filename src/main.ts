@@ -53,7 +53,9 @@ async function loading(share: number): Promise<void> {
 const scene = new THREE.Scene();
 const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
 await loading(0.2);
+performance.mark('world');
 const world = buildWorld(scene);
+performance.measure('world', 'world');
 await loading(0.65);
 
 const composer = new EffectComposer(renderer);
@@ -100,7 +102,9 @@ let lastForward = 0;
 
 const audio = new GladeAudio();
 const gate = el('gate');
+performance.mark('figure');
 const editor = creator(scene);
+performance.measure('figure', 'figure');
 await loading(0.9);
 const gateNote = el('gate-note');
 const hudPlayers = el('hud-players');
@@ -134,7 +138,8 @@ function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
     if (!quest) return [];
     const n = i + 1;
     if (entry.ready || !quest.goal) {
-      const giver = targets.find((t) => t.npc === quest.turnIn);
+      // Where they stand is known even while their land, and they with it, is not built yet.
+      const giver = village?.whereIs(quest.turnIn);
       return giver ? [{ n, x: giver.x, z: giver.z, ready: true }] : [];
     }
     const ware = quest.goal.ware;
