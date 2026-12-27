@@ -19,10 +19,15 @@ export const SLOTS: { slot: Slot; label: string; side: 'left' | 'right' | 'hands
   { slot: 'offhand', label: 'Off hand', side: 'hands' },
 ];
 
+/** How a weapon or a shield shows on the figure. */
+export type Carried = 'staff' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'mace' | 'shield';
+
 export interface Item {
   name: string;
   /** Gear is worn, food is eaten in peace, a tonic works at once, spoils are only good for selling. */
-  kind: 'gear' | 'food' | 'tonic' | 'spoils';
+  kind: 'gear' | 'food' | 'tonic' | 'spoils' | 'material' | 'tool';
+  /** The picture it uses, where that is not the one named like the item. */
+  art?: string;
   slot?: Slot;
   health?: number;
   /** Extra damage and mending, as a fraction: 0.05 is five percent. */
@@ -34,7 +39,7 @@ export interface Item {
   /** What else it does, as a line for its card. */
   note?: string;
   /** How a weapon shows on the figure: a staff beside it, a wand in the hand, a bow on the back. */
-  carried?: 'staff' | 'wand' | 'bow';
+  carried?: Carried;
   /** The colour it gives the figure's clothes while it is worn: cloth for a tunic, leather for boots and wraps. */
   colour?: string;
 }
@@ -66,6 +71,75 @@ export const ITEMS: Record<string, Item> = {
   'dew-tonic': { name: 'Dew Tonic', kind: 'tonic', heals: 45, worth: 2 },
   thorn: { name: 'Curled Thorn', kind: 'spoils', worth: 2 },
   'gloom-spore': { name: 'Gloom Spore', kind: 'spoils', worth: 4 },
+  // Weapons and shields of Amberford.
+  'iron-axe': { name: 'Iron Axe', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'axe', art: 'war-axe' },
+  'steel-axe': { name: 'Steel War Axe', kind: 'gear', slot: 'weapon', might: 0.2, worth: 46, carried: 'axe', art: 'war-axe' },
+  'iron-dagger': { name: 'Iron Dagger', kind: 'gear', slot: 'weapon', might: 0.12, worth: 18, carried: 'dagger', art: 'dagger' },
+  'fang-dagger': { name: 'Fang Dagger', kind: 'gear', slot: 'weapon', might: 0.2, worth: 44, carried: 'dagger', art: 'dagger' },
+  'iron-sword': { name: 'Iron Sword', kind: 'gear', slot: 'weapon', might: 0.14, worth: 24, carried: 'sword' },
+  'iron-mace': { name: 'Iron Mace', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'mace' },
+  'oak-staff': { name: 'Oak Staff', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'staff' },
+  'kings-edge': { name: "King's Edge", kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'sword', art: 'iron-sword' },
+  'hollow-staff': { name: 'Hollowroot Staff', kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'staff', art: 'oak-staff' },
+  'round-shield': { name: 'Round Shield', kind: 'gear', slot: 'offhand', health: 40, worth: 18, carried: 'shield' },
+  'warden-shield': { name: "Warden's Shield", kind: 'gear', slot: 'offhand', health: 80, worth: 50, carried: 'shield', art: 'round-shield' },
+  // Armour.
+  'leather-jerkin': { name: 'Leather Jerkin', kind: 'gear', slot: 'tunic', health: 30, worth: 16, colour: '#7a5230' },
+  'hardened-jerkin': { name: 'Hardened Jerkin', kind: 'gear', slot: 'tunic', health: 48, worth: 30, colour: '#5c3c22', art: 'leather-jerkin' },
+  'iron-cuirass': { name: 'Iron Cuirass', kind: 'gear', slot: 'tunic', health: 55, worth: 34, colour: '#8a9098' },
+  'acolyte-robe': { name: "Acolyte's Robe", kind: 'gear', slot: 'tunic', health: 25, might: 0.05, worth: 22, colour: '#e8dcb8', art: 'cloth-robe' },
+  'iron-helm': { name: 'Iron Helm', kind: 'gear', slot: 'circlet', health: 30, worth: 20 },
+  'hooded-cloak': { name: 'Hooded Cloak', kind: 'gear', slot: 'mantle', health: 25, worth: 16 },
+  'iron-greaves': { name: 'Iron Greaves', kind: 'gear', slot: 'leggings', health: 35, worth: 22 },
+  'hide-leggings': { name: 'Hide Leggings', kind: 'gear', slot: 'leggings', health: 26, worth: 16, art: 'leather' },
+  'leather-boots': { name: 'Leather Boots', kind: 'gear', slot: 'boots', health: 20, worth: 12, colour: '#6a4a30' },
+  'iron-gauntlets': { name: 'Iron Gauntlets', kind: 'gear', slot: 'gloves', health: 25, worth: 18 },
+  'leather-gloves': { name: 'Leather Gloves', kind: 'gear', slot: 'gloves', health: 12, might: 0.04, worth: 12 },
+  'hide-wraps': { name: 'Hide Wraps', kind: 'gear', slot: 'wraps', health: 30, worth: 14, colour: '#6a4a30', art: 'leather-gloves' },
+  'leather-belt': { name: 'Leather Belt', kind: 'gear', slot: 'sash', health: 20, worth: 10 },
+  'silver-ring': { name: 'Silver Ring', kind: 'gear', slot: 'band', might: 0.12, worth: 26 },
+  'amber-amulet': { name: 'Amber Amulet', kind: 'gear', slot: 'charm', health: 45, worth: 28, art: 'amulet' },
+  // What the trades gather and make.
+  'copper-ore': { name: 'Copper Ore', kind: 'material', worth: 2 },
+  'iron-ore': { name: 'Iron Ore', kind: 'material', worth: 4 },
+  'copper-bar': { name: 'Copper Bar', kind: 'material', worth: 6 },
+  'iron-bar': { name: 'Iron Bar', kind: 'material', worth: 11 },
+  'light-hide': { name: 'Light Hide', kind: 'material', worth: 3, art: 'hide' },
+  'heavy-hide': { name: 'Heavy Hide', kind: 'material', worth: 7, art: 'hide' },
+  leather: { name: 'Cured Leather', kind: 'material', worth: 8 },
+  silverleaf: { name: 'Silverleaf', kind: 'material', worth: 2 },
+  duskbloom: { name: 'Duskbloom', kind: 'material', worth: 4 },
+  'empty-vial': { name: 'Empty Vial', kind: 'material', worth: 1 },
+  'raw-trout': { name: 'Raw Trout', kind: 'material', worth: 2, art: 'raw-fish' },
+  'raw-pike': { name: 'Raw Pike', kind: 'material', worth: 4, art: 'raw-fish' },
+  'boar-meat': { name: 'Boar Meat', kind: 'material', worth: 2, art: 'raw-meat' },
+  venison: { name: 'Venison', kind: 'material', worth: 3, art: 'raw-meat' },
+  'hare-meat': { name: 'Hare Meat', kind: 'material', worth: 1, art: 'raw-meat' },
+  'glade-tonic': { name: 'Glade Tonic', kind: 'tonic', heals: 90, worth: 4, art: 'green-potion' },
+  'healing-draught': { name: 'Healing Draught', kind: 'tonic', heals: 160, worth: 8, art: 'red-potion' },
+  'strong-draught': { name: 'Strong Draught', kind: 'tonic', heals: 300, worth: 16, art: 'blue-potion' },
+  'roast-meat': { name: 'Roast Meat', kind: 'food', heals: 180, worth: 4 },
+  'fish-stew': { name: 'Fish Stew', kind: 'food', heals: 280, worth: 7 },
+  'farm-pie': { name: 'Hollowheel Pie', kind: 'food', heals: 220, worth: 5, art: 'pie' },
+  'honey-loaf': { name: 'Honey Loaf', kind: 'food', heals: 130, worth: 2, art: 'forest-bread' },
+  'mining-pick': { name: "Miner's Pick", kind: 'tool', worth: 5, note: 'Needed to break ore from a vein.', art: 'pickaxe' },
+  'skinning-knife': { name: 'Skinning Knife', kind: 'tool', worth: 5, note: 'Needed to skin a fallen beast.' },
+  'fishing-rod': { name: 'Fishing Rod', kind: 'tool', worth: 5, note: 'Needed to fish.' },
+  // What the creatures of the road and the dungeons carry.
+  'wolf-fang': { name: 'Wolf Fang', kind: 'spoils', worth: 5, art: 'fang' },
+  'crow-feather': { name: 'Crow Feather', kind: 'spoils', worth: 3, art: 'feather' },
+  'stolen-coin-purse': { name: 'Stolen Coin Purse', kind: 'spoils', worth: 9, art: 'coin-purse' },
+  'river-clay': { name: 'River Clay', kind: 'spoils', worth: 3, art: 'clay' },
+  'rat-tail': { name: 'Rat Tail', kind: 'spoils', worth: 5, art: 'bone' },
+  'sludge-drop': { name: 'Sludge Drop', kind: 'spoils', worth: 6, art: 'clay' },
+  'bat-wing': { name: 'Bat Wing', kind: 'spoils', worth: 5, art: 'feather' },
+  'brute-key': { name: 'Rusty Cellar Key', kind: 'spoils', worth: 14, art: 'key' },
+  'matron-fang': { name: "Matron's Fang", kind: 'spoils', worth: 40, art: 'fang' },
+  'old-bone': { name: 'Old Bone', kind: 'spoils', worth: 6, art: 'bone' },
+  'wisp-dust': { name: 'Wisp Dust', kind: 'spoils', worth: 8, art: 'root' },
+  heartroot: { name: 'Heartroot', kind: 'spoils', worth: 8, art: 'root' },
+  'warden-seal': { name: "Warden's Seal", kind: 'spoils', worth: 20, art: 'key' },
+  'hollow-crown': { name: 'The Hollow Crown', kind: 'spoils', worth: 120, art: 'crown' },
 };
 
 /** The painted picture of an item, or of anything else in public/icons. */
@@ -97,7 +171,7 @@ export function tintIcon(name: string, colour: string, done: () => void): void {
 export function icon(name: string, className: string): HTMLImageElement {
   const img = document.createElement('img');
   img.className = className;
-  img.src = tinted.get(name) ?? `${import.meta.env.BASE_URL}icons/${name}.png`;
+  img.src = tinted.get(name) ?? `${import.meta.env.BASE_URL}icons/${ITEMS[name]?.art ?? name}.png`;
   img.alt = '';
   return img;
 }
@@ -116,7 +190,7 @@ export function itemFacts(id: string): string[] {
   const item = ITEMS[id];
   const slot = SLOTS.find((s) => s.slot === item.slot)?.label;
   return [
-    item.kind === 'gear' ? `Gear · ${slot}` : item.kind === 'food' ? 'Food' : item.kind === 'tonic' ? 'Tonic' : 'Spoils',
+    item.kind === 'gear' ? `Gear · ${slot}` : item.kind === 'food' ? 'Food' : item.kind === 'tonic' ? 'Tonic' : item.kind === 'material' ? 'Material' : item.kind === 'tool' ? 'Tool' : 'Spoils',
     item.health ? `+${item.health} health` : '',
     item.might ? `+${Math.round(item.might * 100)}% damage and mending` : '',
     item.kind === 'food' ? `Restores ${item.heals} health over a few moments. Not while fighting.` : '',

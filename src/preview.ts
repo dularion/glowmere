@@ -1,3 +1,4 @@
+import type { Carried } from './bag.ts';
 import * as T from 'three';
 import type { Look } from '../shared/protocol.ts';
 import { ranger } from './ranger.ts';
@@ -14,7 +15,7 @@ export interface Preview {
   /** Shows worn gear on the figure's clothes. */
   dress(garb: Garb): void;
   /** Shows the weapon the figure carries. */
-  wield(kind: 'staff' | 'wand' | 'bow' | null): void;
+  wield(kind: Carried | null, shield: boolean): void;
 }
 
 export function createPreview(canvas: HTMLCanvasElement, look: Look): Preview {
@@ -48,7 +49,7 @@ export function createPreview(canvas: HTMLCanvasElement, look: Look): Preview {
     },
     charm: (id) => figure.charm(id),
     dress: (garb) => figure.dress(garb),
-    wield: (kind) => figure.wield(kind),
+    wield: (kind, shield) => figure.wield(kind, shield),
   };
 }
 

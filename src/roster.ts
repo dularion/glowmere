@@ -1,6 +1,6 @@
 import { cleanLook, cleanName, type Look } from '../shared/protocol.ts';
 import { portraitOf } from './preview.ts';
-import { XP_PER_LEVEL } from './quests.ts';
+import { levelOf } from './quests.ts';
 
 /**
  * The characters that were played on this device and address. Each one keeps its name, its look and a
@@ -62,5 +62,5 @@ export function story(name: string): { level: number; places: string[] } {
   const quests = read(`glimmerholt.quests.${name}`) as { xp?: unknown } | null;
   const map = read(`glimmerholt.map.${name}`) as { found?: unknown } | null;
   const places = Array.isArray(map?.found) ? map.found.filter((p): p is string => typeof p === 'string') : [];
-  return { level: 1 + Math.floor((Number(quests?.xp) || 0) / XP_PER_LEVEL), places };
+  return { level: levelOf(Number(quests?.xp) || 0).level, places };
 }

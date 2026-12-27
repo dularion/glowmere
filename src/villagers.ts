@@ -37,7 +37,19 @@ export const villagers = {
     look: preset({body:'Male', style:'Windswept', hair:'#202038', skin:'#b99a6a',
       gaze:'Pearl', mark:'Wing', dye:'#583887', outfit:'Robe', tunic:'#793d87'}),
   },
-} satisfies Record<NpcId, {height:number; offset:number; look:Look}>;
+} satisfies Record<string, {height:number; offset:number; look:Look}>;
+
+/** Anyone without a preset gets a look of their own, always the same for the same id. */
+function lookFor(id:string){
+  let seed=0;
+  for(const letter of id) seed=(seed*31+letter.charCodeAt(0))%2147483647;
+  const rand=()=>((seed=(seed*16807+11)%2147483647)%1000)/1000;
+  const look={} as Look;
+  for(const key of Object.keys(choices) as (keyof Look)[]) look[key]=Math.floor(rand()*choices[key].length);
+  // Townsfolk are dressed: the robe, not the bathing outfit.
+  look.outfit=0;
+  return {height:.96+rand()*.16, offset:rand()*9, look};
+}
 
 function accessory(id: NpcId) {
   const prop = new T.Group();
@@ -87,7 +99,7 @@ function accessory(id: NpcId) {
 }
 
 export function createVillager(id:NpcId) {
-  const {height,offset,look}=villagers[id];
+  const {height,offset,look}=(villagers as Record<string,{height:number;offset:number;look:Look}>)[id] ?? lookFor(id);
   const elf=ranger(look,false,Math.random()*14);
   const {group,belt}=elf;
   group.name=id;

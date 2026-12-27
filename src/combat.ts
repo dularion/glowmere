@@ -5,6 +5,9 @@ import { ITEMS, icon, type Bag } from './bag.ts';
 import type { QuestLog } from './quests.ts';
 import { CAMP_SPOTS, groundHeight } from './world.ts';
 import { sparkle, twinkle } from './sparks.ts';
+import { BEASTS, type Beast, type KindOf } from './beasts.ts';
+import { CAMPS_BEYOND } from './lands.ts';
+import { zoneAt } from '../shared/protocol.ts';
 
 /** What the player can do in a fight. Distances in metres, times in seconds. */
 export interface Skill {
@@ -43,6 +46,7 @@ const BAR_PLACES = 8;
 const DYING = 0.9;
 /** How long a fallen creature lies before it is back, how long it takes to sink away, and from how far it can be searched. */
 const LYING = 30;
+const LYING_ELITE = 240;
 const FADING = 0.6;
 const LOOT_REACH = 4.5;
 const DOWN = 2.8;
@@ -64,13 +68,14 @@ export function levelNews(level: number): { lines: string[]; skills: Skill[] } {
   };
 }
 
-type Kind = 'thornling' | 'gloomcap' | 'spider' | 'queen';
+type Kind = string;
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
-const KINDS: Record<Kind, { name: string; health: number; hit: [number, number]; speed: number; xp: number; spoils: string; tame?: boolean; wakes?: boolean; tall: number }> = {
-  thornling: { name: 'Thornling', health: 68, hit: [8, 12], speed: 4.1, xp: 25, spoils: 'thorn', tall: 1.5 },
-  gloomcap: { name: 'Gloomcap', health: 130, hit: [14, 20], speed: 2.9, xp: 40, spoils: 'gloom-spore', tall: 2 },
-  spider: { name: 'Cave Spider', health: 95, hit: [10, 15], speed: 4.4, xp: 32, spoils: 'gloom-spore', tame: true, tall: 1 },
-  queen: { name: 'Spider Queen', health: 460, hit: [20, 28], speed: 3.4, xp: 180, spoils: 'gloom-spore', wakes: true, tall: 2.4 },
+const KINDS: Record<Kind, KindOf> = {
+  ...BEASTS,
+  thornling: { name: 'Thornling', health: 68, hit: [8, 12], speed: 4.1, xp: 25, spoils: 'thorn', tall: 1.5, shadow: 0.5 },
+  gloomcap: { name: 'Gloomcap', health: 130, hit: [14, 20], speed: 2.9, xp: 40, spoils: 'gloom-spore', tall: 2, shadow: 0.8 },
+  spider: { name: 'Cave Spider', health: 95, hit: [10, 15], speed: 4.4, xp: 32, spoils: 'gloom-spore', tame: true, tall: 1, shadow: 0.8 },
+  queen: { name: 'Spider Queen', health: 460, hit: [20, 28], speed: 3.4, xp: 180, spoils: 'gloom-spore', wakes: true, tall: 2.4, shadow: 0.8, elite: true },
 };
 
 /** Where the creatures live. The maps show these once they are discovered. */
@@ -81,6 +86,7 @@ export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: num
   { name: 'Spider Nest', kind: 'spider', ...CAMP_SPOTS.cavern, count: 6, inside: true },
   { name: 'Deep Nest', kind: 'spider', ...CAMP_SPOTS.deep, count: 6, inside: true },
   { name: "The Queen's Web", kind: 'queen', ...CAMP_SPOTS.web, count: 1, inside: true },
+  ...CAMPS_BEYOND,
 ];
 
 export interface Foe {
@@ -116,6 +122,14 @@ export interface Foe {
   /** Where the leading game last said it is; the others glide towards that. */
   tx: number;
   tz: number;
+  /** The moving shape of a creature that has one, its own offset in time, and how fresh the last blow it took is (1 to 0). */
+  beast?: Beast;
+  phase: number;
+  flinch: number;
+  /** Whether the leading game has spoken about it yet. */
+  heard: boolean;
+  /** Who called it to themselves with a taunt, and for how many more seconds it obeys. */
+  taunt: { by: number; left: number } | null;
 }
 
 /** A small health bar that floats over a creature: a dark frame with a red filling. */
@@ -324,12 +338,13 @@ export function buildCombat(host: CombatHost): Combat {
     for (let i = 0; i < camp.count; i++) {
       const a = (i / camp.count) * Math.PI * 2 + rand();
       const home = { x: camp.x + Math.sin(a) * (2.5 + rand() * 3), z: camp.z + Math.cos(a) * (2.5 + rand() * 3) };
-      const body = camp.kind === 'thornling' ? thornling() : camp.kind === 'gloomcap' ? gloomcap() : spider(camp.kind === 'queen' ? 2.4 : 0.8, camp.kind === 'queen');
+      const beast = KINDS[camp.kind].make?.();
+      const body = beast ? beast.group : camp.kind === 'thornling' ? thornling() : camp.kind === 'gloomcap' ? gloomcap() : spider(camp.kind === 'queen' ? 2.4 : 0.8, camp.kind === 'queen');
       body.traverse((part) => {
         if (part instanceof THREE.Mesh) part.castShadow = true;
       });
       // Yellow name: it leaves a walker alone. Red: it attacks.
-      const plate = nameplate(tr(KINDS[camp.kind].name), KINDS[camp.kind].tame ? '#ffe27a' : '#ffb9a3');
+      const plate = nameplate(`${KINDS[camp.kind].elite ? '★ ' : ''}${tr(KINDS[camp.kind].name)}`, KINDS[camp.kind].tame ? '#ffe27a' : KINDS[camp.kind].elite ? '#ffc94a' : '#ffb9a3');
       plate.position.y = KINDS[camp.kind].tall;
       plate.scale.multiplyScalar(0.8);
       const bar = healthBar();
@@ -339,9 +354,9 @@ export function buildCombat(host: CombatHost): Combat {
       const glint = sparkle('#ffd27a');
       glint.visible = false;
       scene.add(glint);
-      body.add(plate, bar, blobShadow(camp.kind === 'thornling' ? 0.5 : 0.8));
+      body.add(plate, bar, blobShadow(KINDS[camp.kind].shadow));
       scene.add(body);
-      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, health: KINDS[camp.kind].health, ...home, home, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: 0, tx: home.x, tz: home.z });
+      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, health: KINDS[camp.kind].health, ...home, home, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: 0, tx: home.x, tz: home.z, beast, phase: rand() * 20, flinch: 0, heard: false, taunt: null });
       // What only wakes for a quest starts out away.
       if (KINDS[camp.kind].wakes) {
         const sleeper = foes[foes.length - 1];
@@ -456,7 +471,6 @@ export function buildCombat(host: CombatHost): Combat {
   const MOODS = ['calm', 'angry', 'homing', 'gone'] as const;
   const mine = (): number => host.myId();
   const leads = (): boolean => host.players().every((p) => p.id >= mine());
-  let synced = false;
   let sinceSent = 0;
 
   /** A hit on a creature, by this player or (on the leader's side) by someone else. */
@@ -465,6 +479,7 @@ export function buildCombat(host: CombatHost): Combat {
     if (by === mine()) float(String(Math.round(amount)), foe.x, groundHeight(foe.x, foe.z) + 1.8, foe.z, '#ffe9a8');
     if (!leads()) return host.send({ t: 'hit', foe: foes.indexOf(foe), amount });
     foe.health -= amount;
+    foe.flinch = 1;
     if (foe.mood !== 'angry') {
       foe.mood = 'angry';
       foe.prey = by;
@@ -481,7 +496,7 @@ export function buildCombat(host: CombatHost): Combat {
   /** What everyone sees and gets when a creature falls: it topples, and those nearby earn experience and can search it. */
   function felled(foe: Foe): void {
     foe.mood = 'gone';
-    foe.wait = LYING;
+    foe.wait = KINDS[foe.kind].elite ? LYING_ELITE : LYING;
     foe.dying = DYING;
     foe.fading = 0;
     foe.lunge = 0;
@@ -719,14 +734,17 @@ export function buildCombat(host: CombatHost): Combat {
     },
     foesFrom(list) {
       if (leads()) return;
-      list.forEach((row, i) => {
-        const foe = foes[i];
-        if (!foe || row.length < 9) return;
-        const [x, z, hp, mood, prey, bites, biteTo, biteAmount, deaths] = row;
+      // Each row names its creature first: the leader only speaks about those in a land where somebody is.
+      list.forEach((row) => {
+        const foe = foes[row[0]];
+        if (!foe || row.length < 10) return;
+        const [, x, z, hp, mood, prey, bites, biteTo, biteAmount, deaths] = row;
         const was = foe.mood;
         const now = MOODS[mood] ?? 'calm';
+        if (hp < foe.health) foe.flinch = 1;
         Object.assign(foe, { tx: x, tz: z, health: hp, prey });
-        if (!synced) {
+        if (!foe.heard) {
+          foe.heard = true;
           // The first word from the leader: take the state as it is, without acting anything out.
           Object.assign(foe, { x, z, mood: now, bites, deaths });
           foe.body.visible = now !== 'gone';
@@ -748,7 +766,6 @@ export function buildCombat(host: CombatHost): Combat {
           if (biteTo === mine()) bitten(biteAmount);
         }
       });
-      synced = true;
     },
     shotFrom(x, z, index, id) {
       const foe = foes[index];
@@ -874,9 +891,14 @@ export function buildCombat(host: CombatHost): Combat {
       let fighting = false;
       const lead = leads();
       const people = host.players();
+      const peopled = new Set(people.map((p) => zoneAt(p.x)));
       for (const [place, foe] of foes.entries()) {
+        // A land nobody is in stands still.
+        if (!peopled.has(zoneAt(foe.home.x))) continue;
         const kind = KINDS[foe.kind];
         foe.wait -= dt;
+        foe.flinch = Math.max(foe.flinch - dt * 3.5, 0);
+        if (foe.taunt && (foe.taunt.left -= dt) <= 0) foe.taunt = null;
         // In a fight, and while it is the chosen one, a creature shows how much life it has left.
         foe.bar.visible = foe.mood !== 'gone' && (foe.mood === 'angry' || foe === target || foe.health < kind.health);
         if (foe.bar.visible && foe.painted !== foe.health) {
@@ -908,6 +930,8 @@ export function buildCombat(host: CombatHost): Combat {
           if (lead && foe.wait <= 0 && (!kind.wakes || log.running(foe.kind))) revive(foe);
           continue;
         }
+        // A taunt outranks whoever it was after.
+        if (lead && foe.taunt && foe.mood !== 'homing') Object.assign(foe, { mood: 'angry', prey: foe.taunt.by });
         const prey = people.find((p) => p.id === foe.prey);
         if (foe.mood === 'angry' && foe.prey === mine()) fighting = true;
         let goal: { x: number; z: number } | null = null;
@@ -980,7 +1004,9 @@ export function buildCombat(host: CombatHost): Combat {
         const at = prey ?? me;
         const toPrey = Math.atan2(at.x - foe.x, at.z - foe.z);
         if (foe.mood === 'angry' && !goal) foe.body.rotation.y = toPrey;
-        foe.body.rotation.x = leap * 0.5;
+        // A creature with a moving shape acts its attack out itself; the others tip forward as a whole.
+        foe.body.rotation.x = foe.beast ? 0 : leap * 0.5 - foe.flinch * 0.35;
+        foe.beast?.pose(time + foe.phase, { moving: goal !== null, attack: foe.lunge > 0 ? 1 - foe.lunge / LUNGE : 0, hurt: foe.flinch });
         foe.body.position.set(foe.x + Math.sin(toPrey) * leap * 0.7, groundHeight(foe.x, foe.z) + (goal ? hop : 0) + leap * 0.35, foe.z + Math.cos(toPrey) * leap * 0.7);
       }
       // Walking away from a searched creature, or its sinking away, closes its bag.
@@ -992,7 +1018,8 @@ export function buildCombat(host: CombatHost): Combat {
       sinceSent += dt;
       if (lead && people.length > 1 && sinceSent > 0.12) {
         sinceSent = 0;
-        host.send({ t: 'foes', list: foes.map((f) => [Math.round(f.x * 100) / 100, Math.round(f.z * 100) / 100, Math.max(Math.round(f.health), 0), MOODS.indexOf(f.mood), f.prey, f.bites, f.biteTo, f.biteAmount, f.deaths]) });
+        const rows = foes.flatMap((f, i) => (peopled.has(zoneAt(f.home.x)) ? [[i, Math.round(f.x * 100) / 100, Math.round(f.z * 100) / 100, Math.max(Math.round(f.health), 0), MOODS.indexOf(f.mood), f.prey, f.bites, f.biteTo, f.biteAmount, f.deaths]] : []));
+        for (let from = 0; from < rows.length; from += 60) host.send({ t: 'foes', list: rows.slice(from, from + 60) });
       }
 
       // Out of a fight, health comes back by itself.

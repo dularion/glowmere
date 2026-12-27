@@ -4,6 +4,8 @@ import { blobShadow, nameplate } from './character.ts';
 import { NPCS, type NpcId, type QuestLog, type Ware } from './quests.ts';
 import { sparkle, twinkle } from './sparks.ts';
 import { tr } from './lang.ts';
+import { zoneAt, zoneDisc } from '../shared/protocol.ts';
+import { CHESTS_BEYOND, FOLK, THINGS, type Shape } from './story.ts';
 import { BEACON_SPOTS, CHESTS, CRATE_SPOTS, DARK_LAMP_SPOTS, EGG_SPOTS, GLOWCAP_SPOTS, KEEPER_SPOT, LADLE_SPOT, OBSTACLES, POND, SHARD_SPOTS, darkLamp, groundHeight } from './world.ts';
 
 /** Something in the village the player can walk up to and use. */
@@ -53,6 +55,8 @@ export interface Target {
   unlock?: () => void;
   /** The shaft of light that marks a thing a quest is waiting for. */
   sparks?: THREE.Points;
+  /** What the work on it is called while the bar fills. */
+  work?: string;
 }
 
 const locations: Record<NpcId, {x:number; z:number}> = {
@@ -61,7 +65,71 @@ const locations: Record<NpcId, {x:number; z:number}> = {
   tavik: { x: 17.6, z: -21.4 },
   odra: { x: 31, z: 5.1 },
   pell: { x: -4.2, z: 14.2 },
+  ...Object.fromEntries(FOLK.map((one) => [one.id, { x: one.x, z: one.z }])),
 };
+
+/** The shape of a thing a quest asks for: a few plain forms, enough to tell a cask from a candle. */
+function thing(shape: Shape): { object: THREE.Group; kindle?: () => void } {
+  const object = new THREE.Group();
+  const plain = (colour: string): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9, flatShading: true });
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    object.add(mesh);
+    return mesh;
+  };
+  switch (shape) {
+    case 'crate':
+      add(new THREE.BoxGeometry(0.75, 0.55, 0.55), plain('#9a7446'), 0, 0.28, 0);
+      add(new THREE.BoxGeometry(0.79, 0.08, 0.59), plain('#4a3a2c'), 0, 0.42, 0);
+      break;
+    case 'sack':
+      add(new THREE.SphereGeometry(0.34, 7, 6), plain('#c8b890'), 0, 0.3, 0).scale.set(1, 1.15, 0.8);
+      add(new THREE.ConeGeometry(0.1, 0.18, 5), plain('#a89868'), 0, 0.72, 0);
+      break;
+    case 'trap':
+      add(new THREE.TorusGeometry(0.3, 0.035, 5, 10).rotateX(Math.PI / 2), plain('#7a6a52'), 0, 0.08, 0);
+      add(new THREE.CylinderGeometry(0.28, 0.2, 0.34, 8, 1, true), new THREE.MeshStandardMaterial({ color: '#8a7a5c', wireframe: true }), 0, 0.2, 0);
+      break;
+    case 'notice':
+      add(new THREE.CylinderGeometry(0.05, 0.06, 1.7, 5), plain('#5a4030'), 0, 0.85, 0);
+      add(new THREE.BoxGeometry(0.9, 0.7, 0.06), plain('#7a5a3a'), 0, 1.5, 0);
+      add(new THREE.BoxGeometry(0.6, 0.45, 0.02), plain('#e8dcb8'), 0, 1.5, 0.045);
+      break;
+    case 'cask':
+      add(new THREE.CylinderGeometry(0.3, 0.3, 0.7, 10).rotateZ(Math.PI / 2), plain('#7a4a30'), 0, 0.32, 0);
+      for (const x of [-0.22, 0.22]) add(new THREE.TorusGeometry(0.31, 0.025, 4, 12).rotateY(Math.PI / 2), plain('#3a3d44'), x, 0.32, 0);
+      break;
+    case 'root':
+      for (let i = 0; i < 3; i++) add(new THREE.ConeGeometry(0.07, 0.6 + i * 0.15, 5), glowing('#e8d8ff', 0.9), Math.sin(i * 2.1) * 0.14, 0.3 + i * 0.07, Math.cos(i * 2.1) * 0.14).rotation.z = (i - 1) * 0.35;
+      break;
+    case 'rune':
+      add(new THREE.BoxGeometry(0.9, 1.3, 0.3), plain('#6a6478'), 0, 0.65, 0);
+      add(new THREE.RingGeometry(0.18, 0.26, 6), glowing('#b98cff', 1.6), 0, 0.8, 0.16);
+      break;
+    case 'apple':
+      add(new THREE.SphereGeometry(0.14, 8, 6), plain('#c8483a'), 0, 0.14, 0);
+      add(new THREE.CylinderGeometry(0.012, 0.012, 0.1, 4), plain('#4a3a2c'), 0, 0.3, 0);
+      break;
+    case 'cat':
+      add(new THREE.DodecahedronGeometry(0.2, 0), plain('#d8a05a'), 0, 0.22, 0).scale.set(0.8, 0.8, 1.4);
+      add(new THREE.DodecahedronGeometry(0.13, 0), plain('#d8a05a'), 0, 0.42, 0.26);
+      for (const x of [-0.07, 0.07]) add(new THREE.ConeGeometry(0.04, 0.1, 4), plain('#d8a05a'), x, 0.56, 0.26);
+      add(new THREE.CylinderGeometry(0.025, 0.02, 0.4, 5), plain('#d8a05a'), 0, 0.42, -0.3).rotation.x = -0.6;
+      break;
+    case 'steel':
+      for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.9, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: '#b8c0c8', roughness: 0.35, metalness: 0.7 }), 0, 0.05 + i * 0.07, 0).rotation.y = i * 0.12;
+      break;
+    case 'candle': {
+      const flame = glowing('#ffc667', 0);
+      add(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 6), plain('#b4b9bb'), 0, 0.45, 0);
+      add(new THREE.CylinderGeometry(0.06, 0.06, 0.3, 6), plain('#f0e8d0'), 0, 1.05, 0);
+      add(new THREE.ConeGeometry(0.06, 0.2, 6), flame, 0, 1.32, 0);
+      return { object, kindle: () => (flame.emissiveIntensity = 2.6) };
+    }
+  }
+  return { object };
+}
 
 /**
  * The mark over a quest giver's head: a big sign. Gold means there is something to do here right now;
@@ -112,10 +180,12 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   for (const id of Object.keys(locations) as NpcId[]) {
     const {x,z} = locations[id];
     const elf = createVillager(id);
-    const facing = Math.atan2(-x, 6 - z);
+    // The glade's folk look towards the ring; everyone else looks towards the middle line of their land, where the ways run.
+    const facing = zoneAt(x) === 'glade' ? Math.atan2(-x, 6 - z) : Math.atan2(zoneDisc(zoneAt(x)).x - x, -z * 0.25);
     elf.group.position.set(x, groundHeight(x,z), z);
     elf.group.rotation.y = facing;
     elf.group.add(nameplate(NPCS[id].name, '#ffe3a3'), blobShadow(0.55));
+    const role = NPCS[id].role ?? (NPCS[id].wares ? 'Merchant' : undefined);
     // An unseen column around the figure, so a click near them still lands on them.
     const reach = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 2.4, 8), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
     reach.position.y = 1.2;
@@ -124,8 +194,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     marker.scale.setScalar(1.5);
     elf.group.add(marker);
     // Someone who trades carries the bag sign over their name, and their trade under it.
-    if (NPCS[id].wares) {
-      const trade = nameplate(tr('Merchant'), '#9fe8d8');
+    if (role) {
+      const trade = nameplate(tr(role), '#9fe8d8');
       trade.scale.multiplyScalar(0.62);
       trade.position.y = 2.42;
       elf.group.add(trade);
@@ -142,14 +212,14 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     if (id !== 'maren') OBSTACLES.push({ x,z, r:0.7 });
   }
 
-  const place = (id: string, ware: Ware, object: THREE.Object3D, x: number, z: number, range: number, kindle?: () => void): void => {
+  const place = (id: string, ware: Ware, object: THREE.Object3D, x: number, z: number, range: number, kindle?: () => void, work?: string): void => {
     object.position.set(x, groundHeight(x, z), z);
     // The hint: sparks that rise and twinkle over a thing while a quest wants it.
     const sparks = sparkle(ware === 'shard' || ware === 'ladle' || ware === 'crate' ? '#ffd27a' : '#8ff5e4');
     sparks.visible = false;
     object.add(sparks);
     scene.add(object);
-    targets.push({ id, ware, object, x, z, range, live: false, kindle, sparks });
+    targets.push({ id, ware, object, x, z, range, live: false, kindle, sparks, work });
   };
 
   // Dewbells: a bell of light hanging from a bent stem, at the edge of the pond.
@@ -209,7 +279,16 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   const chestWood = new THREE.MeshStandardMaterial({ color: '#7a5a38', roughness: 0.85 });
   const brass = new THREE.MeshStandardMaterial({ color: '#c9a25a', roughness: 0.45, metalness: 0.5 });
   const lockStone = glowing('#8ff5e4', 1.2);
-  for (const [i, spot] of CHESTS.entries()) {
+  // The things the quests beyond the glade ask for.
+  for (const kind of THINGS) {
+    kind.spots.forEach(([x, z], i) => {
+      const made = thing(kind.shape);
+      made.object.rotation.y = i * 1.7;
+      place(`${kind.ware}-${i}`, kind.ware, made.object, x, z, 1.6, made.kindle, kind.work);
+    });
+  }
+
+  for (const [i, spot] of [...CHESTS, ...CHESTS_BEYOND].entries()) {
     const chest = new THREE.Group();
     const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.55), chestWood);
     box.position.y = 0.225;
@@ -317,7 +396,10 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     },
     update(time, dt, listener, speaker) {
       for (const target of targets) if (target.sparks?.visible && target.object.visible) twinkle(target.sparks, time);
+      const here = zoneAt(listener.x);
       for (const person of folk) {
+        // Only the folk of the land the player is in move.
+        if (zoneAt(person.elf.group.position.x) !== here) continue;
         const speaking = speaker === person.id;
         const { position, rotation } = person.elf.group;
         const yaw = speaking ? Math.atan2(listener.x-position.x, listener.z-position.z) : person.facing;

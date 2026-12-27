@@ -6,6 +6,7 @@ import {createHand,type HandPose} from './hand.ts';
 import {batch, sweep, ear} from './sculpt.ts';
 import * as T from 'three';
 import { choices, type Look } from '../shared/protocol.ts';
+import type { Carried } from './bag.ts';
 
 /** `startAt` is where in its 14-second idle routine the figure begins; figures that stand together get different ones. */
 export function ranger(l: Look, showcase=false, startAt=0) {
@@ -160,7 +161,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     elbow.quaternion.slerp(rotation.setFromAxisAngle(axis,bend).multiply(align),weight);
   }
   let staff:T.Group|undefined;
-  let carried:{pole:T.Group;stick:T.Group;slung:T.Group}|undefined;
+  let carried:{pole:T.Group;slung:T.Group;hand:Record<string,T.Group>;guard:T.Group}|undefined;
   let time=startAt, phase=0, run=0, speech=0;
   // Fighting: a pose held while a spell or a bowshot is drawn up, and short moves when it is let go.
   const STRIKE=.45;
@@ -228,30 +229,48 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     hands(pose:HandPose){
       for(const palm of palms)palm.setPose(pose);
     },
-    /** Shows the weapon that is worn: a staff planted beside the figure, a wand in the hand, a bow on the back. */
-    wield(kind:'staff'|'wand'|'bow'|null){
+    /** Shows what is worn in the hands: a staff planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
+    wield(kind:Carried|null,shield=false){
       if(!carried){
-        const wood=material('#d8d2c2'), crystal=new T.MeshStandardMaterial({color:'#12302e',emissive:'#7fe8d8',emissiveIntensity:1.6});
+        const wood=material('#d8d2c2'), dark=material('#6a4a30'), crystal=new T.MeshStandardMaterial({color:'#12302e',emissive:'#7fe8d8',emissiveIntensity:1.6});
+        const steel=new T.MeshStandardMaterial({color:'#c2c9d0',roughness:.35,metalness:.75});
         const pole=new T.Group();
         pole.add(new T.Mesh(new T.CylinderGeometry(.022,.03,1.9,6).translate(0,.95,0),wood));
         pole.add(new T.Mesh(new T.OctahedronGeometry(.07,0).translate(0,1.98,0),crystal));
-        const stick=new T.Group();
-        stick.add(new T.Mesh(new T.CylinderGeometry(.012,.018,.5,5).translate(0,-.2,0),wood));
-        stick.add(new T.Mesh(new T.OctahedronGeometry(.03,0).translate(0,-.47,0),crystal));
-        stick.scale.set(1/limbs[1].mount.scale.x,1/limbs[1].mount.scale.y,1/limbs[1].mount.scale.z);
-        stick.rotation.x=-.5;
-        grip.add(stick);
+        group.add(pole);
         const slung=new T.Group();
         slung.add(new T.Mesh(new T.TorusGeometry(.34,.011,5,18,2.3).rotateZ(-1.15),material('#9db36a')));
         slung.position.set(.04,.36,-.15);
         slung.rotation.z=.75;
         chest.add(slung);
-        group.add(pole);
-        carried={pole,stick,slung};
+        // Whatever is held points down and forward out of the hanging hand. Each shape is made along the hand's own axis.
+        const held=(...parts:T.Mesh[])=>{
+          const made=new T.Group();
+          made.add(...parts);
+          made.scale.set(1/limbs[1].mount.scale.x,1/limbs[1].mount.scale.y,1/limbs[1].mount.scale.z);
+          made.rotation.x=-.5;
+          grip.add(made);
+          return made;
+        };
+        const haft=(length:number)=>new T.Mesh(new T.CylinderGeometry(.014,.018,length,5).translate(0,-length/2+.06,0),dark);
+        const hand={
+          wand:held(new T.Mesh(new T.CylinderGeometry(.012,.018,.5,5).translate(0,-.2,0),wood),new T.Mesh(new T.OctahedronGeometry(.03,0).translate(0,-.47,0),crystal)),
+          axe:held(haft(.7),new T.Mesh(new T.CylinderGeometry(.17,.17,.02,10,1,false,0,Math.PI).rotateX(Math.PI/2).translate(0,-.56,.02),steel)),
+          dagger:held(haft(.14),new T.Mesh(new T.ConeGeometry(.028,.3,4).rotateX(Math.PI).translate(0,-.23,0),steel)),
+          sword:held(haft(.16),new T.Mesh(new T.BoxGeometry(.16,.02,.03).translate(0,-.1,0),steel),new T.Mesh(new T.BoxGeometry(.045,.7,.014).translate(0,-.46,0),steel)),
+          mace:held(haft(.55),new T.Mesh(new T.DodecahedronGeometry(.075,0).translate(0,-.52,0),steel)),
+        };
+        const guard=new T.Group();
+        guard.add(new T.Mesh(new T.CylinderGeometry(.24,.24,.03,12).rotateZ(Math.PI/2),material('#7a5a3a')),new T.Mesh(new T.SphereGeometry(.06,8,6).translate(-.03,0,0),steel));
+        guard.scale.set(1/limbs[0].mount.scale.x,1/limbs[0].mount.scale.y,1/limbs[0].mount.scale.z);
+        guard.position.set(-.07,-.16,.02);
+        limbs[0].mount.add(guard);
+        carried={pole,slung,hand,guard};
       }
       carried.pole.visible=kind==='staff';
-      carried.stick.visible=kind==='wand';
       carried.slung.visible=kind==='bow';
+      for(const [name,shape] of Object.entries(carried.hand)) shape.visible=name===kind;
+      carried.guard.visible=shield;
       staff=kind==='staff'?carried.pole:undefined;
     },
     holdStaff(prop:T.Group){

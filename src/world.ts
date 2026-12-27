@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { WORLD_RADIUS } from '../shared/protocol.ts';
+import { WORLD_RADIUS, zoneDisc } from '../shared/protocol.ts';
 import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
 import { plant, type Spot } from './flora.ts';
 import { cave, forest, type TreeSpot } from './trees.ts';
-import { DEN_ENTRY, buildDen, inRoom } from './den.ts';
+import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
+import { DOORS, LANDS, buildLands } from './lands.ts';
 import type { ZoneId } from '../shared/protocol.ts';
 import { grainTexture, grassTexture, scaleTexture, softDot, stoneTexture } from './textures.ts';
 
@@ -64,6 +65,8 @@ export const EGG_SPOTS: [number, number][] = [inRoom('west-hall', 3, 2), inRoom(
 export const CAVE_MOUTH = inCave(14.5, 0);
 export const CAVE_OUTSIDE = inCave(20, 0);
 export { DEN_ENTRY };
+// The cave's two doors: its mouth in the glade, and the pale arch inside.
+DOORS.push({ zone: 'glade', x: CAVE_MOUTH[0], z: CAVE_MOUTH[1], r: 2.8, to: DEN_ENTRY, ry: Math.PI }, { zone: 'cave', x: DEN_EXIT[0], z: DEN_EXIT[1], r: 2.2, to: CAVE_OUTSIDE, ry: CAVE.face });
 /** Where the creatures live, and the cave behind the gloomcaps' dell; it opens towards them. */
 export const CAMP_SPOTS = { hollow: { x: -86, z: 64 }, rise: { x: 66, z: 70 }, dell: { x: 84, z: -72 }, cavern: { x: inRoom('nest')[0], z: inRoom('nest')[1] }, deep: { x: inRoom('deep-nest')[0], z: inRoom('deep-nest')[1] }, web: { x: inRoom('throne')[0], z: inRoom('throne')[1] } };
 const CLEAR: [number, number][] = [...CHESTS.map((c): [number, number] => [c.x, c.z]), ...SHARD_SPOTS, ...DARK_LAMP_SPOTS, ...BEACON_SPOTS, ...CRATE_SPOTS, LADLE_SPOT, ...Object.values(CAMP_SPOTS).map((c): [number, number] => [c.x, c.z]), [CAVE.x, CAVE.z]];
@@ -84,7 +87,7 @@ export const ELDERS = [
 ];
 /** Cobbled ways, as straight pieces from one point to the next. */
 export const WAYS: [number, number, number, number][] = [
-  [0, 7, 0, 60],
+  [0, 7, 0, 126],
   [-4.5, -5, -21.5, -19.8],
   [4.5, -5.5, 19.6, -23.9],
   [6.5, 1.5, 32.7, 5.3],
@@ -610,6 +613,7 @@ export function buildWorld(scene: THREE.Scene): World {
   // Outside, the heap is only the cave's face: nobody walks into it, the mouth leads to the inside.
   OBSTACLES.push({ x: CAVE.x, z: CAVE.z, r: CAVE.r - 0.5 });
   scene.add(buildDen(stone));
+  scene.add(buildLands({ stone, bark, wood: benchWood, hall, obstacles: OBSTACLES, occluder }));
   occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r + 7);
   scene.add(hollow.group);
 
@@ -625,17 +629,20 @@ export function buildWorld(scene: THREE.Scene): World {
       ringLight.intensity = 20;
     },
     enter(zone) {
-      const inside = zone !== 'glade';
+      const look = LANDS[zone].air;
       const fog = scene.fog as THREE.Fog;
-      fog.color.set(inside ? '#071417' : HAZE);
-      fog.near = inside ? 9 : 14;
-      fog.far = inside ? 60 : 105;
-      scene.background = inside ? new THREE.Color('#071417') : null;
-      for (const part of heaven) part.visible = !inside;
-      // Dim, but bright enough to find one's way: the pale caps tint everything a little.
-      air.intensity = inside ? 1.5 : 1.0;
-      air.color.set(inside ? '#a8e6de' : '#86c6d6');
-      sun.intensity = inside ? 0 : 0.36;
+      fog.color.set(look.fog || HAZE);
+      fog.near = look.near;
+      fog.far = look.far;
+      scene.background = look.sky ? null : new THREE.Color(look.fog);
+      for (const part of heaven) {
+        part.visible = look.sky;
+        // The sky travels with the walker from land to land.
+        part.position.x = zoneDisc(zone).x;
+      }
+      air.intensity = look.light;
+      air.color.set(look.tint);
+      sun.intensity = look.sun;
     },
     // Lamps and runes burn steadily: nothing in the village flickers.
     update(eye, focus) {

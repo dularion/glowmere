@@ -5,7 +5,7 @@ export const MAX_PLAYERS = 16;
 export const PARTY_SIZE = 4;
 export const WORLD_RADIUS = 130;
 /** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 export const MOVE_SPEED = 6.5;
 export const SNAPSHOT_HZ = 12;
 export const NAME_MAX = 16;
@@ -79,17 +79,19 @@ export function cleanName(raw: unknown): string {
  * The areas of the game. Each is a round piece of the same map of coordinates, far enough from the others that
  * they never meet: the glade outside, and insides such as the Gloom Cave that are entered through a door.
  */
-export const ZONES = {
-  glade: { x: 0, z: 0, r: WORLD_RADIUS },
-  cave: { x: 1000, z: 0, r: 125 },
-} as const;
-export type ZoneId = keyof typeof ZONES;
+/** The areas of the world lie far apart on the east-west line: one every `ZONE_SPAN` metres, each a disc. */
+export const ZONE_SPAN = 1000;
+export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow'] as const;
+export type ZoneId = (typeof ZONE_IDS)[number];
+const zoneIndex = (x: number): number => Math.min(Math.max(Math.round(x / ZONE_SPAN), 0), ZONE_IDS.length - 1);
 /** The area a spot lies in. */
-export const zoneAt = (x: number): ZoneId => (x > 500 ? 'cave' : 'glade');
+export const zoneAt = (x: number): ZoneId => ZONE_IDS[zoneIndex(x)];
+/** Where an area's middle lies, and how far it reaches. */
+export const zoneDisc = (zone: ZoneId): { x: number; z: number; r: number } => ({ x: ZONE_IDS.indexOf(zone) * ZONE_SPAN, z: 0, r: zone === 'glade' ? WORLD_RADIUS : 160 });
 
 /** Keeps a position inside its area. */
 export function clampToWorld(x: number, z: number): [number, number] {
-  const zone = ZONES[zoneAt(x)];
+  const zone = zoneDisc(zoneAt(x));
   const d = Math.hypot(x - zone.x, z - zone.z);
   if (d <= zone.r) return [x, z];
   return [zone.x + ((x - zone.x) / d) * zone.r, zone.z + ((z - zone.z) / d) * zone.r];

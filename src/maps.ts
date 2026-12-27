@@ -1,5 +1,5 @@
-import { WORLD_RADIUS, zoneAt, type ZoneId } from '../shared/protocol.ts';
-import { DEN, DEN_EXIT, ROOMS, TUNNELS, roomAt } from './den.ts';
+import { WORLD_RADIUS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
+import { LANDS, landChart } from './lands.ts';
 import { tr } from './lang.ts';
 import { CAMPS, type Foe } from './combat.ts';
 import type { Target } from './village.ts';
@@ -77,47 +77,114 @@ export function buildMaps(host: MapsHost): Maps {
 
   /** Uncovers the cells around the player and finds places. Returns whether anything changed. */
   // Inside the cave the map grows chamber by chamber: a chamber is drawn once the player has stood in it.
-  const denKey = `glimmerholt.den.${host.name}`;
-  const rooms = new Set<string>(JSON.parse(localStorage.getItem(denKey) ?? '[]') as string[]);
-  function denLand(pen: CanvasRenderingContext2D): void {
+  const chambers = new Map<ZoneId, Set<string>>();
+  const roomsKey = (zone: ZoneId): string => (zone === 'cave' ? `glimmerholt.den.${host.name}` : `glimmerholt.rooms.${zone}.${host.name}`);
+  const roomsOf = (zone: ZoneId): Set<string> => {
+    let rooms = chambers.get(zone);
+    if (!rooms) {
+      rooms = new Set<string>(JSON.parse(localStorage.getItem(roomsKey(zone)) ?? '[]') as string[]);
+      chambers.set(zone, rooms);
+    }
+    return rooms;
+  };
+  /** A warren's map: the tunnels and chambers found so far, and the way out. */
+  function warrenLand(pen: CanvasRenderingContext2D, zone: ZoneId): void {
+    const warren = LANDS[zone].warren;
+    if (!warren) return;
+    const rooms = roomsOf(zone);
+    const [tunnelInk, roomInk] = LANDS[zone].ink ?? ['#3d4a4d', '#4a595d'];
     pen.lineCap = 'round';
-    for (const [from, to] of TUNNELS) {
+    for (const [from, to] of warren.tunnels) {
       if (!rooms.has(from) && !rooms.has(to)) continue;
-      const a = ROOMS.find((r) => r.id === from);
-      const b = ROOMS.find((r) => r.id === to);
+      const a = warren.rooms.find((r) => r.id === from);
+      const b = warren.rooms.find((r) => r.id === to);
       if (!a || !b) continue;
       pen.beginPath();
       pen.moveTo(a.x, a.z);
       pen.lineTo(b.x, b.z);
-      pen.strokeStyle = '#3d4a4d';
+      pen.strokeStyle = tunnelInk;
       pen.lineWidth = 6.2;
       pen.stroke();
     }
-    for (const room of ROOMS) {
+    for (const room of warren.rooms) {
       if (!rooms.has(room.id)) continue;
       pen.beginPath();
       pen.arc(room.x, room.z, room.r, 0, Math.PI * 2);
-      pen.fillStyle = '#4a595d';
+      pen.fillStyle = roomInk;
       pen.fill();
     }
     // The way out, as a pale mark.
-    if (rooms.has('mouth')) {
+    if (rooms.has(warren.rooms[0].id)) {
       pen.beginPath();
-      pen.arc(DEN_EXIT[0], DEN_EXIT[1] + 1, 2.2, 0, Math.PI * 2);
+      pen.arc(warren.exit[0], warren.exit[1] + 1, 2.2, 0, Math.PI * 2);
       pen.fillStyle = '#9fd0d6';
       pen.fill();
     }
   }
+  /** An open land's map: meadow, water, ways, squares and the roofs of its buildings. It is known from the start. */
+  function openLand(pen: CanvasRenderingContext2D, zone: ZoneId): void {
+    const chart = landChart(zone);
+    if (!chart) return;
+    const disc = zoneDisc(zone);
+    pen.beginPath();
+    pen.arc(disc.x, disc.z, disc.r + 4, 0, Math.PI * 2);
+    pen.fillStyle = '#2f6a4a';
+    pen.fill();
+    for (const water of chart.waters) {
+      pen.beginPath();
+      pen.arc(water.x, water.z, water.r, 0, Math.PI * 2);
+      pen.fillStyle = '#3f7f90';
+      pen.fill();
+    }
+    pen.lineCap = 'round';
+    for (const [colour, width] of [['#6f6248', 5], ['#c9b48a', 3.4]] as const) {
+      for (const [ax, az, bx, bz] of chart.ways) {
+        pen.beginPath();
+        pen.moveTo(ax, az);
+        pen.lineTo(bx, bz);
+        pen.strokeStyle = colour;
+        pen.lineWidth = width;
+        pen.stroke();
+      }
+    }
+    for (const square of chart.squares) {
+      pen.beginPath();
+      pen.arc(square.x, square.z, square.r, 0, Math.PI * 2);
+      pen.fillStyle = '#c9c2ae';
+      pen.fill();
+    }
+    for (const place of chart.places) {
+      pen.beginPath();
+      pen.arc(place.x, place.z, place.r * 1.25, 0, Math.PI * 2);
+      pen.fillStyle = '#1c1612';
+      pen.fill();
+      pen.beginPath();
+      pen.arc(place.x, place.z, place.r * 1.05, 0, Math.PI * 2);
+      pen.fillStyle = place.roof;
+      pen.fill();
+    }
+  }
+  /** Draws the land of an area, whatever kind it is. */
+  function landOf(pen: CanvasRenderingContext2D, zone: ZoneId): void {
+    if (zone === 'glade') land(pen);
+    else if (LANDS[zone].warren) warrenLand(pen, zone);
+    else openLand(pen, zone);
+  }
 
   function explore(): boolean {
     const { x, z } = host.me;
-    if (host.zone() !== 'glade') {
-      const room = roomAt(x, z);
+    const zone = host.zone();
+    const warren = LANDS[zone].warren;
+    if (warren) {
+      // Inside a warren the map grows chamber by chamber: a chamber is drawn once the player has stood in it.
+      const room = warren.roomAt(x, z);
+      const rooms = roomsOf(zone);
       if (!room || rooms.has(room.id)) return false;
       rooms.add(room.id);
-      localStorage.setItem(denKey, JSON.stringify([...rooms]));
+      localStorage.setItem(roomsKey(zone), JSON.stringify([...rooms]));
       return true;
     }
+    if (zone !== 'glade') return false;
     const here = Math.floor((x + EXTENT) / cellSize) + Math.floor((z + EXTENT) / cellSize) * CELLS;
     if (here === lastCell) return false;
     lastCell = here;
@@ -310,7 +377,8 @@ export function buildMaps(host: MapsHost): Maps {
     // Where to go for each running quest: a round badge with the quest's number from the list.
     for (const goal of host.objectives()) {
       // Inside the cave a badge only shows in a chamber the player has found: the rest has to be explored.
-      if (here !== 'glade' && !rooms.has(roomAt(goal.x, goal.z)?.id ?? 'mouth')) continue;
+      const warren = LANDS[here].warren;
+      if (warren && !roomsOf(here).has(warren.roomAt(goal.x, goal.z)?.id ?? warren.rooms[0].id)) continue;
       let gx = goal.x;
       let gz = goal.z;
       const away = Math.hypot(gx - x, gz - z);
@@ -388,8 +456,7 @@ export function buildMaps(host: MapsHost): Maps {
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
     pen.translate(-host.me.x, -host.me.z);
-    if (host.zone() === 'glade') land(pen);
-    else denLand(pen);
+    landOf(pen, host.zone());
     marks(pen, 1 / scale, true, SPANS[span] * 0.875);
     pen.restore();
     // A soft shade towards the rim, then the frame: dark ring, gold ring, a small N at the top.
@@ -417,39 +484,47 @@ export function buildMaps(host: MapsHost): Maps {
     pen.fillText('N', size / 2, 15);
   }
 
+  /** Writes an area's name into its map like on an old chart: spaced, slanted, in faded ink. */
+  function inked(pen: CanvasRenderingContext2D, size: number, name: string, y: number): void {
+    pen.save();
+    pen.font = `italic 600 ${Math.round(size * 0.04)}px 'Cormorant Garamond', Georgia, serif`;
+    pen.textAlign = 'center';
+    pen.letterSpacing = `${Math.round(size * 0.012)}px`;
+    pen.fillStyle = 'rgba(232, 222, 190, 0.34)';
+    pen.fillText(tr(name), size / 2, y);
+    pen.restore();
+  }
+
   function drawBig(): void {
     const pen = big.getContext('2d');
     if (!pen) return;
     const size = big.width;
-    const inside = host.zone() !== 'glade';
-    const scale = size / ((inside ? DEN.r + 8 : EXTENT) * 2);
+    const zone = host.zone();
+    const disc = zoneDisc(zone);
+    const inside = zone !== 'glade';
+    const scale = size / ((inside ? disc.r + 8 : EXTENT) * 2);
     const title = panel.querySelector('.panel-title');
-    if (title) title.textContent = tr(inside ? 'The Gloom Cave' : 'The Dawnglade');
+    if (title) title.textContent = tr(LANDS[zone].name);
     pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.fillStyle = inside ? '#060c0e' : '#0a1a20';
+    pen.fillStyle = LANDS[zone].ink?.[2] ?? '#0a1a20';
     pen.fillRect(0, 0, size, size);
     pen.save();
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
     if (inside) {
-      // The cave has a map of its own, centred on the warren.
-      pen.translate(-DEN.x, -DEN.z);
-      denLand(pen);
+      // Every other area has a map of its own, centred on its middle.
+      pen.translate(-disc.x, -disc.z);
+      landOf(pen, zone);
       marks(pen, 1 / scale, false, Infinity);
       pen.restore();
+      if (!LANDS[zone].warren) inked(pen, size, LANDS[zone].name, size * 0.2);
       return;
     }
     land(pen);
     pen.restore();
     // The village's name is written into the map like on an old chart: spaced, slanted, in faded ink, under
     // everything that is marked. No other place carries a name; only what a quest points at stands out.
-    pen.save();
-    pen.font = `italic 600 ${Math.round(size * 0.04)}px 'Cormorant Garamond', Georgia, serif`;
-    pen.textAlign = 'center';
-    pen.letterSpacing = `${Math.round(size * 0.012)}px`;
-    pen.fillStyle = 'rgba(232, 222, 190, 0.34)';
-    pen.fillText(tr('The Dawnglade'), size / 2, size / 2 - 54 * scale);
-    pen.restore();
+    inked(pen, size, 'The Dawnglade', size / 2 - 54 * scale);
     pen.save();
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);

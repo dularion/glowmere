@@ -1,11 +1,15 @@
 /** The Dawnglade's quests: who gives them, what they ask for, and one player's progress through them. */
 
-export type NpcId = 'maren' | 'tavik' | 'odra' | 'pell';
+import { FOLK, STORY } from './story.ts';
+
+/** A villager's id: the four of the glade, and everyone in story.ts. */
+export type NpcId = string;
 /** What a quest can ask the player to pick up, use or drive off. */
 export const WARES = ['dewbell', 'shard', 'ladle', 'lamp', 'thornling', 'gloomcap', 'glowcap', 'beacon', 'crate', 'egg', 'spider', 'queen'] as const;
-export type Ware = (typeof WARES)[number];
+export type Ware = string;
 
-export const NPCS: Record<NpcId, { name: string; greeting: string; barks: string[]; wares?: string[] }> = {
+export const NPCS: Record<NpcId, { name: string; greeting: string; barks: string[]; wares?: string[]; role?: string; teaches?: string }> = {
+  ...Object.fromEntries(FOLK.map((one) => [one.id, one])),
   maren: {
     name: 'Maren Dawnreed',
     greeting: 'I keep the ring and the ring keeps the glade. Stay a while. There is always something the stones want done.',
@@ -43,6 +47,8 @@ export interface Quest {
   /** Said when the player comes back with everything. */
   check: string;
   thanks: string;
+  /** The level the player has to have reached before it is offered. */
+  level?: number;
   /** Nothing to gather: the quest only sends the player to the turn-in. */
   goal?: { ware: Ware; count: number; label: string };
   xp: number;
@@ -294,6 +300,7 @@ export const QUESTS: Quest[] = [
     coins: 60,
     gift: 'webwood-staff',
   },
+  ...STORY,
 ];
 
 export type Phase = 'locked' | 'open' | 'active' | 'ready' | 'done';
@@ -302,7 +309,15 @@ interface Saved {
   quests: Record<string, { phase: 'active' | 'ready' | 'done'; got: string[] }>;
 }
 
-export const XP_PER_LEVEL = 320;
+/** Experience a level takes: the same for the first ten, then a little more with every level. */
+const xpFor = (level: number): number => (level < 10 ? 320 : 320 + 80 * (level - 9));
+/** The level a sum of experience amounts to, and how far into that level it reaches (0 to 1). */
+export function levelOf(xp: number): { level: number; share: number } {
+  let level = 1;
+  let left = xp;
+  while (left >= xpFor(level)) left -= xpFor(level++);
+  return { level, share: left / xpFor(level) };
+}
 
 export class QuestLog {
   private saved: Saved = { xp: 0, quests: {} };
@@ -334,6 +349,7 @@ export class QuestLog {
   phase(quest: Quest): Phase {
     const own = this.saved.quests[quest.id]?.phase;
     if (own) return own;
+    if (quest.level && this.level < quest.level) return 'locked';
     return quest.after && this.saved.quests[quest.after]?.phase !== 'done' ? 'locked' : 'open';
   }
 
@@ -351,12 +367,12 @@ export class QuestLog {
   }
 
   get level(): number {
-    return 1 + Math.floor(this.saved.xp / XP_PER_LEVEL);
+    return levelOf(this.saved.xp).level;
   }
 
   /** How far into the current level, from 0 to 1. */
   get levelProgress(): number {
-    return (this.saved.xp % XP_PER_LEVEL) / XP_PER_LEVEL;
+    return levelOf(this.saved.xp).share;
   }
 
   gain(xp: number): void {

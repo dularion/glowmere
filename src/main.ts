@@ -22,10 +22,10 @@ import { buildPanels, type Panels } from './panels.ts';
 import { createPreview, portraitOf, type Preview } from './preview.ts';
 import { loadRoster, remember, story } from './roster.ts';
 import { describe } from './tip.ts';
-import { QUESTS, QuestLog, WARES, type Ware } from './quests.ts';
+import { QUESTS, QuestLog } from './quests.ts';
 import { buildVillage, type Target, type Village } from './village.ts';
-import { CAVE, CAVE_MOUTH, CAVE_OUTSIDE, DEN_ENTRY, OBSTACLES, buildWorld, groundHeight } from './world.ts';
-import { DEN_EXIT, denWalkable } from './den.ts';
+import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
+import { DOORS, doorToward, landWalkable } from './lands.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -139,8 +139,8 @@ function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
   }).map((goal) => {
     // What lies in another area is shown at the door that leads there.
     if (zoneAt(goal.x) === zone) return goal;
-    const [x, z] = zone === 'glade' ? CAVE_MOUTH : DEN_EXIT;
-    return { ...goal, x, z };
+    const door = doorToward(zone, zoneAt(goal.x));
+    return door ? { ...goal, x: door.x, z: door.z } : goal;
   });
 }
 
@@ -161,8 +161,8 @@ function doors(): void {
     zone = now;
     world.enter(zone);
   }
-  if (zone === 'glade' && Math.hypot(me.x - CAVE_MOUTH[0], me.z - CAVE_MOUTH[1]) < 2.8) travel(DEN_ENTRY, Math.PI);
-  else if (zone === 'cave' && Math.hypot(me.x - DEN_EXIT[0], me.z - DEN_EXIT[1]) < 2.2) travel(CAVE_OUTSIDE, CAVE.face);
+  const door = DOORS.find((one) => one.zone === zone && Math.hypot(me.x - one.x, me.z - one.z) < one.r);
+  if (door) travel(door.to, door.ry);
 }
 
 let countTimer = 0;
@@ -272,12 +272,13 @@ function showGear(): void {
   const garb = { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps') };
   const elf = figures.get(myId)?.elf;
   const carried = ITEMS[worn.weapon ?? '']?.carried ?? null;
+  const shield = ITEMS[worn.offhand ?? '']?.carried === 'shield';
   elf?.charm(worn.charm);
   elf?.dress(garb);
-  elf?.wield(carried);
+  elf?.wield(carried, shield);
   preview?.charm(worn.charm);
   preview?.dress(garb);
-  preview?.wield(carried);
+  preview?.wield(carried, shield);
 }
 
 /** Tells the other players which quests are running here and what has been done in them. */
@@ -462,7 +463,7 @@ function use(target: Target): void {
   if (opening || combat?.casting || !target.live) return;
   const whole = target.chest ? 3 : 1.8;
   opening = { target, left: whole, whole };
-  el('cast-name').textContent = tr(target.chest ? 'Opening the chest' : target.kindle ? 'Lighting the lamp' : 'Gathering');
+  el('cast-name').textContent = tr(target.chest ? 'Opening the chest' : (target.work ?? (target.kindle ? 'Lighting the lamp' : 'Gathering')));
   el<HTMLProgressElement>('cast-bar').value = 0;
   el('cast').hidden = false;
   if (target.chest) audio.bag('open');
@@ -616,7 +617,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
     onState,
     // A step another player did counts here too, if the same quest is running and still wants it.
     onStep(ware, id) {
-      if ((WARES as readonly string[]).includes(ware)) log?.note(ware as Ware, id, false);
+      log?.note(ware, id, false);
     },
     // A quest someone in the party has running runs here too from now on.
     onTake(quest) {
@@ -886,9 +887,9 @@ function steer(dt: number): void {
   const from = { x: me.x, z: me.z };
   [me.x, me.z] = clampToWorld(me.x + (dx / length) * step, me.z + (dz / length) * step);
   // Inside the cave only chambers and tunnels can be walked. Against rock the walker slides along it, or stops.
-  if (zone === 'cave' && !denWalkable(me.x, me.z, -0.5)) {
-    if (denWalkable(me.x, from.z, -0.5)) me.z = from.z;
-    else if (denWalkable(from.x, me.z, -0.5)) me.x = from.x;
+  if (!landWalkable(zone, me.x, me.z, -0.5)) {
+    if (landWalkable(zone, me.x, from.z, -0.5)) me.z = from.z;
+    else if (landWalkable(zone, from.x, me.z, -0.5)) me.x = from.x;
     else Object.assign(me, from);
   }
   for (const o of OBSTACLES) {
