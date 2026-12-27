@@ -67,6 +67,9 @@ tested in the browser yet.
   password with `sessionStorage['glimmerholt.admin'] = '1'`; never type the password into a Playwright script.
 - **Lights and far lands**: only the `LAMPS_LIT` nearest point lights are visible (`lightNearest` in `src/main.ts`),
   and the village draws only the folk of the player's area. Every new `PointLight` is picked up by itself.
+- **Warrens are closed rooms**: `buildWarren` stands tall boulders from floor to roof (`WARREN_ROOF`) and hangs a
+  roof over them; in a warren the camera is pulled in along its line to the walker until it is in walkable space
+  (end of the frame loop in `src/main.ts`).
 - **Callings set out with a kit**: `CALLING_KIT` in `src/bag.ts` (tunic colour, weapon, off hand), used by the
   creator and by a new character's bag.
 - In dev mode `window.glowmereMe`, `glowmereRenderer` and `glowmereScene` are there for tests and measuring.

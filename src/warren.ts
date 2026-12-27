@@ -31,6 +31,8 @@ export interface Warren {
 }
 
 const TUNNEL_HALF = 3.1;
+/** How high the rock roof hangs over the floor. */
+export const WARREN_ROOF = 6.2;
 
 /** Makes a warren around a middle. Each chamber is given as east, south, radius and name; the first is the way in. */
 export function makeWarren(x: number, z: number, r: number, chambers: [number, number, number, string][], tunnels: [string, string][]): Warren {
@@ -84,28 +86,51 @@ export function buildWarren(warren: Warren, stone: THREE.MeshStandardMaterial, l
   floor.position.set(warren.x, 0, warren.z);
   group.add(floor);
 
-  // Rock wherever the ground next to a walkable spot is not walkable itself: that lines every wall.
+  // Rock wherever the ground next to a walkable spot is not walkable itself: that lines every wall, two boulders deep.
   const spots: [number, number][] = [];
-  const step = 2.6;
-  for (let x = warren.x - warren.r; x <= warren.x + warren.r; x += step) {
-    for (let z = warren.z - warren.r; z <= warren.z + warren.r; z += step) {
-      if (!warren.walkable(x, z, 0.6) && warren.walkable(x, z, 4.4)) spots.push([x + (rand() - 0.5), z + (rand() - 0.5)]);
+  const step = 2.2;
+  for (let x = warren.x - warren.r - 6; x <= warren.x + warren.r + 6; x += step) {
+    for (let z = warren.z - warren.r - 6; z <= warren.z + warren.r + 6; z += step) {
+      if (!warren.walkable(x, z, 1.6) && warren.walkable(x, z, 6.2)) spots.push([x + (rand() - 0.5) * 0.6, z + (rand() - 0.5) * 0.6]);
     }
   }
   const rock = new THREE.MeshStandardMaterial({ map: stone.map, color: look.rock, roughness: 1, flatShading: true });
   const walls = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), rock, spots.length);
   const dummy = new THREE.Object3D();
   spots.forEach(([x, z], i) => {
-    // Low enough that the camera, which looks down from behind the walker, sees over them into the tunnel.
-    const wide = 1.9 + rand() * 0.9;
-    dummy.position.set(x, 0.5 + rand() * 0.4, z);
-    dummy.rotation.set(rand() * 6, rand() * 6, rand() * 6);
-    dummy.scale.set(wide, 1.0 + rand() * 0.7, wide);
+    // Tall boulders, standing shoulder to shoulder from the floor into the roof: nobody looks over or between them.
+    const wide = 2.3 + rand() * 0.7;
+    dummy.position.set(x, WARREN_ROOF / 2, z);
+    dummy.rotation.set((rand() - 0.5) * 0.5, rand() * 6, (rand() - 0.5) * 0.5);
+    dummy.scale.set(wide, WARREN_ROOF * 0.72 + rand(), wide);
     dummy.updateMatrix();
     walls.setMatrixAt(i, dummy.matrix);
   });
   walls.instanceMatrix.needsUpdate = true;
   group.add(walls);
+
+  // The roof: rock overhead, with stone teeth hanging from it in the chambers.
+  const roof = new THREE.Mesh(new THREE.PlaneGeometry(warren.r * 2 + 20, warren.r * 2 + 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ map: floorMap, color: new THREE.Color(look.rock).multiplyScalar(0.55), roughness: 1 }));
+  roof.position.set(warren.x, WARREN_ROOF, warren.z);
+  group.add(roof);
+  const teethSpots: [number, number, number][] = [];
+  for (const r of warren.rooms) {
+    for (let i = 0; i < Math.round(r.r * 1.2); i++) {
+      const a = rand() * 6.28;
+      const d = r.r * rand();
+      teethSpots.push([r.x + Math.sin(a) * d, r.z + Math.cos(a) * d, 0.5 + rand() * 1.1]);
+    }
+  }
+  const teeth = new THREE.InstancedMesh(new THREE.ConeGeometry(0.34, 1, 5).rotateX(Math.PI).translate(0, -0.5, 0), rock, teethSpots.length);
+  teethSpots.forEach(([x, z, long], i) => {
+    dummy.position.set(x, WARREN_ROOF, z);
+    dummy.rotation.set(0, rand() * 6, 0);
+    dummy.scale.set(0.7 + rand() * 0.8, long, 0.7 + rand() * 0.8);
+    dummy.updateMatrix();
+    teeth.setMatrixAt(i, dummy.matrix);
+  });
+  teeth.instanceMatrix.needsUpdate = true;
+  group.add(teeth);
 
   // Small lights along the walls and in the chambers: the only light in here, apart from the dim air.
   const cap = new THREE.MeshStandardMaterial({ color: '#141414', emissive: look.glow, emissiveIntensity: 1.5 });
