@@ -83,6 +83,11 @@ export const ITEMS: Record<string, Item> = {
   'hollow-staff': { name: 'Hollowroot Staff', kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'staff', art: 'oak-staff' },
   'round-shield': { name: 'Round Shield', kind: 'gear', slot: 'offhand', health: 40, worth: 18, carried: 'shield' },
   'warden-shield': { name: "Warden's Shield", kind: 'gear', slot: 'offhand', health: 80, worth: 50, carried: 'shield', art: 'round-shield' },
+  // What each calling sets out with.
+  'worn-sword': { name: 'Worn Sword', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'sword', art: 'iron-sword' },
+  'plank-shield': { name: 'Plank Shield', kind: 'gear', slot: 'offhand', health: 10, worth: 3, carried: 'shield', art: 'round-shield' },
+  'pilgrim-staff': { name: "Pilgrim's Staff", kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'staff', art: 'oak-staff' },
+  'worn-dagger': { name: 'Worn Dagger', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'dagger', art: 'dagger' },
   // Armour.
   'leather-jerkin': { name: 'Leather Jerkin', kind: 'gear', slot: 'tunic', health: 30, worth: 16, colour: '#7a5230' },
   'hardened-jerkin': { name: 'Hardened Jerkin', kind: 'gear', slot: 'tunic', health: 48, worth: 30, colour: '#5c3c22', art: 'leather-jerkin' },
@@ -220,6 +225,18 @@ interface Saved {
   places?: (string | null)[];
 }
 
+/**
+ * How each calling sets out, in the order of `choices.calling`: the colour of its clothes (a place in
+ * `choices.tunic`) and what it carries. Mage red, warrior leather with sword and shield, priest white with a long
+ * staff, rogue dark with a dagger.
+ */
+export const CALLING_KIT: { tunic: number; weapon?: string; offhand?: string }[] = [
+  { tunic: 4 },
+  { tunic: 5, weapon: 'worn-sword', offhand: 'plank-shield' },
+  { tunic: 7, weapon: 'pilgrim-staff' },
+  { tunic: 6, weapon: 'worn-dagger' },
+];
+
 export class Bag {
   private saved: Saved = { coins: 0, items: [], worn: {} };
 
@@ -228,6 +245,8 @@ export class Bag {
     private readonly onChange: () => void,
     /** Told whenever glimmer comes in: picked up, paid out or earned by selling. */
     private readonly onCoins: () => void = () => {},
+    /** What the character's calling carries from the start. */
+    kit: { weapon?: string; offhand?: string } = {},
   ) {
     try {
       const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
@@ -251,6 +270,12 @@ export class Bag {
       this.saved.kit = true;
       if (this.saved.worn.tunic) this.saved.items.push('wanderer-tunic');
       else this.saved.worn.tunic = 'wanderer-tunic';
+      for (const slot of ['weapon', 'offhand'] as const) {
+        const id = kit[slot];
+        if (!id) continue;
+        if (this.saved.worn[slot]) this.saved.items.push(id);
+        else this.saved.worn[slot] = id;
+      }
       localStorage.setItem(key, JSON.stringify(this.saved));
     }
   }

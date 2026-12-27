@@ -2,6 +2,7 @@ import * as T from 'three';
 import { tr } from './lang.ts';
 import { choices, cleanLook } from '../shared/protocol.ts';
 import { ranger } from './ranger.ts';
+import { CALLING_KIT, ITEMS } from './bag.ts';
 
 export function creator(scene:T.Scene){
   const look=cleanLook({skin:1,hair:1,tunic:4});
@@ -16,6 +17,12 @@ export function creator(scene:T.Scene){
   stage.add(light,rim);
   let model=ranger(look,true), angle=.16;
   stage.add(model.group);
+  /** The figure carries what its calling sets out with. */
+  const arm=()=>{
+    const kit=CALLING_KIT[look.calling];
+    model.wield(ITEMS[kit.weapon??'']?.carried??null,ITEMS[kit.offhand??'']?.carried==='shield');
+  };
+  arm();
   function dispose(){
     stage.remove(model.group);
     model.bodyMesh.skeleton.dispose();
@@ -43,6 +50,11 @@ export function creator(scene:T.Scene){
         row.querySelector('[aria-pressed=true]')?.setAttribute('aria-pressed','false');
         b.setAttribute('aria-pressed','true');
         look[key]=i;
+        if(key==='calling'){
+          // A calling comes in its own colours; the colour can still be changed afterwards.
+          look.tunic=CALLING_KIT[i].tunic;
+          document.querySelectorAll('[data-option=tunic] button').forEach((swatch,at)=>swatch.setAttribute('aria-pressed',String(at===look.tunic)));
+        }
         if(key==='outfit'||key==='body'){
           closeUp=false;portrait.textContent=tr('Face');portrait.setAttribute('aria-pressed','false');
         }
@@ -51,9 +63,9 @@ export function creator(scene:T.Scene){
           return;
         }
         if(key==='body'){
-          const swim=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:last-child')!;
+          const swim=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:last-of-type')!;
           swim.textContent=tr(i?'Trunks':choices.outfit[1]);
-          const first=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:first-child')!;
+          const first=document.querySelector<HTMLButtonElement>('[data-option=outfit] button:first-of-type')!;
           first.textContent=tr(i?'Vest':choices.outfit[0]);
         }
         if(key==='mark') document.querySelector<HTMLElement>('[data-option=dye]')!.hidden=!i;
@@ -65,6 +77,7 @@ export function creator(scene:T.Scene){
         dispose();
         model=ranger(look,true);
         stage.add(model.group);
+        arm();
       };
       row.append(b);
     });

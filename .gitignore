@@ -4,6 +4,7 @@ dist-next/
 *.log
 .DS_Store
 .env
+.env.local
 _automatic_testing/
 .playwright-mcp/
 # The machine-wide ignore list drops *.lock; the pipeline needs this one.

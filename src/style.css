@@ -1674,6 +1674,54 @@ body {
   font-size: 1.25rem;
 }
 
+/* The workshop: tools for trying things out, on the right so the figure stays in view. */
+.panel-admin {
+  top: 1rem;
+  right: 1rem;
+  z-index: 41;
+  width: min(30rem, calc(100% - 2rem));
+  max-height: calc(100% - 8rem);
+  overflow-y: auto;
+  padding: 1rem 1.2rem 1.2rem;
+}
+
+.admin-part + .admin-part {
+  margin-top: 0.8rem;
+}
+
+.admin-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.4rem;
+  margin-top: 0.4rem;
+}
+
+.admin-select {
+  flex: 1;
+  min-width: 0;
+}
+
+.admin-number {
+  width: 5rem;
+}
+
+.admin-button {
+  padding: 0.25rem 0.7rem;
+  font-size: 1rem;
+}
+
+.admin-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--ink-soft);
+}
+
+.admin-check {
+  accent-color: var(--amber);
+}
+
 .panel-count {
   margin-right: auto;
   color: var(--ink-soft);

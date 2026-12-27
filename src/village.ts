@@ -172,6 +172,8 @@ export interface Village {
   /** Shows, hides and lights things to match the quest log. */
   refresh(): void;
   update(time: number, dt: number, listener: {x:number; z:number}, speaker: NpcId | null): void;
+  /** Where a villager stands. */
+  whereIs(npc: NpcId): {x:number; z:number} | undefined;
 }
 
 export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: string) => boolean): Village {
@@ -436,12 +438,14 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         }
       }
     },
+    whereIs: (npc) => locations[npc],
     update(time, dt, listener, speaker) {
       for (const target of targets) if (target.sparks?.visible && target.object.visible) twinkle(target.sparks, time);
       const here = zoneAt(listener.x);
       for (const person of folk) {
-        // Only the folk of the land the player is in move.
-        if (zoneAt(person.elf.group.position.x) !== here) continue;
+        // Only the folk of the land the player is in are drawn and move.
+        person.elf.group.visible = zoneAt(person.elf.group.position.x) === here;
+        if (!person.elf.group.visible) continue;
         const speaking = speaker === person.id;
         const { position, rotation } = person.elf.group;
         const yaw = speaking ? Math.atan2(listener.x-position.x, listener.z-position.z) : person.facing;

@@ -14,7 +14,7 @@ import { ranger } from "./ranger.ts";
 import { creator } from "./creator.ts";
 import { blobShadow, nameplate } from './character.ts';
 import { Net } from './net.ts';
-import { ITEMS, icon, tintIcon, Bag, type Carried, type Slot } from './bag.ts';
+import { CALLING_KIT, ITEMS, icon, tintIcon, Bag, type Carried, type Slot } from './bag.ts';
 import { CAMPS, buildCombat, levelNews, type Combat } from './combat.ts';
 import { buildDialogue, type Dialogue } from './dialogue.ts';
 import { buildMaps, type Maps } from './maps.ts';
@@ -28,6 +28,7 @@ import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
 import { DOORS, doorToward, landWalkable, wakeSpot } from './lands.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
+import { adminOffered, buildAdmin, type Admin } from './admin.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -90,7 +91,7 @@ const me = { x: 0, z: 9, ry: Math.PI, moving: false };
 /** The player's own jump: height above the ground and upward speed. */
 const air = { y: 0, v: 0 };
 // Test aid, in the development copy only: lets a test put the player somewhere without walking there.
-if (import.meta.env.DEV) (window as unknown as { glowmereMe: typeof me }).glowmereMe = me;
+if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene });
 /** Whether the player keeps walking forwards on their own, and when W was last tapped. */
 let autoWalk = false;
 let lastForward = 0;
@@ -448,6 +449,7 @@ function showLevelUp(level: number): void {
  */
 let bagNow: Bag | null = null;
 let trades: Trades | null = null;
+let admin: Admin | null = null;
 let noted = 0;
 let opening: { target: Target; left: number; whole: number } | null = null;
 function stopOpening(why?: string): void {
@@ -617,7 +619,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
           combat?.levelChanged();
           showGear();
           drawSpells();
-        }, () => audio.coin());
+        }, () => audio.coin(), CALLING_KIT[editor.look.calling]);
         wornNow = () => bag.worn;
         // The starting tunic's picture takes the colour chosen for this character.
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
@@ -625,6 +627,34 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
         const questLog = log;
         trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware) => void questLog.note(ware, `${ware}-${Date.now()}-${noted++}`) });
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
+        if (adminOffered) {
+          const male = (): boolean => editor.look.body === 1;
+          const mine = (): Figure['elf'] | undefined => figures.get(myId)?.elf;
+          admin = buildAdmin({
+            log, bag, toast: showToast,
+            travel: (x, z) => travel([x, z], Math.PI),
+            whereIs: (npc) => village?.whereIs(npc),
+            refresh: () => { combat?.levelChanged(); drawSpells(); showProgress(); panels?.draw(); },
+            strike: (kind) => mine()?.strike(kind),
+            channel: (kind) => mine()?.channel(kind),
+            wield: (kind, shield) => mine()?.wield(kind, shield),
+            jump: () => { if (air.y === 0) { air.v = 6.4; audio.jump(male()); } },
+            creature(pose) {
+              const near = combat?.foes.filter((foe) => foe.mood !== 'gone').sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0];
+              if (!near || Math.hypot(near.x - me.x, near.z - me.z) > 40) return false;
+              if (pose === 'attack') near.lunge = 0.38;
+              else near.flinch = 1;
+              return true;
+            },
+            sounds: {
+              'Hit landed': () => audio.hit(1), Miss: () => audio.miss(), Hurt: () => audio.hurt(male()), 'Fire bolt': () => audio.fire(), Arrow: () => audio.arrow(), Jump: () => audio.jump(male()),
+              Coin: () => audio.coin(), 'Quest step': () => audio.questStep(), 'Quest ready': () => audio.questReady(), 'Quest taken': () => audio.questTaken(), 'Quest done': () => audio.questDone(),
+              'Level up': () => audio.levelUp(), 'Party call': () => audio.partyCall(), 'Bag open': () => audio.bag('open'), Equip: () => audio.bag('equip'), 'Too far': () => audio.tooFar(male()),
+              Fail: () => audio.fail(), Fallen: () => audio.fallen(), Chime: () => audio.greetingChime(), Growl: () => audio.cue('growl'), Roar: () => audio.cue('roar'), Shimmer: () => audio.cue('shimmer'),
+              Whoosh: () => audio.cue('whoosh'), Thud: () => audio.cue('thud'), Frost: () => audio.cue('frost'), Clink: () => audio.cue('clink'), Splash: () => audio.cue('splash'),
+            },
+          });
+        }
         combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', calling: editor.look.calling, wakeSpot: () => wakeSpot(zone), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), cue: (kind) => audio.cue(kind) });
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
@@ -734,6 +764,12 @@ el('menu-settings').addEventListener('click', () => {
 el('settings-close').addEventListener('click', () => (el('settings').hidden = true));
 // Progress is saved as it happens, so leaving is simply going back to the start screen.
 el('settings-leave').addEventListener('click', () => location.reload());
+el('settings-admin').hidden = !adminOffered;
+el('settings-admin').addEventListener('click', () => {
+  el('settings').hidden = true;
+  admin?.toggle();
+});
+el('admin-close').addEventListener('click', () => admin?.close());
 el('settings-new').addEventListener('click', () => {
   sessionStorage.setItem(OPEN_CREATOR, '1');
   location.reload();
@@ -894,7 +930,7 @@ window.addEventListener('keydown', (event) => {
     // Escape closes what is open, one thing at a time. With nothing open, it brings up the menu.
     if (!el('settings').hidden) el('settings').hidden = true;
     else if (!el('spells').hidden) el('spells').hidden = true;
-    else if (trades?.close()) return;
+    else if (admin?.close() || trades?.close()) return;
     else if (combat?.closeLoot()) return;
     else if (maps?.closeBig() || panels?.closeAll()) return;
     else if (!el('talk').hidden) dialogue?.close();
@@ -964,10 +1000,35 @@ const timer = new THREE.Timer();
 let sinceSend = 0;
 const focus = new THREE.Vector3(0, 1.6, 0);
 
+/**
+ * Every lamp costs every lit pixel a little, however far away it stands. So only the nearest few shine at a
+ * time. Their number stays the same, which spares the renderer rebuilding its shaders.
+ */
+const LAMPS_LIT = 10;
+let lamps: THREE.PointLight[] = [];
+let lampsFound = 0;
+let lampsSorted = 0;
+const lampAt = new THREE.Vector3();
+function lightNearest(x: number, z: number, time: number): void {
+  if (time - lampsSorted < 0.4 && lamps.length) return;
+  lampsSorted = time;
+  if (time - lampsFound > 5 || !lamps.length) {
+    lampsFound = time;
+    lamps = [];
+    scene.traverse((part) => {
+      if (part instanceof THREE.PointLight) lamps.push(part);
+    });
+  }
+  const far = (lamp: THREE.PointLight): number => lamp.getWorldPosition(lampAt).distanceToSquared({ x, y: lampAt.y, z });
+  const ranked = lamps.map((lamp) => ({ lamp, gap: far(lamp) })).sort((a, b) => a.gap - b.gap);
+  ranked.forEach(({ lamp }, place) => (lamp.visible = place < LAMPS_LIT));
+}
+
 renderer.setAnimationLoop(() => {
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.1);
   const time = timer.getElapsed();
+  lightNearest(myId ? me.x : 0, myId ? me.z : 0, time);
   world.update(camera.position, focus);
   drawParty();
   village?.update(time, dt, me, dialogue?.withNpc ?? null);

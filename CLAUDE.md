@@ -55,6 +55,15 @@ tested in the browser yet.
   such as `got:copper-ore`, `made:copper-bar`, `caught`, `cooked`.
   Herbalism and alchemy are `earned`: no "Learn this trade" row, they are taught by handing in a quest with
   `teaches` (`herb-word` at Lin, `brew-verdict` at Zerah, both chains in `src/story.ts`, level 15).
+- **Workshop** (`src/admin.ts`): a debug panel behind a password, opened from the Esc menu. It exists only when the
+  build finds `VITE_ADMIN_HASH` in `.env.local` (git-ignored; the hash comes from `hashOf`, same code in
+  `_automatic_testing/hash.ts`). CI builds have none, so the hosted game has no workshop. In tests, skip the
+  password with `sessionStorage['glimmerholt.admin'] = '1'`; never type the password into a Playwright script.
+- **Lights and far lands**: only the `LAMPS_LIT` nearest point lights are visible (`lightNearest` in `src/main.ts`),
+  and the village draws only the folk of the player's area. Every new `PointLight` is picked up by itself.
+- **Callings set out with a kit**: `CALLING_KIT` in `src/bag.ts` (tunic colour, weapon, off hand), used by the
+  creator and by a new character's bag.
+- In dev mode `window.glowmereMe`, `glowmereRenderer` and `glowmereScene` are there for tests and measuring.
 - **Creature snapshots are sparse**: each row starts with the creature's index, only creatures of areas with a player
   in them are sent, at most 60 rows a message. `PROTOCOL` is 3; restart the game server after changing the protocol.
 - Test characters on the dev copy (5197): `Prüfer` (mage, level 5), `Kriegerin`, `Priesterin`, `Diebin` (level 16).

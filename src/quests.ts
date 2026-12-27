@@ -430,6 +430,19 @@ export class QuestLog {
     );
   }
 
+  /** For the workshop: the experience is set so that exactly this level is reached. */
+  setLevel(level: number): void {
+    this.saved.xp = Array.from({ length: level - 1 }, (_, i) => xpFor(i + 1)).reduce((sum, xp) => sum + xp, 0);
+    this.changed();
+  }
+
+  /** For the workshop: every quest that leads up to this one counts as done, and this one runs or stands ready to hand in. */
+  jumpTo(quest: Quest, ready: boolean): void {
+    for (let before = quest.after; before; before = QUESTS.find((q) => q.id === before)?.after) this.saved.quests[before] = { phase: 'done', got: [] };
+    this.saved.quests[quest.id] = { phase: ready || !quest.goal ? 'ready' : 'active', got: [] };
+    this.changed();
+  }
+
   complete(quest: Quest): void {
     this.saved.quests[quest.id].phase = 'done';
     this.saved.xp += quest.xp;
