@@ -79,6 +79,10 @@ tested in the browser yet.
   `figure` time the two load steps; throttle the CPU sixfold in a browser test to see what a slow laptop sees.
 - **Lights and far lands**: only the `LAMPS_LIT` nearest point lights are visible (`lightNearest` in `src/main.ts`),
   and the village draws only the folk of the player's area. Every new `PointLight` is picked up by itself.
+- **The inn is a land**: zone `inn` (`INN` in `src/lands.ts`, a small warren with `tidy: true`), entered through
+  a door in town. Another house becomes enterable the same way: a zone id in `shared/protocol.ts` (and in
+  `SAVED_KINDS`), a warren, an entry in `LANDS`, `WARREN_LOOKS` and `LAND_LEVEL`, two `DOORS`, furniture in
+  `whenEntered`. The homestone (`goHome` in `src/main.ts`) returns to the inn named in `glimmerholt.home.<name>`.
 - **Warrens are closed rooms**: `buildWarren` stands tall boulders from floor to roof (`WARREN_ROOF`) and hangs a
   roof over them; in a warren the camera is pulled in along its line to the walker until it is in walkable space
   (end of the frame loop in `src/main.ts`).

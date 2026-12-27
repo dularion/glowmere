@@ -80,6 +80,9 @@ export const WORDS: Record<string, string> = {
   'A PIN has 4 to 8 digits.': 'Eine PIN hat 4 bis 8 Ziffern.', 'Your elf is kept on the server now.': 'Dein Elf ist jetzt auf dem Server gesichert.',
   Players: 'Spieler', 'Show everyone': 'Alle anzeigen', 'Loading...': 'Lädt...', Account: 'Konto', Land: 'Gebiet', Saved: 'Gesichert', Glimmer: 'Glimmer',
   'This account has no admin rights.': 'Dieses Konto hat keine Adminrechte.',
+  'The Golden Kettle': 'Zum Goldenen Kessel', Homestone: 'Heimstein', 'Click it to return to the inn you call home.': 'Ein Klick bringt dich in das Gasthaus zurück, das dein Zuhause ist.', 'Click to return to your inn.': 'Klick, um in dein Gasthaus zurückzukehren.',
+  'Make this inn your home': 'Dieses Gasthaus zu meinem Zuhause machen', 'The Golden Kettle is your home now. Your homestone brings you back here.': 'Der Goldene Kessel ist jetzt dein Zuhause. Dein Heimstein bringt dich hierher zurück.',
+  'You have not made an inn your home yet. Ask an innkeeper.': 'Du hast noch kein Gasthaus zu deinem Zuhause gemacht. Frag eine Wirtin.', 'Not in the middle of a fight.': 'Nicht mitten im Kampf.',
   Workshop: 'Werkstatt', Password: 'Passwort', Unlock: 'Öffnen', 'Wrong password': 'Falsches Passwort', 'Set level': 'Stufe setzen', Travel: 'Reisen', Go: 'Hin',
   'Start quest': 'Quest starten', 'Ready to hand in': 'Fertig zum Abgeben', 'Go to quest giver': 'Zum Questgeber', 'Go to hand-in': 'Zur Abgabe', Item: 'Gegenstand', Give: 'Geben',
   '+100 glimmer': '+100 Glimmer', Poses: 'Posen', Sounds: 'Töne', Swing: 'Schlag', Throw: 'Wurf', 'Loose arrow': 'Pfeil lösen', Flinch: 'Zucken', Jump: 'Sprung', Cast: 'Zaubern',
@@ -481,6 +484,7 @@ type Build = (match: RegExpExecArray, tr: (text: string) => string) => string;
 export const PATTERNS: [RegExp, Build][] = [
   [/^Skill (\d+)$/, (m) => `Können ${m[1]}`],
   [/^Earned through tasks for its teacher in Amberford, from level (\d+)$/, (m) => `Verdienst du dir ab Stufe ${m[1]} mit Aufgaben bei der Lehrmeisterin in Bernfurt`],
+  [/^Your homestone is resting: (\d+) more minutes\.$/, (m) => `Dein Heimstein ruht noch ${m[1]} Minuten.`],
   [/^Learned in Amberford from level (\d+)$/, (m) => `Lernst du in Bernfurt ab Stufe ${m[1]}`],
   [/^You have learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} gelernt`],
   [/^You have not learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} nicht gelernt`],

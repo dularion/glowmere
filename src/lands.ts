@@ -81,18 +81,28 @@ export interface Land {
   ink?: [string, string, string];
 }
 
+/**
+ * The inn of Amberford from the inside: a warm hall under the roots of the house, with a hearth to one side, the
+ * kitchen to the other and a snug at the back. The first chamber is the doorway.
+ */
+export const INN = makeWarren(zoneDisc('inn').x, 0, 40, [
+  [0, 19, 4.5, 'doorway'], [0, 3, 10, 'taproom'], [-15, -3, 5.5, 'hearth'], [15, -3, 5.5, 'kitchen'], [0, -16, 5.5, 'snug'],
+], [['doorway', 'taproom'], ['taproom', 'hearth'], ['taproom', 'kitchen'], ['taproom', 'snug']]);
+
 export const LANDS: Record<ZoneId, Land> = {
   glade: { id: 'glade', name: 'The Dawnglade', air: DUSK },
   cave: { id: 'cave', name: 'The Gloom Cave', air: { fog: '#071417', near: 9, far: 60, sky: false, light: 1.5, tint: '#a8e6de', sun: 0 }, warren: DEN, ink: ['#3d4a4d', '#4a595d', '#060c0e'] },
   road: { id: 'road', name: 'The Willow Road', air: { ...DUSK, far: 120, tint: '#9cc9c4' } },
   town: { id: 'town', name: 'Amberford', air: { ...DUSK, far: 125, light: 1.1, tint: '#b8c8c0' } },
   cellars: { id: 'cellars', name: 'The Sunken Cellars', air: { fog: '#0e0c08', near: 9, far: 58, sky: false, light: 1.45, tint: '#e6cfa0', sun: 0 }, warren: CELLARS, ink: ['#4d4436', '#5d5240', '#0c0a06'] },
+  inn: { id: 'inn', name: 'The Golden Kettle', air: { fog: '#1c130a', near: 14, far: 70, sky: false, light: 1.75, tint: '#ffdfb4', sun: 0 }, warren: INN, ink: ['#6a4f30', '#7c5f3c', '#140c06'] },
   barrow: { id: 'barrow', name: 'Hollowroot Barrow', air: { fog: '#0c0812', near: 9, far: 58, sky: false, light: 1.4, tint: '#c8b0e8', sun: 0 }, warren: BARROW, ink: ['#42364d', '#52445d', '#08060c'] },
 };
 
 const WARREN_LOOKS: Partial<Record<ZoneId, WarrenLook>> = {
   cellars: { floor: '#8a7c64', rock: '#8f8068', glow: '#ffc46a', out: '#e8c890', seed: 911 },
   barrow: { floor: '#6c627c', rock: '#7a6c8e', glow: '#b98cff', out: '#a9b8d8', seed: 1297 },
+  inn: { floor: '#9a7448', rock: '#b48e60', glow: '#ffb45a', out: '#ffe2b0', seed: 55, tidy: true },
 };
 
 /** Whether a walker can stand at a spot, as far as the area's own shape goes. */
@@ -121,6 +131,9 @@ export const DOORS: Door[] = [
   { zone: 'town', x: inLand('town', 0, -140)[0], z: -140, r: 3.5, to: inLand('road', 0, 131), ry: NORTH },
   { zone: 'town', x: inLand('town', 36, -9)[0], z: -9, r: 2.2, to: CELLARS.entry, ry: NORTH },
   { zone: 'cellars', x: CELLARS.exit[0], z: CELLARS.exit[1], r: 2.2, to: inLand('town', 36, -2), ry: SOUTH },
+  // The door of the Golden Kettle, and the doorway inside that leads back out to the street.
+  { zone: 'town', x: inLand('town', 21, -14)[0], z: -14, r: 1.8, to: INN.inRoom('doorway', 0, -2), ry: NORTH },
+  { zone: 'inn', x: INN.exit[0], z: INN.exit[1], r: 1.8, to: inLand('town', 21, -9), ry: SOUTH },
   { zone: 'road', x: inLand('road', 121, 30)[0], z: 30, r: 2.6, to: BARROW.entry, ry: NORTH },
   { zone: 'barrow', x: BARROW.exit[0], z: BARROW.exit[1], r: 2.2, to: inLand('road', 112, 30), ry: Math.PI * 1.5 },
 ];
@@ -575,6 +588,37 @@ export function buildLands(kit: LandKit): THREE.Group {
   gate.position.set(0, 0, 127);
   group.add(gate);
   // The barrow shows on the road as a heap of rock with a dark mouth.
+  // The inn's furniture: a fire in the hearth, round tables in the taproom, crates in the kitchen.
+  whenEntered('inn', () => {
+    const fire = prop('fire', kit).group;
+    const [fx, fz] = INN.inRoom('hearth', -1.5, 0);
+    fire.position.set(fx, 0, fz);
+    const glow = new THREE.PointLight('#ffb060', 22, 26, 2);
+    glow.position.set(INN.inRoom('hearth')[0], 2.2, INN.inRoom('hearth')[1]);
+    const stores = prop('crates', kit).group;
+    stores.position.set(INN.inRoom('kitchen', 2, -1)[0], 0, INN.inRoom('kitchen', 2, -1)[1]);
+    group.add(fire, glow, stores);
+    const top = new THREE.CylinderGeometry(0.9, 0.9, 0.09, 12);
+    const leg = new THREE.CylinderGeometry(0.11, 0.16, 0.8, 6);
+    const stool = new THREE.CylinderGeometry(0.26, 0.22, 0.45, 8);
+    for (const [dx, dz] of [[-4.5, 3], [4.5, 3], [-3.5, -3.5], [3.5, -3.5], [0, 6.5]]) {
+      const [x, z] = INN.inRoom('taproom', dx, dz);
+      const table = new THREE.Group();
+      const board = new THREE.Mesh(top, kit.wood);
+      board.position.y = 0.84;
+      const foot = new THREE.Mesh(leg, kit.wood);
+      foot.position.y = 0.4;
+      table.add(board, foot);
+      for (let seat = 0; seat < 3; seat++) {
+        const one = new THREE.Mesh(stool, kit.wood);
+        one.position.set(Math.sin(seat * 2.1 + dx) * 1.35, 0.22, Math.cos(seat * 2.1 + dx) * 1.35);
+        table.add(one);
+      }
+      table.position.set(x, 0, z);
+      group.add(table);
+      kit.obstacles.push({ x, z, r: 1.05 });
+    }
+  });
   whenEntered('road', () => {
     const [bx, bz] = inLand('road', 128, 30);
     const mound = cave(bx, -0.3, bz, -Math.PI / 2, 8, new THREE.MeshStandardMaterial({ map: kit.stone.map, color: '#6a6478', roughness: 1, flatShading: true }));

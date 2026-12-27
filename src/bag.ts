@@ -83,6 +83,8 @@ export const ITEMS: Record<string, Item> = {
   'hollow-staff': { name: 'Hollowroot Staff', kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'staff', art: 'oak-staff' },
   'round-shield': { name: 'Round Shield', kind: 'gear', slot: 'offhand', health: 40, worth: 18, carried: 'shield' },
   'warden-shield': { name: "Warden's Shield", kind: 'gear', slot: 'offhand', health: 80, worth: 50, carried: 'shield', art: 'round-shield' },
+  // Given by an innkeeper to whoever makes the inn their home.
+  homestone: { name: 'Homestone', kind: 'tool', worth: 0, note: 'Click it to return to the inn you call home.', art: 'ring-shard-pendant' },
   // What each calling sets out with.
   'worn-sword': { name: 'Worn Sword', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'sword', art: 'iron-sword' },
   'plank-shield': { name: 'Plank Shield', kind: 'gear', slot: 'offhand', health: 10, worth: 3, carried: 'shield', art: 'round-shield' },

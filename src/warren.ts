@@ -110,6 +110,8 @@ export interface WarrenLook {
   /** What the way out looks like: a pale patch of light in this colour. */
   out: string;
   seed: number;
+  /** A kept room, such as an inn: no moss, no seams of other stone, no teeth hanging from the roof. */
+  tidy?: boolean;
 }
 
 /** Builds a warren: a stone floor, rock lining every chamber and tunnel, small lights, the way out. */
@@ -148,6 +150,10 @@ export function buildWarren(warren: Warren, look: WarrenLook): THREE.Group {
   const slate = new THREE.Color('#6f7fd0');
   const pale = new THREE.Color('#d8d2c0');
   const stain = (x: number, z: number, rise: number): void => {
+    if (look.tidy) {
+      shade.multiplyScalar(1 + 0.12 * wander(x * 0.45 + 7, z * 0.45 - 3));
+      return;
+    }
     const damp = wander(x * 0.45 + 7, z * 0.45 - 3);
     shade.multiplyScalar(1 + 0.5 * damp + 0.15 * bulge(x * 0.5, z * 0.5));
     shade.lerp(pale, 0.35 * ease(0.35, 0.9, -damp));
@@ -216,7 +222,7 @@ export function buildWarren(warren: Warren, look: WarrenLook): THREE.Group {
   group.add(new THREE.Mesh(vault, vaultMaterial));
   const teethSpots: [number, number, number][] = [];
   for (const r of warren.rooms) {
-    for (let i = 0; i < Math.round(r.r * 1.2); i++) {
+    for (let i = 0; i < (look.tidy ? 0 : Math.round(r.r * 1.2)); i++) {
       const a = rand() * 6.28;
       const d = r.r * rand();
       teethSpots.push([r.x + Math.sin(a) * d, r.z + Math.cos(a) * d, 0.5 + rand() * 1.1]);

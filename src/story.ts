@@ -1,5 +1,5 @@
 import type { ZoneId } from '../shared/protocol.ts';
-import { BARROW, CELLARS, inLand, landChart } from './lands.ts';
+import { BARROW, CELLARS, INN, inLand, landChart } from './lands.ts';
 import type { Quest } from './quests.ts';
 
 /**
@@ -25,6 +25,7 @@ export interface Folk {
 
 const on = (zone: ZoneId, dx: number, dz: number): { zone: ZoneId; x: number; z: number } => ({ zone, x: inLand(zone, dx, dz)[0], z: dz });
 const inCellar = (room: string, dx = 0, dz = 0): { zone: ZoneId; x: number; z: number } => ({ zone: 'cellars', x: CELLARS.inRoom(room, dx, dz)[0], z: CELLARS.inRoom(room, dx, dz)[1] });
+const inInn = (room: string, dx = 0, dz = 0): { zone: ZoneId; x: number; z: number } => ({ zone: 'inn', x: INN.inRoom(room, dx, dz)[0], z: INN.inRoom(room, dx, dz)[1] });
 const inBarrow = (room: string, dx = 0, dz = 0): { zone: ZoneId; x: number; z: number } => ({ zone: 'barrow', x: BARROW.inRoom(room, dx, dz)[0], z: BARROW.inRoom(room, dx, dz)[1] });
 
 export const FOLK: Folk[] = [
@@ -40,7 +41,7 @@ export const FOLK: Folk[] = [
   { id: 'pike', name: 'Watchman Pike', role: 'Town Watch', ...on('town', 5, -126), greeting: 'Welcome to Amberford. Mind the cobbles, they are older than the magistrate and twice as hard.', barks: ['All quiet. Mostly.', 'Eyes up, purse down.'] },
   { id: 'roderic', name: 'Captain Roderic Stane', role: 'Captain of the Watch', ...on('town', 6, -62), greeting: 'I have twelve watchmen, one road and a town that thinks trouble is something that happens elsewhere.', barks: ['Report.', 'A quiet shift is a suspicious shift.'] },
   { id: 'alda', name: 'Magistrate Alda Vey', role: 'Magistrate', ...on('town', -15, -15), greeting: 'Amberford keeps its doors open and its ledgers closed. What do you bring me?', barks: ['The council meets at dusk. The council always meets at dusk.', 'Put it in writing.'] },
-  { id: 'hulda', name: 'Hulda Kettleby', role: 'Innkeeper', ...on('town', 21, -14), greeting: 'Welcome to the Gilded Kettle! Best stew on the river. Do not ask about the cellar.', barks: ['Mind the third stair.', 'Supper at the bell!'], wares: ['honey-loaf', 'roast-meat', 'fish-stew', 'glade-tonic'] },
+  { id: 'hulda', name: 'Hulda Kettleby', role: 'Innkeeper', ...inInn('kitchen', -3.5, 1), greeting: 'Welcome to the Gilded Kettle! Best stew on the river. Do not ask about the cellar.', barks: ['Mind the third stair.', 'Supper at the bell!'], wares: ['honey-loaf', 'roast-meat', 'fish-stew', 'glade-tonic'] },
   { id: 'dorn', name: 'Dorn Ashhammer', role: 'Blacksmith', ...on('town', -40, 9), greeting: 'If it is iron and it is broken, I can mend it. If it is iron and it is not broken, give me a minute.', barks: ['Hot! Hot. Still hot.', 'Good steel sings.'], teaches: 'smithing' },
   { id: 'mirela', name: 'Mirela Plate', role: 'Armourer', ...on('town', -67, -8), greeting: 'Stand straight. No, straighter. I can tell your size from here, and I can tell you are under-dressed.', barks: ['A dented helm is a helm that worked.', 'Leather breathes. Iron forgives.'], wares: ['leather-jerkin', 'iron-cuirass', 'acolyte-robe', 'iron-helm', 'hooded-cloak', 'iron-greaves', 'leather-boots', 'iron-gauntlets', 'leather-gloves', 'leather-belt', 'round-shield'] },
   { id: 'kest', name: 'Kest Farrow', role: 'Weaponsmith', ...on('town', -93, 8), greeting: 'Axes on the left, blades on the right, regrets at the back. What suits your hand?', barks: ['Try the balance.', 'That one has a story. Mostly a short one.'], wares: ['iron-axe', 'iron-sword', 'iron-mace', 'iron-dagger', 'oak-staff', 'reed-bow'] },

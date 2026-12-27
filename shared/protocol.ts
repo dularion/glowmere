@@ -131,7 +131,7 @@ export type KeepReply =
   | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad' | 'denied'; rev?: number };
 
 /** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */
-export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow'].map((zone) => `rooms.${zone}`)];
+export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn'].map((zone) => `rooms.${zone}`)];
 const SAVED_MOST = 300_000;
 
 export function isPin(raw: unknown): raw is string {
@@ -165,7 +165,7 @@ export function cleanName(raw: unknown): string {
  */
 /** The areas of the world lie far apart on the east-west line: one every `ZONE_SPAN` metres, each a disc. */
 export const ZONE_SPAN = 1000;
-export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow'] as const;
+export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn'] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 const zoneIndex = (x: number): number => Math.min(Math.max(Math.round(x / ZONE_SPAN), 0), ZONE_IDS.length - 1);
 /** The area a spot lies in. */

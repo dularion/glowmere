@@ -16,6 +16,8 @@ export interface PanelsHost {
   drink(heals: number): boolean;
   /** Eats food. False, with the reason shown, when that is not possible right now. */
   eat(heals: number): boolean;
+  /** The homestone is used: back to the inn the character calls home. */
+  home(): void;
   /** The name and the line under it on the character sheet. */
   title(): { name: string; rank: string };
   /** The numbers on the character sheet: the figure's own, and what each learned skill does. */
@@ -153,6 +155,7 @@ export function buildPanels(host: PanelsHost): Panels {
           host.rustle('equip');
           bag.wear(id);
         });
+      if (id === 'homestone') return tile(id, count, 'Click to return to your inn.', () => host.home());
       if (item.kind === 'tonic')
         return tile(id, count, 'Click to drink it.', () => {
           if (host.drink(item.heals ?? 0)) bag.spend(id);

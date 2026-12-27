@@ -21,6 +21,9 @@ export interface DialogueHost {
   questTaken(): void;
   /** A task is laid before the player. */
   questOffered(): void;
+  /** Whether this inn is the character's home already, and making it so. */
+  homeHere(): boolean;
+  makeHome(): void;
   questDone(): void;
   /** For a teacher: whether their trade can be learned now, and learning it. */
   canLearn(trade: string): 'yes' | 'known' | 'level' | 'earned';
@@ -205,6 +208,19 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       (pick as HTMLButtonElement).disabled = !ready;
       pick.addEventListener('click', () => {
         host.learn(teaches);
+        close();
+      });
+      row.append(pick);
+      list.append(row);
+    }
+    // An innkeeper lets a wanderer make the inn their home: the homestone brings them back to it from anywhere.
+    if (NPCS[npc].role === 'Innkeeper' && !host.homeHere()) {
+      const row = node('li', 'talk-list-row');
+      const pick = node('button', 'talk-pick');
+      pick.type = 'button';
+      pick.append(icon('homestone', 'talk-pick-icon'), node('span', 'talk-pick-title', 'Make this inn your home'));
+      pick.addEventListener('click', () => {
+        host.makeHome();
         close();
       });
       row.append(pick);

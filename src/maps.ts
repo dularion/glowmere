@@ -502,7 +502,8 @@ export function buildMaps(host: MapsHost): Maps {
     const zone = host.zone();
     const disc = zoneDisc(zone);
     const inside = zone !== 'glade';
-    const scale = size / ((inside ? disc.r + 8 : EXTENT) * 2);
+    // A small inside, such as an inn, fills the sheet as a wide one does.
+    const scale = size / ((inside ? (LANDS[zone].warren?.r ?? disc.r) + 8 : EXTENT) * 2);
     const title = panel.querySelector('.panel-title');
     if (title) title.textContent = tr(LANDS[zone].name);
     pen.setTransform(1, 0, 0, 1, 0, 0);

@@ -26,7 +26,7 @@ import { NPCS, QUESTS, QuestLog, type NpcId } from './quests.ts';
 import { villagerLook } from './villagers.ts';
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
-import { DOORS, LANDS, doorToward, landWalkable, wakeSpot } from './lands.ts';
+import { DOORS, INN, LANDS, doorToward, landWalkable, wakeSpot } from './lands.ts';
 import { roofOver } from './warren.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
 import { buildAdmin, type Admin } from './admin.ts';
@@ -786,9 +786,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           toast: showToast,
           rustle: (what) => audio.bag(what),
           eat: (heals) => combat?.eat(heals) ?? false,
+          home: () => goHome(who),
           title: () => ({ name: name || 'Wanderer', rank: `Level ${log?.level ?? 1} elf of the Dawnglade` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false });
-        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
+        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
         maps = buildMaps({
           name: who,
           me,
@@ -1118,6 +1119,22 @@ window.addEventListener('keydown', (event) => {
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 
+/**
+ * The homestone: from anywhere back into the inn the character calls home. Not in the middle of a fight, and not
+ * again for a while.
+ */
+const HOME_REST = 5 * 60_000;
+let homeUsed = 0;
+function goHome(who: string): void {
+  if (localStorage.getItem(`glimmerholt.home.${who}`) !== 'inn') return showToast('You have not made an inn your home yet. Ask an innkeeper.');
+  if (combat?.fighting) return showToast('Not in the middle of a fight.');
+  const wait = Math.ceil((homeUsed + HOME_REST - Date.now()) / 60_000);
+  if (wait > 0) return showToast(`Your homestone is resting: ${wait} more minutes.`);
+  homeUsed = Date.now();
+  panels?.closeAll();
+  travel(INN.inRoom('taproom', 0, 5), Math.PI);
+}
+
 /** A jump, from the space bar, the touch button or the workshop: only from the ground, and not while beaten. */
 function jump(): void {
   if (!myId || air.y !== 0 || combat?.fallen) return;
@@ -1283,7 +1300,8 @@ renderer.setAnimationLoop(() => {
     const reach = Math.hypot(camera.position.x - focus.x, camera.position.z - focus.z);
     let free = 0;
     for (let gone = 0.3; gone <= reach && landWalkable(zone, focus.x + ((camera.position.x - focus.x) * gone) / reach, focus.z + ((camera.position.z - focus.z) * gone) / reach, -0.9); gone += 0.3) free = gone;
-    if (reach > 0 && free < reach - 0.3) camera.position.lerpVectors(focus, camera.position, Math.max(free / reach, 0.08));
+    // It never comes closer than an arm's length and a bit, or the walker's own back would fill the picture.
+    if (reach > 0 && free < reach - 0.3) camera.position.lerpVectors(focus, camera.position, Math.max(free / reach, Math.min(1.3 / reach, 1)));
     camera.position.y = Math.min(camera.position.y, roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
   }
   camera.lookAt(focus);
