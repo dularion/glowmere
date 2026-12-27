@@ -1862,6 +1862,13 @@ body {
   text-align: center;
 }
 
+/* The language can be chosen on every screen before the game, in the corner opposite the account. */
+.front-language {
+  position: absolute;
+  top: 1rem;
+  left: 1.2rem;
+}
+
 /* Who is signed in, and the way out of the account: up in the corner, out of the way of the characters. */
 .front-account {
   position: absolute;

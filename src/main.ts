@@ -869,12 +869,23 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
 
 // The language: German or English, remembered on this device. Changing it loads the page again.
 translatePage();
-const language = el<HTMLSelectElement>('language');
-language.value = lang;
-language.addEventListener('change', () => {
-  setLang(language.value as Lang);
-  location.reload();
-});
+// It can be chosen in the menu of the running game and on every screen before it; there the page comes back to
+// the screen it was on.
+const FRONT_SCREEN = 'glimmerholt.front-screen';
+for (const id of ['language', 'front-language']) {
+  const language = el<HTMLSelectElement>(id);
+  language.value = lang;
+  language.addEventListener('change', () => {
+    setLang(language.value as Lang);
+    if (!front.hidden && front.dataset.screen) sessionStorage.setItem(FRONT_SCREEN, front.dataset.screen);
+    location.reload();
+  });
+}
+{
+  const screen = sessionStorage.getItem(FRONT_SCREEN);
+  sessionStorage.removeItem(FRONT_SCREEN);
+  if ((screen === 'login' || screen === 'select') && !front.hidden) showFront(screen);
+}
 
 // Settings: the two loudness sliders, leaving to the start screen, and starting over with a new elf.
 const musicSlider = el<HTMLInputElement>('volume-music');
