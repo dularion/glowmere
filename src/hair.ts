@@ -59,7 +59,8 @@ const PARTED:Line=[[0,.127],[.2,.119],[.5,.094],[.8,.06],[1,.03],[1.3,-.03],[1.5
 // how deep the points at its ends are cut.
 type Fall={from:number;side:number;back:number;flare:number;points:number};
 // A strand of its own (a knot, a tail, a plait) as rings of [x, y, z, radius], and how much its two ends move.
-type Strand={path:number[][];sway:[number,number]};
+// `weave` is how many turns a plait has: its painted strands then run slantwise, one way and the other by turns.
+type Strand={path:number[][];sway:[number,number];weave?:number};
 type Style={line:Line;lift:number;fall?:Fall;strands?:Strand[]};
 
 const plait=(s:number,path:number[][]):Strand=>({path:path.map(([x,y,z,r])=>[s*x,y,z,r]),sway:[0,1]});
@@ -67,11 +68,15 @@ const bun:Strand={path:[[0,.165,-.055,.028],[0,.21,-.08,.06],[0,.258,-.09,.056],
 // A plait swells and narrows turn by turn along its way, and ends in a point.
 const braided=(s:number,through:number[][],thick:number):Strand=>{
   const way=new T.CatmullRomCurve3(through.map(([x,y,z])=>new T.Vector3(s*x,y,z)),false,'catmullrom');
-  return {path:Array.from({length:13},(_,i)=>{
-    const p=way.getPoint(i/12);
-    return [p.x,p.y,p.z,i===12?.007:thick*(i%2?1:.72)*(i?1:.6)];
-  }),sway:[0,1]};
+  return {path:Array.from({length:15},(_,i)=>{
+    const p=way.getPoint(i/14);
+    // Each turn bulges and leans a little to one side, the next one to the other.
+    return [p.x+(i%4<2?.005:-.005)*s,p.y,p.z,i===14?.007:thick*(i%2?1:.6)*(i?1:.6)];
+  }),sway:[0,1],weave:7};
 };
+// The same, but first gathered and bound at the back of the head, and only then parted into the two plaits.
+const GATHERED=[[.018,.0,-.2],[.09,-.075,-.175],[.152,-.17,-.07],[.158,-.28,.05],[.152,-.4,.1],[.15,-.54,.105]];
+const gather:Strand={path:[[0,.075,-.125,.03],[0,.055,-.16,.05],[0,.025,-.188,.046],[0,-.005,-.203,.03]],sway:[0,0]};
 // Two plaits that begin at the back of the head, come forward under the ears and hang in front of the shoulders.
 const OVER_SHOULDER=[[.075,.03,-.125],[.125,-.06,-.115],[.16,-.16,-.04],[.158,-.27,.06],[.152,-.4,.1],[.15,-.54,.105]];
 const STYLES:Style[]=[
@@ -94,8 +99,8 @@ const STYLES:Style[]=[
     strands:[-1,1].map(s=>braided(s,OVER_SHOULDER.slice(0,5),.027))},
   // Topknot with the rest left long down the back.
   {line:SWEPT,lift:.009,fall:{from:2,side:.2,back:.36,flare:.3,points:.06},strands:[bun]},
-  // Knot and braids.
-  {line:SWEPT,lift:.009,strands:[bun,...[-1,1].map(s=>braided(s,OVER_SHOULDER,.036))]},
+  // Knot and braids: all of it gathered into a knot at the back of the head, bound, and parted into two plaits.
+  {line:SWEPT,lift:.009,strands:[gather,...[-1,1].map(s=>braided(s,GATHERED,.036))]},
   // Swept crest: short, brushed up and back in tufts that end in points, the middle ones highest.
   {line:SWEPT,lift:.01,strands:[[-.075,0],[-.038,.018],[0,.03],[.038,.018],[.075,0]].map(([x,high])=>
     ({path:[[x,.14,.075,.03],[x*1.15,.2+high,.02,.034],[x*1.3,.225+high,-.06,.024],[x*1.45,.205+high,-.15,.004]],sway:[0,.25] as [number,number]}))},
@@ -153,7 +158,7 @@ function shapeOf(style:number){
     return [x,y,z,u,v,Math.min(1,depth/.45)**1.5];
   });
   // Strands of their own: a tube along a smooth line through the rings, closing to a point at its end.
-  for(const {path,sway:[from,to]} of strands){
+  for(const {path,sway:[from,to],weave} of strands){
     const curves=[0,1,2,3].map(k=>new T.CatmullRomCurve3(path.map((ringOf,i)=>new T.Vector3(ringOf[k],i,0)),false,'catmullrom'));
     const steps=3*(path.length-1), sides=6;
     const middle=Array.from({length:steps+1},(_,j)=>curves.map(c=>c.getPoint(j/steps).x));
@@ -162,7 +167,8 @@ function shapeOf(style:number){
       const along=new T.Vector3(next[0]-before[0],next[1]-before[1],next[2]-before[2]).normalize();
       const across=new T.Vector3(1,0,0).cross(along).normalize(), other=along.clone().cross(across);
       const a=tau*i/sides, p=across.multiplyScalar(Math.cos(a)*r).addScaledVector(other,Math.sin(a)*r);
-      return [x+p.x,y+p.y,z+p.z,i/sides,.25+.75*j/steps,lerp(from,to,(j/steps)**2)];
+      const slant=weave?Math.abs((j/steps*weave)%1-.5):0;
+      return [x+p.x,y+p.y,z+p.z,i/sides+slant,.25+.75*j/steps,lerp(from,to,(j/steps)**2)];
     });
   }
   const g=new T.BufferGeometry();
@@ -210,10 +216,18 @@ export function hairstyle(head:T.Group,l:Look){
     drift.value.set(0,T.MathUtils.clamp(lag*(lag>0?.8:.35),-.07,.15),-.3*pulled);
   };
   head.add(mesh);
-  if(style===9)for(const s of [-1,1]){
-    const band=new T.Mesh(new T.CylinderGeometry(.036,.036,.032,12),new T.MeshStandardMaterial({color:'#d8b266',metalness:.5,roughness:.35}));
-    band.position.set(s*.153,-.4,.1);
-    head.add(band);
+  if(style===9){
+    // A golden band where the hair is gathered, and one near the end of each plait.
+    const gold=new T.MeshStandardMaterial({color:'#d8b266',metalness:.5,roughness:.35});
+    const bound=new T.Mesh(new T.CylinderGeometry(.058,.056,.024,14),gold);
+    bound.position.set(0,.04,-.175);
+    bound.rotation.x=1.05;
+    head.add(bound);
+    for(const s of [-1,1]){
+      const band=new T.Mesh(new T.CylinderGeometry(.034,.034,.03,10),gold);
+      band.position.set(s*.153,-.4,.1);
+      head.add(band);
+    }
   }
   // The beard is its own small piece on the face, all of it in one draw.
   function layer(parent:T.Group){
