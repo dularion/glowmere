@@ -5,7 +5,8 @@ import { tr } from './lang.ts';
 /**
  * The trades of Amberford. Four gather (mining, herbalism, skinning, fishing) and four make things out of what
  * was gathered (blacksmithing, alchemy, leatherworking, cooking). A trade is learned from its teacher once the
- * character has reached level 15; its skill grows from 1 to 100 by using it, and better veins, herbs and recipes
+ * character has reached level 15. Herbalism and alchemy are not simply taught: their teachers hand them over at
+ * the end of a row of tasks (a quest with `teaches`). A skill grows from 1 to 100 by using it, and better veins, herbs and recipes
  * ask for more skill.
  */
 
@@ -13,11 +14,11 @@ export type TradeId = 'mining' | 'smithing' | 'herbalism' | 'alchemy' | 'skinnin
 export const TRADE_LEVEL = 15;
 const SKILL_MOST = 100;
 
-export const TRADES: Record<TradeId, { name: string; art: string; tool?: string; about: string }> = {
+export const TRADES: Record<TradeId, { name: string; art: string; tool?: string; about: string; earned?: true }> = {
   mining: { name: 'Mining', art: 'pickaxe', tool: 'mining-pick', about: 'Break ore from veins in the rock. Needs a pick.' },
   smithing: { name: 'Blacksmithing', art: 'anvil', about: 'Smelt ore into bars and forge weapons and armour.' },
-  herbalism: { name: 'Herbalism', art: 'silverleaf', about: 'Pick the herbs that grow in meadows and dark places.' },
-  alchemy: { name: 'Alchemy', art: 'red-potion', about: 'Brew tonics and draughts from herbs.' },
+  herbalism: { name: 'Herbalism', art: 'silverleaf', about: 'Pick the herbs that grow in meadows and dark places.', earned: true },
+  alchemy: { name: 'Alchemy', art: 'red-potion', about: 'Brew tonics and draughts from herbs.', earned: true },
   skinning: { name: 'Skinning', art: 'skinning-knife', tool: 'skinning-knife', about: 'Take the hide of a fallen beast when you search it. Needs a knife.' },
   leatherworking: { name: 'Leatherworking', art: 'leather', about: 'Cure hides and sew leather gear.' },
   fishing: { name: 'Fishing', art: 'fishing-rod', tool: 'fishing-rod', about: 'Fish where the water rings. Needs a rod.' },
@@ -108,7 +109,7 @@ export interface TradesHost {
 export interface Trades {
   knows(trade: TradeId): boolean;
   /** Whether a trade can be learned now, and if not, why. */
-  canLearn(trade: TradeId): 'yes' | 'known' | 'level';
+  canLearn(trade: TradeId): 'yes' | 'known' | 'level' | 'earned';
   learn(trade: TradeId): void;
   /** Whether a node can be worked: null if so, otherwise the reason as a line for the player. */
   refuses(node: Node): string | null;
@@ -181,7 +182,7 @@ export function buildTrades(host: TradesHost): Trades {
         part('book-name', tr(trade.name)),
         part('book-key', skill ? `${skill} / ${SKILL_MOST}` : ''),
         part('book-line', tr(trade.about)),
-        part('book-line book-power', skill ? '' : tr(host.level() < TRADE_LEVEL ? `Learned in Amberford from level ${TRADE_LEVEL}` : 'Learn it from its teacher in Amberford')),
+        part('book-line book-power', skill ? '' : tr(trade.earned ? `Earned through tasks for its teacher in Amberford, from level ${TRADE_LEVEL}` : host.level() < TRADE_LEVEL ? `Learned in Amberford from level ${TRADE_LEVEL}` : 'Learn it from its teacher in Amberford')),
       );
       rows.push(head);
       if (!skill) continue;
@@ -206,7 +207,7 @@ export function buildTrades(host: TradesHost): Trades {
 
   return {
     knows: (trade) => skillOf(trade) > 0,
-    canLearn: (trade) => (skillOf(trade) > 0 ? 'known' : host.level() < TRADE_LEVEL ? 'level' : 'yes'),
+    canLearn: (trade) => (skillOf(trade) > 0 ? 'known' : TRADES[trade].earned ? 'earned' : host.level() < TRADE_LEVEL ? 'level' : 'yes'),
     learn(trade) {
       if (skillOf(trade) > 0 || host.level() < TRADE_LEVEL) return;
       saved.skills[trade] = 1;

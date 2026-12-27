@@ -58,6 +58,8 @@ export interface Quest {
   rewards?: string[];
   /** An item from bag.ts that is simply handed over at the end. */
   gift?: string;
+  /** A trade from trades.ts that is learned by handing this quest in. */
+  teaches?: string;
 }
 
 export const QUESTS: Quest[] = [

@@ -22,7 +22,8 @@ import { buildPanels, type Panels } from './panels.ts';
 import { createPreview, portraitOf, type Preview } from './preview.ts';
 import { loadRoster, remember, story } from './roster.ts';
 import { describe } from './tip.ts';
-import { QUESTS, QuestLog } from './quests.ts';
+import { NPCS, QUESTS, QuestLog } from './quests.ts';
+import { villagerLook } from './villagers.ts';
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
 import { DOORS, doorToward, landWalkable, wakeSpot } from './lands.ts';
@@ -226,7 +227,13 @@ el('party-leave').addEventListener('click', () => {
 });
 
 const partyCards = new Map<number, { hp: HTMLProgressElement; text: HTMLElement; level: HTMLElement }>();
-const partyFaces = new Map<string, string>();
+const faces = new Map<string, string>();
+/** The portrait of a look, drawn once and kept. */
+function faceOf(look: Parameters<typeof portraitOf>[0]): string {
+  const key = JSON.stringify(look);
+  if (!faces.has(key)) faces.set(key, portraitOf(look));
+  return faces.get(key) ?? '';
+}
 function listPlayers(players: PlayerState[]): void {
   partyCards.clear();
   hudPlayers.replaceChildren(
@@ -239,9 +246,7 @@ function listPlayers(players: PlayerState[]): void {
       const card = part('li', `party-card seat-${p.hue}`);
       const face = part('span', 'party-face');
       const picture = part('img', 'party-portrait');
-      const look = JSON.stringify(p.look);
-      if (!partyFaces.has(look)) partyFaces.set(look, portraitOf(p.look));
-      picture.src = partyFaces.get(look) ?? '';
+      picture.src = faceOf(p.look);
       picture.alt = '';
       const level = part('span', 'party-level');
       face.append(picture, level);
@@ -630,7 +635,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
           eat: (heals) => combat?.eat(heals) ?? false,
           title: () => ({ name: name || 'Wanderer', rank: `Level ${log?.level ?? 1} elf of the Dawnglade` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false });
-        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(keeper, wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
+        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
         maps = buildMaps({
           name: who,
           me,

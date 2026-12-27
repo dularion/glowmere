@@ -1,5 +1,6 @@
 import { ITEMS, icon, itemLine, type Bag } from './bag.ts';
 import { tr } from './lang.ts';
+import { TRADES, type TradeId } from './trades.ts';
 import { NPCS, QUESTS, type NpcId, type Quest, type QuestLog } from './quests.ts';
 
 /**
@@ -11,7 +12,7 @@ export interface DialogueHost {
   log: QuestLog;
   bag: Bag;
   /** Opens the merchant's panel. */
-  trade(keeper: string, wares: string[]): void;
+  trade(keeper: NpcId, wares: string[]): void;
   toast(text: string): void;
   /** Plays one of the villager's spoken greetings; `line` counts through their barks. */
   greet(npc: NpcId, line: number): void;
@@ -19,7 +20,7 @@ export interface DialogueHost {
   questTaken(): void;
   questDone(): void;
   /** For a teacher: whether their trade can be learned now, and learning it. */
-  canLearn(trade: string): 'yes' | 'known' | 'level';
+  canLearn(trade: string): 'yes' | 'known' | 'level' | 'earned';
   learn(trade: string): void;
 }
 
@@ -98,6 +99,11 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       gift.append(icon(quest.gift, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[quest.gift].name), node('span', 'talk-reward-line', itemLine(quest.gift)));
       parts.push(gift);
     }
+    if (quest.teaches) {
+      const taught = node('div', 'talk-reward');
+      taught.append(icon(TRADES[quest.teaches as TradeId].art, 'talk-reward-icon'), node('span', 'talk-reward-name', TRADES[quest.teaches as TradeId].name), node('span', 'talk-reward-line', 'You learn this trade'));
+      parts.push(taught);
+    }
     if (!quest.rewards) return parts;
     parts.push(node('p', 'talk-hint', pick ? 'Choose one:' : 'You will choose one of:'));
     const list = node('div', 'talk-rewards');
@@ -140,6 +146,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       if (chosen && !host.bag.add(chosen)) return host.toast('Your bag is full. Make room first.');
       if (quest.gift && !host.bag.add(quest.gift)) return host.toast('Your bag is full. Make room first.');
       if (quest.coins) host.bag.earn(quest.coins);
+      if (quest.teaches) host.learn(quest.teaches);
       log.complete(quest);
       host.toast(`${quest.title} complete`);
       // Whoever has more to say right away keeps talking: the next quest opens without closing the page.
@@ -183,7 +190,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     }
     // A teacher offers their trade in the same list, until it is learned.
     const teaches = NPCS[npc].teaches;
-    if (teaches && host.canLearn(teaches) !== 'known') {
+    if (teaches && (host.canLearn(teaches) === 'yes' || host.canLearn(teaches) === 'level')) {
       const row = node('li', 'talk-list-row');
       const pick = node('button', 'talk-pick');
       pick.type = 'button';
@@ -205,7 +212,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       pick.append(icon('bag', 'talk-pick-icon'), node('span', 'talk-pick-title', 'Trade'));
       pick.addEventListener('click', () => {
         close();
-        host.trade(NPCS[npc].name, wares);
+        host.trade(npc, wares);
       });
       row.append(pick);
       list.append(row);

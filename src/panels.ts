@@ -32,7 +32,8 @@ export interface Panels {
   readonly sheetOpen: boolean;
   /** Opens the bag for handing things to another player: a click on a thing gives it away. Ends when the bag is closed. */
   giveTo(name: string, give: (id: string) => void): void;
-  openShop(keeper: string, wares: string[]): void;
+  /** Opens a merchant's wares under their name and face. */
+  openShop(keeper: string, face: string, wares: string[]): void;
   closeShop(): void;
   /** Closes whatever is open. True when something was. */
   closeAll(): boolean;
@@ -246,9 +247,10 @@ export function buildPanels(host: PanelsHost): Panels {
       host.rustle('open');
       draw();
     },
-    openShop(keeper, list) {
+    openShop(keeper, face, list) {
       wares = list;
       byId('shop-name').textContent = keeper;
+      byId<HTMLImageElement>('shop-face').src = face;
       shop.hidden = false;
       gear.hidden = false;
       host.rustle('open');

@@ -409,6 +409,8 @@ export function buildCombat(host: CombatHost): Combat {
       glint.visible = false;
       scene.add(glint);
       body.add(plate, bar, blobShadow(KINDS[camp.kind].shadow));
+      // It stands at home from the start: a land nobody is in is never moved, and would otherwise sit at the world's origin.
+      body.position.set(home.x, groundHeight(home.x, home.z), home.z);
       scene.add(body);
       foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, health: KINDS[camp.kind].health, ...home, home, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: 0, tx: home.x, tz: home.z, beast, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false });
       // What only wakes for a quest starts out away.

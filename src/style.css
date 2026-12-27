@@ -924,6 +924,22 @@ button.talk-reward {
   gap: 1rem;
 }
 
+.panel-face {
+  align-self: center;
+  width: 3.4rem;
+  height: 3.4rem;
+  flex: none;
+  border: 2px solid var(--amber);
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  background: #10201f;
+}
+
+.panel-face + .panel-title {
+  flex: 1;
+}
+
 .panel-title {
   margin: 0;
   font-size: 1.5rem;

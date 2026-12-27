@@ -53,6 +53,8 @@ tested in the browser yet.
   that concerns creatures only counts on the leading game.
 - **Trades**: `src/trades.ts` (trades, recipes, nodes, the panel). Gathering and making tell the quest log with wares
   such as `got:copper-ore`, `made:copper-bar`, `caught`, `cooked`.
+  Herbalism and alchemy are `earned`: no "Learn this trade" row, they are taught by handing in a quest with
+  `teaches` (`herb-word` at Lin, `brew-verdict` at Zerah, both chains in `src/story.ts`, level 15).
 - **Creature snapshots are sparse**: each row starts with the creature's index, only creatures of areas with a player
   in them are sent, at most 60 rows a message. `PROTOCOL` is 3; restart the game server after changing the protocol.
 - Test characters on the dev copy (5197): `Prüfer` (mage, level 5), `Kriegerin`, `Priesterin`, `Diebin` (level 16).

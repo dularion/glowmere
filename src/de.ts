@@ -196,6 +196,8 @@ export const WORDS: Record<string, string> = {
   'Turn meat and fish into meals that restore far more than bread.': 'Mach aus Fleisch und Fisch Mahlzeiten, die viel mehr Leben zurückgeben als Brot.',
   'Learn it from its teacher in Amberford': 'Lerne es bei der Lehrmeisterin oder dem Lehrmeister in Bernfurt',
   'Learn this trade': 'Diesen Beruf lernen',
+  'You learn this trade': 'Du lernst diesen Beruf',
+  'Digging up': 'Ausgraben',
   'Learn this trade (from level 15)': 'Diesen Beruf lernen (ab Stufe 15)',
   'What you have learned to gather and to make. Key K.': 'Was du sammeln und herstellen gelernt hast. Taste K.',
   'Skinning 25 needed for this hide': 'Für dieses Fell brauchst du Kürschnerei 25',
@@ -451,6 +453,7 @@ type Build = (match: RegExpExecArray, tr: (text: string) => string) => string;
 /** Texts with something changing inside them. The first pattern that fits is used; the general ones come last. */
 export const PATTERNS: [RegExp, Build][] = [
   [/^Skill (\d+)$/, (m) => `Können ${m[1]}`],
+  [/^Earned through tasks for its teacher in Amberford, from level (\d+)$/, (m) => `Verdienst du dir ab Stufe ${m[1]} mit Aufgaben bei der Lehrmeisterin in Bernfurt`],
   [/^Learned in Amberford from level (\d+)$/, (m) => `Lernst du in Bernfurt ab Stufe ${m[1]}`],
   [/^You have learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} gelernt`],
   [/^You have not learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} nicht gelernt`],

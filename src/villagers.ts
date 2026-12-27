@@ -98,8 +98,13 @@ function accessory(id: NpcId) {
   return prop;
 }
 
+const villagerOf=(id:string)=>(villagers as Record<string,{height:number;offset:number;look:Look}>)[id] ?? lookFor(id);
+
+/** What a villager looks like, for a portrait. */
+export const villagerLook=(id:NpcId):Look=>villagerOf(id).look;
+
 export function createVillager(id:NpcId) {
-  const {height,offset,look}=(villagers as Record<string,{height:number;offset:number;look:Look}>)[id] ?? lookFor(id);
+  const {height,offset,look}=villagerOf(id);
   const elf=ranger(look,false,Math.random()*14);
   const {group,belt}=elf;
   group.name=id;
