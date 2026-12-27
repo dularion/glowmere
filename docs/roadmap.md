@@ -6,7 +6,7 @@ Die Reihenfolge ist mein Vorschlag, nichts davon ist beschlossen. Punkte mit „
 
 ## Wo wir stehen
 
-Ein Dorf in der Dämmerung mit vier Bewohnern, elf Quests, zwei Gegnerarten, vier Zaubern und einem Bogen, Tasche, Händler, Karte, Deutsch und Englisch. Zwei bis vier Spieler im heimischen WLAN sehen einander laufen. Alles Gespeicherte liegt im Browser des jeweiligen Geräts.
+Stand 28.12.2026: sechs Gebiete (Dämmerlichtung, Düsterhöhle, Weidenweg, Stadt Bernfurt, Versunkene Keller, Wurzelgruft), 33 Figuren, 71 Quests in einer langen Kette vom Dorf bis zum Hohlen König, 21 Gegnerarten, vier Berufungen mit je fünf Fähigkeiten, acht Berufe ab Stufe 15, Gruppen per Einladung, gemeinsame Gegner. Bis zu 16 Spieler im heimischen WLAN. Alles Gespeicherte liegt im Browser des jeweiligen Geräts.
 
 ## 1. Das Dorf fertig machen
 
@@ -22,10 +22,12 @@ Was der ersten Gegend noch fehlt, bevor eine zweite Sinn ergibt.
 
 Der Grund für den neuen Namen (Antonia: „soll in Zukunft mehr als Elfen sein“).
 
-- Die nächste Stadt hinter dem Südweg (Antonia, 27.12.2026): Dorthin führt das Ende der Höhlen-Quests. Als Nächstes zu bauen.
-- Ein zweites Volk mit eigenem Aussehen im Charakter-Editor.
-- Eine zweite Gegend mit eigenem Licht, eigener Musik und eigenem Dorf, erreichbar über den Südweg.
-- Berufe oder Klassen: bisher zaubern und schlagen alle gleich.
+- Erledigt (28.12.2026): die Stadt hinter dem Südweg, Berufungen (Magier/in, Krieger/in, Priester/in, Dieb/in) und Berufe.
+- Mehr als ein Volk (Antonia, 27.12.2026: „nicht nur eine Rasse“): ein zweites und drittes Volk im Charakter-Editor, mit eigenem Körperbau, eigenen Gesichtern und einem kleinen Vorteil je Volk. Vorschlag: Elfen (wie jetzt), ein stämmiges Bergvolk, ein kleines Flussvolk.
+- Eigene Musik je Gebiet: Straße, Stadt und Dungeons spielen noch die Musik der Lichtung.
+- Berufungen vertiefen: Fähigkeiten über Stufe 6 hinaus, eine Wahl zwischen zwei Wegen je Berufung, Ausrüstung, die nur eine Berufung tragen kann.
+- Berufe vertiefen: seltene Adern und Kräuter, Rezepte als Beute, Herstellen nur an Amboss und Feuer, Verkauf an andere Spieler.
+- Bernfurt beleben: Bewohner ohne Aufgabe, Marktstände mit Ware, ein Gasthaus zum Hineingehen (eigener Bereich wie die Höhle).
 
 ## 3. Mehr Spiel
 

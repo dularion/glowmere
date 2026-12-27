@@ -37,6 +37,27 @@ Music: `public/audio/dusk-village.mp3`, an instrumental composed for Glowmere wi
 pick the voices), there is no fight music, and the merchant's panel, wearing gear and choosing a reward were not
 tested in the browser yet.
 
+## The second act (built 2026-12-28)
+
+- **Areas are data.** `shared/protocol.ts` lists `ZONE_IDS`; area N lies at x = N * 1000. `src/lands.ts` holds every
+  area beyond the glade: open lands (`ROAD`, `TOWN`: ways, buildings, water, props) and warrens (`CELLARS`, `BARROW`,
+  made with `src/warren.ts`), their air and light (`LANDS`), the doors between them (`DOORS`) and their creature camps
+  (`CAMPS_BEYOND`). A new area is a new id, a plan and a door. Insides for taverns go the same way.
+- **People and quests are data** in `src/story.ts` (`FOLK`, `THINGS`, `STORY`, `CHESTS_BEYOND`). German for them is
+  keyed by id in `src/de-story.ts` and merged into the word table at the end of `src/de.ts`. A new quest needs an
+  entry in both files, or it shows in English.
+- **Creatures**: `src/beasts.ts` (`BEASTS`): stats and a `make()` that returns a shape with a `pose()` for idle, walk,
+  attack and flinch. The four old ones keep their shapes in `combat.ts`. Elite ones are meant for a party.
+- **Callings**: `choices.calling` in the protocol (0 mage, 1 warrior, 2 priest, 3 rogue); skills carry `cls` in
+  `combat.ts`. What a skill does beyond damage travels as an `act` message and is applied in `act()` there; anything
+  that concerns creatures only counts on the leading game.
+- **Trades**: `src/trades.ts` (trades, recipes, nodes, the panel). Gathering and making tell the quest log with wares
+  such as `got:copper-ore`, `made:copper-bar`, `caught`, `cooked`.
+- **Creature snapshots are sparse**: each row starts with the creature's index, only creatures of areas with a player
+  in them are sent, at most 60 rows a message. `PROTOCOL` is 3; restart the game server after changing the protocol.
+- Test characters on the dev copy (5197): `Prüfer` (mage, level 5), `Kriegerin`, `Priesterin`, `Diebin` (level 16).
+  Their state is set through `localStorage` keys `glimmerholt.{bag,quests,at,trades}.<name>`.
+
 ## Run
 
 - `bun install`, then `bun run start`: web client on **5197** (Vite, `--host`, so other devices in the Wi-Fi can open
