@@ -227,11 +227,11 @@ interface Saved {
 
 /**
  * How each calling sets out, in the order of `choices.calling`: the colour of its clothes (a place in
- * `choices.tunic`) and what it carries. Mage red, warrior leather with sword and shield, priest white with a long
+ * `choices.tunic`) and what it carries. Mage red with a staff, warrior leather with sword and shield, priest white with a long
  * staff, rogue dark with a dagger.
  */
 export const CALLING_KIT: { tunic: number; weapon?: string; offhand?: string }[] = [
-  { tunic: 4 },
+  { tunic: 4, weapon: 'birch-wand' },
   { tunic: 5, weapon: 'worn-sword', offhand: 'plank-shield' },
   { tunic: 7, weapon: 'pilgrim-staff' },
   { tunic: 6, weapon: 'worn-dagger' },

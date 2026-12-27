@@ -185,8 +185,8 @@ function sculpt(body:number,head:T.Group){
 
 /** Worn gear that changes the painted clothes: the colour of the cloth, the boots and the forearm wraps. */
 export interface Garb{tunic?:string;boots?:string;wraps?:string}
-/** Who goes in trousers instead of a long robe: every man, and the women who fight up close, warriors and rogues. */
-export const inTrousers=(l:Look)=>l.body===1||l.calling===1||l.calling===3;
+/** Who goes in trousers instead of a long robe: those who fight up close, warriors and rogues. Mages and priests wear the robe, men and women alike. */
+export const inTrousers=(l:Look)=>l.calling===1||l.calling===3;
 
 export function bodyMap(l:Look,garb:Garb={}){
   const pants=inTrousers(l);
