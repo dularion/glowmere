@@ -33,8 +33,18 @@ export interface Warren {
 }
 
 const TUNNEL_HALF = 3.1;
-/** How high the rock roof hangs over the floor. */
-export const WARREN_ROOF = 6.2;
+/** How high the rock roof hangs over the middle of a wide chamber. */
+export const WARREN_ROOF = 7.6;
+const ROOF_LOW = 4.2;
+
+/**
+ * How high the roof hangs over a spot, given how far that spot is from the wall (below zero inside): a vault,
+ * low where it comes down to meet the walls and high over the middle of a chamber.
+ */
+export function roofOver(gap: number): number {
+  const t = Math.min(Math.max((1.2 - gap) / 7.2, 0), 1);
+  return ROOF_LOW + (WARREN_ROOF - ROOF_LOW) * t * t * (3 - 2 * t);
+}
 
 /** Makes a warren around a middle. Each chamber is given as east, south, radius and name; the first is the way in. */
 export function makeWarren(x: number, z: number, r: number, chambers: [number, number, number, string][], tunnels: [string, string][]): Warren {
@@ -134,14 +144,30 @@ export function buildWarren(warren: Warren, stone: THREE.MeshStandardMaterial, l
   skin.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
   skin.setIndex(faces);
   skin.computeVertexNormals();
-  group.add(new THREE.Mesh(skin, new THREE.MeshStandardMaterial({ map: rockMap, vertexColors: true, roughness: 1 })));
+  const skinMaterial = new THREE.MeshStandardMaterial({ map: rockMap, vertexColors: true, roughness: 1 });
+  group.add(new THREE.Mesh(skin, skinMaterial));
   const rock = new THREE.MeshStandardMaterial({ map: rockMap, color: look.rock, roughness: 1 });
   const dummy = new THREE.Object3D();
 
-  // The roof: rock overhead, with stone teeth hanging from it in the chambers.
-  const roof = new THREE.Mesh(new THREE.PlaneGeometry(warren.r * 2 + 20, warren.r * 2 + 20).rotateX(Math.PI / 2), new THREE.MeshStandardMaterial({ color: new THREE.Color(look.rock).multiplyScalar(0.5), roughness: 1 }));
-  roof.position.set(warren.x, WARREN_ROOF, warren.z);
-  group.add(roof);
+  // The roof is the same rock, arching over from wall to wall: it comes down into the walls and the two close
+  // around the room. Seen from below, so its faces are turned the other way.
+  const above = new Float32Array(positions);
+  const aboveColours = new Float32Array(side * side * 3);
+  shade.copy(rockColour);
+  for (let at = 0; at < side * side; at++) {
+    above[at * 3 + 1] = roofOver(gaps[at]) + 0.45 * bulge(above[at * 3] * 0.6 + 9, above[at * 3 + 2] * 0.6);
+    aboveColours.set([shade.r, shade.g, shade.b], at * 3);
+  }
+  const vault = new THREE.BufferGeometry();
+  vault.setAttribute('position', new THREE.BufferAttribute(above, 3));
+  vault.setAttribute('color', new THREE.BufferAttribute(aboveColours, 3));
+  vault.setAttribute('uv', new THREE.BufferAttribute(uvs, 2));
+  vault.setIndex(faces.map((_, at) => faces[at - (at % 3) + [0, 2, 1][at % 3]]));
+  vault.computeVertexNormals();
+  // Light in here comes from above, where there is none for a roof: it carries a little of its own, so that it
+  // reads as the same rock as the walls it grows out of.
+  const vaultMaterial = new THREE.MeshStandardMaterial({ map: rockMap, vertexColors: true, roughness: 1, emissive: rockColour.clone().lerp(new THREE.Color('#1f6f66'), 0.6), emissiveMap: rockMap, emissiveIntensity: 0.3 });
+  group.add(new THREE.Mesh(vault, vaultMaterial));
   const teethSpots: [number, number, number][] = [];
   for (const r of warren.rooms) {
     for (let i = 0; i < Math.round(r.r * 1.2); i++) {
@@ -152,7 +178,7 @@ export function buildWarren(warren: Warren, stone: THREE.MeshStandardMaterial, l
   }
   const teeth = new THREE.InstancedMesh(new THREE.ConeGeometry(0.34, 1, 5).rotateX(Math.PI).translate(0, -0.5, 0), rock, teethSpots.length);
   teethSpots.forEach(([x, z, long], i) => {
-    dummy.position.set(x, WARREN_ROOF, z);
+    dummy.position.set(x, roofOver(warren.edge(x, z)) + 0.3, z);
     dummy.rotation.set(0, rand() * 6, 0);
     dummy.scale.set(0.7 + rand() * 0.8, long, 0.7 + rand() * 0.8);
     dummy.updateMatrix();

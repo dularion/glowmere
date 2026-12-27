@@ -27,7 +27,7 @@ import { villagerLook } from './villagers.ts';
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
 import { DOORS, LANDS, doorToward, landWalkable, wakeSpot } from './lands.ts';
-import { WARREN_ROOF } from './warren.ts';
+import { roofOver } from './warren.ts';
 import { buildTrades, type TradeId, type Trades } from './trades.ts';
 import { adminOffered, buildAdmin, type Admin } from './admin.ts';
 import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
@@ -1232,12 +1232,13 @@ renderer.setAnimationLoop(() => {
   camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + 0.25);
   // Under a roof the camera stays in the room with the walker: below the rock overhead, and never behind a wall.
   // It is drawn in along its line to the walker until it stands in the open.
-  if (LANDS[zone].warren) {
-    camera.position.y = Math.min(camera.position.y, WARREN_ROOF - 0.7);
+  const warren = LANDS[zone].warren;
+  if (warren) {
     const reach = Math.hypot(camera.position.x - focus.x, camera.position.z - focus.z);
     let free = 0;
     for (let gone = 0.3; gone <= reach && landWalkable(zone, focus.x + ((camera.position.x - focus.x) * gone) / reach, focus.z + ((camera.position.z - focus.z) * gone) / reach, -0.9); gone += 0.3) free = gone;
     if (reach > 0 && free < reach - 0.3) camera.position.lerpVectors(focus, camera.position, Math.max(free / reach, 0.08));
+    camera.position.y = Math.min(camera.position.y, roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
   }
   camera.lookAt(focus);
 

@@ -1862,7 +1862,11 @@ body {
   text-align: center;
 }
 
+/* Who is signed in, and the way out of the account: up in the corner, out of the way of the characters. */
 .front-account {
+  position: absolute;
+  top: 1rem;
+  right: 1.2rem;
   display: flex;
   align-items: center;
   gap: 0.8rem;
