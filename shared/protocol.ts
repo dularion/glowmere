@@ -1,0 +1,104 @@
+/** What the browser and the game server agree on. Both sides import this file. */
+
+export const MAX_PLAYERS = 4;
+export const WORLD_RADIUS = 130;
+/** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
+export const PROTOCOL = 2;
+export const MOVE_SPEED = 6.5;
+export const SNAPSHOT_HZ = 12;
+export const NAME_MAX = 16;
+
+/** One sash colour per seat, as a hue in degrees. */
+export const SEAT_HUES = [172, 38, 286, 338] as const;
+
+export interface PlayerState {
+  id: number;
+  name: string;
+  look: Look;
+  hue: number;
+  x: number;
+  z: number;
+  ry: number;
+  moving: boolean;
+  /** Height above the ground in metres: more than 0 during a jump. */
+  y: number;
+  /** For the others' party frames: health as a share from 0 to 1, and the level. */
+  hp: number;
+  level: number;
+}
+
+export type ClientMessage =
+  /** `v` is the client's protocol version; newer kinds of message are only passed on to clients that say they know them. */
+  | { t: 'join'; look: Look; name: string; v?: number; room?: string }
+  | { t: 'move'; x: number; z: number; ry: number; moving: boolean; y: number; hp: number; level: number }
+  /** One step of a quest done (a thing picked up, a creature driven off), told to the others so it counts for them too. */
+  | { t: 'step'; ware: string; id: string }
+  /** A quest taken from its giver, told to the others so they have it too. */
+  | { t: 'take'; quest: string }
+  /** From the game that leads the creatures: one row of numbers per creature. */
+  | { t: 'foes'; list: number[][] }
+  /** A hit on a creature, for the leading game to apply. */
+  | { t: 'hit'; foe: number; amount: number }
+  /** What the player's figure is doing, for the others to see: a pose, or a spell or arrow on its way to a creature. */
+  | { t: 'act'; kind: string; foe?: number; skill?: string };
+
+export type ServerMessage =
+  | { t: 'welcome'; id: number }
+  | { t: 'full' }
+  | { t: 'state'; players: PlayerState[] }
+  | { t: 'step'; from: number; ware: string; id: string }
+  | { t: 'take'; from: number; quest: string }
+  | { t: 'foes'; from: number; list: number[][] }
+  | { t: 'hit'; from: number; foe: number; amount: number }
+  | { t: 'act'; from: number; kind: string; foe?: number; skill?: string };
+
+/** Whether a text is a short plain token, as quest steps are named. */
+export function isToken(raw: unknown): raw is string {
+  return typeof raw === 'string' && /^[a-z0-9-]{1,48}$/i.test(raw);
+}
+
+/**
+ * A party is a group that plays in a world of its own: its members see each other, share quests and fight
+ * the same creatures. Nobody is put into one by joining the server; a player names the party they want.
+ * At home the field starts with this name, so a family lands together without typing anything.
+ */
+export const HOME_PARTY = 'Zuhause';
+export const PARTY_MAX = 20;
+export function cleanParty(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, PARTY_MAX);
+}
+
+export function cleanName(raw: unknown): string {
+  if (typeof raw !== 'string') return '';
+  return raw.replace(/[\u0000-\u001f\u007f<>]/g, '').trim().slice(0, NAME_MAX);
+}
+
+/** Keeps a position inside the glade. */
+export function clampToWorld(x: number, z: number): [number, number] {
+  const d = Math.hypot(x, z);
+  if (d <= WORLD_RADIUS) return [x, z];
+  return [(x / d) * WORLD_RADIUS, (z / d) * WORLD_RADIUS];
+}
+
+export const choices = {
+  body: ['Female','Male'],
+  outfit:['Robe','Bikini'],
+  gaze: ['Amber','Ice','Pearl'],
+  mark:['None','Thorn','Wing','Flame','Rain','Ivy'],
+  dye:['#bc1237','#83af27','#288050','#184540','#583887','#a02778','#f2f0ea'],
+  style: ['Riverfall','High knot','Windswept','Bob','Twins','Ponytail'],
+  // Glowmere's own elves: birch-pale to bark-brown, then very soft fantasy tones (moss, lilac, rose, mist).
+  skin: ['#f3e6d4','#f0c4a0','#cc8b6a','#b99a6a','#975c46','#57353c','#b7c4ae','#d8cbe4','#f0d3da','#cdd8e4'],
+  hair: ['#e9e3fa','#202038','#075c71','#903838','#e2ad58','#684796','#374cb0','#159c66','#ac5831'],
+  tunic: ['#126963','#566227','#344691','#793d87','#95354a','#84572b','#29303c','#ece1c3'],
+} as const;
+export type Look = Record<keyof typeof choices,number>;
+export function cleanLook(raw: unknown): Look {
+  const look = {body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,skin:0,hair:0,tunic:0};
+  for(const key of Object.keys(look) as (keyof Look)[]) {
+    const n = (raw as Partial<Look> | null)?.[key];
+    if(typeof n==='number' && Number.isInteger(n) && n>=0 && n<choices[key].length) look[key]=n;
+  }
+  return look;
+}

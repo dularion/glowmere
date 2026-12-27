@@ -1,0 +1,2213 @@
+:root {
+  --ink: #f6ecd6;
+  --ink-soft: #d9c9a6;
+  --panel: rgba(22, 30, 34, 0.72);
+  --edge: rgba(240, 205, 140, 0.55);
+  --glow: #7ff0dc;
+  --amber: #f2c06b;
+  color-scheme: dark;
+  font-family: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  height: 100%;
+  overflow: hidden;
+  background: #10181c;
+  color: var(--ink);
+  overscroll-behavior: none;
+}
+
+#scene {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+}
+
+.gate {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  padding: 1.5rem;
+  text-align: center;
+  background: radial-gradient(ellipse at center, rgba(12, 20, 24, 0.05) 0%, rgba(12, 20, 24, 0.5) 100%);
+}
+
+.gate-title {
+  margin: 0;
+  font-size: clamp(3rem, 9vw, 6.5rem);
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  color: #fff3d6;
+  text-shadow: 0 0 28px rgba(242, 192, 107, 0.75), 0 2px 2px rgba(0, 0, 0, 0.6);
+}
+
+.gate-sub {
+  margin: 0 0 1.4rem;
+  font-size: clamp(1.2rem, 3vw, 1.9rem);
+  font-style: italic;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: var(--glow);
+  text-shadow: 0 0 16px rgba(127, 240, 220, 0.7);
+}
+
+.gate-form {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 0.7rem;
+}
+
+.gate-name,
+.gate-enter {
+  font: inherit;
+  font-size: 1.35rem;
+  border-radius: 999px;
+  border: 1px solid var(--edge);
+  color: var(--ink);
+}
+
+.gate-name {
+  width: 15rem;
+  padding: 0.6rem 1.2rem;
+  background: var(--panel);
+  text-align: center;
+}
+
+.gate-name::placeholder {
+  color: var(--ink-soft);
+}
+
+.gate-name:focus-visible,
+.gate-enter:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 2px;
+}
+
+.gate-enter {
+  padding: 0.6rem 1.6rem;
+  font-weight: 600;
+  color: #2a1c08;
+  background: linear-gradient(180deg, #ffe3a3, var(--amber));
+  box-shadow: 0 0 22px rgba(242, 192, 107, 0.55);
+  cursor: pointer;
+}
+
+.gate-enter:hover {
+  background: linear-gradient(180deg, #fff0c4, #f7cd82);
+}
+
+.gate-note {
+  margin: 0.4rem 0 0;
+  font-size: 1.2rem;
+  color: #ffb49a;
+}
+
+.gate-keys {
+  list-style: none;
+  margin: 1.6rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  font-size: 1.15rem;
+  color: var(--ink-soft);
+}
+
+kbd {
+  display: inline-block;
+  min-width: 1.6em;
+  margin: 0 0.12em;
+  padding: 0.05em 0.35em;
+  border: 1px solid var(--edge);
+  border-radius: 0.35em;
+  background: var(--panel);
+  font: inherit;
+  font-size: 0.9em;
+  color: var(--ink);
+}
+
+.hud {
+  position: fixed;
+  top: 1rem;
+  left: 1rem;
+  display: grid;
+  gap: 0.6rem;
+  justify-items: start;
+}
+
+/* The party: a frame per player, the player's own first. */
+.hud-players {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.5rem;
+}
+
+.party-card {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  grid-template-rows: auto auto;
+  align-items: center;
+  column-gap: 0.6rem;
+  width: 15.5rem;
+  padding: 0.3rem 0.8rem 0.3rem 0.3rem;
+  border: 1px solid var(--edge);
+  border-radius: 2.2rem 0.8rem 0.8rem 2.2rem;
+  background: var(--panel);
+}
+
+.party-face {
+  position: relative;
+  grid-row: 1 / 3;
+  width: 3.4rem;
+  height: 3.4rem;
+}
+
+/* The ring round the portrait has the player's own colour, the same as their dot on the map. */
+.party-portrait {
+  width: 100%;
+  height: 100%;
+  border: 2px solid currentColor;
+  border-radius: 50%;
+  object-fit: cover;
+  object-position: 50% 30%;
+  background: #10201f;
+}
+
+.party-level {
+  position: absolute;
+  right: -0.3rem;
+  bottom: -0.3rem;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 1px solid var(--amber);
+  border-radius: 50%;
+  background: #14181c;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: var(--amber);
+}
+
+.party-name {
+  grid-column: 2;
+  overflow: hidden;
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink);
+}
+
+.party-hp-text {
+  grid-column: 3;
+  grid-row: 1;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+}
+
+.party-card .party-hp {
+  grid-column: 2 / 4;
+  grid-row: 2;
+}
+
+.seat-172 { color: hsl(172 80% 62%); }
+.seat-38 { color: hsl(38 85% 62%); }
+.seat-286 { color: hsl(286 75% 72%); }
+.seat-338 { color: hsl(338 85% 70%); }
+
+.banner {
+  position: fixed;
+  top: 5.2rem;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  padding: 0.45rem 1.2rem;
+  border: 1px solid #ffb49a;
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 1.15rem;
+  color: #ffd2c2;
+}
+
+.talk {
+  position: fixed;
+  left: 1rem;
+  top: 5.2rem;
+  display: flex;
+  flex-direction: column;
+  width: min(28rem, calc(100% - 2rem));
+  height: min(48rem, calc(100% - 13.5rem));
+  border: 2px solid #5a3d1e;
+  border-radius: 0.5rem 1.4rem 0.5rem 1.4rem;
+  background: #2f2113;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.6);
+  animation: talk-in 0.25s ease-out;
+}
+
+.talk-name {
+  margin: 0 0 0.2rem;
+  font-size: 1.1rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--glow);
+}
+
+.talk-line {
+  margin: 0;
+  font-size: 1.6rem;
+  font-style: italic;
+}
+
+.talk-quest {
+  margin: 0 0 0.3rem;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--amber);
+}
+
+.talk-actions {
+  display: flex;
+  justify-content: center;
+  gap: 0.7rem;
+  margin-top: 0.8rem;
+}
+
+.talk-button {
+  padding: 0.35rem 1.3rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: var(--panel);
+  font: inherit;
+  font-size: 1.2rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.talk-button-main {
+  font-weight: 600;
+  color: #2a1c08;
+  background: linear-gradient(180deg, #ffe3a3, var(--amber));
+}
+
+.talk-button:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 2px;
+}
+
+.quests {
+  position: fixed;
+  top: 13.4rem;
+  right: 1rem;
+  width: 15.5rem;
+  padding: 0.6rem 0.9rem 0.8rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: var(--panel);
+}
+
+.quests-head {
+  margin: 0 0 0.4rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--glow);
+}
+
+.quests-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.quest {
+  display: grid;
+  grid-template-columns: 0.9rem 1fr;
+  column-gap: 0.55rem;
+  align-items: start;
+}
+
+.quest-gem {
+  width: 0.7rem;
+  height: 0.7rem;
+  margin-top: 0.45rem;
+  rotate: 45deg;
+  background: var(--glow);
+  box-shadow: 0 0 8px var(--glow);
+}
+
+.quest-ready .quest-gem {
+  background: var(--amber);
+  box-shadow: 0 0 8px var(--amber);
+}
+
+.quest-title {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.quest-line {
+  grid-column: 2;
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+}
+
+.quest-ready .quest-line {
+  color: var(--amber);
+}
+
+.toast {
+  position: fixed;
+  top: 22%;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  padding: 0.5rem 1.6rem;
+  border: 1px solid var(--amber);
+  border-radius: 999px;
+  background: var(--panel);
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: #ffe3a3;
+  text-shadow: 0 0 14px rgba(242, 192, 107, 0.7);
+  animation: talk-in 0.25s ease-out;
+}
+
+@keyframes talk-in {
+  from {
+    opacity: 0;
+    translate: -50% 0.6rem;
+  }
+}
+
+
+.gate {
+  width:min(390px,46vw);
+  padding:clamp(12px,3vw,38px);
+  justify-content:safe center;
+  overflow:auto;
+  border-right:1px solid var(--edge);
+  background:linear-gradient(135deg,#10292dfc,#09161df5);
+  box-shadow:0 0 42px #04151788;
+}
+.gate-title {font-size:clamp(32px,4.6vw,58px)}
+.gate-sub {margin:0;color:var(--amber);font-size:16px}
+.gate-form {display:grid;width:100%;gap:12px}
+.gate-name {width:100%}
+#options fieldset {border:none;border-top:1px solid #deb67155;margin:0;padding:8px 0 12px;display:flex;justify-content:center;gap:6px;min-width:0}
+#options legend {padding:0 10px;color:var(--ink-soft);font-size:17px}
+#options button,#view-controls button {
+  background:#10232b;color:var(--ink);border:1px solid #af956955;
+  border-radius:5px;font-weight:600;font-family:inherit;font-size:16px;
+  padding:6px 3px;cursor:pointer;flex:1;
+}
+#options button.swatch {border-radius:50%;aspect-ratio:1;max-width:34px;margin:2px}
+#options button[aria-pressed=true],#options button:hover {outline:1px solid #ffd78c;outline-offset:2px;color:#ffdf9e;background:#413728}
+#view-controls {display:flex;gap:6px;white-space:nowrap;position:fixed;bottom:3%;left:calc(50% + min(195px,23vw));transform:translateX(-50%);padding:7px 18px;border-radius:20px}
+@media(max-width:719px) and (orientation:portrait){
+  .gate {top:auto;width:100%;height:50%;padding:12px 6%;border-top:1px solid var(--edge)}
+  #view-controls {bottom:51%;left:50%}
+  .gate-title {font-size:32px}
+  #options fieldset {padding:4px 0}
+}
+
+#view-controls button {padding:7px 15px;border-radius:20px}
+#options fieldset[data-option=style],#options fieldset[data-option=mark] {display:grid;grid-template-columns:repeat(3,1fr)}
+#options fieldset[hidden]{display:none}
+
+/* Scroll areas inside dark panels. */
+.talk::-webkit-scrollbar,
+.panel::-webkit-scrollbar {
+  width: 8px;
+}
+
+.talk::-webkit-scrollbar-thumb,
+.panel::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--edge);
+}
+
+.talk::-webkit-scrollbar-track,
+.panel::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* The quest list: numbered, like a to-do list. The Quests button in the bar folds it away. */
+.quests-folded {
+  display: none;
+}
+
+.quests-list {
+  counter-reset: quest;
+}
+
+.quest {
+  counter-increment: quest;
+}
+
+.quest-gem {
+  display: grid;
+  place-items: center;
+  width: 1.25rem;
+  height: 1.25rem;
+  margin-top: 0.15rem;
+  rotate: none;
+  border-radius: 50%;
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #10201c;
+}
+
+.quest-gem::before {
+  content: counter(quest);
+}
+
+.quest {
+  grid-template-columns: 1.25rem 1fr;
+}
+
+/* Talking: greeting, quest pages, rewards. */
+.talk-body {
+  display: grid;
+  gap: 0.5rem;
+  text-align: left;
+}
+
+.talk-line {
+  font-size: 1.35rem;
+  /* Longer speeches come in paragraphs. */
+  white-space: pre-line;
+}
+
+.talk-head {
+  margin: 0.4rem 0 0;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--glow);
+}
+
+.talk-xp,
+.talk-hint {
+  margin: 0;
+  font-size: 1.1rem;
+  color: var(--ink-soft);
+}
+
+.talk-list,
+.talk-needs {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.talk-need {
+  font-size: 1.2rem;
+}
+
+.talk-need-met {
+  color: #b6f5a8;
+}
+
+.talk-pick {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  padding: 0.3rem 0.7rem;
+  border: 1px solid transparent;
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.05);
+  font: inherit;
+  font-size: 1.25rem;
+  color: var(--ink);
+  text-align: left;
+  cursor: pointer;
+}
+
+.talk-pick:hover,
+.talk-pick:focus-visible {
+  border-color: var(--edge);
+  outline: none;
+}
+
+.talk-pick-mark {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #ffd23a;
+  font-weight: 700;
+  color: #4a2f00;
+}
+
+.talk-pick-waiting .talk-pick-mark {
+  background: linear-gradient(180deg, #ffffff, #9aa6b2);
+  color: #20262c;
+}
+
+.talk-rewards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr));
+  gap: 0.5rem;
+}
+
+.talk-reward {
+  display: grid;
+  gap: 0.1rem;
+  padding: 0.45rem 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.05);
+  font: inherit;
+  color: var(--ink);
+  text-align: left;
+}
+
+button.talk-reward {
+  cursor: pointer;
+}
+
+.talk-reward[aria-pressed='true'] {
+  border-color: var(--amber);
+  box-shadow: 0 0 14px rgba(242, 192, 107, 0.5);
+}
+
+.talk-reward-name {
+  font-size: 1.2rem;
+  font-weight: 600;
+}
+
+.talk-reward-line {
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+}
+
+.talk-button:disabled {
+  opacity: 0.45;
+  cursor: default;
+}
+
+/* Minimap, health frames, cast bar. */
+.minimap {
+  position: fixed;
+  top: 1rem;
+  right: 1rem;
+  width: 11.5rem;
+  height: 11.5rem;
+  border-radius: 50%;
+  box-shadow: 0 0 18px rgba(0, 0, 0, 0.5);
+}
+
+.frames {
+  position: fixed;
+  top: 1rem;
+  left: 50%;
+  translate: -50% 0;
+  display: flex;
+  gap: 0.8rem;
+}
+
+.frame {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0.15rem 0.6rem;
+  width: 15rem;
+  padding: 0.4rem 0.8rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: var(--panel);
+}
+
+.frame-foe {
+  border-color: #ff9a8a;
+}
+
+.frame-name {
+  font-size: 1.15rem;
+  font-weight: 600;
+}
+
+.frame-text {
+  font-size: 1rem;
+  color: var(--ink-soft);
+}
+
+.frame-hp,
+.cast-bar,
+.bar-xp,
+.skill-cool {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.frame-hp {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  width: 100%;
+  height: 0.55rem;
+}
+
+.frame-hp::-webkit-progress-bar,
+.cast-bar::-webkit-progress-bar,
+.bar-xp::-webkit-progress-bar,
+.skill-cool::-webkit-progress-bar {
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.frame-hp::-webkit-progress-value {
+  background: #6fd47a;
+}
+
+.frame-hp::-moz-progress-bar {
+  background: #6fd47a;
+}
+
+.frame-foe .frame-hp::-webkit-progress-value {
+  background: #ff6a55;
+}
+
+.frame-foe .frame-hp::-moz-progress-bar {
+  background: #ff6a55;
+}
+
+.cast {
+  position: fixed;
+  left: 50%;
+  bottom: 7.6rem;
+  translate: -50% 0;
+  display: grid;
+  gap: 0.2rem;
+  justify-items: center;
+  width: 16rem;
+}
+
+.cast-name {
+  font-size: 1.15rem;
+  font-weight: 600;
+  text-shadow: 0 1px 3px #000;
+}
+
+.cast-bar {
+  width: 100%;
+  height: 0.7rem;
+  border: 1px solid var(--edge);
+}
+
+.cast-bar::-webkit-progress-value {
+  background: var(--glow);
+}
+
+.cast-bar::-moz-progress-bar {
+  background: var(--glow);
+}
+
+/* The bar along the bottom: level on top, skills left, menu in the middle, bag right. */
+.bar {
+  position: fixed;
+  left: 50%;
+  bottom: 0.7rem;
+  translate: -50% 0;
+  display: grid;
+  gap: 0.35rem;
+  width: fit-content;
+  max-width: calc(100% - 1.4rem);
+  padding: 0.45rem 0.7rem 0.55rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: var(--panel);
+}
+
+.bar-info {
+  position: absolute;
+  left: 0.9rem;
+  bottom: calc(100% + 0.3rem);
+  margin: 0;
+  font-size: 1.1rem;
+  text-shadow: 0 1px 3px #000;
+}
+
+.bar-xp {
+  width: 100%;
+  height: 0.6rem;
+}
+
+.bar-xp::-webkit-progress-value {
+  background: #4f8fe0;
+}
+
+.bar-xp::-moz-progress-bar {
+  background: #4f8fe0;
+}
+
+.xp-far-1::-webkit-progress-value {
+  background: #49b9c9;
+}
+
+.xp-far-1::-moz-progress-bar {
+  background: #49b9c9;
+}
+
+.xp-far-2::-webkit-progress-value {
+  background: #8fd46a;
+}
+
+.xp-far-2::-moz-progress-bar {
+  background: #8fd46a;
+}
+
+.xp-far-3::-webkit-progress-value {
+  background: var(--amber);
+}
+
+.xp-far-3::-moz-progress-bar {
+  background: var(--amber);
+}
+
+.bar-row {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.bar-level {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  font-size: 1.45rem;
+  font-weight: 600;
+  color: var(--amber);
+}
+
+.bar-skills {
+  display: flex;
+  gap: 0.35rem;
+}
+
+.skill {
+  position: relative;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 0.55rem;
+  overflow: hidden;
+  background: rgba(255, 255, 255, 0.06);
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.skill:hover,
+.skill:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.skill-key {
+  position: absolute;
+  top: 0.1rem;
+  left: 0.3rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: #ffe3a3;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+}
+
+.skill-cool {
+  position: absolute;
+  inset: auto 0.25rem 0.2rem;
+  width: calc(100% - 0.5rem);
+  height: 0.28rem;
+}
+
+.skill-cool::-webkit-progress-value {
+  background: #ffffff;
+}
+
+.skill-cool::-moz-progress-bar {
+  background: #ffffff;
+}
+
+.bar-menu {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex: 1;
+  gap: 0.4rem;
+}
+.bar-button {
+  padding: 0.3rem 0.9rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  font: inherit;
+  font-size: 1.1rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+.bar-button:hover,
+.bar-button:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.bar-button[aria-pressed='false'] {
+  color: var(--ink-soft);
+}
+
+/* Panels: bag and gear, merchant, big map. */
+.panel {
+  position: fixed;
+  top: 5.4rem;
+  max-height: calc(100% - 13rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+  padding: 0.7rem 1rem 0.9rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: rgba(16, 24, 28, 0.92);
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.panel-gear {
+  right: 13.6rem;
+  width: 25rem;
+}
+
+.panel-shop {
+  right: 39.6rem;
+  width: 29rem;
+}
+
+.panel-map {
+  left: 50%;
+  translate: -50% 0;
+  z-index: 2;
+}
+
+.panel-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.panel-title {
+  margin: 0;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--amber);
+}
+
+.panel-close {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 1.6rem;
+  line-height: 1;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.panel-sub {
+  display: flex;
+  justify-content: space-between;
+  margin: 0.6rem 0 0.35rem;
+  font-size: 1rem;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--glow);
+}
+
+.panel-coins {
+  letter-spacing: 0;
+  text-transform: none;
+  color: var(--amber);
+}
+
+.panel-hint {
+  margin: 0.5rem 0 0;
+  font-size: 1rem;
+  color: var(--ink-soft);
+}
+
+.tiles {
+  display: grid;
+  grid-template-columns: repeat(4, 3.6rem);
+  gap: 0.3rem;
+  margin-top: 0.5rem;
+}
+
+/* A merchant's wares: picture, name and price, two to a row. */
+.wares {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.45rem;
+}
+
+.ware {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  grid-template-rows: auto auto;
+  column-gap: 0.6rem;
+  align-items: center;
+  padding: 0.3rem 0.5rem 0.3rem 0.3rem;
+  border: 1px solid rgba(240, 205, 140, 0.3);
+  border-radius: 0.55rem;
+  background: rgba(0, 0, 0, 0.28);
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.ware:hover,
+.ware:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.ware .tile-icon {
+  grid-row: 1 / 3;
+}
+
+.ware-name {
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1.15;
+  color: #ffe3a3;
+}
+
+.ware-price {
+  display: flex;
+  align-items: center;
+  gap: 0.3rem;
+  font-size: 1.05rem;
+}
+
+.ware-coin {
+  width: 1.05rem;
+  height: 1.05rem;
+  border-radius: 50%;
+}
+
+.ware-dear .ware-price {
+  color: #ff8f7a;
+}
+
+.tile {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  padding: 0;
+  border: 1px solid rgba(240, 205, 140, 0.4);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+button.tile {
+  cursor: pointer;
+}
+
+button.tile:hover,
+button.tile:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.tile-empty {
+  border-color: rgba(240, 205, 140, 0.18);
+}
+
+.tile-icon,
+.slot-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tile-count {
+  position: absolute;
+  right: 0.2rem;
+  bottom: 0.05rem;
+  font-size: 1.05rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+}
+
+.panel-purse {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 0.3rem;
+  margin: 0.55rem 0 0;
+  font-size: 1.15rem;
+  color: var(--amber);
+}
+
+/* The card that shows while something is pointed at. */
+.tip {
+  position: fixed;
+  z-index: 10;
+  display: grid;
+  gap: 0.1rem;
+  max-width: 17rem;
+  padding: 0.5rem 0.75rem 0.55rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  background: rgba(10, 18, 22, 0.96);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.55);
+  pointer-events: none;
+}
+
+.tip-title {
+  font-size: 1.2rem;
+  color: #ffe3a3;
+}
+
+.tip-line {
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+.tip-line:first-of-type {
+  color: var(--ink-soft);
+}
+
+.tip-last {
+  margin-top: 0.25rem;
+  color: var(--glow);
+}
+
+/* The character sheet: the figure in the middle, gear around it, numbers below. */
+.panel-sheet {
+  left: 1rem;
+  width: 24.5rem;
+}
+
+.panel-gear {
+  width: auto;
+}
+
+.sheet-rank {
+  margin: 0;
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+}
+
+.sheet-doll {
+  display: grid;
+  grid-template-columns: 3.6rem 1fr 3.6rem;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.sheet-side {
+  display: grid;
+  align-content: start;
+  gap: 0.35rem;
+}
+
+.sheet-stage {
+  position: relative;
+  border: 1px solid rgba(240, 205, 140, 0.3);
+  border-radius: 0.6rem;
+  background: radial-gradient(ellipse at 50% 70%, rgba(127, 240, 220, 0.16), rgba(0, 0, 0, 0.4) 70%);
+}
+
+.sheet-figure {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.sheet-turn {
+  position: absolute;
+  top: 0.3rem;
+  left: 0.3rem;
+  display: flex;
+  gap: 0.25rem;
+}
+
+.sheet-turn-button {
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.4rem;
+  background: rgba(0, 0, 0, 0.45);
+  font-size: 1.1rem;
+  line-height: 1;
+  color: var(--amber);
+  cursor: pointer;
+}
+
+.slot {
+  display: grid;
+  place-items: center;
+  width: 3.6rem;
+  height: 3.6rem;
+  padding: 0;
+  border: 1px solid rgba(240, 205, 140, 0.3);
+  border-radius: 0.5rem;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.4);
+  font: inherit;
+}
+
+.slot-worn {
+  border-color: #8fd46a;
+  box-shadow: 0 0 8px rgba(143, 212, 106, 0.45);
+  cursor: pointer;
+}
+
+.slot-label {
+  font-size: 0.85rem;
+  color: rgba(217, 201, 166, 0.6);
+}
+
+.sheet-hands {
+  display: flex;
+  justify-content: center;
+  gap: 0.35rem;
+  margin-top: 0.5rem;
+}
+
+.sheet-numbers {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.sheet-box {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-content: start;
+  gap: 0.05rem 0.6rem;
+  margin: 0;
+  padding: 0.4rem 0.6rem;
+  border: 1px solid rgba(240, 205, 140, 0.3);
+  border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.35);
+  font-size: 1.05rem;
+}
+
+.sheet-box dt {
+  color: var(--amber);
+}
+
+.sheet-box dd {
+  margin: 0;
+  font-weight: 600;
+  color: #b6f5a8;
+  text-align: right;
+}
+
+.bigmap-canvas {
+  display: block;
+  width: min(70vh, 44rem, calc(100vw - 4rem));
+  height: auto;
+  margin-top: 0.5rem;
+  border-radius: 0.6rem;
+}
+
+/* The moment a level is reached. */
+.levelup {
+  position: fixed;
+  top: 30%;
+  left: 50%;
+  translate: -50% 0;
+  padding: 0.8rem 2.2rem 1rem;
+  border: 1px solid var(--amber);
+  border-radius: 1rem;
+  background: rgba(16, 24, 28, 0.9);
+  box-shadow: 0 0 40px rgba(242, 192, 107, 0.45);
+  text-align: center;
+  animation: talk-in 0.3s ease-out;
+}
+
+.levelup-over {
+  margin: 0;
+  font-size: 1.1rem;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.levelup-title {
+  margin: 0;
+  font-size: 3rem;
+  font-weight: 600;
+  color: #ffe3a3;
+  text-shadow: 0 0 22px rgba(242, 192, 107, 0.8);
+}
+
+.levelup-news {
+  list-style: none;
+  margin: 0.3rem 0 0;
+  padding: 0;
+  display: grid;
+  gap: 0.15rem;
+  font-size: 1.25rem;
+}
+
+/* Last and one step more specific than the layout classes above, so a hidden panel stays hidden. */
+body [hidden] {
+  display: none;
+}
+#view-controls button[aria-pressed=true]{color:#ffe1a0;border-color:var(--amber)}
+#view-controls button{padding:6px 9px}
+
+/* Dragging to look around must not mark the labels of the interface. */
+body {
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.scene-clickable {
+  cursor: pointer;
+}
+
+/* Painted icons: skills, bag, items, menu. */
+.skill-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.tile-icon {
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.45rem;
+}
+
+.bar-icon {
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.3rem;
+  vertical-align: -0.3rem;
+}
+
+.talk-reward-icon {
+  grid-row: 1 / 3;
+  width: 2.6rem;
+  height: 2.6rem;
+  border-radius: 0.45rem;
+}
+
+.talk-reward {
+  grid-template-columns: 2.6rem 1fr;
+  column-gap: 0.6rem;
+  align-items: center;
+}
+
+/* Experience gained: the amount rises from the level bar, the bar flashes. */
+.xp-pop {
+  position: fixed;
+  left: 50%;
+  bottom: 6.4rem;
+  translate: -50% 0;
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 600;
+  color: #c8fff4;
+  text-shadow: 0 0 12px rgba(127, 240, 220, 0.9), 0 1px 3px #000;
+  pointer-events: none;
+  animation: xp-rise 1.5s ease-out forwards;
+}
+
+@keyframes xp-rise {
+  from {
+    opacity: 0;
+    translate: -50% 1rem;
+    scale: 0.8;
+  }
+
+  20% {
+    opacity: 1;
+    scale: 1.15;
+  }
+
+  to {
+    opacity: 0;
+    translate: -50% -3.5rem;
+    scale: 1;
+  }
+}
+
+.bar-xp-flash {
+  animation: xp-flash 0.9s ease-out;
+}
+
+@keyframes xp-flash {
+  from {
+    box-shadow: 0 0 0 2px #c8fff4, 0 0 22px 6px rgba(127, 240, 220, 0.9);
+  }
+
+  to {
+    box-shadow: 0 0 0 0 transparent;
+  }
+}
+
+/* The talk panel is a page of parchment: dark ink on warm paper, the speaker's name on the spine above it. */
+.talk-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0.35rem 0.6rem 0.35rem 1rem;
+}
+
+.talk .talk-name {
+  margin: 0;
+  font-size: 1.2rem;
+  color: #ffd98a;
+}
+
+.talk-close {
+  width: 1.9rem;
+  height: 1.9rem;
+  border: 1px solid #c9a25a;
+  border-radius: 50%;
+  background: #6a2a1c;
+  font: inherit;
+  font-size: 1.3rem;
+  line-height: 1;
+  color: #ffe3a3;
+  cursor: pointer;
+}
+
+.talk .talk-body {
+  flex: 1;
+  align-content: start;
+  margin: 0 0.5rem;
+  padding: 1rem 1.1rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8a6a3c transparent;
+  border-radius: 0.3rem 1rem 0.3rem 0.3rem;
+  background:
+    radial-gradient(ellipse at 20% 10%, rgba(255, 250, 225, 0.55), transparent 55%),
+    radial-gradient(ellipse at 90% 95%, rgba(150, 105, 50, 0.3), transparent 50%),
+    linear-gradient(170deg, #f1e4bf, #dcc690);
+  box-shadow: inset 0 0 26px rgba(110, 72, 28, 0.45);
+  color: #33240f;
+}
+
+.talk .talk-body::-webkit-scrollbar {
+  width: 8px;
+}
+
+.talk .talk-body::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #8a6a3c;
+}
+
+.talk .talk-line {
+  font-size: 1.3rem;
+  font-style: normal;
+  line-height: 1.25;
+}
+
+.talk .talk-quest {
+  margin: 0;
+  font-size: 1.6rem;
+  color: #5a2a12;
+}
+
+.talk .talk-head {
+  color: #2f5f4a;
+}
+
+.talk .talk-xp,
+.talk .talk-hint {
+  color: #6a5230;
+}
+
+.talk .talk-need-met {
+  color: #2f6a2a;
+}
+
+.talk .talk-pick {
+  padding-left: 0.3rem;
+  background: none;
+  font-weight: 600;
+  color: #33240f;
+}
+
+.talk .talk-pick:hover,
+.talk .talk-pick:focus-visible {
+  border-color: #8a6a3c;
+  background: rgba(255, 250, 225, 0.5);
+}
+
+.talk .talk-reward {
+  border-color: #8a6a3c;
+  background: rgba(255, 250, 225, 0.45);
+  color: #33240f;
+}
+
+.talk .talk-reward[aria-pressed='true'] {
+  border-color: #b3541e;
+  box-shadow: 0 0 0 2px #b3541e;
+}
+
+.talk .talk-reward-line {
+  color: #6a5230;
+}
+
+.talk .talk-actions {
+  justify-content: space-between;
+  margin: 0;
+  padding: 0.5rem 0.7rem 0.6rem;
+}
+
+.talk .talk-button {
+  border-color: #c9a25a;
+  background: #6a2a1c;
+  font-size: 1.1rem;
+  color: #ffe3a3;
+}
+
+.talk .talk-button-main {
+  color: #2a1c08;
+  background: linear-gradient(180deg, #ffe3a3, var(--amber));
+}
+
+/* Done is shown, not only said: a green tick in front of what is fulfilled, a green seal on a finished quest. */
+.talk .talk-need {
+  display: flex;
+  align-items: center;
+  gap: 0.55rem;
+}
+
+.talk .talk-need::before {
+  content: '';
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border: 2px solid #8a6a3c;
+  border-radius: 50%;
+  font-size: 1.05rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffffff;
+}
+
+.talk .talk-need-met {
+  font-weight: 600;
+}
+
+.talk .talk-need-met::before {
+  content: '\2713';
+  border-color: #2f8a3a;
+  background: #2f8a3a;
+  box-shadow: 0 0 8px rgba(47, 138, 58, 0.6);
+}
+
+.talk-done {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  justify-self: start;
+  margin: 0;
+  padding: 0.15rem 0.8rem 0.15rem 0.3rem;
+  border: 2px solid #2f8a3a;
+  border-radius: 999px;
+  background: rgba(47, 138, 58, 0.14);
+  font-size: 1.15rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #1f6a2a;
+}
+
+.talk-done::before {
+  content: '\2713';
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: #2f8a3a;
+  font-size: 1.05rem;
+  line-height: 1;
+  color: #ffffff;
+}
+
+/* The same tick in the quest list once a quest is ready to hand in. */
+.quest-ready .quest-gem {
+  background: #3fae4c;
+  box-shadow: 0 0 8px #3fae4c;
+  color: #ffffff;
+}
+
+.quest-ready .quest-gem::before {
+  content: '\2713';
+}
+
+
+/* The bar's menu is a row of slim icon buttons; what each one is shows on its card. */
+.bar .bar-button {
+  display: grid;
+  place-items: center;
+  width: 2.6rem;
+  height: 2.6rem;
+  padding: 0;
+  border-radius: 0.55rem;
+}
+
+.bar .bar-button .bar-icon {
+  width: 2rem;
+  height: 2rem;
+  vertical-align: 0;
+}
+
+.bar .bar-button[aria-pressed='false'] {
+  opacity: 0.55;
+}
+
+/* The bag, the merchant and the settings open right above the bar they belong to. */
+.bar .panel {
+  position: absolute;
+  top: auto;
+  bottom: calc(100% + 0.7rem);
+  max-height: 70vh;
+}
+
+.bar .panel-gear {
+  right: 0;
+}
+
+.bar .panel-shop {
+  right: 18.2rem;
+  width: auto;
+}
+
+/* Settings sit to the left of where the bag opens, so the two never cover each other. */
+/* The menu: in the middle of the screen, with the game dimmed behind it. */
+.panel-settings {
+  top: 50%;
+  left: 50%;
+  translate: -50% -50%;
+  z-index: 40;
+  width: min(28rem, calc(100% - 2rem));
+  padding: 1.4rem 1.8rem 1.6rem;
+  box-shadow: 0 0 0 100vmax rgba(3, 10, 12, 0.6), 0 18px 60px rgba(0, 0, 0, 0.7);
+}
+
+.panel-settings .panel-title {
+  font-size: 2rem;
+}
+
+.panel-settings .setting {
+  margin-top: 1rem;
+  font-size: 1.35rem;
+}
+
+.panel-settings .setting-actions {
+  flex-direction: column;
+  margin-top: 1.4rem;
+}
+
+.panel-settings .talk-button {
+  padding-block: 0.6rem;
+  font-size: 1.25rem;
+}
+
+.panel-count {
+  margin-right: auto;
+  color: var(--ink-soft);
+}
+
+.setting {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  margin-top: 0.6rem;
+  font-size: 1.15rem;
+}
+
+.setting-slider {
+  width: 9rem;
+  accent-color: var(--amber);
+}
+
+.setting-actions {
+  display: flex;
+  justify-content: space-between;
+  gap: 0.5rem;
+  margin-top: 0.9rem;
+}
+
+/* Quest progress, said small and near the top each time something counts. */
+.count {
+  position: fixed;
+  /* In the upper middle of the view, over the figure's head, where the eye already is. */
+  top: 27%;
+  left: 50%;
+  translate: -50% 0;
+  margin: 0;
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: #ffe27a;
+  text-shadow: 0 0 4px #000, 0 1px 3px #000;
+  pointer-events: none;
+  animation: talk-in 0.2s ease-out;
+}
+
+/* A quest in the list is a button that opens its page in the journal. */
+.quests .quest {
+  display: block;
+}
+
+.quest-open {
+  display: grid;
+  grid-template-columns: 1.25rem 1fr;
+  column-gap: 0.55rem;
+  align-items: start;
+  width: 100%;
+  padding: 0.15rem 0.3rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.quest-open:hover,
+.quest-open:focus-visible {
+  border-color: var(--edge);
+  background: rgba(255, 255, 255, 0.06);
+  outline: none;
+}
+
+/* Before the game: the title, then the characters to choose from. Both lie over the living village. */
+.front {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  padding: 1.5rem;
+  background: radial-gradient(ellipse at center, rgba(6, 16, 20, 0.25) 0%, rgba(6, 16, 20, 0.82) 100%);
+}
+
+.front-title,
+.front-select {
+  display: grid;
+  justify-items: center;
+  gap: 0.9rem;
+  text-align: center;
+}
+
+.front[data-screen='title'] .front-select,
+.front[data-screen='select'] .front-title {
+  display: none;
+}
+
+.front-logo {
+  margin: 0;
+  font-size: clamp(3.5rem, 11vw, 8rem);
+  font-weight: 600;
+  letter-spacing: 0.06em;
+  line-height: 1;
+  color: #fff3d6;
+  text-shadow: 0 0 34px rgba(242, 192, 107, 0.8), 0 0 80px rgba(127, 240, 220, 0.35), 0 3px 3px rgba(0, 0, 0, 0.6);
+}
+
+.front-tag {
+  margin: 0 0 1.2rem;
+  font-size: clamp(1.1rem, 2.6vw, 1.6rem);
+  font-style: italic;
+  letter-spacing: 0.12em;
+  color: var(--glow);
+  text-shadow: 0 0 14px rgba(127, 240, 220, 0.6);
+}
+
+.front .gate-enter {
+  padding: 0.7rem 2.6rem;
+  font-size: 1.6rem;
+}
+
+.front-head {
+  margin: 0 0 0.4rem;
+  font-size: clamp(1.8rem, 4vw, 2.6rem);
+  font-weight: 600;
+  color: #ffe3a3;
+  text-shadow: 0 2px 6px #000;
+}
+
+.roster {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 1rem;
+  max-width: min(64rem, 100%);
+  max-height: 68vh;
+  overflow-y: auto;
+  padding: 0.4rem;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.roster::-webkit-scrollbar {
+  width: 8px;
+}
+
+.roster::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--edge);
+}
+
+.roster-tile {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.15rem;
+  width: 13.5rem;
+  padding: 0.7rem 0.8rem 0.9rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: rgba(12, 22, 26, 0.88);
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.roster-tile:hover,
+.roster-tile:focus-visible {
+  border-color: var(--amber);
+  box-shadow: 0 0 24px rgba(242, 192, 107, 0.45);
+  outline: none;
+}
+
+.roster-portrait {
+  width: 11rem;
+  height: 13rem;
+  border-radius: 0.7rem;
+  background: radial-gradient(ellipse at 50% 60%, rgba(127, 240, 220, 0.22), rgba(0, 0, 0, 0.45) 75%);
+  object-fit: cover;
+}
+
+.roster-name {
+  margin-top: 0.35rem;
+  font-size: 1.6rem;
+  font-weight: 600;
+  color: #ffe3a3;
+}
+
+.roster-level {
+  font-size: 1.15rem;
+  color: var(--glow);
+}
+
+.roster-places {
+  font-size: 1rem;
+  line-height: 1.2;
+  color: var(--ink-soft);
+}
+
+.roster-new {
+  align-content: center;
+  border-style: dashed;
+  min-height: 19rem;
+}
+
+.roster-plus {
+  font-size: 5rem;
+  line-height: 1;
+  color: var(--amber);
+}
+
+.gate-back {
+  margin-top: 0.6rem;
+}
+
+/* The logo on the title screen: a cut-out picture with a soft dark glow behind it, so it reads on any view. */
+.front-logo-image {
+  display: block;
+  width: min(52rem, 92vw);
+  height: auto;
+  filter: drop-shadow(0 0 18px rgba(4, 14, 18, 0.9));
+}
+
+.setting-select {
+  padding: 0.2rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.4);
+  font: inherit;
+  font-size: 1.05rem;
+  color: var(--ink);
+}
+
+/* The skill bar is a row of numbered places; a learned skill fills its place, the rest stay empty. */
+.skill-slot {
+  position: relative;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 0.55rem;
+  background: rgba(0, 0, 0, 0.3);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.55);
+}
+
+.skill-slot::before {
+  content: attr(data-key);
+  position: absolute;
+  top: 0.1rem;
+  left: 0.3rem;
+  font-size: 0.95rem;
+  font-weight: 700;
+  color: rgba(255, 255, 255, 0.22);
+}
+
+.skill-slot .skill {
+  position: absolute;
+  inset: -1px;
+  width: auto;
+  height: auto;
+}
+
+/* A skill that was just learned glows on the bar for a while. */
+.skill-slot .skill-new {
+  border-color: var(--amber);
+  animation: skill-new 0.9s ease-in-out infinite alternate;
+}
+
+@keyframes skill-new {
+  from {
+    box-shadow: 0 0 0 0 rgba(242, 192, 107, 0);
+  }
+  to {
+    box-shadow: 0 0 18px 4px rgba(242, 192, 107, 0.9);
+  }
+}
+
+/* The bag is not a menu entry: a leather pouch of its own at the end of the bar. */
+.bar-bag {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 3.5rem;
+  height: 3.5rem;
+  padding: 0;
+  border: 2px solid var(--amber);
+  border-radius: 0.8rem;
+  background: linear-gradient(160deg, #5a3d22, #2e1d10);
+  box-shadow: 0 0 10px rgba(242, 192, 107, 0.25);
+  cursor: pointer;
+}
+
+.bar-bag:hover,
+.bar-bag:focus-visible {
+  border-color: #ffe3a3;
+  outline: none;
+}
+
+.bar-bag[aria-pressed='false'] {
+  opacity: 0.8;
+}
+
+.bar-bag .bar-icon {
+  width: 2.7rem;
+  height: 2.7rem;
+  border-radius: 0.5rem;
+  vertical-align: 0;
+}
+
+/* The card for a newly learned skill on the level-up panel. */
+.levelup-skill {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  column-gap: 0.9rem;
+  margin-top: 0.7rem;
+  padding: 0.6rem 0.9rem;
+  border: 1px solid var(--amber);
+  border-radius: 0.8rem;
+  background: rgba(242, 192, 107, 0.1);
+  text-align: left;
+}
+
+.levelup-skill-icon {
+  grid-row: 1 / 4;
+  width: 4.5rem;
+  height: 4.5rem;
+  border-radius: 0.6rem;
+  box-shadow: 0 0 18px rgba(242, 192, 107, 0.6);
+}
+
+.levelup-skill-over {
+  font-size: 0.95rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--amber);
+}
+
+.levelup-skill-name {
+  font-size: 1.7rem;
+  font-weight: 600;
+  color: #ffe3a3;
+}
+
+.levelup-skill-key {
+  font-size: 1.1rem;
+  color: var(--ink-soft);
+}
+
+/* Beaten: the view darkens until the player wakes. */
+.fallen {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  margin: 0;
+  background: radial-gradient(circle, rgba(20, 4, 6, 0.5), rgba(0, 0, 0, 0.9));
+  font-size: 2.6rem;
+  letter-spacing: 0.08em;
+  color: #f0c9c0;
+  pointer-events: none;
+  animation: fallen-in 1.2s ease-out;
+}
+
+@keyframes fallen-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Four free places for further bags, left of the backpack. */
+.bar-bags {
+  display: flex;
+  flex: none;
+  gap: 0.3rem;
+  margin-left: 0.6rem;
+}
+
+.bag-slot {
+  width: 2.6rem;
+  height: 2.6rem;
+  border: 1px dashed rgba(242, 192, 107, 0.4);
+  border-radius: 0.6rem;
+  background: rgba(46, 29, 16, 0.55);
+  box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.55);
+}
+
+/* Out of reach of the chosen creature: the skill is there, but it will not land from here. */
+.skill-slot .skill-far .skill-icon {
+  filter: grayscale(1) brightness(0.55);
+}
+
+/* The loading screen: the logo over the dark, and a bar that fills as the world is built. */
+.loading {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: 1.6rem;
+  background: radial-gradient(circle at 50% 40%, #12313a, #050d10 70%);
+}
+
+.loading-logo {
+  width: min(34rem, 80vw);
+  height: auto;
+}
+
+.loading-bar {
+  appearance: none;
+  width: min(22rem, 70vw);
+  height: 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.loading-bar::-webkit-progress-bar {
+  background: rgba(0, 0, 0, 0.5);
+}
+
+.loading-bar::-webkit-progress-value {
+  background: linear-gradient(90deg, #58f3dc, #ffe3a3);
+  transition: width 0.25s ease-out;
+}
+
+.loading-bar::-moz-progress-bar {
+  background: linear-gradient(90deg, #58f3dc, #ffe3a3);
+}
+
+/* The minimap's two zoom buttons, at its lower left rim. */
+.minimap-zoom {
+  position: fixed;
+  top: 9.6rem;
+  right: 10.6rem;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.minimap-button {
+  display: grid;
+  place-items: center;
+  width: 1.7rem;
+  height: 1.7rem;
+  padding: 0;
+  border: 1px solid #c9a25a;
+  border-radius: 50%;
+  background: #10181c;
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1;
+  color: #ffe3a3;
+  cursor: pointer;
+}
+
+.minimap-button:hover,
+.minimap-button:focus-visible {
+  border-color: #ffe3a3;
+  outline: none;
+}
+
+/* The spellbook: the same parchment as a quest page, in the middle of the screen. */
+.book {
+  left: 50%;
+  translate: -50% 0;
+  width: min(30rem, calc(100% - 2rem));
+  height: auto;
+  max-height: calc(100% - 13.5rem);
+  padding-bottom: 0.5rem;
+  z-index: 5;
+}
+
+.book .book-list {
+  list-style: none;
+  display: grid;
+  gap: 0.7rem;
+}
+
+.book-spell {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  column-gap: 0.9rem;
+  align-items: center;
+}
+
+.book-icon {
+  grid-row: 1 / 4;
+  width: 3.6rem;
+  height: 3.6rem;
+  border: 2px solid #8a6a3c;
+  border-radius: 0.5rem;
+}
+
+.book-name {
+  font-size: 1.4rem;
+  font-weight: 700;
+}
+
+.book-key {
+  font-size: 1rem;
+  color: #6a4a22;
+}
+
+.book-line {
+  grid-column: 2 / 4;
+  font-size: 1.05rem;
+  color: #5a431f;
+}
+
+.book-power {
+  font-weight: 600;
+  color: #7a2a1c;
+}
+
+/* Not learned yet: the picture is grey and the page says what it takes. */
+.book-locked .book-icon {
+  filter: grayscale(1) brightness(0.75);
+}
+
+.book-locked .book-name,
+.book-locked .book-line {
+  color: #8a7a5c;
+}
+
+/* The party field on the start screens, and the party's name under the frames in the game. */
+.party-pick {
+  display: grid;
+  gap: 0.25rem;
+  justify-items: center;
+  margin: 0.4rem 0 0.8rem;
+}
+
+.party-label {
+  font-size: 1rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+}
+
+.party-name-line {
+  margin: 0;
+  padding-left: 0.4rem;
+  font-size: 1rem;
+  color: var(--ink-soft);
+  text-shadow: 0 1px 3px #000;
+}
+
+/* What a fallen creature carried: a small bag of its own that opens beside the middle of the screen. */
+.panel-loot {
+  top: 38%;
+  left: 58%;
+  z-index: 6;
+  width: auto;
+}
+
+.panel-loot .tiles {
+  grid-template-columns: repeat(2, 3.6rem);
+}

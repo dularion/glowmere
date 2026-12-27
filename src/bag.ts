@@ -1,0 +1,262 @@
+import { tr } from './lang.ts';
+
+/** Everything a player can carry, wear, eat, drink or sell, and the bag that holds it. */
+
+export type Slot = 'charm' | 'tunic' | 'wraps' | 'band' | 'boots' | 'weapon';
+/** The gear slots and where they sit on the character sheet: left of the figure, right of it, or below. */
+export const SLOTS: { slot: Slot; label: string; side: 'left' | 'right' | 'hands' }[] = [
+  { slot: 'charm', label: 'Charm', side: 'left' },
+  { slot: 'tunic', label: 'Tunic', side: 'left' },
+  { slot: 'wraps', label: 'Wraps', side: 'left' },
+  { slot: 'band', label: 'Band', side: 'right' },
+  { slot: 'boots', label: 'Boots', side: 'right' },
+  { slot: 'weapon', label: 'Weapon', side: 'hands' },
+];
+
+export interface Item {
+  name: string;
+  /** Gear is worn, food is eaten in peace, a tonic works at once, spoils are only good for selling. */
+  kind: 'gear' | 'food' | 'tonic' | 'spoils';
+  slot?: Slot;
+  health?: number;
+  /** Extra damage and mending, as a fraction: 0.05 is five percent. */
+  might?: number;
+  /** Health that food or a tonic gives back. */
+  heals?: number;
+  /** What a merchant pays for it. Buying costs three times as much. */
+  worth: number;
+  /** What else it does, as a line for its card. */
+  note?: string;
+  /** The colour it gives the figure's clothes while it is worn: cloth for a tunic, leather for boots and wraps. */
+  colour?: string;
+}
+
+export const ITEMS: Record<string, Item> = {
+  'dewglass-charm': { name: 'Dewglass Charm', kind: 'gear', slot: 'charm', health: 15, worth: 6 },
+  'lampwright-thimble': { name: "Lampwright's Thimble", kind: 'gear', slot: 'band', might: 0.05, worth: 6 },
+  'thornhide-wraps': { name: 'Thornhide Wraps', kind: 'gear', slot: 'wraps', health: 20, worth: 8, colour: '#7a5230' },
+  'bramble-sling': { name: 'Bramble Sling', kind: 'gear', slot: 'weapon', might: 0.08, worth: 8 },
+  'ring-shard-pendant': { name: 'Ring-Shard Pendant', kind: 'gear', slot: 'charm', health: 30, worth: 12 },
+  'humming-band': { name: 'Humming Band', kind: 'gear', slot: 'band', might: 0.1, worth: 12 },
+  'reed-bow': { name: 'Reed Bow', kind: 'gear', slot: 'weapon', might: 0.06, worth: 9, note: 'Lets you shoot arrows.' },
+  'webwood-staff': { name: 'Webwood Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30 },
+  'silkweave-tunic': { name: 'Silkweave Tunic', kind: 'gear', slot: 'tunic', health: 35, worth: 24, colour: '#cfc6e2' },
+  'birch-wand': { name: 'Birch Wand', kind: 'gear', slot: 'weapon', might: 0.04, worth: 5 },
+  'peddler-gloves': { name: "Peddler's Gloves", kind: 'gear', slot: 'wraps', health: 10, worth: 4, colour: '#6f6a8c' },
+  // No colour of its own: it shows the cloth colour chosen for the character.
+  'wanderer-tunic': { name: "Wanderer's Tunic", kind: 'gear', slot: 'tunic', health: 5, worth: 2 },
+  'moss-tunic': { name: 'Moss Tunic', kind: 'gear', slot: 'tunic', health: 12, worth: 6, colour: '#5f7d3a' },
+  'reed-boots': { name: 'Reed Boots', kind: 'gear', slot: 'boots', health: 8, worth: 5, colour: '#b3a25e' },
+  'forest-bread': { name: 'Forest Bread', kind: 'food', heals: 60, worth: 1 },
+  'willowpan-soup': { name: 'Willowpan Soup', kind: 'food', heals: 110, worth: 3 },
+  'dew-tonic': { name: 'Dew Tonic', kind: 'tonic', heals: 45, worth: 2 },
+  thorn: { name: 'Curled Thorn', kind: 'spoils', worth: 2 },
+  'gloom-spore': { name: 'Gloom Spore', kind: 'spoils', worth: 4 },
+};
+
+/** The painted picture of an item, or of anything else in public/icons. */
+/** Pictures that were recoloured for this player, such as the starting tunic in the character's own colour. */
+const tinted = new Map<string, string>();
+
+/** Recolours an item's picture: its light parts take the colour, its dark background stays. Calls back when it is ready. */
+export function tintIcon(name: string, colour: string, done: () => void): void {
+  const picture = new Image();
+  picture.onload = () => {
+    const canvas = document.createElement('canvas');
+    canvas.width = picture.width;
+    canvas.height = picture.height;
+    const pen = canvas.getContext('2d');
+    if (!pen) return;
+    pen.drawImage(picture, 0, 0);
+    pen.globalCompositeOperation = 'multiply';
+    pen.fillStyle = colour;
+    pen.fillRect(0, 0, canvas.width, canvas.height);
+    // A little of the original back on top, so folds and highlights keep their light.
+    pen.globalCompositeOperation = 'soft-light';
+    pen.drawImage(picture, 0, 0);
+    tinted.set(name, canvas.toDataURL('image/png'));
+    done();
+  };
+  picture.src = `${import.meta.env.BASE_URL}icons/${name}.png`;
+}
+
+export function icon(name: string, className: string): HTMLImageElement {
+  const img = document.createElement('img');
+  img.className = className;
+  img.src = tinted.get(name) ?? `${import.meta.env.BASE_URL}icons/${name}.png`;
+  img.alt = '';
+  return img;
+}
+
+/** How many different things fit in the bag; equal things share a place. */
+export const BAG_SIZE = 16;
+export const buyPrice = (id: string): number => ITEMS[id].worth * 3;
+
+/** What an item is and does, as short lines for the card that shows while it is pointed at. */
+export function itemFacts(id: string): string[] {
+  const item = ITEMS[id];
+  const slot = SLOTS.find((s) => s.slot === item.slot)?.label;
+  return [
+    item.kind === 'gear' ? `Gear · ${slot}` : item.kind === 'food' ? 'Food' : item.kind === 'tonic' ? 'Tonic' : 'Spoils',
+    item.health ? `+${item.health} health` : '',
+    item.might ? `+${Math.round(item.might * 100)}% damage and mending` : '',
+    item.kind === 'food' ? `Restores ${item.heals} health over a few moments. Not while fighting.` : '',
+    item.kind === 'tonic' ? `Restores ${item.heals} health at once.` : '',
+    item.note ?? '',
+    item.kind === 'spoils' ? 'A merchant will buy this.' : '',
+    `Sells for ${item.worth} glimmer`,
+  ]
+    .filter(Boolean)
+    .map(tr);
+}
+
+/** The one line that says what an item does, for reward lists. */
+export function itemLine(id: string): string {
+  return itemFacts(id).slice(1, -1).join(', ');
+}
+
+interface Saved {
+  coins: number;
+  items: string[];
+  worn: Partial<Record<Slot, string>>;
+  /** Whether the starting tunic has been handed out. */
+  kit?: boolean;
+  /** The treasure chests this character has opened. */
+  chests?: string[];
+}
+
+export class Bag {
+  private saved: Saved = { coins: 0, items: [], worn: {} };
+
+  constructor(
+    private readonly key: string,
+    private readonly onChange: () => void,
+  ) {
+    try {
+      const parsed: unknown = JSON.parse(localStorage.getItem(key) ?? 'null');
+      if (parsed && typeof parsed === 'object' && 'items' in parsed && 'coins' in parsed && 'worn' in parsed) {
+        const loaded = parsed as Saved;
+        // Items that no longer exist are dropped, so an old save cannot break the bag.
+        this.saved = {
+          coins: Number(loaded.coins) || 0,
+          items: loaded.items.filter((id) => id in ITEMS),
+          worn: Object.fromEntries(Object.entries(loaded.worn).filter(([slot, id]) => id in ITEMS && ITEMS[id].slot === slot)),
+          kit: loaded.kit === true,
+          chests: Array.isArray(loaded.chests) ? loaded.chests.filter((id) => typeof id === 'string') : [],
+        };
+      }
+    } catch {
+      // unreadable bag: start empty
+    }
+    // Everyone sets out in a plain tunic of their own colour. It is handed out once, also to a character from before it existed.
+    if (!this.saved.kit) {
+      this.saved.kit = true;
+      if (this.saved.worn.tunic) this.saved.items.push('wanderer-tunic');
+      else this.saved.worn.tunic = 'wanderer-tunic';
+      localStorage.setItem(key, JSON.stringify(this.saved));
+    }
+  }
+
+  private changed(): void {
+    localStorage.setItem(this.key, JSON.stringify(this.saved));
+    this.onChange();
+  }
+
+  get coins(): number {
+    return this.saved.coins;
+  }
+  get worn(): Readonly<Partial<Record<Slot, string>>> {
+    return this.saved.worn;
+  }
+
+  /** The bag's places in the order things were first picked up: what lies there, and how many. */
+  get stacks(): { id: string; count: number }[] {
+    const stacks: { id: string; count: number }[] = [];
+    for (const id of this.saved.items) {
+      const stack = stacks.find((s) => s.id === id);
+      if (stack) stack.count++;
+      else stacks.push({ id, count: 1 });
+    }
+    return stacks;
+  }
+
+  private fits(id: string): boolean {
+    return this.saved.items.includes(id) || this.stacks.length < BAG_SIZE;
+  }
+
+  /** What the worn gear adds up to. */
+  get bonus(): { health: number; might: number } {
+    const worn = Object.values(this.saved.worn).map((id) => ITEMS[id]);
+    return { health: worn.reduce((sum, item) => sum + (item.health ?? 0), 0), might: worn.reduce((sum, item) => sum + (item.might ?? 0), 0) };
+  }
+
+  /** False when the bag is full. Coins always arrive. */
+  add(id: string, coins = 0): boolean {
+    const fits = this.fits(id);
+    if (fits) this.saved.items.push(id);
+    this.saved.coins += coins;
+    this.changed();
+    return fits;
+  }
+
+  earn(coins: number): void {
+    this.saved.coins += coins;
+    this.changed();
+  }
+
+  /** Whether this character has already opened a treasure chest, and the note that it now has. */
+  opened(chest: string): boolean {
+    return this.saved.chests?.includes(chest) ?? false;
+  }
+
+  open(chest: string): void {
+    this.saved.chests = [...(this.saved.chests ?? []), chest];
+    this.changed();
+  }
+
+  /** Takes one of an item out of the bag. False when there is none. */
+  private take(id: string): boolean {
+    const index = this.saved.items.indexOf(id);
+    if (index < 0) return false;
+    this.saved.items.splice(index, 1);
+    return true;
+  }
+
+  /** Puts a piece of gear from the bag on; what was worn in that slot goes back into the bag. */
+  wear(id: string): void {
+    const slot = ITEMS[id]?.slot;
+    if (!slot || !this.take(id)) return;
+    const before = this.saved.worn[slot];
+    if (before) this.saved.items.push(before);
+    this.saved.worn[slot] = id;
+    this.changed();
+  }
+
+  takeOff(slot: Slot): void {
+    const id = this.saved.worn[slot];
+    if (!id || !this.fits(id)) return;
+    delete this.saved.worn[slot];
+    this.saved.items.push(id);
+    this.changed();
+  }
+
+  /** Uses up one of an item, e.g. bread that was eaten. */
+  spend(id: string): void {
+    if (this.take(id)) this.changed();
+  }
+
+  sell(id: string): void {
+    if (!this.take(id)) return;
+    this.saved.coins += ITEMS[id].worth;
+    this.changed();
+  }
+
+  /** False when the coins or the room in the bag do not suffice. */
+  buy(id: string): boolean {
+    if (this.saved.coins < buyPrice(id) || !this.fits(id)) return false;
+    this.saved.coins -= buyPrice(id);
+    this.saved.items.push(id);
+    this.changed();
+    return true;
+  }
+}

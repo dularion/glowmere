@@ -1,0 +1,874 @@
+import '@fontsource/cormorant-garamond/400.css';
+import { lang, setLang, tr, translatePage, type Lang } from './lang.ts';
+import '@fontsource/cormorant-garamond/400-italic.css';
+import '@fontsource/cormorant-garamond/600.css';
+import './style.css';
+import * as THREE from 'three';
+import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
+import { choices, HOME_PARTY, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanName, cleanParty, type PlayerState } from '../shared/protocol.ts';
+import { GladeAudio } from './audio.ts';
+import { ranger } from "./ranger.ts";
+import { creator } from "./creator.ts";
+import { blobShadow, nameplate } from './character.ts';
+import { Net } from './net.ts';
+import { ITEMS, icon, tintIcon, Bag, type Slot } from './bag.ts';
+import { CAMPS, buildCombat, levelNews, type Combat } from './combat.ts';
+import { buildDialogue, type Dialogue } from './dialogue.ts';
+import { buildMaps, type Maps } from './maps.ts';
+import { buildPanels, type Panels } from './panels.ts';
+import { createPreview, portraitOf, type Preview } from './preview.ts';
+import { loadRoster, remember, story } from './roster.ts';
+import { describe } from './tip.ts';
+import { QUESTS, QuestLog, WARES, type Ware } from './quests.ts';
+import { buildVillage, type Target, type Village } from './village.ts';
+import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
+
+const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+const canvas = el<HTMLCanvasElement>('scene');
+const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 0.98;
+
+/**
+ * The loading screen: the logo and a bar. Building the world keeps the browser busy, so the bar is moved
+ * and then the page is given a moment to paint it before the next heavy piece starts.
+ */
+async function loading(share: number): Promise<void> {
+  el<HTMLProgressElement>('loading-bar').value = share;
+  el('loading').hidden = share >= 1;
+  if (share < 1) await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+}
+
+const scene = new THREE.Scene();
+const camera = new THREE.PerspectiveCamera(55, 1, 0.1, 600);
+await loading(0.2);
+const world = buildWorld(scene);
+await loading(0.65);
+
+const composer = new EffectComposer(renderer);
+composer.addPass(new RenderPass(scene, camera));
+// Only what shines brighter than the lit meadow blooms: runes, lamps, windows, sashes.
+composer.addPass(new UnrealBloomPass(new THREE.Vector2(1, 1), 0.38, 0.5, 1.1));
+composer.addPass(new OutputPass());
+
+function resize(): void {
+  const { innerWidth: w, innerHeight: h } = window;
+  renderer.setSize(w, h, false);
+  composer.setSize(w, h);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+}
+window.addEventListener('resize', resize);
+resize();
+
+interface Figure {
+  elf: ReturnType<typeof ranger>;
+  target: PlayerState;
+  /** Height above the ground right now, during a jump. */
+  lift: number;
+  /** The pose the figure holds: drawing up a spell or a bowshot, or none. */
+  channel: 'spell' | 'bow' | null;
+}
+function footing(x:number,z:number){
+  return groundHeight(x,z)+.225*THREE.MathUtils.smoothstep(2.5-Math.hypot(x,z),0,.45);
+}
+const figures = new Map<number, Figure>();
+let myId = 0;
+const me = { x: 0, z: 9, ry: Math.PI, moving: false };
+/** The player's own jump: height above the ground and upward speed. */
+const air = { y: 0, v: 0 };
+// Test aid, in the development copy only: lets a test put the player somewhere without walking there.
+if (import.meta.env.DEV) (window as unknown as { glowmereMe: typeof me }).glowmereMe = me;
+/** Whether the player keeps walking forwards on their own, and when W was last tapped. */
+let autoWalk = false;
+let lastForward = 0;
+
+const audio = new GladeAudio();
+const gate = el('gate');
+const editor = creator(scene);
+await loading(0.9);
+const gateNote = el('gate-note');
+const hudPlayers = el('hud-players');
+const banner = el('banner');
+const toast = el('toast');
+let net: Net | null = null;
+let log: QuestLog | null = null;
+let village: Village | null = null;
+let combat: Combat | null = null;
+let dialogue: Dialogue | null = null;
+let panels: Panels | null = null;
+let preview: Preview | null = null;
+let maps: Maps | null = null;
+let shownLevel = 0;
+let shownXp = -1;
+
+function showBanner(text: string | null): void {
+  banner.hidden = text === null;
+  banner.textContent = tr(text ?? '');
+}
+
+/**
+ * Where each running quest wants the player to go, numbered like the quest list: the villager to hand
+ * it in to, the creatures' camps, or the things still lying about (one mark for a close group).
+ */
+function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
+  if (!log || !village) return [];
+  const targets = village.targets;
+  return log.tracker().flatMap((entry, i): { n: number; x: number; z: number; ready: boolean }[] => {
+    const quest = QUESTS.find((q) => q.id === entry.id);
+    if (!quest) return [];
+    const n = i + 1;
+    if (entry.ready || !quest.goal) {
+      const giver = targets.find((t) => t.npc === quest.turnIn);
+      return giver ? [{ n, x: giver.x, z: giver.z, ready: true }] : [];
+    }
+    const ware = quest.goal.ware;
+    if (CAMPS.some((camp) => camp.kind === ware)) return CAMPS.filter((camp) => camp.kind === ware).map((camp) => ({ n, x: camp.x, z: camp.z, ready: false }));
+    const left = targets.filter((t) => t.ware === ware && t.live);
+    if (left.length === 0) return [];
+    const x = left.reduce((sum, t) => sum + t.x, 0) / left.length;
+    const z = left.reduce((sum, t) => sum + t.z, 0) / left.length;
+    const close = left.every((t) => Math.hypot(t.x - x, t.z - z) < 12);
+    return close ? [{ n, x, z, ready: false }] : left.map((t) => ({ n, x: t.x, z: t.z, ready: false }));
+  });
+}
+
+let countTimer = 0;
+/** The small line that says how far a quest has come, each time something counts for it. */
+function showCount(line: string, ready: boolean): void {
+  const count = el('count');
+  count.textContent = tr(line);
+  count.hidden = false;
+  // The last thing a quest needed gets the bigger sound: everything is done, time to go back.
+  if (ready) audio.questReady();
+  else audio.questStep();
+  window.clearTimeout(countTimer);
+  countTimer = window.setTimeout(() => (count.hidden = true), 2800);
+}
+
+let toastTimer = 0;
+function showToast(text: string): void {
+  toast.textContent = tr(text);
+  toast.hidden = false;
+  window.clearTimeout(toastTimer);
+  toastTimer = window.setTimeout(() => (toast.hidden = true), 3200);
+}
+
+/**
+ * The party: one frame per player with portrait, level, name and health. The player's own frame is
+ * always the first. The frames are built when someone comes or goes and filled in every frame.
+ */
+const partyCards = new Map<number, { hp: HTMLProgressElement; text: HTMLElement; level: HTMLElement }>();
+const partyFaces = new Map<string, string>();
+function listPlayers(players: PlayerState[]): void {
+  partyCards.clear();
+  hudPlayers.replaceChildren(
+    ...[...players].sort((a, b) => Number(b.id === myId) - Number(a.id === myId)).map((p) => {
+      const part = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => {
+        const made = document.createElement(tag);
+        made.className = className;
+        return made;
+      };
+      const card = part('li', `party-card seat-${p.hue}`);
+      const face = part('span', 'party-face');
+      const picture = part('img', 'party-portrait');
+      const look = JSON.stringify(p.look);
+      if (!partyFaces.has(look)) partyFaces.set(look, portraitOf(p.look));
+      picture.src = partyFaces.get(look) ?? '';
+      picture.alt = '';
+      const level = part('span', 'party-level');
+      face.append(picture, level);
+      const name = part('span', 'party-name');
+      name.textContent = p.name;
+      const hp = part('progress', 'party-hp frame-hp');
+      hp.max = 1;
+      hp.setAttribute('aria-label', tr('Health'));
+      const text = part('span', 'party-hp-text');
+      card.append(face, name, hp, text);
+      partyCards.set(p.id, { hp, text, level });
+      return card;
+    }),
+  );
+}
+
+function drawParty(): void {
+  for (const [id, card] of partyCards) {
+    const mine = id === myId ? combat?.vitals : undefined;
+    const other = figures.get(id)?.target;
+    const share = mine ? mine.health / mine.most : (other?.hp ?? 1);
+    card.hp.value = share;
+    card.text.textContent = mine ? `${Math.ceil(mine.health)} / ${mine.most}` : `${Math.round(share * 100)} %`;
+    card.level.textContent = String(mine ? (log?.level ?? 1) : (other?.level ?? 1));
+  }
+}
+
+/** What is worn shows on the player's own figure, in the world and on the character sheet. */
+let wornNow: () => Readonly<Partial<Record<Slot, string>>> = () => ({});
+function showGear(): void {
+  const worn = wornNow();
+  const colour = (slot: Slot): string | undefined => ITEMS[worn[slot] ?? '']?.colour;
+  const garb = { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps') };
+  const elf = figures.get(myId)?.elf;
+  elf?.charm(worn.charm);
+  elf?.dress(garb);
+  preview?.charm(worn.charm);
+  preview?.dress(garb);
+}
+
+/** Tells the other players which quests are running here and what has been done in them. */
+function shareProgress(): void {
+  for (const quest of log?.taken() ?? []) net?.send({ t: 'take', quest });
+  for (const step of log?.steps() ?? []) net?.send({ t: 'step', ...step });
+}
+// Told again every now and then, so players who met before this existed, or missed a message, end up level.
+window.setInterval(shareProgress, 12000);
+
+let listed = '';
+function onState(players: PlayerState[]): void {
+  const seen = new Set<number>();
+  for (const p of players) {
+    seen.add(p.id);
+    let figure = figures.get(p.id);
+    if (!figure) {
+      // Each player starts somewhere else in the idle routine, so two of them never scratch their noses in step.
+      const elf = ranger(p.look, false, Math.random() * 14);
+      // Turn first, then tilt: a figure that falls, falls along the way it faces.
+      elf.group.rotation.order = 'YXZ';
+      elf.group.add(nameplate(p.name, `hsl(${p.hue} 80% 75%)`), blobShadow(0.55));
+      elf.group.position.set(p.x, footing(p.x, p.z), p.z);
+      scene.add(elf.group);
+      figure = { elf, target: p, lift: 0, channel: null };
+      figures.set(p.id, figure);
+      if (p.id === myId) {
+        Object.assign(me, { x: p.x, z: p.z, ry: p.ry });
+        showGear();
+      }
+    }
+    figure.target = p;
+  }
+  for (const [id, figure] of figures) {
+    if (seen.has(id)) continue;
+    scene.remove(figure.elf.group);
+    figure.elf.group.traverse(o=>{
+      if(o instanceof THREE.Mesh || o instanceof THREE.Sprite){
+        if(o instanceof THREE.Mesh) o.geometry.dispose();
+        if(o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+        o.material.map?.dispose();
+        o.material.dispose();
+      }
+    });
+    figures.delete(id);
+  }
+  const key = players.map((p) => `${p.id}:${p.name}`).join('|');
+  if (key !== listed) {
+    // Someone came or went: the running quests and everything done in them are told again, so a newcomer catches up.
+    if (listed) shareProgress();
+    listed = key;
+    listPlayers(players);
+  }
+}
+
+/** Redraws everything that shows quest progress: tracker, level, markers, what lies in the grass. */
+function showProgress(): void {
+  if (!log || !village) return;
+  village.refresh();
+  el('quests-list').replaceChildren(
+    ...log.tracker().map((entry) => {
+      const row = document.createElement('li');
+      row.className = entry.ready ? 'quest quest-ready' : 'quest';
+      // The whole entry is a button: a click opens the quest's page in the journal.
+      const open = document.createElement('button');
+      open.type = 'button';
+      open.className = 'quest-open';
+      open.addEventListener('click', () => dialogue?.journal(entry.id));
+      const gem = document.createElement('span');
+      gem.className = 'quest-gem';
+      const title = document.createElement('span');
+      title.className = 'quest-title';
+      title.textContent = tr(entry.title);
+      const line = document.createElement('span');
+      line.className = 'quest-line';
+      line.textContent = tr(entry.line);
+      open.append(gem, title, line);
+      row.append(open);
+      return row;
+    }),
+  );
+  el('quests').hidden = log.tracker().length === 0;
+  el('level-badge').textContent = String(log.level);
+  const xp = el<HTMLProgressElement>('level-bar');
+  xp.value = log.levelProgress;
+  // The level bar changes colour the further it fills.
+  for (let far = 0; far < 4; far++) xp.classList.toggle(`xp-far-${far}`, far === Math.min(Math.floor(log.levelProgress * 4), 3));
+  if (log.isDone('stones')) world.awaken();
+  if (shownXp >= 0 && log.xp > shownXp) showXpGain(log.xp - shownXp);
+  shownXp = log.xp;
+  if (shownLevel && log.level > shownLevel) showLevelUp(log.level);
+  shownLevel = log.level;
+  combat?.levelChanged();
+}
+
+/** Experience gained: the amount floats up from the level bar and the bar flashes. */
+function showXpGain(amount: number): void {
+  const pop = document.createElement('p');
+  pop.className = 'xp-pop';
+  pop.textContent = tr(`+${amount} XP`);
+  pop.addEventListener('animationend', () => pop.remove());
+  document.body.append(pop);
+  const bar = el('level-bar');
+  bar.classList.remove('bar-xp-flash');
+  void bar.offsetWidth; // lets the flash start again when XP comes in quick succession
+  bar.classList.add('bar-xp-flash');
+}
+
+let levelUpTimer = 0;
+function showLevelUp(level: number): void {
+  el('levelup-title').textContent = tr(`Level ${level}`);
+  const { lines, skills } = levelNews(level);
+  const part = (className: string, text: string): HTMLElement => {
+    const made = document.createElement('span');
+    made.className = className;
+    made.textContent = tr(text);
+    return made;
+  };
+  el('levelup-news').replaceChildren(
+    ...lines.map((line) => {
+      const row = document.createElement('li');
+      row.textContent = tr(line);
+      return row;
+    }),
+    // A new skill gets a card of its own: its picture, its name and the key that uses it.
+    ...skills.map((skill) => {
+      const row = document.createElement('li');
+      row.className = 'levelup-skill';
+      row.append(icon(skill.id, 'levelup-skill-icon'), part('levelup-skill-over', 'New skill'), part('levelup-skill-name', skill.name), part('levelup-skill-key', `Press ${skill.key} to use it`));
+      return row;
+    }),
+  );
+  el('levelup').hidden = false;
+  audio.levelUp();
+  window.clearTimeout(levelUpTimer);
+  levelUpTimer = window.setTimeout(() => (el('levelup').hidden = true), skills.length ? 2800 : 1800);
+}
+
+/** Opening a treasure chest takes a moment. Walking off, starting a skill or being bitten breaks it off. */
+const OPENING = 3;
+let bagNow: Bag | null = null;
+let opening: { target: Target; left: number } | null = null;
+function stopOpening(why?: string): void {
+  if (!opening) return;
+  opening = null;
+  el('cast').hidden = true;
+  if (why) showToast(why);
+}
+function keepOpening(dt: number): void {
+  if (!opening || !bagNow) return;
+  if (me.moving || combat?.casting || combat?.fallen) return stopOpening('Opening interrupted');
+  opening.left -= dt;
+  el<HTMLProgressElement>('cast-bar').value = 1 - opening.left / OPENING;
+  if (opening.left > 0) return;
+  const { target } = opening;
+  stopOpening();
+  if (!target.chest) return;
+  if (!bagNow.add(target.chest.item)) return showToast('Your bag is full. Make room first.');
+  bagNow.earn(target.chest.coins);
+  bagNow.open(target.id);
+  village?.refresh();
+  audio.questStep();
+  showToast(`Chest: ${ITEMS[target.chest.item].name}, ${target.chest.coins} glimmer`);
+}
+
+function use(target: Target): void {
+  if (!log) return;
+  if (target.chest) {
+    if (opening || combat?.casting) return;
+    opening = { target, left: OPENING };
+    el('cast-name').textContent = tr('Opening the chest');
+    el<HTMLProgressElement>('cast-bar').value = 0;
+    el('cast').hidden = false;
+    audio.bag('open');
+    return;
+  }
+  if (target.npc) {
+    dialogue?.open(target.npc);
+    return;
+  }
+  if (target.ware && log.note(target.ware, target.id) && target.kindle) showToast('The lamp wakes.');
+}
+
+/** A click or E on someone or something: it works from close by. From further off nothing moves; the player walks there themselves. */
+function reach(target: Target): void {
+  if (Math.hypot(me.x - target.x, me.z - target.z) <= (target.npc ? 5 : target.range)) return use(target);
+  audio.tooFar(editor.look.body === 1);
+  showToast('Too far away');
+}
+
+// Before the game: a title screen, then the characters played here as tiles, then the creator for a new one.
+const front = el('front');
+function showFront(screen: 'title' | 'select'): void {
+  front.dataset.screen = screen;
+  front.hidden = false;
+  gate.hidden = true;
+  if (screen === 'select') drawRoster();
+}
+function showCreator(): void {
+  front.hidden = true;
+  gate.hidden = false;
+  el<HTMLInputElement>('gate-name').value = '';
+}
+function drawRoster(): void {
+  const text = (className: string, value: string): HTMLSpanElement => {
+    const made = document.createElement('span');
+    made.className = className;
+    made.textContent = tr(value);
+    return made;
+  };
+  const tiles = loadRoster().map((character) => {
+    const { level, places } = story(character.name);
+    const tile = document.createElement('button');
+    tile.type = 'button';
+    tile.className = 'roster-tile';
+    const portrait = document.createElement('img');
+    portrait.className = 'roster-portrait';
+    portrait.src = character.portrait;
+    portrait.alt = '';
+    const been = places.length === 0 ? 'Has not left the stone ring yet' : `Has been to ${places.slice(-3).reverse().join(', ')}${places.length > 3 ? ` and ${places.length - 3} more` : ''}`;
+    tile.append(portrait, text('roster-name', character.name), text('roster-level', `Level ${level}`), text('roster-places', been));
+    tile.addEventListener('click', () => {
+      Object.assign(editor.look, character.look);
+      el<HTMLInputElement>('gate-name').value = character.name;
+      el<HTMLFormElement>('gate-form').requestSubmit();
+    });
+    return tile;
+  });
+  const fresh = document.createElement('button');
+  fresh.type = 'button';
+  fresh.className = 'roster-tile roster-new';
+  fresh.append(text('roster-plus', '+'), text('roster-name', 'Create new elf'));
+  fresh.addEventListener('click', showCreator);
+  el('front-roster').replaceChildren(...tiles, fresh);
+}
+el('front-start').addEventListener('click', () => showFront('select'));
+el('front-back').addEventListener('click', () => showFront('title'));
+el('gate-back').addEventListener('click', () => showFront('select'));
+// The party: whoever names the same one plays in the same world. The two fields (on the character list and in
+// the creator) show the same value, remembered on this device. At home it starts with the family's party;
+// on the open internet it starts empty, which means playing alone.
+const PARTY_KEY = 'glimmerholt.party';
+const atHome = /^(localhost|127\.|192\.168\.|10\.)|\.(local|fritz\.box)$/.test(location.hostname);
+const partyFields = [...document.querySelectorAll<HTMLInputElement>('.party-input')];
+const party = (): string => cleanParty(partyFields[0]?.value);
+for (const field of partyFields) {
+  field.value = localStorage.getItem(PARTY_KEY) ?? (atHome ? HOME_PARTY : '');
+  field.addEventListener('input', () => {
+    for (const other of partyFields) if (other !== field) other.value = field.value;
+    localStorage.setItem(PARTY_KEY, field.value);
+  });
+}
+
+// "Start a new elf" in the settings comes back here and goes straight to the creator.
+const OPEN_CREATOR = 'glimmerholt.open-creator';
+if (sessionStorage.getItem(OPEN_CREATOR)) {
+  sessionStorage.removeItem(OPEN_CREATOR);
+  showCreator();
+}
+
+el<HTMLFormElement>('gate-form').addEventListener('submit', (event) => {
+  event.preventDefault();
+  const name = cleanName(el<HTMLInputElement>('gate-name').value);
+  audio.start();
+  gateNote.hidden = true;
+  // Entering builds the village, the creatures and the panels: the loading screen covers that.
+  void loading(0.5);
+  el('party-name').textContent = party() ? tr(`Party: ${party()}`) : tr('Playing alone');
+  net = new Net({...editor.look},name, party(), {
+    onWelcome(id) {
+      myId = id;
+      if (name) remember(name, editor.look);
+      front.hidden = true;
+      Object.assign(view, { yaw: 0, pitch: 0.38, distance: 5.5 });
+      gate.hidden = true;
+      editor.close(camera);
+      el('hud').hidden = false;
+      el('bar').hidden = false;
+      document.title = tr(`${name || 'Wanderer'} in the Dawnglade – Glowmere`);
+      if (!log) {
+        log = new QuestLog(`glimmerholt.quests.${name || 'wanderer'}`, showProgress, showCount, (ware, id) => net?.send({ t: 'step', ware, id }), (quest) => net?.send({ t: 'take', quest }));
+        const who = name || 'wanderer';
+        const bag = new Bag(`glimmerholt.bag.${who}`, () => {
+          panels?.draw();
+          combat?.levelChanged();
+          showGear();
+          drawSpells();
+        });
+        wornNow = () => bag.worn;
+        // The starting tunic's picture takes the colour chosen for this character.
+        tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
+        bagNow = bag;
+        village = buildVillage(scene, log, (chest) => bag.opened(chest));
+        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Opening interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true) });
+        preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
+        showGear();
+        panels = buildPanels({
+          bag,
+          toast: showToast,
+          rustle: (what) => audio.bag(what),
+          eat: (heals) => combat?.eat(heals) ?? false,
+          title: () => ({ name: name || 'Wanderer', rank: `Level ${log?.level ?? 1} elf of the Dawnglade` }),
+          numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false });
+        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(keeper, wares) });
+        maps = buildMaps({
+          name: who,
+          me,
+          foes: combat.foes,
+          targets: village.targets,
+          others: () => [...figures].filter(([id]) => id !== myId).map(([, figure]) => figure.target),
+          objectives,
+          toast: showToast,
+          gain: (xp) => log?.gain(xp),
+        });
+        panels.draw();
+        showProgress();
+      }
+      requestAnimationFrame(() => void loading(1));
+    },
+    onState,
+    // A step another player did counts here too, if the same quest is running and still wants it.
+    onStep(ware, id) {
+      if ((WARES as readonly string[]).includes(ware)) log?.note(ware as Ware, id, false);
+    },
+    // A quest another player took is taken here too, if it is on offer. Either way, what has already
+    // been done for it here is told again, so whoever took it catches up.
+    onTake(quest) {
+      const taken = log?.join(quest);
+      if (taken) {
+        audio.questTaken();
+        showToast(`Quest accepted: ${taken.title}`);
+      }
+      for (const step of log?.steps(quest) ?? []) net?.send({ t: 'step', ...step });
+    },
+    onFoes(list) {
+      combat?.foesFrom(list);
+    },
+    onHit(foe, amount, from) {
+      combat?.hitFrom(foe, amount, from);
+    },
+    // What another player's figure does: a pose held, a move made, a spell or an arrow sent on its way.
+    onAct(from, kind, foe, skill) {
+      const figure = figures.get(from);
+      if (!figure) return;
+      if (kind === 'spell' || kind === 'bow' || kind === 'rest') {
+        figure.channel = kind === 'rest' ? null : kind;
+        figure.elf.channel(figure.channel);
+        figure.elf.hands(kind === 'spell' ? 'cast' : 'rest');
+      } else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch') figure.elf.strike(kind);
+      else if (kind === 'shot' && foe !== undefined && skill) combat?.shotFrom(figure.target.x, figure.target.z, foe, skill);
+    },
+    onFull() {
+      void loading(1);
+      gateNote.textContent = tr('The glade is full: four wanderers are already here.');
+      gateNote.hidden = false;
+    },
+    onConnection(online) {
+      if (!online) void loading(1);
+      showBanner(online ? null : 'Lost the way to the glade, trying again...');
+    },
+  });
+});
+
+// The language: German or English, remembered on this device. Changing it loads the page again.
+translatePage();
+const language = el<HTMLSelectElement>('language');
+language.value = lang;
+language.addEventListener('change', () => {
+  setLang(language.value as Lang);
+  location.reload();
+});
+
+// Settings: the two loudness sliders, leaving to the start screen, and starting over with a new elf.
+const musicSlider = el<HTMLInputElement>('volume-music');
+musicSlider.value = String(Math.round(audio.musicVolume * 100));
+musicSlider.addEventListener('input', () => (audio.musicVolume = Number(musicSlider.value) / 100));
+const effectsSlider = el<HTMLInputElement>('volume-effects');
+effectsSlider.value = String(Math.round(audio.effectsVolume * 100));
+effectsSlider.addEventListener('input', () => (audio.effectsVolume = Number(effectsSlider.value) / 100));
+el('menu-settings').addEventListener('click', () => {
+  // The merchant's panel opens in the same place; settings take it over.
+  panels?.closeShop();
+  el('settings').hidden = !el('settings').hidden;
+});
+el('settings-close').addEventListener('click', () => (el('settings').hidden = true));
+// Progress is saved as it happens, so leaving is simply going back to the start screen.
+el('settings-leave').addEventListener('click', () => location.reload());
+el('settings-new').addEventListener('click', () => {
+  sessionStorage.setItem(OPEN_CREATOR, '1');
+  location.reload();
+});
+describe(el('menu-quests'), 'Quests', () => ['Shows or hides your quest list.']);
+describe(el('menu-map'), 'Map', () => ['Opens the map of the Dawnglade. Key M.']);
+describe(el('menu-gear'), 'Character', () => ['Your elf, the gear you wear and your numbers. Key C.']);
+describe(el('menu-settings'), 'Settings', () => ['Music, sound effects, leaving the game.']);
+describe(el('menu-bag'), 'Bag', () => ['What you carry, and your glimmer. Key B.']);
+el('menu-map').addEventListener('click', () => maps?.toggleBig());
+el('bigmap-close').addEventListener('click', () => maps?.closeBig());
+el('menu-gear').addEventListener('click', () => panels?.toggleSheet());
+
+/** The spellbook: every skill on a page of its own parchment; what is not learned yet is greyed, with what it takes. */
+function drawSpells(): void {
+  if (el('spells').hidden || !combat) return;
+  const part = (className: string, text: string): HTMLElement => {
+    const made = document.createElement('span');
+    made.className = className;
+    made.textContent = text;
+    return made;
+  };
+  el('spells-list').replaceChildren(
+    ...combat.book().map(({ skill, known, facts, power }) => {
+      const row = document.createElement('li');
+      row.className = known ? 'book-spell' : 'book-spell book-locked';
+      const lock = skill.needs && log && log.level >= skill.level ? tr('Needs a bow') : tr(`Learned at level ${skill.level}`);
+      row.append(
+        icon(skill.id, 'book-icon'),
+        part('book-name', tr(skill.name)),
+        part('book-key', known ? tr(`Key ${skill.key}`) : ''),
+        part('book-line', facts.map(tr).join(' · ')),
+        part('book-line book-power', known ? tr(`${skill.mends ? 'Heals' : 'Damage'} ${power}`) : lock),
+      );
+      return row;
+    }),
+  );
+}
+function toggleSpells(): void {
+  el('spells').hidden = !el('spells').hidden;
+  if (!el('spells').hidden) audio.bag('open');
+  drawSpells();
+}
+el('menu-spells').addEventListener('click', toggleSpells);
+el('spells-close').addEventListener('click', toggleSpells);
+describe(el('menu-spells'), 'Spellbook', () => ['Everything you can do and will learn. Key P.']);
+el('menu-bag').addEventListener('click', () => panels?.toggleBag());
+el('sheet-turn-left').addEventListener('click', () => preview?.turn(-0.6));
+el('sheet-turn-right').addEventListener('click', () => preview?.turn(0.6));
+el('menu-quests').addEventListener('click', (event) => {
+  const list = el('quests');
+  list.classList.toggle('quests-folded');
+  (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(!list.classList.contains('quests-folded')));
+});
+
+// Looking around: drag turns the camera, a tap without a drag walks, talks or picks up.
+const view = { yaw: 0.5, pitch: 0.3, distance: 11.5 };
+const keys = new Set<string>();
+const pointer = { down: false, dragged: false, x: 0, y: 0 };
+const ray = new THREE.Raycaster();
+
+canvas.addEventListener('pointerdown', (event) => {
+  canvas.setPointerCapture(event.pointerId);
+  Object.assign(pointer, { down: true, dragged: false, x: event.clientX, y: event.clientY });
+});
+canvas.addEventListener('pointermove', (event) => {
+  if (!pointer.down) {
+    // A hand cursor over anyone or anything that can be clicked.
+    if (!myId || !village) return;
+    ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
+    const over = village.targets.some((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
+    canvas.classList.toggle('scene-clickable', over);
+    return;
+  }
+  const dx = event.clientX - pointer.x;
+  const dy = event.clientY - pointer.y;
+  if (!pointer.dragged && Math.hypot(dx, dy) < 6) return;
+  pointer.dragged = true;
+  pointer.x = event.clientX;
+  pointer.y = event.clientY;
+  view.yaw -= dx * 0.006;
+  view.pitch = Math.min(Math.max(view.pitch + dy * 0.004, -0.45), 1.25);
+});
+canvas.addEventListener('pointerup', (event) => {
+  pointer.down = false;
+  if (pointer.dragged || !myId) return;
+  ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
+  if (combat?.pick(ray)) return;
+  const tapped = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
+  // A click on the ground or into the air does nothing: walking is done with the keys.
+  if (tapped) reach(tapped);
+});
+canvas.addEventListener('pointercancel', () => (pointer.down = false));
+canvas.addEventListener('wheel', (event) => {
+  event.preventDefault();
+  view.distance = Math.min(Math.max(view.distance * (1 + event.deltaY * 0.0012), 1.4), 22);
+}, { passive: false });
+
+window.addEventListener('keydown', (event) => {
+  if (!myId || event.target instanceof HTMLInputElement) return;
+  const key = event.key.toLowerCase();
+  if (key === 'tab' || key === ' ') event.preventDefault();
+  if (key === ' ') {
+    if (!event.repeat && air.y === 0) {
+      air.v = 6.4;
+      audio.jump(editor.look.body === 1);
+    }
+    return;
+  }
+  // Walking on by itself: two quick taps on W start it; one more tap on W, or S, stops it.
+  if (!event.repeat && (key === 'w' || key === 'arrowup')) {
+    const now = performance.now();
+    if (autoWalk) autoWalk = false;
+    else if (now - lastForward < 320) autoWalk = true;
+    lastForward = now;
+  }
+  if (key === 's' || key === 'arrowdown') autoWalk = false;
+  if (combat?.key(key)) return;
+  if (key === 'm') maps?.toggleBig();
+  if (key === 'b') panels?.toggleBag();
+  if (key === 'c') panels?.toggleSheet();
+  if (key === 'p') toggleSpells();
+  if (key === 'escape') {
+    // Escape closes what is open, one thing at a time. With nothing open, it brings up the menu.
+    if (!el('settings').hidden) el('settings').hidden = true;
+    else if (!el('spells').hidden) el('spells').hidden = true;
+    else if (combat?.closeLoot()) return;
+    else if (maps?.closeBig() || panels?.closeAll()) return;
+    else if (!el('talk').hidden) dialogue?.close();
+    else if (myId) el('settings').hidden = false;
+    return;
+  }
+  keys.add(key);
+  if (key !== 'e' || !village) return;
+  // E picks up or lights the nearest thing a quest is waiting for. People are talked to by clicking them.
+  const next = village.targets
+    .filter((t) => !t.npc && t.live)
+    .map((t) => ({ t, d: Math.hypot(me.x - t.x, me.z - t.z) }))
+    .sort((a, b) => a.d - b.d)[0];
+  if (next) reach(next.t);
+  else audio.fail();
+});
+window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
+window.addEventListener('blur', () => keys.clear());
+
+function steer(dt: number): void {
+  // Beaten and lying down: no walking until the player wakes.
+  if (combat?.fallen) {
+    autoWalk = false;
+    me.moving = false;
+    return;
+  }
+  const ahead = autoWalk ? 1 : Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'));
+  const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft'));
+  const dx = -Math.sin(view.yaw) * ahead + Math.cos(view.yaw) * side;
+  const dz = -Math.cos(view.yaw) * ahead - Math.sin(view.yaw) * side;
+  const length = Math.hypot(dx, dz);
+  me.moving = length > 0;
+  if (!me.moving) return;
+  const step = MOVE_SPEED * dt;
+  [me.x, me.z] = clampToWorld(me.x + (dx / length) * step, me.z + (dz / length) * step);
+  for (const o of OBSTACLES) {
+    const gap = Math.hypot(me.x - o.x, me.z - o.z);
+    if (gap < o.r && gap > 0) {
+      me.x = o.x + ((me.x - o.x) / gap) * o.r;
+      me.z = o.z + ((me.z - o.z) / gap) * o.r;
+    }
+  }
+  me.ry = Math.atan2(dx, dz);
+
+  // Walking over a quest item picks it up. People are never spoken to by walking up to them, only by a click.
+  // Walking away from a talk ends it.
+  for (const target of village?.targets ?? []) {
+    if (target.ware && target.ware !== 'lamp' && target.live && Math.hypot(me.x - target.x, me.z - target.z) < 1.1) use(target);
+  }
+  const partner = village?.targets.find((t) => t.npc && t.npc === dialogue?.withNpc);
+  if (partner && Math.hypot(me.x - partner.x, me.z - partner.z) > 6) {
+    dialogue?.close();
+    panels?.closeShop();
+  }
+}
+
+const turnTowards = (from: number, to: number, amount: number): number => {
+  const delta = Math.atan2(Math.sin(to - from), Math.cos(to - from));
+  return from + delta * amount;
+};
+
+const timer = new THREE.Timer();
+let sinceSend = 0;
+const focus = new THREE.Vector3(0, 1.6, 0);
+
+renderer.setAnimationLoop(() => {
+  timer.update();
+  const dt = Math.min(timer.getDelta(), 0.1);
+  const time = timer.getElapsed();
+  world.update(camera.position, focus);
+  drawParty();
+  village?.update(time, dt, me, dialogue?.withNpc ?? null);
+  // The creator's figure stands on its stage while the creator is open, and on the title screens, where it idles.
+  const fronting = !front.hidden;
+  editor.show(!gate.hidden || fronting);
+  if (!gate.hidden) { editor.frame(camera,dt); composer.render(); return; }
+  if (fronting) editor.idle(dt);
+
+  if (myId) {
+    steer(dt);
+    if (air.v !== 0 || air.y > 0) {
+      air.v -= 17 * dt;
+      air.y = Math.max(air.y + air.v * dt, 0);
+      if (air.y === 0) air.v = 0;
+    }
+    combat?.update(dt, time);
+    keepOpening(dt);
+    audio.setFighting(combat?.fighting ?? false);
+    panels?.tick(dt);
+    if (panels?.sheetOpen) preview?.frame(dt);
+    maps?.update();
+    sinceSend += dt;
+    if (sinceSend >= 1 / SNAPSHOT_HZ) {
+      sinceSend = 0;
+      net?.send({ t: 'move', x: me.x, z: me.z, ry: me.ry, moving: me.moving, y: air.y, hp: combat ? combat.vitals.health / combat.vitals.most : 1, level: log?.level ?? 1 });
+    }
+  } else {
+    view.yaw += dt * 0.06;
+  }
+
+  const ease = 1 - Math.exp(-dt * 10);
+  for (const [id, figure] of figures) {
+    const body = figure.elf.group;
+    const goal = id === myId ? me : figure.target;
+    if (id === myId) {
+      body.position.x = me.x;
+      body.position.z = me.z;
+    } else {
+      body.position.x += (goal.x - body.position.x) * ease;
+      body.position.z += (goal.z - body.position.z) * ease;
+    }
+    // Other players' jumps arrive in steps; easing towards them makes the arc smooth again.
+    figure.lift = id === myId ? air.y : figure.lift + ((figure.target.y ?? 0) - figure.lift) * Math.min(dt * 18, 1);
+    body.position.y = footing(body.position.x, body.position.z) + figure.lift;
+    body.rotation.y = turnTowards(body.rotation.y, goal.ry, Math.min(dt * 12, 1));
+    figure.elf.update(dt, goal.moving);
+    // The player's own figure shows what it is doing: drawing up a spell or a bowshot, or lying beaten.
+    if (id === myId) {
+      const channel = combat?.channel ?? null;
+      // The others are told when the pose changes, so they see the spell or the bowshot being drawn up.
+      if (channel !== figure.channel) net?.send({ t: 'act', kind: channel ?? 'rest' });
+      figure.channel = channel;
+      figure.elf.channel(channel);
+      figure.elf.hands(channel === 'spell' ? 'cast' : 'rest');
+      // Beaten, the figure sinks back slowly. Waking, it simply stands again.
+      body.rotation.x = combat?.fallen ? body.rotation.x + (-1.45 - body.rotation.x) * Math.min(dt * 2.2, 1) : 0;
+    }
+  }
+
+  if (myId) focus.set(me.x, footing(me.x, me.z) + 1.4 + air.y * 0.5, me.z);
+  const flat = Math.cos(view.pitch) * view.distance;
+  camera.position.set(focus.x + Math.sin(view.yaw) * flat, focus.y + Math.sin(view.pitch) * view.distance, focus.z + Math.cos(view.yaw) * flat);
+  // The camera never dips below the hills.
+  camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + 0.25);
+  camera.lookAt(focus);
+
+  composer.render();
+});
+
+// Everything is built and the first picture is on its way: the loading screen goes.
+void loading(1);

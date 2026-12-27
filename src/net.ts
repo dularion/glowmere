@@ -1,0 +1,67 @@
+import { PROTOCOL, type Look, type ClientMessage, type PlayerState, type ServerMessage } from '../shared/protocol.ts';
+
+export interface NetHandlers {
+  onWelcome(id: number): void;
+  onState(players: PlayerState[]): void;
+  onFull(): void;
+  onConnection(online: boolean): void;
+  /** Another player did one step of a quest. */
+  onStep(ware: string, id: string): void;
+  /** Another player took a quest from its giver. */
+  onTake(quest: string, from: number): void;
+  /** The creatures' state from the leading game, and another player's hit on one of them. */
+  onFoes(list: number[][]): void;
+  onHit(foe: number, amount: number, from: number): void;
+  /** What another player's figure is doing. */
+  onAct(from: number, kind: string, foe?: number, skill?: string): void;
+}
+
+/** The link to the game server. It reconnects on its own and joins again under the same name. */
+export class Net {
+  private socket: WebSocket | null = null;
+  private stopped = false;
+
+  constructor(
+    private readonly look: Look,
+    private readonly name: string,
+    /** The party to play with; empty for a world of one's own. */
+    private readonly party: string,
+    private readonly handlers: NetHandlers,
+  ) {
+    this.connect();
+  }
+
+  private connect(): void {
+    const scheme = location.protocol === 'https:' ? 'wss' : 'ws';
+    // Next to the page, wherever it is served from: /ws at home, /glowmere/ws on the hosted copy.
+    const socket = new WebSocket(`${scheme}://${location.host}${import.meta.env.BASE_URL}ws`);
+    this.socket = socket;
+    socket.addEventListener('open', () => {
+      this.handlers.onConnection(true);
+      this.send({ t: 'join', name: this.name, look:this.look, v: PROTOCOL, room: this.party });
+    });
+    socket.addEventListener('message', (event) => {
+      const message = JSON.parse(String(event.data)) as ServerMessage;
+      if (message.t === 'welcome') this.handlers.onWelcome(message.id);
+      else if (message.t === 'state') this.handlers.onState(message.players);
+      else if (message.t === 'step') this.handlers.onStep(message.ware, message.id);
+      else if (message.t === 'take') this.handlers.onTake(message.quest, message.from);
+      else if (message.t === 'foes') this.handlers.onFoes(message.list);
+      else if (message.t === 'hit') this.handlers.onHit(message.foe, message.amount, message.from);
+      else if (message.t === 'act') this.handlers.onAct(message.from, message.kind, message.foe, message.skill);
+      else if (message.t === 'full') {
+        this.stopped = true;
+        this.handlers.onFull();
+      }
+    });
+    socket.addEventListener('close', () => {
+      if (this.stopped) return;
+      this.handlers.onConnection(false);
+      window.setTimeout(() => this.connect(), 2000);
+    });
+  }
+
+  send(message: ClientMessage): void {
+    if (this.socket?.readyState === WebSocket.OPEN) this.socket.send(JSON.stringify(message));
+  }
+}

@@ -1,0 +1,180 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <title>The Dawnglade – Glowmere</title>
+  </head>
+  <body>
+    <canvas id="scene"></canvas>
+
+    <div id="loading" class="loading" role="status" aria-label="Loading">
+      <img class="loading-logo" src="/logo.png" alt="Glowmere" />
+      <progress id="loading-bar" class="loading-bar" max="1" value="0.05"></progress>
+    </div>
+
+    <section id="front" class="front" data-screen="title">
+      <div class="front-title">
+        <h1 class="front-logo"><img class="front-logo-image" src="/logo.png" alt="Glowmere" /></h1>
+        <p class="front-tag" data-tr>A village at dusk, and lamps to light</p>
+        <button id="front-start" class="gate-enter" type="button" data-tr>Enter game</button>
+      </div>
+      <div class="front-select">
+        <h2 class="front-head" data-tr>Who will you be tonight?</h2>
+        <label class="party-pick"><span class="party-label" data-tr>Party</span><input class="gate-name party-input" type="text" maxlength="20" autocomplete="off" placeholder="Leave empty to play alone" data-tr-placeholder /></label>
+        <div id="front-roster" class="roster"></div>
+        <button id="front-back" class="talk-button" type="button" data-tr>Back</button>
+      </div>
+    </section>
+
+    <section id="gate" class="gate" hidden>
+      <h1 class="gate-title">Glowmere</h1>
+      <p class="gate-sub" data-tr>Create your elf</p>
+      <form id="gate-form" class="gate-form" novalidate>
+        <div id="options"></div><input id="gate-name" class="gate-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name" data-tr-placeholder data-tr-label />
+        <label class="party-pick"><span class="party-label" data-tr>Party</span><input class="gate-name party-input" type="text" maxlength="20" autocomplete="off" placeholder="Leave empty to play alone" data-tr-placeholder /></label>
+        <button class="gate-enter" type="submit" data-tr>Enter the glade</button>
+      </form>
+      <button id="gate-back" class="talk-button gate-back" type="button" data-tr>Back to your characters</button>
+      <p id="gate-note" class="gate-note" hidden></p>
+      <div id="view-controls"><button id="turn" type="button">↻ Rotate</button><button id="portrait" type="button" aria-pressed="false">Face</button><button id="stride" type="button" aria-pressed="false">Run</button><button id="wire" type="button" aria-pressed="false">Wireframe</button></div>
+    </section>
+
+    <aside id="hud" class="hud" hidden>
+      <ul id="hud-players" class="hud-players" aria-label="Players in the glade"></ul>
+      <p id="party-name" class="party-name-line"></p>
+    </aside>
+
+    <p id="banner" class="banner" hidden></p>
+
+    <aside id="quests" class="quests" hidden aria-label="Quests">
+      <h2 class="quests-head" data-tr>Quests</h2>
+      <ul id="quests-list" class="quests-list"></ul>
+    </aside>
+
+    <canvas id="minimap" class="minimap" width="184" height="184" hidden aria-label="Minimap"></canvas>
+    <div id="minimap-zoom" class="minimap-zoom" hidden>
+      <button id="minimap-in" class="minimap-button" type="button" aria-label="Zoom in" data-tr-label>+</button>
+      <button id="minimap-out" class="minimap-button" type="button" aria-label="Zoom out" data-tr-label>−</button>
+    </div>
+
+    <section id="frames" class="frames" hidden>
+      <div id="foe-frame" class="frame frame-foe" hidden>
+        <span id="foe-name" class="frame-name"></span>
+        <progress id="foe-hp" class="frame-hp" max="1" value="1" aria-label="Health of your target"></progress>
+        <span id="foe-hp-text" class="frame-text"></span>
+      </div>
+    </section>
+
+    <div id="cast" class="cast" hidden>
+      <span id="cast-name" class="cast-name"></span>
+      <progress id="cast-bar" class="cast-bar" max="1" value="0" aria-label="Casting"></progress>
+    </div>
+
+    <nav id="bar" class="bar" hidden aria-label="Action bar">
+      <p id="bar-info" class="bar-info" aria-live="polite"></p>
+      <progress id="level-bar" class="bar-xp" max="1" value="0" aria-label="Progress to the next level"></progress>
+      <div class="bar-row">
+        <span id="level-badge" class="bar-level" aria-label="Level">1</span>
+        <div id="skills" class="bar-skills"></div>
+        <div class="bar-menu">
+          <button id="menu-quests" class="bar-button" type="button" aria-pressed="true" aria-label="Quests"><img class="bar-icon" src="/icons/quests.png" alt="" /></button>
+          <button id="menu-map" class="bar-button" type="button" aria-label="Map"><img class="bar-icon" src="/icons/map.png" alt="" /></button>
+          <button id="menu-gear" class="bar-button" type="button" aria-label="Character"><img class="bar-icon" src="/icons/gear.png" alt="" /></button>
+          <button id="menu-spells" class="bar-button" type="button" aria-label="Spellbook"><img class="bar-icon" src="/icons/spells.png" alt="" /></button>
+          <button id="menu-settings" class="bar-button" type="button" aria-label="Settings"><img class="bar-icon" src="/icons/settings.png" alt="" /></button>
+        </div>
+        <div class="bar-bags" role="group" aria-label="Bag places" data-tr-label>
+          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
+          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
+          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
+          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
+        </div>
+        <button id="menu-bag" class="bar-bag" type="button" aria-label="Bag"><img class="bar-icon" src="/icons/bag.png" alt="" /></button>
+      </div>
+
+
+      <section id="shop" class="panel panel-shop" hidden aria-label="Merchant">
+        <header class="panel-head"><h2 id="shop-name" class="panel-title"></h2><button id="shop-close" class="panel-close" type="button" aria-label="Close">×</button></header>
+        <h3 class="panel-sub" data-tr>For sale</h3>
+        <div id="shop-wares" class="wares"></div>
+        <p class="panel-hint" data-tr>Click an item in your bag to sell it.</p>
+      </section>
+
+      <section id="gear" class="panel panel-gear" hidden aria-label="Bag">
+        <header class="panel-head"><h2 class="panel-title" data-tr>Bag</h2><button id="gear-close" class="panel-close" type="button" aria-label="Close">×</button></header>
+        <div id="gear-bag" class="tiles"></div>
+        <p class="panel-purse"><span id="bag-count" class="panel-count"></span><img class="bar-icon" src="/icons/coin.png" alt="" /> <span id="gear-coins"></span></p>
+      </section>
+    </nav>
+
+    <section id="sheet" class="panel panel-sheet" hidden aria-label="Character">
+      <header class="panel-head">
+        <div><h2 id="sheet-name" class="panel-title"></h2><p id="sheet-rank" class="sheet-rank"></p></div>
+        <button id="sheet-close" class="panel-close" type="button" aria-label="Close">×</button>
+      </header>
+      <div class="sheet-doll">
+        <div id="sheet-left" class="sheet-side"></div>
+        <div class="sheet-stage">
+          <canvas id="sheet-figure" class="sheet-figure" width="250" height="330"></canvas>
+          <div class="sheet-turn">
+            <button id="sheet-turn-left" class="sheet-turn-button" type="button" aria-label="Turn left">&#8630;</button>
+            <button id="sheet-turn-right" class="sheet-turn-button" type="button" aria-label="Turn right">&#8631;</button>
+          </div>
+        </div>
+        <div id="sheet-right" class="sheet-side"></div>
+      </div>
+      <div id="sheet-hands" class="sheet-hands"></div>
+      <div class="sheet-numbers">
+        <dl id="sheet-base" class="sheet-box"></dl>
+        <dl id="sheet-skills" class="sheet-box"></dl>
+      </div>
+    </section>
+
+    <section id="bigmap" class="panel panel-map" hidden aria-label="Map of the Dawnglade">
+      <header class="panel-head"><h2 class="panel-title" data-tr>The Dawnglade</h2><button id="bigmap-close" class="panel-close" type="button" aria-label="Close the map">×</button></header>
+      <canvas id="bigmap-canvas" class="bigmap-canvas" width="720" height="720"></canvas>
+    </section>
+
+    <section id="levelup" class="levelup" hidden role="status">
+      <p class="levelup-over" data-tr>You have reached</p>
+      <h2 id="levelup-title" class="levelup-title"></h2>
+      <ul id="levelup-news" class="levelup-news"></ul>
+    </section>
+
+    <section id="settings" class="panel panel-settings" hidden aria-label="Settings">
+      <header class="panel-head"><h2 class="panel-title" data-tr>Menu</h2><button id="settings-close" class="panel-close" type="button" aria-label="Close">×</button></header>
+      <label class="setting"><span data-tr>Music</span> <input id="volume-music" class="setting-slider" type="range" min="0" max="100" step="5" /></label>
+      <label class="setting"><span data-tr>Sound effects</span> <input id="volume-effects" class="setting-slider" type="range" min="0" max="100" step="5" /></label>
+      <label class="setting"><span data-tr>Language</span> <select id="language" class="setting-select"><option value="en">English</option><option value="de">Deutsch</option></select></label>
+      <div class="setting-actions">
+        <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
+        <button id="settings-new" class="talk-button" type="button" data-tr>Start a new elf</button>
+      </div>
+    </section>
+
+    <section id="loot" class="panel panel-loot" hidden aria-label="Loot">
+      <header class="panel-head"><h2 class="panel-title" data-tr>Loot</h2><button id="loot-close" class="panel-close" type="button" aria-label="Close">×</button></header>
+      <div id="loot-tiles" class="tiles"></div>
+      <p class="panel-hint" data-tr>Click to take.</p>
+    </section>
+
+    <section id="spells" class="talk book" hidden aria-label="Spellbook">
+      <header class="talk-top"><h2 class="talk-name" data-tr>Spellbook</h2><button id="spells-close" class="talk-close" type="button" aria-label="Close">×</button></header>
+      <ul id="spells-list" class="talk-body book-list"></ul>
+    </section>
+
+    <p id="fallen" class="fallen" hidden role="status" data-tr>You have fallen</p>
+    <p id="toast" class="toast" hidden role="status"></p>
+    <p id="count" class="count" hidden role="status"></p>
+
+    <section id="talk" class="talk" hidden aria-live="polite">
+      <header class="talk-top"><h2 id="talk-name" class="talk-name"></h2><button id="talk-close" class="talk-close" type="button" aria-label="Close">×</button></header>
+      <div id="talk-body" class="talk-body"></div>
+      <div id="talk-actions" class="talk-actions" hidden></div>
+    </section>
+
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

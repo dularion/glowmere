@@ -1,0 +1,52 @@
+import * as THREE from 'three';
+import type { ranger } from './ranger.ts';
+
+export type Elf = ReturnType<typeof ranger>;
+
+/** A name floating above a figure. Drawn to a canvas, so a name can never become markup. */
+export function nameplate(name: string, color: string): THREE.Sprite {
+  const canvas = document.createElement('canvas');
+  canvas.width = 512;
+  canvas.height = 96;
+  const pen = canvas.getContext('2d');
+  if (pen) {
+    pen.font = "600 54px 'Cormorant Garamond', Georgia, serif";
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.lineWidth = 8;
+    pen.strokeStyle = 'rgba(10, 18, 22, 0.85)';
+    pen.strokeText(name, 256, 50);
+    pen.fillStyle = color;
+    pen.fillText(name, 256, 50);
+  }
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false }));
+  sprite.scale.set(1.7, 0.32, 1);
+  sprite.position.y = 2.15;
+  return sprite;
+}
+
+let blobMap: THREE.CanvasTexture | null = null;
+
+/** A soft dark patch on the ground under a figure. It stands in for a cast shadow. */
+export function blobShadow(radius: number): THREE.Mesh {
+  if (!blobMap) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const pen = canvas.getContext('2d');
+    if (pen) {
+      const fade = pen.createRadialGradient(32, 32, 0, 32, 32, 32);
+      fade.addColorStop(0, 'rgba(0, 0, 0, 0.5)');
+      fade.addColorStop(0.6, 'rgba(0, 0, 0, 0.22)');
+      fade.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      pen.fillStyle = fade;
+      pen.fillRect(0, 0, 64, 64);
+    }
+    blobMap = new THREE.CanvasTexture(canvas);
+  }
+  const blob = new THREE.Mesh(new THREE.CircleGeometry(radius, 20), new THREE.MeshBasicMaterial({ map: blobMap, transparent: true, depthWrite: false }));
+  blob.rotation.x = -Math.PI / 2;
+  blob.position.y = 0.04;
+  return blob;
+}

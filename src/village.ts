@@ -1,0 +1,332 @@
+import * as THREE from 'three';
+import { createVillager } from './villagers.ts';
+import { blobShadow, nameplate } from './character.ts';
+import { NPCS, type NpcId, type QuestLog, type Ware } from './quests.ts';
+import { sparkle, twinkle } from './sparks.ts';
+import { tr } from './lang.ts';
+import { BEACON_SPOTS, CHESTS, CRATE_SPOTS, DARK_LAMP_SPOTS, EGG_SPOTS, GLOWCAP_SPOTS, KEEPER_SPOT, LADLE_SPOT, OBSTACLES, POND, SHARD_SPOTS, darkLamp, groundHeight } from './world.ts';
+
+/** Something in the village the player can walk up to and use. */
+/** The bag picture in a golden ring: the sign of a merchant. */
+function tradeSign(): THREE.SpriteMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  const picture = new Image();
+  picture.onload = () => {
+    const pen = canvas.getContext('2d');
+    if (!pen) return;
+    pen.save();
+    pen.beginPath();
+    pen.arc(64, 64, 56, 0, Math.PI * 2);
+    pen.clip();
+    pen.drawImage(picture, 4, 4, 120, 120);
+    pen.restore();
+    pen.beginPath();
+    pen.arc(64, 64, 57, 0, Math.PI * 2);
+    pen.lineWidth = 7;
+    pen.strokeStyle = '#f2c06b';
+    pen.stroke();
+    texture.needsUpdate = true;
+  };
+  picture.src = `${import.meta.env.BASE_URL}icons/bag.png`;
+  return new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+}
+
+export interface Target {
+  id: string;
+  npc?: NpcId;
+  ware?: Ware;
+  object: THREE.Object3D;
+  x: number;
+  z: number;
+  /** How close the player has to stand. */
+  range: number;
+  /** Whether using it does anything right now. */
+  live: boolean;
+  /** For a figure: the quest sign over their head, if any. */
+  marked?: 'offer' | 'turnIn' | 'waiting' | null;
+  kindle?: () => void;
+  /** A treasure chest: what it holds, and how its lid swings open. */
+  chest?: { coins: number; item: string };
+  unlock?: () => void;
+  /** The shaft of light that marks a thing a quest is waiting for. */
+  sparks?: THREE.Points;
+}
+
+const locations: Record<NpcId, {x:number; z:number}> = {
+  maren: KEEPER_SPOT,
+  // Tavik and Odra stand in front of their halls, on the ways that lead to them.
+  tavik: { x: 17.6, z: -21.4 },
+  odra: { x: 31, z: 5.1 },
+  pell: { x: -4.2, z: 14.2 },
+};
+
+/**
+ * The mark over a quest giver's head: a big sign. Gold means there is something to do here right now;
+ * silver means a quest of theirs is running and they are waiting.
+ */
+function sign(glyph: string, silver = false): THREE.SpriteMaterial {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 256;
+  const pen = canvas.getContext('2d');
+  if (pen) {
+    pen.font = "700 240px 'Cormorant Garamond', Georgia, serif";
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.lineJoin = 'round';
+    pen.lineWidth = 14;
+    pen.strokeStyle = silver ? '#2c3238' : '#4a2f00';
+    pen.strokeText(glyph, 128, 140);
+    const metal = pen.createLinearGradient(0, 30, 0, 230);
+    metal.addColorStop(0, silver ? '#ffffff' : '#fff3a8');
+    metal.addColorStop(0.5, silver ? '#c9d2da' : '#ffd23a');
+    metal.addColorStop(1, silver ? '#8a96a2' : '#e89a10');
+    pen.fillStyle = metal;
+    pen.fillText(glyph, 128, 140);
+  }
+  const map = new THREE.CanvasTexture(canvas);
+  map.colorSpace = THREE.SRGBColorSpace;
+  // Gold is brighter than white, so it is the one thing that blooms strongly; silver stays quiet.
+  const shine = silver ? 1.05 : 2;
+  return new THREE.SpriteMaterial({ map, color: new THREE.Color(shine, shine, shine), transparent: true, depthWrite: false, fog: false });
+}
+
+const glowing = (colour: string, strength: number): THREE.MeshStandardMaterial =>
+  new THREE.MeshStandardMaterial({ color: '#141414', emissive: colour, emissiveIntensity: strength });
+
+export interface Village {
+  targets: Target[];
+  /** Shows, hides and lights things to match the quest log. */
+  refresh(): void;
+  update(time: number, dt: number, listener: {x:number; z:number}, speaker: NpcId | null): void;
+}
+
+export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: string) => boolean): Village {
+  const targets: Target[] = [];
+  const folk: { id: NpcId; elf: ReturnType<typeof createVillager>; facing:number; marker: THREE.Sprite }[] = [];
+  const spinning: THREE.Object3D[] = [];
+  const signs = { offer: sign('?'), turnIn: sign('!'), waiting: sign('?', true) };
+
+  for (const id of Object.keys(locations) as NpcId[]) {
+    const {x,z} = locations[id];
+    const elf = createVillager(id);
+    const facing = Math.atan2(-x, 6 - z);
+    elf.group.position.set(x, groundHeight(x,z), z);
+    elf.group.rotation.y = facing;
+    elf.group.add(nameplate(NPCS[id].name, '#ffe3a3'), blobShadow(0.55));
+    // An unseen column around the figure, so a click near them still lands on them.
+    const reach = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 2.4, 8), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+    reach.position.y = 1.2;
+    elf.group.add(reach);
+    const marker = new THREE.Sprite(signs.offer);
+    marker.scale.setScalar(1.5);
+    elf.group.add(marker);
+    // Someone who trades carries the bag sign over their name, and their trade under it.
+    if (NPCS[id].wares) {
+      const trade = nameplate(tr('Merchant'), '#9fe8d8');
+      trade.scale.multiplyScalar(0.62);
+      trade.position.y = 1.93;
+      elf.group.add(trade);
+    }
+    if (NPCS[id].wares) {
+      const trade = new THREE.Sprite(tradeSign());
+      trade.scale.setScalar(0.55);
+      trade.position.y = 2.62;
+      elf.group.add(trade);
+    }
+    scene.add(elf.group);
+    folk.push({ id, elf, facing, marker });
+    targets.push({ id, npc:id, object:elf.group, x,z, range:2.6, live:true });
+    if (id !== 'maren') OBSTACLES.push({ x,z, r:0.7 });
+  }
+
+  const place = (id: string, ware: Ware, object: THREE.Object3D, x: number, z: number, range: number, kindle?: () => void): void => {
+    object.position.set(x, groundHeight(x, z), z);
+    // The hint: sparks that rise and twinkle over a thing while a quest wants it.
+    const sparks = sparkle(ware === 'shard' || ware === 'ladle' || ware === 'crate' ? '#ffd27a' : '#8ff5e4');
+    sparks.visible = false;
+    object.add(sparks);
+    scene.add(object);
+    targets.push({ id, ware, object, x, z, range, live: false, kindle, sparks });
+  };
+
+  // Dewbells: a bell of light hanging from a bent stem, at the edge of the pond.
+  const stem = new THREE.MeshStandardMaterial({ color: '#4d8a5a', roughness: 1 });
+  const dew = glowing('#8ff5e4', 1.8);
+  for (let i = 0; i < 9; i++) {
+    const a = i * 0.7 + 0.85;
+    // Some stand at the water, some a little way off in the grass.
+    const out = POND.r + 1.6 + (i % 3) * 2.4;
+    const bell = new THREE.Group();
+    const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.03, 0.7, 4), stem);
+    stalk.position.y = 0.35;
+    stalk.rotation.z = 0.2;
+    const cup = new THREE.Mesh(new THREE.ConeGeometry(0.15, 0.24, 6, 1, true), dew);
+    cup.position.set(-0.1, 0.62, 0);
+    const drop = new THREE.Mesh(new THREE.SphereGeometry(0.06, 6, 5), dew);
+    drop.position.set(-0.1, 0.5, 0);
+    bell.add(stalk, cup, drop);
+    place(`dewbell-${i}`, 'dewbell', bell, POND.x + Math.sin(a) * out, POND.z + Math.cos(a) * out, 1.3);
+  }
+
+  // Rune shards: splinters of the ring stones, turning slowly above the grass.
+  const rune = glowing('#ffd27a', 1.8);
+  SHARD_SPOTS.forEach(([x, z], i) => {
+    const shard = new THREE.Group();
+    const splinter = new THREE.Mesh(new THREE.OctahedronGeometry(0.2, 0), rune);
+    splinter.scale.set(0.7, 1.9, 0.7);
+    splinter.position.y = 0.65;
+    splinter.rotation.z = 0.25;
+    shard.add(splinter);
+    spinning.push(splinter);
+    place(`shard-${i}`, 'shard', shard, x, z, 1.3);
+  });
+
+  // Odra's ladle, lying in the grass beside the bench on the way to the pond.
+  const ladle = new THREE.Group();
+  const wood = new THREE.MeshStandardMaterial({ color: '#b98a54', roughness: 0.8 });
+  const handle = new THREE.Mesh(new THREE.CylinderGeometry(0.025, 0.03, 0.7, 5), wood);
+  handle.rotation.z = Math.PI / 2 - 0.15;
+  handle.position.y = 0.12;
+  const bowl = new THREE.Mesh(new THREE.SphereGeometry(0.11, 8, 5, 0, Math.PI * 2, Math.PI / 2, Math.PI / 2), wood);
+  bowl.position.set(0.4, 0.14, 0);
+  const hint = new THREE.Mesh(new THREE.TorusGeometry(0.5, 0.02, 4, 16), glowing('#ffd27a', 1.6));
+  hint.rotation.x = Math.PI / 2;
+  hint.position.y = 0.04;
+  ladle.add(handle, bowl, hint);
+  place('ladle', 'ladle', ladle, LADLE_SPOT[0], LADLE_SPOT[1], 1.3);
+
+  // The lamps that went dark, out in the forest around the village.
+  DARK_LAMP_SPOTS.forEach(([x, z], i) => {
+    const lamp = darkLamp();
+    lamp.group.rotation.y = Math.atan2(x, z) + Math.PI / 2;
+    place(`lamp-${i}`, 'lamp', lamp.group, x, z, 2.4, lamp.kindle);
+  });
+
+  // Treasure chests: warm wood with brass bands and a small teal lock stone, lid hinged at the back.
+  const chestWood = new THREE.MeshStandardMaterial({ color: '#7a5a38', roughness: 0.85 });
+  const brass = new THREE.MeshStandardMaterial({ color: '#c9a25a', roughness: 0.45, metalness: 0.5 });
+  const lockStone = glowing('#8ff5e4', 1.2);
+  for (const [i, spot] of CHESTS.entries()) {
+    const chest = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.9, 0.45, 0.55), chestWood);
+    box.position.y = 0.225;
+    const lid = new THREE.Group();
+    lid.position.set(0, 0.45, -0.275);
+    const top = new THREE.Mesh(new THREE.CylinderGeometry(0.275, 0.275, 0.9, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), chestWood);
+    top.position.z = 0.275;
+    lid.add(top);
+    for (const x of [-0.3, 0.3]) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.47, 0.57), brass);
+      band.position.set(x, 0.225, 0);
+      const hoop = new THREE.Mesh(new THREE.CylinderGeometry(0.285, 0.285, 0.08, 12, 1, false, 0, Math.PI).rotateZ(Math.PI / 2), brass);
+      hoop.position.set(x, 0, 0.275);
+      chest.add(band);
+      lid.add(hoop);
+    }
+    const lock = new THREE.Mesh(new THREE.OctahedronGeometry(0.07, 0), lockStone);
+    lock.position.set(0, 0.42, 0.29);
+    chest.add(box, lid, lock);
+    chest.rotation.y = i * 1.9;
+    const sparks = sparkle('#ffd27a');
+    chest.add(sparks);
+    chest.position.set(spot.x, groundHeight(spot.x, spot.z), spot.z);
+    scene.add(chest);
+    targets.push({ id: spot.id, object: chest, x: spot.x, z: spot.z, range: 2.4, live: true, sparks, chest: { coins: spot.coins, item: spot.item }, unlock: () => (lid.rotation.x = -1.9) });
+  }
+
+  // The four beacons at the edges of the land: the same lamps, lit the same way.
+  BEACON_SPOTS.forEach(([x, z], i) => {
+    const lamp = darkLamp();
+    lamp.group.scale.setScalar(1.5);
+    lamp.group.rotation.y = Math.atan2(x, z) + Math.PI / 2;
+    place(`beacon-${i}`, 'beacon', lamp.group, x, z, 3, lamp.kindle);
+  });
+
+  // Pell's crates, where they rolled off the cart.
+  const crateWood = new THREE.MeshStandardMaterial({ color: '#9a7446', roughness: 0.9 });
+  const crateBand = new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 0.8 });
+  CRATE_SPOTS.forEach(([x, z], i) => {
+    const crate = new THREE.Group();
+    const box = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.5, 0.5), crateWood);
+    box.position.y = 0.27;
+    const band = new THREE.Mesh(new THREE.BoxGeometry(0.74, 0.08, 0.54), crateBand);
+    band.position.y = 0.4;
+    crate.add(box, band);
+    crate.rotation.y = i * 1.3;
+    place(`crate-${i}`, 'crate', crate, x, z, 1.5);
+  });
+
+  // Spider eggs: a clutch of pale ovals in a wisp of web, deep in the cave.
+  const shell = new THREE.MeshStandardMaterial({ color: '#e8e2d2', emissive: '#bfb8a0', emissiveIntensity: 0.25, roughness: 0.6 });
+  EGG_SPOTS.forEach(([x, z], i) => {
+    const clutch = new THREE.Group();
+    for (const [ex, ez, size] of [[0, 0, 0.16], [0.17, 0.08, 0.12], [-0.12, 0.14, 0.13]]) {
+      const egg = new THREE.Mesh(new THREE.SphereGeometry(size, 8, 6), shell);
+      egg.scale.y = 1.35;
+      egg.position.set(ex, size * 1.2, ez);
+      clutch.add(egg);
+    }
+    place(`egg-${i}`, 'egg', clutch, x, z, 1.5);
+  });
+
+  // Glowcaps: small pale mushrooms in and in front of the cave.
+  const cap = glowing('#bff5e6', 1.4);
+  const stalk = new THREE.MeshStandardMaterial({ color: '#d8d2c0', roughness: 1 });
+  GLOWCAP_SPOTS.forEach(([x, z], i) => {
+    const shroom = new THREE.Group();
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.05, 0.22, 5), stalk);
+    foot.position.y = 0.11;
+    const head = new THREE.Mesh(new THREE.SphereGeometry(0.14, 8, 5, 0, Math.PI * 2, 0, Math.PI / 2), cap);
+    head.position.y = 0.2;
+    shroom.add(foot, head);
+    place(`glowcap-${i}`, 'glowcap', shroom, x, z, 1.4);
+  });
+
+  return {
+    targets,
+    refresh() {
+      for (const person of folk) {
+        const state = log.marker(person.id);
+        person.marker.visible = state !== null;
+        if (state) person.marker.material = signs[state];
+        const target = targets.find((t) => t.npc === person.id);
+        if (target) target.marked = state;
+      }
+      for (const target of targets) {
+        // A chest sparkles and can be opened until this character has opened it; then it stands with its lid up.
+        if (target.chest) {
+          target.live = !opened(target.id);
+          if (target.sparks) target.sparks.visible = target.live;
+          if (!target.live) target.unlock?.();
+          continue;
+        }
+        if (!target.ware) continue;
+        target.live = log.wants(target.ware, target.id);
+        if (target.sparks) target.sparks.visible = target.live;
+        if (target.kindle) {
+          // A quest's lamps stand there only while the quest runs: not before it is taken, not after it is handed in.
+          target.object.visible = log.running(target.ware);
+          if (target.object.visible && log.has(target.ware, target.id)) target.kindle();
+        } else {
+          target.object.visible = target.live;
+        }
+      }
+    },
+    update(time, dt, listener, speaker) {
+      for (const target of targets) if (target.sparks?.visible && target.object.visible) twinkle(target.sparks, time);
+      for (const person of folk) {
+        const speaking = speaker === person.id;
+        const { position, rotation } = person.elf.group;
+        const yaw = speaking ? Math.atan2(listener.x-position.x, listener.z-position.z) : person.facing;
+        const delta = yaw-rotation.y;
+        rotation.y += Math.atan2(Math.sin(delta),Math.cos(delta)) * (1-Math.exp(-dt*5));
+        person.elf.update(dt, speaking);
+        person.marker.position.y = 3.35 + Math.sin(time * 2) * 0.1;
+      }
+      for (const thing of spinning) thing.rotation.y = time * 1.2;
+    },
+  };
+}

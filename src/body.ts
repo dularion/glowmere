@@ -1,0 +1,309 @@
+import * as T from 'three';
+import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js';
+import {choices,type Look} from '../shared/protocol.ts';
+import {facePixels,joinHead} from './portrait.ts';
+
+// The shoulder pivot and rest vertices must move together.
+export const shoulderX=(body:number)=>body?.274:.206;
+
+const cache=new Map<number,T.BufferGeometry>();
+function sculpt(body:number,head:T.Group){
+  const cached=cache.get(body);
+  if(cached)return cached.clone();
+  const n=110, size=body?.43:.38, height=.899, center=-.30;
+  const mc=new MarchingCubes(n,new T.MeshBasicMaterial(),false,false,74000);
+  mc.isolation=0;
+  // Smooth union of elliptical sections. The deltoid merges into the clavicle.
+  const blend=(a:number,b:number,r:number)=>Math.min(a,b)-Math.max(0,r-Math.abs(a-b))**2/(4*r);
+  const smooth=T.MathUtils.smoothstep;
+  const socket=body?shoulderX(body):.228;
+  const armLine=(y:number)=>socket+.27*Math.max(0,.069-y)-.004*(1-smooth(y,-.19,.07));
+  for(let j=0;j<n;j++){
+    const y=center+height*(2*j/n-1);
+    const bulge=(at:number,r:number)=>Math.exp(-(((y-at)/r)**2));
+    // Flare the lats above the belt. The arm has a separate deltoid,
+    // biceps and forearm profile with a smaller radius at the elbow.
+    const w=body
+      ?.126+.086*smooth(y,.055,.302)+.054*smooth(y,.302,.39)+.02*(1-smooth(y,-.065,.07))
+      :.112+.045*smooth(y,.106,.286)+.077*smooth(y,.305,.382)+.056*(1-smooth(y,-.045,.098));
+    const d=body?.099+.043*smooth(y,.1,.3)+.018*(1-smooth(y,-.055,.087))
+      :.094+.024*smooth(y,.1,.29)+.052*(1-smooth(y,-.063,.108));
+    const armX=armLine(y)+(body?.012*bulge(.22,.09):0);
+    const armR=body
+      ?.045+.051*smooth(y,.257,.337)+.025*bulge(.205,.08)+.022*bulge(-.019,.077)-.01*(1-smooth(y,-.19,-.043))
+      :.037+.014*smooth(y,.121,.254)+.009*smooth(y,.283,.36)+.006*bulge(-.015,.055)-.009*(1-smooth(y,-.19,-.046));
+    for(let i=0;i<n;i++){
+      const x=Math.abs(size*(2*i/n-1));
+      const shoulder=body?.454-.034*smooth(x,.03,.212)-.024*smooth(x,.21,.286)
+        :.439-.021*smooth(x,.037,.225)-.024*smooth(x,.18,.27);
+      const contour=body?.032*Math.exp(-(((x-.096)/.092)**2+((y-.309)/.084)**4))
+        :.069*Math.exp(-(((x-.075)/.075)**2+Math.abs((y-.296)/.069)**2.45));
+      for(let k=0;k<n;k++){
+        const z=size*(2*k/n-1);
+        const trunk=Math.hypot(x*d/w,z-contour*.77)-d-contour*.23;
+        const blade=.029*smooth(y,.275,.446)*smooth(-z,.018,.104);
+        const torso=-blend(-trunk-blade,-Math.max(y-shoulder,-.131-y),.078);
+        const neck=Math.hypot(x*.88,z,Math.max(0,.39-y,y-.518))-(body?.065:.049);
+        const arm=Math.hypot(x-armX,z*.89,Math.max(0,y-(body?.322:.349),-.186-y))-armR;
+        // Continue the wrist into the palm in the same bind pose. Both are
+        // weighted to the forearm, so no separate joint seam appears on flexion.
+        // Only the wrist is left here; the hand itself is its own surface (hand.ts) that starts inside it.
+        const palm=Math.hypot(x-armX,(z-.012)*.79,Math.max(0,y+.186,-.192-y))-(body?.021:.017);
+        const sleeve=blend(arm,palm,.017);
+        const legX=.0882/(body?1.02:.84);
+        const radius=.039+.051*smooth(y,-.557,-.165)
+          +.013*Math.exp(-((y+.55)**2)/.006)
+          +.027*Math.exp(-((y+.735)**2)/.019);
+        let leg=Math.hypot((x-legX)*(body?1.08:.95),z+.013*Math.exp(-((y+.73)**2)/.014),Math.max(0,y+.105,-1.063-y))-radius;
+        if(y<-.975 && z>-.104 && z<.24){
+          // Heel, instep, ball and toe tips share the calf's isosurface.
+          const dx=(x-legX)*(body?1.02:.84);
+          const arch=smooth(z,0,.132);
+          const sole=-1.151+.009*Math.exp(-(((z-.054)/.036)**2));
+          const h=.053-.026*arch;
+          const foot=Math.hypot(dx*h/(.039+.016*arch),y-sole-h,
+            Math.max(-z-.009,0,z-.131))-h;
+          leg=blend(leg,foot,.038);
+          if(z>.11)for(let toe=0;toe<5;toe++){
+            const r=.014-.0012*toe;
+            const tip=Math.hypot(dx+.039-.02*toe,(y+1.149-r)*.86,Math.max(0,z-.18+.006*toe))-r;
+            leg=blend(leg,tip,.004);
+          }
+        }
+        const pelvis=blend(torso,leg,body?.065:.091);
+        mc.field[i+n*(j+n*k)]=-blend(blend(pelvis,neck,.056),sleeve,.008+.053*smooth(y,.302,.39));
+      }
+    }
+  }
+  mc.update();
+  const source=mc.geometry;
+  // Stop on a grid plane so the portrait can continue the open neck ring.
+  const cut=1-16/n, src=source.attributes.position, tri=source.index!.array;
+  const indices:number[]=[], points:number[]=[], rim:number[]=[];
+  const used=new Map<number,number>();
+  for(let i=0;i<source.drawRange.count;i+=3){
+    if(Math.max(src.getY(tri[i]),src.getY(tri[i+1]),src.getY(tri[i+2]))>cut+1e-6)continue;
+    for(let k=i;k<i+3;k++){
+      const v=tri[k];
+      if(!used.has(v)){
+        if(Math.abs(src.getY(v)-cut)<1e-6)rim.push(used.size);
+        used.set(v,used.size);
+        points.push(src.getX(v),src.getY(v),src.getZ(v));
+      }
+      indices.push(used.get(v)!);
+    }
+  }
+  const count=used.size;
+  const g=new T.BufferGeometry();
+  g.setIndex(Array.from(indices));
+  const pos=new T.Float32BufferAttribute(points,3);
+  g.setAttribute('position',pos);
+  g.scale(size,height,size).translate(0,center,0);
+  const uv=[],weights=[],bones=[];
+  for(let i=0;i<count;i++){
+    const x=pos.getX(i), y=pos.getY(i);
+    const upper=body?smooth(Math.abs(x),.181,.259+.052*smooth(y,.28,.4))
+      :smooth(Math.abs(x),.164-.028*smooth(y,.305,.39),.258-.068*(1-smooth(y,.29,.403)));
+    // Keep the split inside the air gap below the armpit, including at the
+    // widest point of the hips. Blend from the armpit up to the shoulder.
+    const split=body?.192+.018*smooth(y,.145,.218):.172+.27*Math.max(0,.069-y);
+    const w=T.MathUtils.lerp(Number(Math.abs(x)>split),upper,body?smooth(y,.21,.272):smooth(y,.23,.297));
+    const forearm=1-smooth(y,.008,.123);
+    const side=x<0?0:1;
+    const thigh=(1-smooth(y,-.18,.035))*(1-w)*T.MathUtils.lerp(smooth(Math.abs(x),0,.087),1,smooth(-y,.16,.34));
+    if(!body){
+      // Preserve the underarm gap and the ankle line while shaping the silhouette.
+      const ax=Math.abs(x);
+      const hip=Math.exp(-((y+.052)**2)/.012);
+      const quad=Math.exp(-((y+.273)**2)/.018);
+      const shoulder=smooth(ax,.075,.22)*smooth(y,.27,.39);
+      const inset=(socket-shoulderX(body))*Math.max(shoulder,w);
+      const taper=.017*hip*smooth(ax,.065,.185);
+      const fullness=.009*quad*Math.tanh((ax-.105)/.055)*smooth(ax,0,.026);
+      pos.setX(i,x+Math.sign(x)*((fullness-taper)*(1-w)-inset));
+      pos.setZ(i,pos.getZ(i)*(1+(.115*quad-.042*hip)*(1-w)));
+    }
+    // Shape the sagittal profile in the bind pose. Keep the arms, shoulder
+    // sockets and knee pivots independent of the waist and pelvic tilt.
+    const curve=(at:number,r:number)=>Math.exp(-(((y-at)/r)**2));
+    const lumbar=body?.014*curve(.135,.14):.046*curve(.129,.14)+.012*curve(.248,.12);
+    const spine=lumbar-.017*curve(.364,.102)+.026*smooth(y,.41,.54);
+    const stance=-(body?.016:.029)*curve(-.084,.13)+.036*curve(-.543,.137)-.012*curve(-.77,.16);
+    const depth=1+.12*curve(-.26,.15)+.09*curve(-.73,.12)-(body?0:.173*curve(-.067,.109));
+    const rear=smooth(-pos.getZ(i),.01,.085);
+    const hipContour=rear*(.011*curve(-.11,.106)-.012*curve(-.012,.084));
+    const armCurve=.01*curve(-.18,.14)-.019*curve(.08,.109);
+    pos.setZ(i,T.MathUtils.lerp(pos.getZ(i)*depth+spine+stance-hipContour,pos.getZ(i)-.012+armCurve,w));
+    pos.setY(i,y+.034*smooth(y,.075,.366)+.015*w*(1-smooth(y,-.19,.07)));
+    const shin=1-smooth(y,-.636,-.47);
+    const foot=1-smooth(y,-1.071,-.994);
+    // Give the forearms their own strip outside the hip fabric in the atlas.
+    // Stretch the back panel across the seat while keeping the side seam narrow.
+    const seat=smooth(-pos.getZ(i),.012,.094)*(1-smooth(y,.008,.034))*(1-w);
+    const textureX=body?x*.935:x*(1-.17*seat)+Math.sign(x)*.06*w*(1-smooth(y,.08,.19));
+    uv.push(.5+textureX/.76,(y+1.2)/2.7);
+    if(w>.999 && forearm>0){
+      weights.push(1-forearm,forearm,0,0);
+      bones.push(1+side,7+side,0,0);
+      continue;
+    }
+    weights.push(1-w-thigh,w+foot,thigh*(1-shin),thigh*shin-foot);
+    bones.push(0,(foot?9:1)+side,3+side,5+side);
+  }
+  // Relax the isosurface along its triangle edges to soften grid ridges.
+  const sums=new Float32Array(count*3), uvSum=new Float32Array(count*2), degree=new Uint16Array(count);
+  for(let pass=0;pass<3;pass++){
+    sums.fill(0);uvSum.fill(0);degree.fill(0);
+    for(let i=0;i<indices.length;i++){
+      const a=indices[i],b=indices[i%3===2?i-2:i+1];
+      degree[a]++;
+      uvSum[2*a]+=uv[2*b];uvSum[2*a+1]+=uv[2*b+1];
+      for(let j=0;j<3;j++)sums[3*a+j]+=pos.array[3*b+j];
+    }
+    for(let i=0;i<count*2;i++)uv[i]=T.MathUtils.lerp(uv[i],uvSum[i]/(degree[Math.floor(i/2)]||1),.47);
+    for(let i=0;i<count*3;i++)pos.array[i]=T.MathUtils.lerp(pos.array[i],sums[i]/(degree[Math.floor(i/3)]||1),.47);
+  }
+  g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
+  g.setAttribute('skinIndex',new T.Uint16BufferAttribute(bones,4));
+  g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
+  joinHead(g,rim,!!body,head);
+  // Only the rib cage expands during inhalation. Its endpoints stay fixed.
+  const p=g.attributes.position, breath=new T.BufferAttribute(new Float32Array(p.count*3),3);
+  for(let i=0;i<p.count;i++){
+    const x=p.getX(i), y=p.getY(i),z=p.getZ(i);
+    const amount=smooth(y,.115,.28)*(1-smooth(y,.31,.434))*(1-smooth(Math.abs(x),.135,.19));
+    breath.setXYZ(i,x*.016*amount,0,(z+.04)*.033*amount);
+  }
+  g.morphTargetsRelative=true;
+  g.morphAttributes.position=[breath];
+  mc.geometry.dispose();
+  cache.set(body,g);
+  return g.clone();
+}
+
+/** Worn gear that changes the painted clothes: the colour of the cloth, the boots and the forearm wraps. */
+export interface Garb{tunic?:string;boots?:string;wraps?:string}
+export function bodyMap(l:Look,garb:Garb={}){
+  const n=512,h=1024,pixels=new Uint8Array(n*(h+n)*4);
+  const skin=new T.Color(choices.skin[l.skin]), fabric=new T.Color(garb.tunic??choices.tunic[l.tunic]);
+  const gold=new T.Color('#ceaa71'),c=new T.Color();
+  for(let j=0;j<h;j++)for(let i=0;i<n;i++){
+    const x=Math.abs(i/n-.5)*.76,y=j/h*1.8-1.2;
+    const smooth=T.MathUtils.smoothstep;
+    const bottom=.223+.012*Math.cos(x*38);
+    // The cups are lower than they are wide; the straps make up the rest of the way to the shoulder.
+    const top=.251+.088*smooth(x,0,.112)-.068*smooth(x,.118,.158);
+    const strapCenter=.116-.024*smooth(y,.316,.441);
+    const strapWidth=.018-.007*smooth(y,.308,.39);
+    const strapEdge=strapWidth-Math.abs(x-strapCenter);
+    const strap=strapEdge>0 && y>.311 && y<.455;
+    const band=y>bottom && y<top && x<.164;
+    const clasp=Math.hypot(x,(y-.248)*.83);
+    const waistline=.025-.017*Math.cos(x*20);
+    const bandDepth=T.MathUtils.lerp(.155,.028,T.MathUtils.smoothstep(x,.013,.128));
+    const brief=x<.213 && y<waistline && y>waistline-bandDepth;
+    const border=Math.min(y-bottom,strap?1:top-y);
+    const trim=brief?waistline-y<.004:
+      (band&&border<.005)||(strap&&!band&&strapEdge<.003);
+    c.copy(skin);
+    const armhole=.203-.062*smooth(y,.24,.415)-x;
+    if(!l.outfit && x>.19 && y>-.177 && y<.016){
+      const edge=Math.min(.016-y,y+.177);
+      c.set(edge<.012||Math.abs(edge-.021)<.002?'#dfb159':garb.wraps??'#382635');
+    }else if(!l.outfit && y<-.013 && x<.214){
+      if(y>-.135)c.copy(fabric).multiplyScalar(.56);
+      // Men wear slate trousers with a faint weave and brown boots; under a robe there are dark leggings.
+      else if(l.body)c.set(y<-.774?garb.boots??'#3b2a1e':'#39474a').multiplyScalar(y<-.774?1:.9+.1*Math.cos(x*210));
+      else c.set(y<-.774?garb.boots??'#382635':'#282033');
+      if(Math.abs(y+.793)<.009||y<-1.135)c.copy(gold);
+    }else if(l.outfit===0 && y>-.19 && y<(l.body?.46:.448) && (l.body?armhole>0:x<.179||y>.196)){
+      const neckline=l.body?.225+.268*smooth(x,0,.102):.346+.112*smooth(x,0,.115);
+      const piping=Math.abs(y-neckline);
+      const belt=Math.abs(y-.033);
+      const stitch=Math.abs(x-.036-y*.18);
+      const hem=Math.abs(y-.216);
+      if(y<neckline){
+        c.copy(fabric).multiplyScalar(.78+.14*Math.cos(64*x-6*y)+.06*Math.sin(115*y));
+        if(belt<.027||piping<.025||hem<.009||(l.body&&armhole<.024))c.multiplyScalar(.34);
+        if(Math.abs(belt-.021)<.003||piping<.006||Math.abs(piping-.02)<.0025||(l.body&&armhole<.005)||
+          (stitch<.002&&x<.14&&y>.058)||hem<.003)c.copy(gold);
+        if(Math.abs(y-.033)+x*.85<.021)c.set('#7adacb');
+        // A man's vest is laced down the front: a darker opening with a cord crossing it.
+        if(l.body && y>.07 && y<neckline-.03 && x<.03){
+          if(x<.011)c.multiplyScalar(.5);
+          const zig=Math.abs(((y*26)%1+1)%1-.5)*2;
+          if(Math.abs(x-.024*zig)<.0032)c.set('#e8dcc0');
+        }
+      }
+    }else if(l.body&&l.outfit && x<.19 && y<.013+.09*x && y>-.209+.13*x){
+      c.copy(fabric).multiplyScalar(.75+.16*Math.cos(95*x+11*y));
+      const edge=Math.min(.013+.09*x-y,y+.209-.13*x);
+      if(edge<.022)c.multiplyScalar(.44);
+      if(edge<.004||Math.abs(edge-.019)<.002)c.copy(gold);
+    }else if(!l.body&&(band||strap||brief||clasp<.014)){
+      c.copy(trim||clasp<.014?gold:fabric);
+      c.multiplyScalar(.86+.11*Math.cos(y*73+x*17)+.025*Math.cos(i*2));
+      if(band&&border>.005&&border<.012)c.multiplyScalar(.55);
+      if(band&&Math.abs(border-.014)<.0016)c.lerp(gold,.6);
+      // Twin scrolls are woven into the cloth, so they follow the body.
+      if(band||strap){
+        const dx=x-.084,dy=y-.266;
+        const arc=Math.hypot(dx,dy)+.005*Math.atan2(dy,dx);
+        const knot=Math.hypot((x-.114)*1.48,y-.347);
+        const thread=Math.min(Math.abs(arc-.031),Math.abs(knot-.016),Math.abs(knot-.022));
+        if(thread<.006)c.multiplyScalar(.5);
+        if(thread<.003||Math.abs(x-.134+.014*Math.sin(y*91))<.0026)c.copy(gold).multiplyScalar(.77+.21*Math.cos(x*135+y*80));
+      }
+      if(brief){
+        const loop=Math.abs(Math.hypot((x-.091)*.75,y-waistline+.02)-.014);
+        if(waistline-y<.025)c.multiplyScalar(.68);
+        if(loop<.003||Math.abs(waistline-y-.023)<.0025)c.copy(gold);
+      }
+      if(clasp<.008)c.set('#7adacb');
+    }else{
+      const soft=(a:number,b:number)=>Math.exp(-a*a-b*b);
+      const midriff=soft(x/.128,(y-.106)/.091);
+      const abs=midriff*(.106*Math.cos((y-.086)*91)*soft((x-.04)/.042,0)
+        -.105*soft(x/.008,0)-.083*soft((x-.075-.12*y)/.014,0));
+      const collar=-.32*soft((x-.079)/.07,(y-.391-.22*x)/.009)+.115*soft((x-.079)/.066,(y-.407-.22*x)/.013);
+      const thigh=.075*soft((x-.099)/.036,(y+.29)/.152)-.046*soft((x-.15)/.02,(y+.31)/.13);
+      c.multiplyScalar(1+abs+collar+thigh-.13*soft((x-.107)/.05,(y+.596)/.026)-.34*soft(x/.006,(y-.06)/.008));
+      if(l.body){
+        const pec=soft((x-.1)/.095,(y-.317)/.081);
+        const core=soft((x-.048)/.048,(y-.169)/.105);
+        c.multiplyScalar(1+.22*pec-.31*soft((x-.093)/.086,(y-.243-.35*x*x)/.015)
+          -.22*soft(x/.012,(y-.253)/.145)+.16*core*Math.cos(102*y-.6)
+          -.16*soft((x-.064-.21*y)/.014,(y-.17)/.095));
+      }
+    }
+    const grain=.019*Math.sin(i*12.23+j*31.4)*Math.cos(i*23.4-j*9.6);
+    c.multiplyScalar(1+grain);
+    const rgb=c.getHex(),k=4*(j*n+i);
+    // Keep the entire rig and its weights. Hide only the covered leg texels
+    // under the moving skirt, leaving the forearm strip and boots intact.
+    const covered=!l.outfit&&!l.body&&x<.214&&y<-.123&&y>-.708;
+    pixels[k]=rgb>>16;pixels[k+1]=rgb>>8;pixels[k+2]=rgb;pixels[k+3]=covered?0:255;
+  }
+  pixels.set(facePixels(l),n*h*4);
+  const map=new T.DataTexture(pixels,n,h+n);
+  map.colorSpace=T.SRGBColorSpace;
+  map.magFilter=map.minFilter=T.LinearFilter;
+  map.needsUpdate=true;
+  return map;
+}
+
+export function rigBody(chest:T.Group,joints:T.Group[],look:Look){
+  const geometry=sculpt(look.body,joints[10]);
+  const mesh=new T.SkinnedMesh(geometry,new T.MeshStandardMaterial({map:bodyMap(look),alphaTest:look.outfit?0:.5}));
+  const bones=[chest,...joints].map(parent=>{
+    const bone=new T.Bone();
+    parent.add(bone);
+    return bone;
+  });
+  chest.add(mesh);
+  chest.parent!.updateWorldMatrix(true,true);
+  mesh.bind(new T.Skeleton(bones));
+  mesh.castShadow=true;
+  mesh.frustumCulled=false;
+  return mesh;
+}

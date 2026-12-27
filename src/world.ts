@@ -1,0 +1,629 @@
+import * as THREE from 'three';
+import { WORLD_RADIUS } from '../shared/protocol.ts';
+import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
+import { plant, type Spot } from './flora.ts';
+import { cave, forest, type TreeSpot } from './trees.ts';
+import { grainTexture, grassTexture, scaleTexture, softDot, stoneTexture } from './textures.ts';
+
+/** Seeded, so every device builds the same glade. */
+function seeded(seed: number): () => number {
+  let a = seed;
+  return () => {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+const smooth = (lo: number, hi: number, v: number): number => {
+  const t = Math.min(Math.max((v - lo) / (hi - lo), 0), 1);
+  return t * t * (3 - 2 * t);
+};
+
+/** The colour everything far away fades into. */
+const HAZE = '#17525c';
+
+// The pond lies a good walk west of the village, at the end of its own way.
+export const POND = { x: -58, z: 30, r: 9 };
+export const KEEPER_SPOT = { x: 2.8, z: 3.4 };
+
+/** Where quests send the player, far out from the village. Nothing big may grow on these spots. */
+export const SHARD_SPOTS: [number, number][] = [[-40, -48], [30, -78], [82, -8], [-78, -12], [68, 62], [-36, 84], [12, 100]];
+export const DARK_LAMP_SPOTS: [number, number][] = [[-44, -20], [6, -52], [50, -24], [56, 26], [24, 54], [-22, 56]];
+export const LADLE_SPOT: [number, number] = [-29.2, 21.8];
+export const BEACON_SPOTS: [number, number][] = [[3, 63], [-112, 14], [-8, -116], [114, 22]];
+export const CRATE_SPOTS: [number, number][] = [[7, 72], [-15, 88], [21, 97], [-5, 113], [35, 82]];
+/**
+ * The Gloom Cave: a cavern big enough for a spiders' nest, north of the gloomcaps' dell, which its mouth faces.
+ * `inCave` turns "so far towards the mouth, so far to the side" into a spot on the map.
+ */
+export const CAVE = { x: 60, z: -95, r: 12, face: Math.atan2(84 - 60, -72 + 95) };
+const inCave = (toMouth: number, aside: number): [number, number] => [
+  Math.round((CAVE.x + Math.sin(CAVE.face) * toMouth + Math.cos(CAVE.face) * aside) * 10) / 10,
+  Math.round((CAVE.z + Math.cos(CAVE.face) * toMouth - Math.sin(CAVE.face) * aside) * 10) / 10,
+];
+/** The cave's floor is level, at this height. */
+const CAVE_LEVEL = smooth(70, 140, Math.hypot(CAVE.x, CAVE.z)) * 9;
+
+/** Treasure chests in out-of-the-way places: what each holds. Every character can open each one once. */
+export const CHESTS: { id: string; x: number; z: number; coins: number; item: string }[] = [
+  { id: 'chest-cave', x: inCave(-9.5, 2.5)[0], z: inCave(-9.5, 2.5)[1], coins: 30, item: 'dew-tonic' },
+  { id: 'chest-north', x: -3, z: -64, coins: 12, item: 'forest-bread' },
+  { id: 'chest-west', x: -106, z: -42, coins: 20, item: 'dew-tonic' },
+  { id: 'chest-south', x: 42, z: 112, coins: 18, item: 'forest-bread' },
+  { id: 'chest-east', x: 113, z: -18, coins: 25, item: 'willowpan-soup' },
+];
+export const GLOWCAP_SPOTS: [number, number][] = [inCave(15, 0), inCave(13, 3), inCave(12, -3), inCave(8, 1), inCave(7, 5), inCave(6, -5), inCave(17, 2)];
+/** The spiders' eggs lie deeper in. */
+export const EGG_SPOTS: [number, number][] = [inCave(-2, 6), inCave(-4, -6), inCave(-7, 3), inCave(1, 8), inCave(0, -8), inCave(-8, -3), inCave(2, 0)];
+/** Where the creatures live, and the cave behind the gloomcaps' dell; it opens towards them. */
+export const CAMP_SPOTS = { hollow: { x: -86, z: 64 }, rise: { x: 66, z: 70 }, dell: { x: 84, z: -72 }, cavern: { x: CAVE.x, z: CAVE.z }, web: { x: inCave(-6, 0)[0], z: inCave(-6, 0)[1] } };
+const CLEAR: [number, number][] = [...CHESTS.map((c): [number, number] => [c.x, c.z]), ...SHARD_SPOTS, ...DARK_LAMP_SPOTS, ...BEACON_SPOTS, ...CRATE_SPOTS, LADLE_SPOT, ...Object.values(CAMP_SPOTS).map((c): [number, number] => [c.x, c.z]), [CAVE.x, CAVE.z]];
+
+/** The bud halls of the village; each door looks at the stone ring. */
+export const HALLS: HallPlan[] = [
+  { x: -25, z: -23, r: 2.5, h: 4.2 },
+  { x: 23, z: -28, r: 2.9, h: 6.6 },
+  { x: 37, z: 6, r: 2.2, h: 3.8 },
+];
+/** The few very old trees that stand around the clearing. */
+export const ELDERS = [
+  { x: -44, z: -38 },
+  { x: -8, z: -58 },
+  { x: 49, z: -38 },
+  { x: 58, z: 11 },
+  { x: -54, z: -3 },
+];
+/** Cobbled ways, as straight pieces from one point to the next. */
+export const WAYS: [number, number, number, number][] = [
+  [0, 7, 0, 60],
+  [-4.5, -5, -21.5, -19.8],
+  [4.5, -5.5, 19.6, -23.9],
+  [6.5, 1.5, 32.7, 5.3],
+  [-5, 5, -11.5, 9],
+  [-11.5, 9, -46, 26],
+];
+
+/** Big things that can get between the camera and the player. Whatever does, turns see-through for as long as it is in the way. */
+const OCCLUDERS: { x: number; z: number; r: number; materials: THREE.Material[] }[] = [];
+/** Registers a thing as an occluder; its materials become its own, so it fades alone. */
+function occluder(thing: THREE.Object3D, x: number, z: number, r: number): void {
+  const own = new Map<THREE.Material, THREE.Material>();
+  thing.traverse((part) => {
+    if (!(part instanceof THREE.Mesh) || Array.isArray(part.material)) return;
+    const copy = own.get(part.material) ?? part.material.clone();
+    own.set(part.material, copy);
+    part.material = copy;
+  });
+  OCCLUDERS.push({ x, z, r, materials: [...own.values()] });
+}
+
+/** What a walker cannot pass through: circles on the ground. */
+export const OBSTACLES: { x: number; z: number; r: number }[] = [
+  ...HALLS.map((h) => ({ x: h.x, z: h.z, r: h.r * 1.3 + 0.4 })),
+  ...ELDERS.map((e) => ({ x: e.x, z: e.z, r: 3.6 })),
+  { x: KEEPER_SPOT.x, z: KEEPER_SPOT.z, r: 0.7 },
+];
+
+/**
+ * The land: flat at the stone ring, gentle around the village, then real hills with smaller bumps on them.
+ * It levels out around the pond, which lies in a dip.
+ */
+export function groundHeight(x: number, z: number): number {
+  const d = Math.hypot(x, z);
+  const fromPond = Math.hypot(x - POND.x, z - POND.z);
+  const gentle = Math.sin(x * 0.09) * Math.cos(z * 0.075) * 1.3 + Math.sin((x + z) * 0.034) * 1.6;
+  const wild = Math.sin(x * 0.047 + 2) * Math.cos(z * 0.041 - 1) * 3.6 + Math.sin(x * 0.17 + z * 0.11) * Math.cos(z * 0.19 - x * 0.07) * 0.6;
+  const rise = smooth(70, 140, d) * 9;
+  const dip = (1 - smooth(POND.r * 0.6, POND.r * 1.6, fromPond)) * 1.1;
+  const land = (gentle * smooth(9, 30, d) + wild * smooth(26, 70, d)) * smooth(POND.r, POND.r + 16, fromPond) + rise - dip;
+  // The cave stands on a level floor that eases into the hills around it.
+  return land + (CAVE_LEVEL - land) * (1 - smooth(CAVE.r + 3, CAVE.r + 18, Math.hypot(x - CAVE.x, z - CAVE.z)));
+}
+
+function sky(): THREE.Mesh {
+  const material = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    depthWrite: false,
+    fog: false,
+    uniforms: {
+      zenith: { value: new THREE.Color('#04121c') },
+      horizon: { value: new THREE.Color(HAZE) },
+      sun: { value: new THREE.Vector3(-0.6, 0.07, -0.8).normalize() },
+    },
+    vertexShader: 'varying vec3 dir; void main(){ dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
+    fragmentShader: `
+      uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sun; varying vec3 dir;
+      void main(){
+        float h = clamp(dir.y, 0.0, 1.0);
+        vec3 c = mix(horizon, zenith, pow(h, 0.6));
+        float s = max(dot(normalize(dir), sun), 0.0);
+        c += vec3(1.0, 0.55, 0.3) * (pow(s, 8.0) * 0.22 + pow(s, 60.0) * 0.3 + pow(s, 900.0) * 2.0);
+        gl_FragColor = vec4(c, 1.0);
+      }`,
+  });
+  return new THREE.Mesh(new THREE.SphereGeometry(400, 24, 16), material);
+}
+
+function stars(rand: () => number): THREE.Points {
+  const count = 500;
+  const spots = new Float32Array(count * 3);
+  for (let i = 0; i < count; i++) {
+    const a = rand() * 6.28;
+    const up = 0.2 + rand() * 0.8;
+    const flat = Math.sqrt(1 - up * up);
+    spots.set([Math.sin(a) * flat * 380, up * 380, Math.cos(a) * flat * 380], i * 3);
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.BufferAttribute(spots, 3));
+  return new THREE.Points(
+    geometry,
+    new THREE.PointsMaterial({ map: softDot(), color: '#e2fbff', size: 3.2, transparent: true, opacity: 0.85, depthWrite: false, fog: false }),
+  );
+}
+
+function ground(): THREE.Mesh {
+  const size = (WORLD_RADIUS + 40) * 2;
+  const geometry = new THREE.PlaneGeometry(size, size, 230, 230);
+  geometry.rotateX(-Math.PI / 2);
+  const position = geometry.attributes.position as THREE.BufferAttribute;
+  const colors = new Float32Array(position.count * 3);
+  const meadow = new THREE.Color('#4f8a55');
+  const moss = new THREE.Color('#2c6c5a');
+  const earth = new THREE.Color('#b99a6c');
+  const shore = new THREE.Color('#8fc0aa');
+  const tint = new THREE.Color();
+  for (let i = 0; i < position.count; i++) {
+    const x = position.getX(i);
+    const z = position.getZ(i);
+    position.setY(i, groundHeight(x, z));
+    const patch = 0.5 + 0.5 * Math.sin(x * 0.21 + Math.sin(z * 0.17) * 2);
+    tint.copy(meadow).lerp(moss, patch * 0.7);
+    tint.lerp(earth, 1 - smooth(5.5, 9, Math.hypot(x, z)));
+    tint.lerp(shore, 1 - smooth(POND.r, POND.r + 3, Math.hypot(x - POND.x, z - POND.z)));
+    colors.set([tint.r, tint.g, tint.b], i * 3);
+  }
+  geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
+  geometry.computeVertexNormals();
+  const map = grassTexture();
+  map.repeat.set(size / 5, size / 5);
+  const mesh = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map, vertexColors: true, roughness: 1 }));
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+/** Whether a tree may stand here. */
+function free(x: number, z: number): boolean {
+  return (
+    Math.hypot(x, z) > 46 &&
+    Math.hypot(x - POND.x, z - POND.z) > POND.r + 2.5 &&
+    Math.hypot(x - CAVE.x, z - CAVE.z) > CAVE.r + 9 &&
+    ELDERS.every((e) => Math.hypot(x - e.x, z - e.z) > 7) &&
+    CLEAR.every(([cx, cz]) => Math.hypot(x - cx, z - cz) > 9) &&
+    offWays(x, z, 3)
+  );
+}
+
+/** Whether a spot keeps this distance from every cobbled way. */
+function offWays(x: number, z: number, gap: number): boolean {
+  return WAYS.every(([ax, az, bx, bz]) => {
+    const length = Math.hypot(bx - ax, bz - az);
+    const t = Math.min(Math.max(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (length * length), 0), 1);
+    return Math.hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)) > gap;
+  });
+}
+
+/** Whether something small may grow here: off the ways, the ring, the halls and the water. */
+function open(x: number, z: number): boolean {
+  if (Math.hypot(x - CAVE.x, z - CAVE.z) < CAVE.r + 5) return false;
+  if (Math.hypot(x, z) < 8 || Math.hypot(x - POND.x, z - POND.z) < POND.r + 0.5) return false;
+  if (OBSTACLES.some((o) => Math.hypot(x - o.x, z - o.z) < o.r + 0.8)) return false;
+  return offWays(x, z, 1.8);
+}
+
+/** Scatters the forest and the undergrowth; the models arrive a moment after the first frame. */
+function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardMaterial): void {
+  const groups = new Map<string, Spot[]>();
+  const put = (name: string, spot: Spot): void => {
+    const spots = groups.get(name) ?? [];
+    spots.push(spot);
+    groups.set(name, spots);
+  };
+  const scatter = (names: string[], count: number, near: number, far: number, low: number, high: number, ok: (x: number, z: number) => boolean): void => {
+    let placed = 0;
+    let tries = 0;
+    while (placed < count && tries++ < count * 30) {
+      const a = rand() * 6.28;
+      const d = near + rand() * (far - near);
+      const x = Math.sin(a) * d;
+      const z = Math.cos(a) * d;
+      if (!ok(x, z)) continue;
+      put(names[Math.floor(rand() * names.length)], { x, y: groundHeight(x, z) - 0.05, z, turn: rand() * 6.28, height: low + rand() * (high - low) });
+      placed++;
+    }
+  };
+
+  // The forest is not a wall of trees. Slender saplings stand in loose groves with open meadow between
+  // them; the giants stand far apart, each one a landmark. A walker cannot pass through a giant.
+  const grove = (x: number, z: number): number => Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.05 - 0.7) + 0.6 * Math.sin((x - z) * 0.031);
+  const saplings: TreeSpot[] = [];
+  const giants: TreeSpot[] = ELDERS.map((e) => ({ x: e.x, y: groundHeight(e.x, e.z) - 0.6, z: e.z, turn: rand() * 6.28, size: 2.3 }));
+  for (let tries = 0; giants.length < ELDERS.length + 44 && tries < 6000; tries++) {
+    const a = rand() * 6.28;
+    const d = 40 + rand() * (WORLD_RADIUS - 2);
+    const x = Math.sin(a) * d;
+    const z = Math.cos(a) * d;
+    if (!free(x, z) || giants.some((g) => Math.hypot(g.x - x, g.z - z) < 24)) continue;
+    const size = 1.5 + rand() * 1.6;
+    giants.push({ x, y: groundHeight(x, z) - 0.6, z, turn: rand() * 6.28, size });
+    OBSTACLES.push({ x, z, r: size * 1.7 });
+  }
+  for (let tries = 0; saplings.length < 340 && tries < 30000; tries++) {
+    const a = rand() * 6.28;
+    const d = 12 + rand() * (WORLD_RADIUS + 26);
+    const x = Math.sin(a) * d;
+    const z = Math.cos(a) * d;
+    // A few stand between the halls; beyond the clearing they keep to the groves.
+    const here = d < 46 ? open(x, z) && rand() < 0.012 : free(x, z) && grove(x, z) > 0.2;
+    if (!here || giants.some((g) => Math.hypot(g.x - x, g.z - z) < g.size * 2.4)) continue;
+    saplings.push({ x, y: groundHeight(x, z) - 0.1, z, turn: rand() * 6.28, size: 5 + rand() * 5 });
+  }
+  const wood = forest(saplings, giants, bark);
+  scene.add(wood.group);
+  giants.forEach((giant, i) => OCCLUDERS.push({ x: giant.x, z: giant.z, r: giant.size * 2.2, materials: [wood.trunks[i]] }));
+  scatter(['plant_bushDetailed', 'plant_bushLarge', 'plant_bush', 'plant_bushSmall'], 260, 14, WORLD_RADIUS, 0.7, 1.3, open);
+  // Thick grass around the village, thinner out in the forest.
+  scatter(['grass', 'grass_large', 'grass_leafs', 'grass_leafs'], 1900, 7.5, 60, 0.28, 0.5, open);
+  scatter(['grass', 'grass_large', 'grass_leafs', 'grass_leafs'], 2600, 60, WORLD_RADIUS, 0.28, 0.5, open);
+  scatter(['flower_purpleA', 'flower_purpleB', 'flower_yellowA', 'flower_yellowB', 'flower_redA', 'flower_yellowC'], 600, 8, 100, 0.2, 0.34, open);
+  scatter(['mushroom_tanGroup', 'mushroom_tan', 'mushroom_redGroup', 'mushroom_tanTall'], 220, 20, 120, 0.5, 0.9, open);
+  scatter(['stump_old', 'stump_oldTall', 'log'], 50, 12, 115, 0.7, 1.1, open);
+  for (let i = 0; i < 12; i++) {
+    const a = rand() * 6.28;
+    const d = rand() * (POND.r - 1.5);
+    put('lily_large', { x: POND.x + Math.sin(a) * d, y: groundHeight(POND.x, POND.z) + 0.76, z: POND.z + Math.cos(a) * d, turn: rand() * 6.28, height: 0.3 });
+  }
+
+  for (const [name, spots] of groups) {
+    const small = name.startsWith('grass') || name.startsWith('flower') || name.startsWith('lily');
+    void plant(scene, name, spots, !small);
+  }
+}
+
+/** The ring of leaning stones in the middle of the glade, each with a rune band that glows. */
+function stoneRing(rand: () => number, stone: THREE.Material): { group: THREE.Group; runes: THREE.MeshStandardMaterial } {
+  const group = new THREE.Group();
+  const runes = new THREE.MeshStandardMaterial({ color: '#0d2b2a', emissive: '#58f3dc', emissiveIntensity: 2.2 });
+  for (let i = 0; i < 7; i++) {
+    const angle = (i / 7) * Math.PI * 2 + 0.3;
+    const height = 3 + rand() * 1.6;
+    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, height, 5), stone);
+    pillar.position.set(Math.sin(angle) * 6.4, height / 2 - 0.1, Math.cos(angle) * 6.4);
+    pillar.rotation.set((rand() - 0.5) * 0.25, rand() * 6, (rand() - 0.5) * 0.25);
+    pillar.castShadow = true;
+    const band = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.035, 6, 5), runes);
+    band.rotation.x = Math.PI / 2;
+    band.position.y = height * 0.18;
+    pillar.add(band);
+    group.add(pillar);
+  }
+  const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 0.25, 9), stone);
+  dais.position.y = 0.1;
+  dais.receiveShadow = true;
+  const seal = new THREE.Mesh(new THREE.TorusGeometry(1.5, 0.05, 6, 9), runes);
+  seal.rotation.x = Math.PI / 2;
+  seal.position.y = 0.25;
+  group.add(dais, seal);
+  return { group, runes };
+}
+
+function pond(): THREE.Mesh {
+  const water = new THREE.Mesh(
+    new THREE.CircleGeometry(POND.r, 28),
+    new THREE.MeshStandardMaterial({ color: '#1f6f78', emissive: '#1fa6a0', emissiveIntensity: 0.3, roughness: 0.75, transparent: true, opacity: 0.88 }),
+  );
+  water.rotation.x = -Math.PI / 2;
+  water.position.set(POND.x, groundHeight(POND.x, POND.z) + 0.75, POND.z);
+  return water;
+}
+
+function cobbles(rand: () => number, texture: THREE.Texture): THREE.InstancedMesh {
+  const spots: [number, number][] = [];
+  for (const [ax, az, bx, bz] of WAYS) {
+    const length = Math.hypot(bx - ax, bz - az);
+    const nx = -(bz - az) / length;
+    const nz = (bx - ax) / length;
+    for (let d = 0; d <= length; d += 0.62) {
+      for (const lane of [-1, 0, 1]) {
+        const off = lane * 0.72 + (rand() - 0.5) * 0.3;
+        const along = d + (rand() - 0.5) * 0.3;
+        spots.push([ax + ((bx - ax) * along) / length + nx * off, az + ((bz - az) * along) / length + nz * off]);
+      }
+    }
+  }
+  const mesh = new THREE.InstancedMesh(
+    new THREE.CylinderGeometry(0.36, 0.4, 0.12, 6),
+    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95 }),
+    spots.length,
+  );
+  const shades = ['#b3ada2', '#99948c', '#c4bcae', '#8b9094'].map((c) => new THREE.Color(c));
+  const dummy = new THREE.Object3D();
+  spots.forEach(([x, z], i) => {
+    dummy.position.set(x, groundHeight(x, z) + 0.02, z);
+    dummy.rotation.set(0, rand() * 6, 0);
+    dummy.scale.set(0.8 + rand() * 0.5, 1, 0.8 + rand() * 0.5);
+    dummy.updateMatrix();
+    mesh.setMatrixAt(i, dummy.matrix);
+    mesh.setColorAt(i, shades[Math.floor(rand() * shades.length)]);
+  });
+  mesh.receiveShadow = true;
+  return mesh;
+}
+
+interface LampLooks {
+  wood: THREE.Material;
+  gold: THREE.Material;
+  flames: THREE.MeshStandardMaterial[];
+}
+
+/** The lantern itself: a glowing drop inside two thin rings, hanging from y = 0 downwards. */
+function lantern(looks: LampLooks, flame: number): THREE.Group {
+  const group = new THREE.Group();
+  const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 1), looks.flames[flame % looks.flames.length]);
+  drop.scale.set(1, 1.6, 1);
+  drop.position.y = -0.36;
+  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.16, 6), looks.gold);
+  cap.position.y = -0.06;
+  group.add(drop, cap);
+  for (const turn of [0, Math.PI / 2]) {
+    const cage = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.014, 4, 12), looks.gold);
+    cage.scale.y = 1.45;
+    cage.rotation.y = turn;
+    cage.position.y = -0.36;
+    group.add(cage);
+  }
+  return group;
+}
+
+/** A post that curls over like a young fern, with a lantern hanging from its tip. */
+function fernLamp(looks: LampLooks, flame: number): THREE.Group {
+  const group = new THREE.Group();
+  const curve = new THREE.CatmullRomCurve3([
+    new THREE.Vector3(0, 0, 0),
+    new THREE.Vector3(0.05, 1.5, 0),
+    new THREE.Vector3(0.0, 2.7, 0),
+    new THREE.Vector3(-0.3, 3.25, 0),
+    new THREE.Vector3(-0.75, 3.2, 0),
+    new THREE.Vector3(-0.85, 2.9, 0),
+  ]);
+  const post = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.055, 5), looks.wood);
+  post.castShadow = true;
+  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 0.3, 6), looks.wood);
+  foot.position.y = 0.15;
+  const hung = lantern(looks, flame);
+  hung.position.set(-0.85, 2.9, 0);
+  group.add(post, foot, hung);
+  return group;
+}
+
+/** A fern lamp that is out. kindle() lights it for good. */
+export function darkLamp(): { group: THREE.Group; kindle(): void } {
+  const flame = new THREE.MeshStandardMaterial({ color: '#2b3840', emissive: '#8ff5e4', emissiveIntensity: 0 });
+  const group = fernLamp(
+    {
+      wood: new THREE.MeshStandardMaterial({ color: '#5a4030', roughness: 1 }),
+      gold: new THREE.MeshStandardMaterial({ color: '#c9a25a', roughness: 0.5, metalness: 0.5 }),
+      flames: [flame],
+    },
+    0,
+  );
+  const pool = new THREE.PointLight('#8ff5e4', 0, 16, 2);
+  pool.position.set(-0.85, 2.4, 0);
+  group.add(pool);
+  return {
+    group,
+    kindle() {
+      flame.emissiveIntensity = 1.5;
+      pool.intensity = 11;
+    },
+  };
+}
+
+const UP = new THREE.Vector3(0, 1, 0);
+
+/** Every fixed light of the village. Returns the flames so they can breathe. */
+function lights(rand: () => number, stone: THREE.Material): { group: THREE.Group; flames: THREE.MeshStandardMaterial[] } {
+  const group = new THREE.Group();
+  const looks: LampLooks = {
+    wood: new THREE.MeshStandardMaterial({ color: '#5a4030', roughness: 1 }),
+    gold: new THREE.MeshStandardMaterial({ color: '#c9a25a', roughness: 0.5, metalness: 0.5 }),
+    flames: ['#ffc061', '#8ff5e4', '#ffd9a0'].map((c) => new THREE.MeshStandardMaterial({ color: '#201408', emissive: c, emissiveIntensity: 1.5 })),
+  };
+
+  // Fern lamps along the ways, left and right in turn and a good way apart: pools of light with dusk between them.
+  let index = 0;
+  for (const [ax, az, bx, bz] of WAYS) {
+    const length = Math.hypot(bx - ax, bz - az);
+    const nx = -(bz - az) / length;
+    const nz = (bx - ax) / length;
+    let side = 1;
+    for (let d = 3; d < length; d += 16) {
+      const x = ax + ((bx - ax) * d) / length + nx * 2 * side;
+      const z = az + ((bz - az) * d) / length + nz * 2 * side;
+      const lamp = fernLamp(looks, index);
+      lamp.position.set(x, groundHeight(x, z), z);
+      // The curl of the post points at the way (the post's own curl runs towards -x).
+      lamp.rotation.y = Math.atan2(nz * side, -nx * side) + Math.PI;
+      group.add(lamp);
+      const pool = new THREE.PointLight(index % 3 === 1 ? '#8ff5e4' : '#ffc061', 11, 16, 2);
+      pool.position.set(x - nx * side * 0.8, groundHeight(x, z) + 2.5, z - nz * side * 0.8);
+      group.add(pool);
+      index++;
+      side = -side;
+    }
+  }
+
+  // Lanterns hanging on cords from the boughs of the old trees.
+  for (const elder of ELDERS) {
+    const towards = Math.atan2(-elder.x, -elder.z);
+    const base = groundHeight(elder.x, elder.z);
+    for (let i = 0; i < 4; i++) {
+      const turn = towards + (i - 1.5) * 0.75 + (rand() - 0.5) * 0.3;
+      const reach = 5 + rand() * 2.5;
+      const top = 8 + rand() * 3;
+      const drop = 2.6 + rand() * 2.4;
+      const out = new THREE.Vector3(Math.sin(turn), 0, Math.cos(turn));
+      const bough = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.3, reach, 5), looks.wood);
+      bough.position.set(elder.x + (out.x * reach) / 2, base + top, elder.z + (out.z * reach) / 2);
+      bough.quaternion.setFromUnitVectors(UP, out);
+      const x = elder.x + out.x * (reach - 0.3);
+      const z = elder.z + out.z * (reach - 0.3);
+      const cord = new THREE.Mesh(new THREE.CylinderGeometry(0.012, 0.012, drop, 3), looks.gold);
+      cord.position.set(x, base + top - drop / 2, z);
+      const hung = lantern(looks, i + 1);
+      hung.scale.setScalar(1.5);
+      hung.position.set(x, base + top - drop, z);
+      group.add(bough, cord, hung);
+    }
+  }
+
+  // Low stone lanterns around the pond and at the gap in the stone ring.
+  const low: [number, number][] = [[-1.9, 7.6], [1.9, 7.6]];
+  for (let i = 0; i < 7; i++) {
+    const a = (i / 7) * Math.PI * 2 + 0.4;
+    low.push([POND.x + Math.sin(a) * (POND.r + 1.2), POND.z + Math.cos(a) * (POND.r + 1.2)]);
+  }
+  low.forEach(([x, z], i) => {
+    const lamp = new THREE.Group();
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.24, 0.6, 6), stone);
+    foot.position.y = 0.3;
+    const flame = new THREE.Mesh(new THREE.OctahedronGeometry(0.16, 0), looks.flames[i % 2 ? 1 : 0]);
+    flame.position.y = 0.78;
+    const roof = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.3, 6), stone);
+    roof.position.y = 1.1;
+    for (let k = 0; k < 3; k++) {
+      const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, 0.4, 4), stone);
+      bar.position.set(Math.sin(k * 2.1) * 0.2, 0.78, Math.cos(k * 2.1) * 0.2);
+      lamp.add(bar);
+    }
+    lamp.add(foot, flame, roof);
+    lamp.position.set(x, groundHeight(x, z), z);
+    group.add(lamp);
+  });
+  const pondGlow = new THREE.PointLight('#8ff5e4', 13, 20, 2);
+  pondGlow.position.set(POND.x, groundHeight(POND.x, POND.z) + 2.4, POND.z);
+  group.add(pondGlow);
+
+  return { group, flames: looks.flames };
+}
+
+/** One of the old giants: a broad trunk on spread roots, the crown far overhead. */
+function benches(wood: THREE.Material): THREE.Group {
+  const group = new THREE.Group();
+  for (const [x, z, turn] of [[-7.5, -3.2, 1.1], [8.2, -2, -1.2], [-3.5, 12.5, 2.6], [-30, 20.4, 2.68]]) {
+    const bench = new THREE.Group();
+    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.5), wood);
+    seat.position.y = 0.48;
+    bench.add(seat);
+    for (const end of [-0.75, 0.75]) {
+      const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.44), wood);
+      leg.position.set(end, 0.24, 0);
+      bench.add(leg);
+    }
+    bench.traverse((part) => {
+      if (part instanceof THREE.Mesh) part.castShadow = true;
+    });
+    bench.position.set(x, groundHeight(x, z), z);
+    bench.rotation.y = turn;
+    group.add(bench);
+  }
+  return group;
+}
+
+export interface World {
+  ground: THREE.Mesh;
+  /** Once a frame, with where the camera is and what it looks at: things in between turn see-through. */
+  update(eye: THREE.Vector3, focus: THREE.Vector3): void;
+  /** The stone ring finds its voice again: its runes burn brighter and light the middle of the glade. */
+  awaken(): void;
+}
+
+export function buildWorld(scene: THREE.Scene): World {
+  const rand = seeded(20261226);
+  scene.fog = new THREE.Fog(HAZE, 14, 105);
+  scene.add(sky(), stars(rand));
+
+  // Even light from all around carries the scene, so nothing has a black side. The moon only adds a
+  // little direction, and nothing casts a hard shadow; figures get a soft blob under their feet instead.
+  scene.add(new THREE.HemisphereLight('#86c6d6', '#4c6a5e', 1.0));
+  const sun = new THREE.DirectionalLight('#b9d2ff', 0.36);
+  sun.position.set(-45, 60, -50);
+  scene.add(sun);
+
+  const stoneMap = stoneTexture();
+  const barkMap = grainTexture(true);
+  barkMap.repeat.set(3, 5);
+  const woodMap = grainTexture(false);
+  woodMap.repeat.set(4, 2);
+  const roofMap = scaleTexture();
+  roofMap.repeat.set(7, 6);
+
+  const stone = new THREE.MeshStandardMaterial({ map: stoneMap, color: '#b4b9bb', roughness: 0.95 });
+  const benchWood = new THREE.MeshStandardMaterial({ map: woodMap, color: '#8a6240', roughness: 1 });
+  const hall: HallLooks = {
+    wall: new THREE.MeshStandardMaterial({ map: woodMap, color: '#ece6d6', roughness: 0.9 }),
+    trim: new THREE.MeshStandardMaterial({ color: '#c9a25a', roughness: 0.55, metalness: 0.35 }),
+    roof: new THREE.MeshStandardMaterial({ map: roofMap, color: '#2f9a94', roughness: 0.65, metalness: 0.15 }),
+    stone,
+    door: new THREE.MeshStandardMaterial({ map: woodMap, color: '#2d5a5c', roughness: 0.9 }),
+    glow: new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: '#ffc667', emissiveIntensity: 1.3 }),
+    crystal: new THREE.MeshStandardMaterial({ color: '#0d2b2a', emissive: '#8ff5e4', emissiveIntensity: 1.5 }),
+  };
+
+  const floor = ground();
+  const ring = stoneRing(rand, stone);
+  const lamps = lights(rand, stone);
+  scene.add(floor, ring.group, pond(), cobbles(rand, stoneMap), lamps.group, benches(benchWood));
+  for (const plan of HALLS) {
+    const built = budHall(plan, groundHeight(plan.x, plan.z), hall);
+    occluder(built, plan.x, plan.z, plan.r * 1.9);
+    scene.add(built);
+  }
+  const bark = new THREE.MeshStandardMaterial({ map: barkMap, color: '#8a6a52', roughness: 1 });
+  flora(scene, rand, bark);
+  const hollow = cave(CAVE.x, groundHeight(CAVE.x, CAVE.z) - 0.3, CAVE.z, CAVE.face, CAVE.r, new THREE.MeshStandardMaterial({ map: stoneMap, color: '#6f7a7c', roughness: 1, flatShading: true }));
+  OBSTACLES.push(...hollow.walls);
+  occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r + 7);
+  scene.add(hollow.group);
+
+  const ringLight = new THREE.PointLight('#58f3dc', 0, 22, 2);
+  ringLight.position.set(0, 3, 0);
+  scene.add(ringLight);
+  let awake = false;
+
+  return {
+    ground: floor,
+    awaken() {
+      awake = true;
+      ringLight.intensity = 20;
+    },
+    // Lamps and runes burn steadily: nothing in the village flickers.
+    update(eye, focus) {
+      ring.runes.emissiveIntensity = awake ? 2.4 : 1.2;
+      // Whatever stands on the line from the camera to the player, or around the camera itself, fades.
+      const ax = focus.x - eye.x;
+      const az = focus.z - eye.z;
+      const length = ax * ax + az * az || 1;
+      for (const thing of OCCLUDERS) {
+        const t = Math.min(Math.max(((thing.x - eye.x) * ax + (thing.z - eye.z) * az) / length, 0), 1);
+        const inWay = Math.hypot(thing.x - (eye.x + ax * t), thing.z - (eye.z + az * t)) < thing.r;
+        for (const material of thing.materials) {
+          const next = material.opacity + ((inWay ? 0.22 : 1) - material.opacity) * 0.2;
+          material.opacity = next > 0.99 ? 1 : next;
+          material.transparent = material.opacity < 1;
+        }
+      }
+    },
+  };
+}
