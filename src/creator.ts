@@ -37,6 +37,8 @@ export function creator(scene:T.Scene){
   // The calling and the body are picked directly, each from its few buttons. Everything else is stepped through
   // with a button to either side of what is chosen now: its name, or a patch of its colour.
   const direct=(key:Key)=>key==='calling'||key==='body';
+  // The swept crest is a man's cut.
+  const offered=(key:Key,i:number)=>!(key==='style'&&i===10&&!look.body);
   const shown=new Map<Key,()=>void>();
   function choose(key:Key,i:number){
     look[key]=i;
@@ -51,6 +53,7 @@ export function creator(scene:T.Scene){
       // Beards are for the men: the row comes and goes with them, and a woman never keeps one.
       document.querySelector<HTMLElement>('[data-option=beard]')!.hidden=!i;
       if(!i)look.beard=0;
+      if(!offered('style',look.style))look.style=0;
     }
     if(key==='mark') document.querySelector<HTMLElement>('[data-option=dye]')!.hidden=!i;
     if(key==='mark'||key==='gaze'||key==='dye'||key==='style'||key==='beard'||key==='hair'){
@@ -93,7 +96,12 @@ export function creator(scene:T.Scene){
         b.className='step';
         b.textContent=sign;
         b.setAttribute('aria-label',tr(labels[key])+': '+tr(name));
-        b.onclick=()=>choose(key,(look[key]+by+choices[key].length)%choices[key].length);
+        b.onclick=()=>{
+          const count=choices[key].length;
+          let to=(look[key]+by+count)%count;
+          while(!offered(key,to))to=(to+by+count)%count;
+          choose(key,to);
+        };
         return b;
       };
       const now=document.createElement('output');

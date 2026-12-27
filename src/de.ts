@@ -34,7 +34,7 @@ export const WORDS: Record<string, string> = {
   Flame: 'Flamme',
   Rain: 'Regen',
   Ivy: 'Efeu',
-  Previous: 'Zurück', Next: 'Weiter',
+  Previous: 'Zurück', Next: 'Weiter', 'Knot and braids': 'Knoten mit Zöpfen', 'Swept crest': 'Windkamm',
   Riverfall: 'Flussfall', Mane: 'Mähne', 'War braids': 'Kriegerzöpfe', Topknot: 'Dutt mit Mähne', Beard: 'Bart', Short: 'Kurz', Full: 'Voll', Long: 'Lang', Braided: 'Geflochten',
   'High knot': 'Hoher Knoten',
   Windswept: 'Windzerzaust',

@@ -163,7 +163,7 @@ export const choices = {
   gaze: ['Amber','Ice','Pearl'],
   mark:['None','Thorn','Wing','Flame','Rain','Ivy'],
   dye:['#bc1237','#83af27','#288050','#184540','#583887','#a02778','#f2f0ea'],
-  style: ['Riverfall','High knot','Windswept','Bob','Twins','Ponytail','Mane','War braids','Topknot'],
+  style: ['Riverfall','High knot','Windswept','Bob','Twins','Ponytail','Mane','War braids','Topknot','Knot and braids','Swept crest'],
   beard: ['None','Short','Full','Long','Braided'],
   // Glowmere's own elves: birch-pale to bark-brown, then very soft fantasy tones (moss, lilac, rose, mist).
   skin: ['#f3e6d4','#f0c4a0','#cc8b6a','#b99a6a','#975c46','#57353c','#b7c4ae','#d8cbe4','#f0d3da','#cdd8e4'],
