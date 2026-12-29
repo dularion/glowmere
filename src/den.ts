@@ -21,4 +21,4 @@ export const inRoom = DEN.inRoom;
 export const DEN_ENTRY = DEN.entry;
 export const DEN_EXIT = DEN.exit;
 
-export const buildDen = (): THREE.Group => buildWarren(DEN, { floor: '#6f7d7f', rock: '#7a8a8e', glow: '#7fe8d8', out: '#7fb8c0', seed: 733 });
+export const buildDen = (): THREE.Group => buildWarren(DEN, { floor: '#6f7d7f', rock: '#7a8a8e', glow: '#7fe8d8', out: '#7fb8c0', seed: 733, forest: true });

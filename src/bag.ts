@@ -1,4 +1,6 @@
 import { tr } from './lang.ts';
+import type { Garb } from './body.ts';
+import type { Trappings } from './attire.ts';
 
 /** Everything a player can carry, wear, eat, drink or sell, and the bag that holds it. */
 
@@ -20,12 +22,15 @@ export const SLOTS: { slot: Slot; label: string; side: 'left' | 'right' | 'hands
 ];
 
 /** How a weapon or a shield shows on the figure. */
-export type Carried = 'staff' | 'stick' | 'branch' | 'crosier' | 'arcane' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'mace' | 'shield';
+export type Carried = 'staff' | 'stick' | 'branch' | 'crosier' | 'arcane' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'mace' | 'sling' | 'shield' | 'lantern';
 
 export interface Item {
   name: string;
-  /** Gear is worn, food is eaten in peace, a tonic works at once, spoils are only good for selling. */
-  kind: 'gear' | 'food' | 'tonic' | 'spoils' | 'material' | 'tool';
+  /**
+   * Gear is worn, food is eaten in peace, a tonic works at once, spoils are only good for selling. A scroll is read
+   * and a gadget thrown, each once (`effect`); a rune is set on what is worn in one place (`fits`) and stays there.
+   */
+  kind: 'gear' | 'food' | 'tonic' | 'spoils' | 'material' | 'tool' | 'scroll' | 'gadget' | 'rune';
   /** The picture it uses, where that is not the one named like the item. */
   art?: string;
   slot?: Slot;
@@ -34,32 +39,49 @@ export interface Item {
   might?: number;
   /** Health that food or a tonic gives back. */
   heals?: number;
+  /** What a scroll or a gadget does, and how strongly: seconds for a blessing, a guard, a slowing or a stun, damage for a burn. */
+  effect?: 'bless' | 'guard' | 'slow' | 'stun' | 'burn';
+  power?: number;
+  /** The place whose gear a rune is set on. */
+  fits?: Slot;
+  /** What a click on it in the bag says it does, where "drink it" would be wrong. */
+  use?: string;
   /** What a merchant pays for it. Buying costs three times as much. */
   worth: number;
   /** What else it does, as a line for its card. */
   note?: string;
   /** How a weapon shows on the figure: a staff beside it, a wand in the hand, a bow on the back. */
   carried?: Carried;
-  /** The colour it gives the figure's clothes while it is worn: cloth for a tunic, leather for boots and wraps. */
+  /**
+   * The colour it has on the figure while it is worn: cloth for a tunic, a sash, a cloak or leggings, leather for
+   * boots, wraps and gloves, metal for a ring, a circlet or a helm.
+   */
   colour?: string;
+  /** A piece for the head that is a helm, not a circlet. */
+  helm?: boolean;
+  /** A staff that looks its own: the colour of its wood and of the light in its stone. Without it a staff is plain grey-brown with a green stone. */
+  make?: [wood: string, stone: string];
 }
 
 export const ITEMS: Record<string, Item> = {
-  'dewglass-charm': { name: 'Dewglass Charm', kind: 'gear', slot: 'charm', health: 15, worth: 6 },
-  'lampwright-thimble': { name: "Lampwright's Thimble", kind: 'gear', slot: 'band', might: 0.05, worth: 6 },
+  'dewglass-charm': { name: 'Dewglass Charm', kind: 'gear', slot: 'charm', health: 15, worth: 6, colour: '#8fe6dc' },
+  'lampwright-thimble': { name: "Lampwright's Thimble", kind: 'gear', slot: 'band', might: 0.05, worth: 6, colour: '#c79a3e' },
   'thornhide-wraps': { name: 'Thornhide Wraps', kind: 'gear', slot: 'wraps', health: 20, worth: 8, colour: '#7a5230' },
-  'bramble-sling': { name: 'Bramble Sling', kind: 'gear', slot: 'weapon', might: 0.08, worth: 8 },
-  'ring-shard-pendant': { name: 'Ring-Shard Pendant', kind: 'gear', slot: 'charm', health: 30, worth: 12 },
-  'humming-band': { name: 'Humming Band', kind: 'gear', slot: 'band', might: 0.1, worth: 12 },
+  'bramble-sling': { name: 'Bramble Sling', kind: 'gear', slot: 'weapon', might: 0.08, worth: 8, carried: 'sling' },
+  'ring-shard-pendant': { name: 'Ring-Shard Pendant', kind: 'gear', slot: 'charm', health: 30, worth: 12, colour: '#b9a8e6' },
+  'humming-band': { name: 'Humming Band', kind: 'gear', slot: 'band', might: 0.1, worth: 12, colour: '#d9a93c' },
   'reed-bow': { name: 'Reed Bow', kind: 'gear', slot: 'weapon', might: 0.06, worth: 9, note: 'Lets you shoot arrows.', carried: 'bow' },
-  'webwood-staff': { name: 'Webwood Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff' },
+  'webwood-staff': { name: 'Webwood Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff', make: ['#b4b2a4', '#6ff0d0'] },
+  // The same gift for those who fight with steel: a warrior's blade and a rogue's dagger, hilted in the same old wood.
+  'webwood-blade': { name: 'Webwood Blade', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'sword', art: 'iron-sword' },
+  'webwood-dagger': { name: 'Webwood Dagger', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'dagger', art: 'dagger' },
   'silkweave-tunic': { name: 'Silkweave Tunic', kind: 'gear', slot: 'tunic', health: 35, worth: 24, colour: '#cfc6e2' },
-  'reed-circlet': { name: 'Reed Circlet', kind: 'gear', slot: 'circlet', health: 10, worth: 6 },
-  'dusk-mantle': { name: 'Dusk Mantle', kind: 'gear', slot: 'mantle', health: 15, worth: 8 },
-  'weaver-gloves': { name: "Weaver's Gloves", kind: 'gear', slot: 'gloves', might: 0.03, worth: 6 },
-  'cord-sash': { name: 'Cord Sash', kind: 'gear', slot: 'sash', health: 10, worth: 5 },
-  'moss-leggings': { name: 'Moss Leggings', kind: 'gear', slot: 'leggings', health: 15, worth: 8 },
-  'glow-lantern': { name: 'Glow Lantern', kind: 'gear', slot: 'offhand', might: 0.05, worth: 9 },
+  'reed-circlet': { name: 'Reed Circlet', kind: 'gear', slot: 'circlet', health: 10, worth: 6, colour: '#8a9a52' },
+  'dusk-mantle': { name: 'Dusk Mantle', kind: 'gear', slot: 'mantle', health: 15, worth: 8, colour: '#2f4470' },
+  'weaver-gloves': { name: "Weaver's Gloves", kind: 'gear', slot: 'gloves', might: 0.03, worth: 6, colour: '#7a4e2c' },
+  'cord-sash': { name: 'Cord Sash', kind: 'gear', slot: 'sash', health: 10, worth: 5, colour: '#73803a' },
+  'moss-leggings': { name: 'Moss Leggings', kind: 'gear', slot: 'leggings', health: 15, worth: 8, colour: '#5e5c2b' },
+  'glow-lantern': { name: 'Glow Lantern', kind: 'gear', slot: 'offhand', might: 0.05, worth: 9, carried: 'lantern' },
   'birch-wand': { name: 'Birch Wand', kind: 'gear', slot: 'weapon', might: 0.04, worth: 5, carried: 'branch' },
   'peddler-gloves': { name: "Peddler's Gloves", kind: 'gear', slot: 'wraps', health: 10, worth: 4, colour: '#6f6a8c' },
   // No colour of its own: it shows the cloth colour chosen for the character.
@@ -78,13 +100,42 @@ export const ITEMS: Record<string, Item> = {
   'fang-dagger': { name: 'Fang Dagger', kind: 'gear', slot: 'weapon', might: 0.2, worth: 44, carried: 'dagger', art: 'dagger' },
   'iron-sword': { name: 'Iron Sword', kind: 'gear', slot: 'weapon', might: 0.14, worth: 24, carried: 'sword' },
   'iron-mace': { name: 'Iron Mace', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'mace' },
-  'oak-staff': { name: 'Oak Staff', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'staff' },
+  // The last Keeper's staff, for the priest who has walked the whole vigil: pale wood bound in gold, a ring that holds a small light.
+  // Brinehook: what its creatures leave, what its quests hand out for the work, and what they pay.
+  'crab-claw': { name: 'Crab Claw', kind: 'spoils', worth: 6, art: 'fang' },
+  'monkey-charm': { name: 'Monkey Charm', kind: 'spoils', worth: 7, art: 'amulet' },
+  'parrot-feather': { name: 'Parrot Feather', kind: 'spoils', worth: 4, art: 'feather' },
+  'redtide-coin': { name: 'Redtide Coin', kind: 'spoils', worth: 12, art: 'old-coin' },
+  'drowned-locket': { name: 'Drowned Locket', kind: 'spoils', worth: 14, art: 'amulet' },
+  'black-pearl': { name: 'Black Pearl', kind: 'spoils', worth: 40, art: 'moonstone' },
+  'lamp-oil': { name: 'Lamp Oil', kind: 'tool', worth: 0, note: 'For the three beacon lamps on the headland by the Light.', art: 'empty-vial' },
+  spyglass: { name: 'Spyglass', kind: 'tool', worth: 0, note: 'Lent by Liss Farwater, with threats. For the three lookouts.', art: 'star-chart' },
+  spade: { name: 'Spade', kind: 'tool', worth: 0, note: 'For the three crosses on the chart.', art: 'delver-trowel' },
+  'seed-cake': { name: 'Seed Cake', kind: 'tool', worth: 0, note: "For Old Maro's parrots, and for nothing else.", art: 'pie' },
+  bananas: { name: 'Bananas', kind: 'tool', worth: 0, note: 'Six bunches, ripe. For the old grey monkey in the Chatter Grove.', art: 'forest-bread' },
+  powder: { name: 'Powder Keg', kind: 'tool', worth: 0, note: 'Counted out by the spoon. For the three cannons of the Battery.', art: 'fire-pot' },
+  'corsair-sash': { name: 'Corsair Sash', kind: 'gear', slot: 'sash', health: 40, might: 0.05, worth: 40, colour: '#a8382c', art: 'silk-sash' },
+  'tidewalker-boots': { name: 'Tidewalker Boots', kind: 'gear', slot: 'boots', health: 44, worth: 40, colour: '#3f6a6a', art: 'leather-boots' },
+  'reef-buckler': { name: 'Reef Buckler', kind: 'gear', slot: 'offhand', health: 110, worth: 60, carried: 'shield', art: 'round-shield' },
+  'heron-cutlass': { name: 'Heron Cutlass', kind: 'gear', slot: 'weapon', might: 0.34, worth: 120, carried: 'sword', art: 'iron-sword' },
+  'saltglass-ring': { name: 'Saltglass Ring', kind: 'gear', slot: 'band', might: 0.16, worth: 60, colour: '#7fe8d8', art: 'moonstone-ring' },
+  'pearl-pendant': { name: 'Pearl Pendant', kind: 'gear', slot: 'charm', health: 80, might: 0.05, worth: 90, colour: '#4a4a66', art: 'moonstone-pendant' },
+  // What the other callings earn at the end of their own lines, and what their quests hand out for the work.
+  'emberglass-staff': { name: 'Emberglass Staff', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'arcane', art: 'oak-staff' },
+  oathblade: { name: 'Oathblade', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'sword', art: 'iron-sword' },
+  'nightglass-dagger': { name: 'Nightglass Dagger', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'dagger', art: 'dagger' },
+  'shadow-shroud': { name: 'Shadow Shroud', kind: 'gear', slot: 'mantle', health: 30, might: 0.04, worth: 30, colour: '#2c2a36', art: 'dusk-mantle' },
+  'notched-blade': { name: 'Notched Blade', kind: 'tool', worth: 0, note: 'A practice sword notched like a saw. For Kest the weaponsmith.', art: 'iron-sword' },
+  'forged-notices': { name: 'Forged Notices', kind: 'tool', worth: 0, note: 'Four notices in a careful hand. For the notice boards of Amberford.', art: 'parchment' },
+  lockpicks: { name: 'Lockpicks', kind: 'tool', worth: 0, note: 'Lent by Nix. For the grave locks in the Root Barrow.', art: 'key' },
+  'vigil-crosier': { name: 'Crosier of the Small Lights', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'crosier', art: 'oak-staff' },
+  'oak-staff': { name: 'Oak Staff', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'staff', make: ['#7a5230', '#ffa23c'] },
   'kings-edge': { name: "King's Edge", kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'sword', art: 'iron-sword' },
-  'hollow-staff': { name: 'Hollowroot Staff', kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'staff', art: 'oak-staff' },
+  'hollow-staff': { name: 'Hollowroot Staff', kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'staff', art: 'oak-staff', make: ['#3a3340', '#8fb8ff'] },
   'round-shield': { name: 'Round Shield', kind: 'gear', slot: 'offhand', health: 40, worth: 18, carried: 'shield' },
   'warden-shield': { name: "Warden's Shield", kind: 'gear', slot: 'offhand', health: 80, worth: 50, carried: 'shield', art: 'round-shield' },
   // Given by an innkeeper to whoever makes the inn their home.
-  homestone: { name: 'Homestone', kind: 'tool', worth: 0, note: 'Click it to return to the inn you call home.', art: 'ring-shard-pendant' },
+  homestone: { name: 'Homestone', kind: 'tool', worth: 0, note: 'Stand still for 3 seconds to return home: to your inn, or to the stone ring of the Dawnglade until an innkeeper has given you one.', art: 'ring-shard-pendant' },
   // What each calling sets out with.
   'worn-sword': { name: 'Worn Sword', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'sword', art: 'iron-sword' },
   'plank-shield': { name: 'Plank Shield', kind: 'gear', slot: 'offhand', health: 10, worth: 3, carried: 'shield', art: 'round-shield' },
@@ -95,17 +146,23 @@ export const ITEMS: Record<string, Item> = {
   'hardened-jerkin': { name: 'Hardened Jerkin', kind: 'gear', slot: 'tunic', health: 48, worth: 30, colour: '#5c3c22', art: 'leather-jerkin' },
   'iron-cuirass': { name: 'Iron Cuirass', kind: 'gear', slot: 'tunic', health: 55, worth: 34, colour: '#8a9098' },
   'acolyte-robe': { name: "Acolyte's Robe", kind: 'gear', slot: 'tunic', health: 25, might: 0.05, worth: 22, colour: '#e8dcb8', art: 'cloth-robe' },
-  'iron-helm': { name: 'Iron Helm', kind: 'gear', slot: 'circlet', health: 30, worth: 20 },
-  'hooded-cloak': { name: 'Hooded Cloak', kind: 'gear', slot: 'mantle', health: 25, worth: 16 },
-  'iron-greaves': { name: 'Iron Greaves', kind: 'gear', slot: 'leggings', health: 35, worth: 22 },
-  'hide-leggings': { name: 'Hide Leggings', kind: 'gear', slot: 'leggings', health: 26, worth: 16, art: 'leather' },
+  'iron-helm': { name: 'Iron Helm', kind: 'gear', slot: 'circlet', health: 30, worth: 20, colour: '#8a8f96', helm: true },
+  'hooded-cloak': { name: 'Hooded Cloak', kind: 'gear', slot: 'mantle', health: 25, worth: 16, colour: '#55632f' },
+  'iron-greaves': { name: 'Iron Greaves', kind: 'gear', slot: 'leggings', health: 35, worth: 22, colour: '#7c828a' },
+  'hide-leggings': { name: 'Hide Leggings', kind: 'gear', slot: 'leggings', health: 26, worth: 16, art: 'leather', colour: '#6a4a30' },
   'leather-boots': { name: 'Leather Boots', kind: 'gear', slot: 'boots', health: 20, worth: 12, colour: '#6a4a30' },
-  'iron-gauntlets': { name: 'Iron Gauntlets', kind: 'gear', slot: 'gloves', health: 25, worth: 18 },
-  'leather-gloves': { name: 'Leather Gloves', kind: 'gear', slot: 'gloves', health: 12, might: 0.04, worth: 12 },
+  'iron-gauntlets': { name: 'Iron Gauntlets', kind: 'gear', slot: 'gloves', health: 25, worth: 18, colour: '#8c9098' },
+  'leather-gloves': { name: 'Leather Gloves', kind: 'gear', slot: 'gloves', health: 12, might: 0.04, worth: 12, colour: '#4e4034' },
   'hide-wraps': { name: 'Hide Wraps', kind: 'gear', slot: 'wraps', health: 30, worth: 14, colour: '#6a4a30', art: 'leather-gloves' },
-  'leather-belt': { name: 'Leather Belt', kind: 'gear', slot: 'sash', health: 20, worth: 10 },
-  'silver-ring': { name: 'Silver Ring', kind: 'gear', slot: 'band', might: 0.12, worth: 26 },
-  'amber-amulet': { name: 'Amber Amulet', kind: 'gear', slot: 'charm', health: 45, worth: 28, art: 'amulet' },
+  'leather-belt': { name: 'Leather Belt', kind: 'gear', slot: 'sash', health: 20, worth: 10, colour: '#6a4326' },
+  'silver-ring': { name: 'Silver Ring', kind: 'gear', slot: 'band', might: 0.12, worth: 26, colour: '#c8ccd2' },
+  'amber-amulet': { name: 'Amber Amulet', kind: 'gear', slot: 'charm', health: 45, worth: 28, art: 'amulet', colour: '#e8a23c' },
+  'moon-ink': { name: 'Moon Ink', kind: 'material', worth: 2, art: 'empty-vial' },
+  'forge-coal': { name: 'Forge Coal', kind: 'material', worth: 1, art: 'iron-ore' },
+  'mooncloth': { name: 'Mooncloth', kind: 'material', worth: 5, art: 'cloth-robe' },
+  'coin-purse': { name: 'Embroidered Purse', kind: 'gear', slot: 'sash', health: 8, worth: 8, art: 'bag', colour: '#8a5a34' },
+  'smoked-trout': { name: 'Smoked Trout', kind: 'food', heals: 58, worth: 3, art: 'raw-fish' },
+  'petal-tea': { name: 'Moonpetal Tea', kind: 'food', heals: 40, worth: 2, art: 'dew-tonic' },
   // What the trades gather and make.
   'copper-ore': { name: 'Copper Ore', kind: 'material', worth: 2 },
   'iron-ore': { name: 'Iron Ore', kind: 'material', worth: 4 },
@@ -131,9 +188,14 @@ export const ITEMS: Record<string, Item> = {
   'honey-loaf': { name: 'Honey Loaf', kind: 'food', heals: 130, worth: 2, art: 'forest-bread' },
   'mining-pick': { name: "Miner's Pick", kind: 'tool', worth: 5, note: 'Needed to break ore from a vein.', art: 'pickaxe' },
   'skinning-knife': { name: 'Skinning Knife', kind: 'tool', worth: 5, note: 'Needed to skin a fallen beast.' },
-  'fishing-rod': { name: 'Fishing Rod', kind: 'tool', worth: 5, note: 'Needed to fish.' },
+  'fishing-rod': { name: 'Fishing Rod', kind: 'tool', worth: 5, note: 'Stand at any water and click it to fish, once you have learned fishing (from level 15).' },
   // What the creatures of the road and the dungeons carry.
   'wolf-fang': { name: 'Wolf Fang', kind: 'spoils', worth: 5, art: 'fang' },
+  'troll-tooth': { name: 'Troll Tusk', kind: 'spoils', worth: 46, art: 'fang' },
+  'harpy-feather': { name: 'Harpy Pinion', kind: 'spoils', worth: 7, art: 'feather' },
+  'bear-claw': { name: 'Bear Claw', kind: 'spoils', worth: 9, art: 'fang' },
+  'lurker-scale': { name: 'Lurker Scale', kind: 'spoils', worth: 8, art: 'hide' },
+  'saber-fang': { name: 'Saber Fang', kind: 'spoils', worth: 4, art: 'fang' },
   'crow-feather': { name: 'Crow Feather', kind: 'spoils', worth: 3, art: 'feather' },
   'stolen-coin-purse': { name: 'Stolen Coin Purse', kind: 'spoils', worth: 9, art: 'coin-purse' },
   'river-clay': { name: 'River Clay', kind: 'spoils', worth: 3, art: 'clay' },
@@ -147,6 +209,59 @@ export const ITEMS: Record<string, Item> = {
   heartroot: { name: 'Heartroot', kind: 'spoils', worth: 8, art: 'root' },
   'warden-seal': { name: "Warden's Seal", kind: 'spoils', worth: 20, art: 'key' },
   'hollow-crown': { name: 'The Hollow Crown', kind: 'spoils', worth: 120, art: 'crown' },
+  // Tailoring: cloth taken from those who wore it, woven into bolts and sewn into light gear.
+  'linen-scrap': { name: 'Linen Scrap', kind: 'material', worth: 1 },
+  'linen-bolt': { name: 'Bolt of Linen', kind: 'material', worth: 3 },
+  'spider-silk': { name: 'Spider Silk', kind: 'material', worth: 4 },
+  'silk-bolt': { name: 'Bolt of Silk', kind: 'material', worth: 9 },
+  'linen-sash': { name: 'Linen Sash', kind: 'gear', slot: 'sash', health: 10, worth: 6 },
+  'linen-wraps': { name: 'Linen Wraps', kind: 'gear', slot: 'wraps', health: 10, might: 0.02, worth: 8, colour: '#d8d2c0' },
+  'linen-hood': { name: 'Linen Hood', kind: 'gear', slot: 'circlet', health: 14, might: 0.03, worth: 12 },
+  'travel-mantle': { name: 'Travel Mantle', kind: 'gear', slot: 'mantle', health: 22, worth: 14 },
+  'linen-robe': { name: 'Linen Robe', kind: 'gear', slot: 'tunic', health: 30, might: 0.04, worth: 18, colour: '#d8d2c0' },
+  'silk-sash': { name: 'Silk Sash', kind: 'gear', slot: 'sash', health: 18, might: 0.04, worth: 22 },
+  'silk-gloves': { name: 'Silk Gloves', kind: 'gear', slot: 'gloves', health: 16, might: 0.06, worth: 26 },
+  'moonweave-robe': { name: 'Moonweave Robe', kind: 'gear', slot: 'tunic', health: 48, might: 0.08, worth: 40, colour: '#b9c4e6' },
+  // Bandaging: dressings from the same cloth. They work at once, like a tonic.
+  'linen-bandage': { name: 'Linen Bandage', kind: 'tonic', heals: 70, worth: 2, use: 'Click to bind your wounds.' },
+  'leaf-poultice': { name: 'Leaf Poultice', kind: 'tonic', heals: 130, worth: 5, use: 'Click to bind your wounds.' },
+  'dusk-dressing': { name: 'Duskbloom Dressing', kind: 'tonic', heals: 220, worth: 10, use: 'Click to bind your wounds.' },
+  // Gemcutting: stones that come out of the veins with the ore, cut and set in rings and pendants.
+  'rough-moonstone': { name: 'Rough Moonstone', kind: 'material', worth: 4 },
+  moonstone: { name: 'Cut Moonstone', kind: 'material', worth: 9 },
+  'rough-garnet': { name: 'Rough Garnet', kind: 'material', worth: 7 },
+  garnet: { name: 'Cut Garnet', kind: 'material', worth: 15 },
+  'copper-band': { name: 'Copper Band', kind: 'gear', slot: 'band', might: 0.05, worth: 8 },
+  'moonstone-ring': { name: 'Moonstone Ring', kind: 'gear', slot: 'band', health: 10, might: 0.09, worth: 20 },
+  'moonstone-pendant': { name: 'Moonstone Pendant', kind: 'gear', slot: 'charm', health: 36, worth: 22 },
+  'garnet-ring': { name: 'Garnet Ring', kind: 'gear', slot: 'band', might: 0.13, worth: 34 },
+  'garnet-amulet': { name: 'Garnet Amulet', kind: 'gear', slot: 'charm', health: 55, might: 0.04, worth: 44 },
+  // Runebinding: gear is unbound into dust, and the dust bound into runes that are set on what is worn.
+  'glimmer-dust': { name: 'Glimmer Dust', kind: 'material', worth: 3 },
+  'vigour-rune': { name: 'Rune of Vigour', kind: 'rune', fits: 'tunic', health: 20, worth: 8 },
+  'stride-rune': { name: 'Rune of the Long Stride', kind: 'rune', fits: 'boots', health: 14, worth: 8 },
+  'deft-rune': { name: 'Rune of Deft Hands', kind: 'rune', fits: 'gloves', might: 0.03, worth: 12 },
+  'edge-rune': { name: 'Rune of the Keen Edge', kind: 'rune', fits: 'weapon', might: 0.04, worth: 14 },
+  'great-vigour-rune': { name: 'Great Rune of Vigour', kind: 'rune', fits: 'tunic', health: 40, worth: 26 },
+  'great-edge-rune': { name: 'Great Rune of the Keen Edge', kind: 'rune', fits: 'weapon', might: 0.08, worth: 32 },
+  // Scribing: ink from leaves, and scrolls that are read once.
+  'leaf-ink': { name: 'Leaf Ink', kind: 'material', worth: 3 },
+  parchment: { name: 'Parchment', kind: 'material', worth: 1 },
+  'warding-scroll': { name: 'Scroll of Warding', kind: 'scroll', effect: 'guard', power: 12, worth: 6, note: 'Read it: for 12 seconds blows hurt you far less.' },
+  'blessing-scroll': { name: 'Scroll of Blessing', kind: 'scroll', effect: 'bless', power: 60, worth: 9, note: 'Read it: for a minute you strike and mend a fifth harder.' },
+  'long-blessing-scroll': { name: 'Scroll of the Long Blessing', kind: 'scroll', effect: 'bless', power: 300, worth: 20, note: 'Read it: for five minutes you strike and mend a fifth harder.' },
+  // Tinkering: small works of copper, clay and spore, thrown at the creature you have chosen.
+  'copper-cog': { name: 'Copper Cog', kind: 'material', worth: 2 },
+  'spring-snare': { name: 'Spring Snare', kind: 'gadget', effect: 'slow', power: 5, worth: 5, note: 'Throw it: the creature you have chosen is slowed for 5 seconds.' },
+  'flash-pot': { name: 'Flash Pot', kind: 'gadget', effect: 'stun', power: 2.5, worth: 8, note: 'Throw it: the creature you have chosen stands dazed for a moment.' },
+  'fire-pot': { name: 'Fire Pot', kind: 'gadget', effect: 'burn', power: 90, worth: 10, note: 'Throw it: it bursts on the creature you have chosen and burns it.' },
+  // Delving: what lies in the old ground, dug up shard by shard and pieced together.
+  'delver-trowel': { name: "Delver's Trowel", kind: 'tool', worth: 5, note: 'Needed to dig where old things lie buried.' },
+  'relic-shard': { name: 'Relic Shard', kind: 'material', worth: 3 },
+  'old-coin': { name: 'Old Coin', kind: 'spoils', worth: 8 },
+  'mended-urn': { name: 'Mended Urn', kind: 'spoils', worth: 30 },
+  'barrow-seal': { name: 'Barrow Seal', kind: 'gear', slot: 'charm', health: 26, might: 0.03, worth: 24 },
+  'star-chart': { name: 'Old Star Chart', kind: 'spoils', worth: 80 },
 };
 
 /** The painted picture of an item, or of anything else in public/icons. */
@@ -197,7 +312,9 @@ export function itemFacts(id: string): string[] {
   const item = ITEMS[id];
   const slot = SLOTS.find((s) => s.slot === item.slot)?.label;
   return [
-    item.kind === 'gear' ? `Gear · ${slot}` : item.kind === 'food' ? 'Food' : item.kind === 'tonic' ? 'Tonic' : item.kind === 'material' ? 'Material' : item.kind === 'tool' ? 'Tool' : 'Spoils',
+    item.kind === 'gear' ? `Gear · ${slot}` : item.kind === 'food' ? 'Food' : item.kind === 'tonic' ? (item.use ? 'Dressing' : 'Tonic') : item.kind === 'material' ? 'Material' : item.kind === 'tool' ? 'Tool'
+      : item.kind === 'scroll' ? 'Scroll' : item.kind === 'gadget' ? 'Gadget' : item.kind === 'rune' ? `Rune · ${SLOTS.find((s) => s.slot === item.fits)?.label}` : 'Spoils',
+    item.kind === 'rune' ? 'Set it on what you wear there. It stays until another rune takes its place.' : '',
     item.health ? `+${item.health} health` : '',
     item.might ? `+${Math.round(item.might * 100)}% damage and mending` : '',
     item.kind === 'food' ? `Restores ${item.heals} health over a few moments. Not while fighting.` : '',
@@ -225,6 +342,8 @@ interface Saved {
   chests?: string[];
   /** Which kind of thing lies in which place of the bag. A place stays where it is when another one empties. */
   places?: (string | null)[];
+  /** The rune set on each place of the gear. It belongs to the place, not to the piece worn there. */
+  runes?: Partial<Record<Slot, string>>;
 }
 
 /**
@@ -238,6 +357,46 @@ export const CALLING_KIT: { tunic: number; weapon?: string; offhand?: string }[]
   { tunic: 7, weapon: 'pilgrim-staff' },
   { tunic: 6, weapon: 'worn-dagger' },
 ];
+
+/** How worn gear shows on a figure: what is painted on its clothes, what it carries, and the pieces that are shapes of their own. */
+export interface Attire {
+  garb: Garb;
+  /** The colour of the charm round the neck. */
+  charm?: string;
+  carried: Carried | null;
+  shield: boolean;
+  trappings: Trappings;
+}
+
+/** The colour a worn piece shows in when its item names none: plain linen, leather, wool, brass, silver. */
+const PLAIN: Partial<Record<Slot, string>> = { sash: '#9a8a66', gloves: '#6a5a48', mantle: '#4a4f6a', circlet: '#c9a94e', band: '#d9a93c', charm: '#cfd6e6' };
+
+/** What a figure that wears this shows: every worn piece that can be seen is in it, so nothing is worn unseen. */
+export function attireOf(worn: Readonly<Partial<Record<Slot, string>>>): Attire {
+  const item = (slot: Slot): Item | undefined => ITEMS[worn[slot] ?? ''];
+  const colour = (slot: Slot): string | undefined => (item(slot) ? item(slot)!.colour ?? PLAIN[slot] : undefined);
+  const offhand = item('offhand')?.carried;
+  const carried = item('weapon')?.carried ?? null;
+  return {
+    garb: { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps'), sash: colour('sash'), gloves: colour('gloves'), leggings: colour('leggings') },
+    charm: colour('charm'),
+    carried: carried === 'shield' || carried === 'lantern' ? null : carried,
+    shield: offhand === 'shield',
+    trappings: { mantle: colour('mantle'), band: colour('band'), circlet: colour('circlet'), helm: item('circlet')?.helm, lantern: offhand === 'lantern', staff: item('weapon')?.make },
+  };
+}
+
+/** What is worn, as the one short line the other players' games are told: the item of each gear slot, in the order of `SLOTS`. */
+export const gearLine = (worn: Readonly<Partial<Record<Slot, string>>>): string => SLOTS.map(({ slot }) => worn[slot] ?? '').join('|');
+/** And back: what such a line says is worn. Items this game does not know are left out. */
+export function wornFrom(line: string): Partial<Record<Slot, string>> {
+  const ids = line.split('|');
+  const worn: Partial<Record<Slot, string>> = {};
+  SLOTS.forEach(({ slot }, i) => {
+    if (ids[i] && ITEMS[ids[i]]?.slot === slot) worn[slot] = ids[i];
+  });
+  return worn;
+}
 
 export class Bag {
   private saved: Saved = { coins: 0, items: [], worn: {} };
@@ -262,6 +421,7 @@ export class Bag {
           kit: loaded.kit === true,
           chests: Array.isArray(loaded.chests) ? loaded.chests.filter((id) => typeof id === 'string') : [],
           places: Array.isArray(loaded.places) ? loaded.places.map((id) => (typeof id === 'string' ? id : null)) : undefined,
+          runes: Object.fromEntries(Object.entries(loaded.runes ?? {}).filter(([slot, id]) => ITEMS[id]?.fits === slot)),
         };
       }
     } catch {
@@ -278,6 +438,11 @@ export class Bag {
         if (this.saved.worn[slot]) this.saved.items.push(id);
         else this.saved.worn[slot] = id;
       }
+      localStorage.setItem(key, JSON.stringify(this.saved));
+    }
+    // Everyone carries a homestone from their first day. A character from before that is handed one as well.
+    if (!this.saved.items.includes('homestone')) {
+      this.saved.items.push('homestone');
       localStorage.setItem(key, JSON.stringify(this.saved));
     }
   }
@@ -337,12 +502,37 @@ export class Bag {
 
   /** What the worn gear adds up to. */
   get bonus(): { health: number; might: number } {
-    const worn = Object.values(this.saved.worn).map((id) => ITEMS[id]);
+    // A rune counts while something is worn in its place.
+    const runes = Object.entries(this.saved.runes ?? {}).filter(([slot]) => this.saved.worn[slot as Slot]).map(([, id]) => ITEMS[id]);
+    const worn = [...Object.values(this.saved.worn).map((id) => ITEMS[id]), ...runes];
     return { health: worn.reduce((sum, item) => sum + (item.health ?? 0), 0), might: worn.reduce((sum, item) => sum + (item.might ?? 0), 0) };
+  }
+
+  /** One thing becomes another where it is, in the bag or worn: for a gift that turned out wrong for its owner. */
+  exchange(from: string, to: string): boolean {
+    let found = false;
+    this.saved.items = this.saved.items.map((id) => (id === from ? ((found = true), to) : id));
+    for (const [slot, id] of Object.entries(this.saved.worn) as [Slot, string][]) {
+      if (id !== from || ITEMS[to]?.slot !== slot) continue;
+      this.saved.worn[slot] = to;
+      found = true;
+    }
+    if (found) this.changed();
+    return found;
   }
 
   /** False when the bag is full. Coins always arrive. */
   add(id: string, coins = 0): boolean {
+    // Gear for a place where nothing is worn yet is put on at once, and shows on the figure (Antonia, 2026-12-29).
+    // What is worn already stays on: changing it is the player's own choice.
+    const slot = ITEMS[id]?.kind === 'gear' ? ITEMS[id].slot : undefined;
+    if (slot && !this.saved.worn[slot]) {
+      this.saved.worn[slot] = id;
+      this.saved.coins += coins;
+      if (coins > 0) this.onCoins();
+      this.changed();
+      return true;
+    }
     const fits = this.fits(id);
     if (fits) this.saved.items.push(id);
     this.saved.coins += coins;
@@ -385,12 +575,31 @@ export class Bag {
     this.changed();
   }
 
+  /** The rune set on each place of the gear. */
+  get runes(): Partial<Record<Slot, string>> {
+    return { ...this.saved.runes };
+  }
+
+  /** Sets a rune from the bag on what is worn in its place; a rune that was there is lost. False when nothing is worn there. */
+  bind(id: string): boolean {
+    const slot = ITEMS[id]?.fits;
+    if (!slot || !this.saved.worn[slot] || !this.take(id)) return false;
+    this.saved.runes = { ...this.saved.runes, [slot]: id };
+    this.changed();
+    return true;
+  }
+
   takeOff(slot: Slot): void {
     const id = this.saved.worn[slot];
     if (!id || !this.fits(id)) return;
     delete this.saved.worn[slot];
     this.saved.items.push(id);
     this.changed();
+  }
+
+  /** Whether one of an item lies in the bag. */
+  holds(id: string): boolean {
+    return this.saved.items.includes(id);
   }
 
   /** Uses up one of an item, e.g. bread that was eaten. */

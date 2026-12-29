@@ -44,12 +44,18 @@ export interface Quest {
   /** The quest that starts by itself the moment this one's work is done, without going back first. */
   then?: string;
   offer: string;
+  /** A rule the player has to know before taking it, shown set apart under the offer and in the journal. */
+  warning?: string;
   waiting: string;
   /** Said when the player comes back with everything. */
   check: string;
   thanks: string;
   /** The level the player has to have reached before it is offered. */
   level?: number;
+  /** The calling it is for, as its place in `choices.calling`. Nobody of another calling ever sees it. */
+  calling?: number;
+  /** It can be taken again on every new day after it was handed in. */
+  daily?: boolean;
   /** Nothing to gather: the quest only sends the player to the turn-in. */
   goal?: { ware: Ware; count: number; label: string };
   xp: number;
@@ -57,10 +63,15 @@ export interface Quest {
   coins?: number;
   /** Item ids from bag.ts; the player picks one of them. */
   rewards?: string[];
-  /** An item from bag.ts that is simply handed over at the end. */
-  gift?: string;
+  /**
+   * An item from bag.ts that is simply handed over at the end. Where it has to suit its owner, a weapon say, it is
+   * four: one for each calling, in the order of `choices.calling` (mage, warrior, priest, rogue).
+   */
+  gift?: string | [string, string, string, string];
   /** A trade from trades.ts that is learned by handing this quest in. */
   teaches?: string;
+  /** An item from bag.ts that is handed over when the quest is taken, for the work it asks, and given back at the end. */
+  carries?: string;
 }
 
 export const QUESTS: Quest[] = [
@@ -135,7 +146,7 @@ export const QUESTS: Quest[] = [
     check: 'Are my herbs safe from those thornlings?',
     thanks:
       "Ten of them! I heard the squeaking all the way up here and I will admit I enjoyed it a little.\n\nNot a nibble since. The thyme is already standing up straighter, and I have told the mint that everything is going to be all right. Herbs like to hear that sort of thing.\n\nYou have scratches on your arms. That is what thornlings do. Here, pick something. One keeps the bites off, the other lets you answer them from a distance. You earned it.",
-    goal: { ware: 'thornling', count: 10, label: 'Thornlings driven off' },
+    goal: { ware: 'thornling', count: 10, label: 'Thornlings slain' },
     xp: 180,
     rewards: ['thornhide-wraps', 'bramble-sling'],
   },
@@ -170,7 +181,7 @@ export const QUESTS: Quest[] = [
       "Has the dell gone quiet?",
     thanks:
       "I heard it stop. One sour note after the other, until only the ring was left.\n\nYou walked further tonight than most of us do in a year. The glade will remember it, and so will I. Here, for the road back and the next one.",
-    goal: { ware: 'gloomcap', count: 6, label: "Gloomcaps driven off" },
+    goal: { ware: 'gloomcap', count: 6, label: "Gloomcaps slain" },
     xp: 240,
     coins: 15,
   },
@@ -279,7 +290,7 @@ export const QUESTS: Quest[] = [
       "Is the nest thinner?",
     thanks:
       "Ten. I could feel each one through the stones, like a string being cut.\n\nThe cave will be quiet for a long while now. This was woven from what the spiders left behind. It is lighter than it looks and stronger than it feels.",
-    goal: { ware: 'spider', count: 10, label: "Cave spiders driven off" },
+    goal: { ware: 'spider', count: 10, label: "Cave spiders slain" },
     xp: 320,
     coins: 30,
     gift: 'silkweave-tunic',
@@ -297,25 +308,35 @@ export const QUESTS: Quest[] = [
     check:
       "The stones have gone still. Is she gone?",
     thanks:
-      "She is gone. The whole ring felt it.\n\nYou have done everything this glade could ask of you, and more than we could have done ourselves. Take this staff. It was cut from the oldest tree here and it has waited a long time for hands like yours.\n\nThere is a town beyond the south way where they will need you next. When you are ready, the road is open.",
+      "She is gone. The whole ring felt it.\n\nYou have done everything this glade could ask of you, and more than we could have done ourselves. Take this. It was cut from the oldest tree here and it has waited a long time for hands like yours.\n\nThere is a town beyond the south way where they will need you next. When you are ready, the road is open.",
     goal: { ware: 'queen', count: 1, label: "Spider Queen defeated" },
     xp: 500,
     coins: 60,
-    gift: 'webwood-staff',
+    // A staff is no gift for someone who fights with steel: the warrior gets a blade, the rogue a dagger.
+    gift: ['webwood-staff', 'webwood-blade', 'webwood-staff', 'webwood-dagger'],
   },
   ...STORY,
 ];
 
+/** What a quest hands over at the end to someone of a calling, if anything. */
+export const giftOf = (quest: Quest, calling: number): string | undefined => (typeof quest.gift === 'string' ? quest.gift : quest.gift?.[calling]);
+
 export type Phase = 'locked' | 'open' | 'active' | 'ready' | 'done';
 interface Saved {
   xp: number;
-  quests: Record<string, { phase: 'active' | 'ready' | 'done'; got: string[] }>;
+  /** `day` is the day a daily quest was last handed in on. */
+  quests: Record<string, { phase: 'active' | 'ready' | 'done'; got: string[]; day?: number }>;
 }
+
+/** Today, as a number that grows by one at each local midnight. */
+const today = (): number => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
 
 export { levelOf };
 
 export class QuestLog {
   private saved: Saved = { xp: 0, quests: {} };
+  /** The player's calling, as its place in `choices.calling`: quests of another calling stay locked. Set once the character is known. */
+  calling = -1;
 
   constructor(
     private readonly key: string,
@@ -342,8 +363,11 @@ export class QuestLog {
   }
 
   phase(quest: Quest): Phase {
-    const own = this.saved.quests[quest.id]?.phase;
+    const entry = this.saved.quests[quest.id];
+    // A daily quest that was handed in on an earlier day is there to be taken again.
+    const own = entry?.phase === 'done' && quest.daily && entry.day !== today() ? undefined : entry?.phase;
     if (own) return own;
+    if (quest.calling !== undefined && quest.calling !== this.calling) return 'locked';
     if (quest.level && this.level < quest.level) return 'locked';
     return quest.after && this.saved.quests[quest.after]?.phase !== 'done' ? 'locked' : 'open';
   }
@@ -399,18 +423,6 @@ export class QuestLog {
     this.changed();
   }
 
-  /**
-   * A quest another player has running: it runs here too from now on, even if an earlier quest of the
-   * chain is not handed in yet. Whoever plays together works on the same things. Returns it, or null
-   * when it is already running or done here.
-   */
-  join(id: string): Quest | null {
-    const quest = QUESTS.find((q) => q.id === id);
-    if (!quest || this.saved.quests[quest.id]) return null;
-    this.accept(quest, false);
-    return quest;
-  }
-
   /** The quests that are running right now: taken and not yet handed in. */
   taken(): string[] {
     return QUESTS.filter((q) => ['active', 'ready'].includes(this.saved.quests[q.id]?.phase ?? '')).map((q) => q.id);
@@ -438,6 +450,7 @@ export class QuestLog {
 
   complete(quest: Quest): void {
     this.saved.quests[quest.id].phase = 'done';
+    if (quest.daily) this.saved.quests[quest.id].day = today();
     this.saved.xp += quest.xp;
     this.changed();
   }
@@ -447,6 +460,12 @@ export class QuestLog {
   }
 
   /** Whether a quest is waiting for exactly this thing. */
+  /** How many of a ware the running quest about it has counted so far. */
+  counted(ware: Ware): number {
+    const quest = this.seeking(ware);
+    return quest ? this.saved.quests[quest.id].got.length : 0;
+  }
+
   wants(ware: Ware, id: string): boolean {
     const quest = this.seeking(ware);
     return !!quest && !this.saved.quests[quest.id].got.includes(id);
@@ -481,7 +500,11 @@ export class QuestLog {
 
   /** The running quests, as lines for the quest list. */
   tracker(): { id: string; title: string; line: string; ready: boolean }[] {
-    return QUESTS.filter((q) => ['active', 'ready'].includes(this.phase(q))).map((q) => {
+    // A quest that came into the log through a party mate, before quest taking became each player's own, may run
+    // here although the one before it in its chain was never handed in. The player could not have taken it yet,
+    // so it is not listed until they have; what was done for it meanwhile is kept.
+    const mine = (q: Quest): boolean => !q.after || this.saved.quests[q.after]?.phase === 'done';
+    return QUESTS.filter((q) => ['active', 'ready'].includes(this.phase(q)) && mine(q)).map((q) => {
       const ready = this.phase(q) === 'ready';
       const line = ready ? `Return to ${NPCS[q.turnIn].name}` : q.goal ? `${this.count(q)}/${q.goal.count} ${q.goal.label}` : '';
       return { id: q.id, title: q.title, line, ready };

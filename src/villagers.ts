@@ -6,9 +6,9 @@ import type { NpcId } from './quests.ts';
 
 // Presets refer to the creator's actual options, so reordering swatches won't
 // change a villager's identity. Only the player protocol needs numeric indices.
-type Preset = { [K in Exclude<keyof Look, 'calling' | 'beard'>]: (typeof choices)[K][number] };
-function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None'): Look {
-  const look = { calling: 0, beard: choices.beard.indexOf(beard) } as Look;
+type Preset = { [K in Exclude<keyof Look, 'calling' | 'beard' | 'folk'>]: (typeof choices)[K][number] };
+function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None', folk: (typeof choices.folk)[number] = 'Elf'): Look {
+  const look = { calling: 0, folk: choices.folk.indexOf(folk), beard: choices.beard.indexOf(beard) } as Look;
   for (const key of Object.keys(values) as (keyof Preset)[]) {
     const options: readonly string[] = choices[key];
     look[key] = options.indexOf(values[key]);
@@ -17,6 +17,33 @@ function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None
 }
 
 export const villagers = {
+  nell: { height: 0.97, offset: 1.2, look: preset({body:'Female', style:'High knot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human') },
+  orren: { height: 1.07, offset: 3.8, look: preset({body:'Male', style:'Windswept', hair:'#e9e3fa', skin:'#975c46', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full', 'Human') },
+  tilda: { height: 1.04, offset: 5.6, look: preset({body:'Female', style:'War braids', hair:'#202038', skin:'#cc8b6a', gaze:'Ice', mark:'Rain', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human') },
+  iven: { height: 1.08, offset: 2.4, look: preset({body:'Male', style:'Mane', hair:'#e2ad58', skin:'#b99a6a', gaze:'Pearl', mark:'Ivy', dye:'#288050', outfit:'Robe', tunic:'#793d87'}, 'Braided') },
+  sorrel: { height: 0.99, offset: 6.7, look: preset({body:'Female', style:'Ponytail', hair:'#903838', skin:'#d8cbe4', gaze:'Amber', mark:'Wing', dye:'#f2f0ea', outfit:'Robe', tunic:'#126963'}) },
+  // The teachers of the trades that came on 2026-12-29.
+  vesper: { height: 1.05, offset: 2.9, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Ice', mark:'Rain', dye:'#583887', outfit:'Robe', tunic:'#793d87'}) },
+  tamsin: { height: 0.96, offset: 5.1, look: preset({body:'Female', style:'Topknot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'None', 'Human') },
+  corin: { height: 1.03, offset: 1.7, look: preset({body:'Male', style:'Swept crest', hair:'#202038', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'Short') },
+  maud: { height: 1.0, offset: 4.4, look: preset({body:'Female', style:'High knot', hair:'#e2ad58', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#f2f0ea', outfit:'Robe', tunic:'#ece1c3'}, 'None', 'Human') },
+  // The teachers of the callings' own lines, and the people of Brinehook, who are humans and mostly in trousers (2026-12-29).
+  orrin: { height: 1.06, offset: 2.2, look: preset({body:'Male', style:'Ponytail', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Short') },
+  brannoch: { height: 1.1, offset: 4.1, look: { ...preset({body:'Male', style:'War braids', hair:'#ac5831', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full'), calling: 1 } },
+  nix: { height: 0.98, offset: 5.9, look: { ...preset({body:'Female', style:'Twins', hair:'#075c71', skin:'#b7c4ae', gaze:'Amber', mark:'Wing', dye:'#184540', outfit:'Robe', tunic:'#29303c'}), calling: 3 } },
+  kett: { height: 1.04, offset: 1.4, look: { ...preset({body:'Female', style:'War braids', hair:'#202038', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human'), calling: 1 } },
+  ondra: { height: 1.02, offset: 3.3, look: preset({body:'Female', style:'High knot', hair:'#e9e3fa', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human') },
+  grizel: { height: 1.08, offset: 6.2, look: preset({body:'Female', style:'Mane', hair:'#903838', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human') },
+  sibbet: { height: 1.03, offset: 0.8, look: { ...preset({body:'Male', style:'Topknot', hair:'#202038', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Short', 'Human'), calling: 1 } },
+  tam: { height: 0.84, offset: 4.9, look: { ...preset({body:'Female', style:'Bob', hair:'#e2ad58', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human'), calling: 3 } },
+  ansel: { height: 1.05, offset: 2.7, look: preset({body:'Male', style:'Windswept', hair:'#e9e3fa', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'Long', 'Human') },
+  liss: { height: 1.0, offset: 5.3, look: preset({body:'Female', style:'Ponytail', hair:'#ac5831', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
+  maro: { height: 1.01, offset: 3.9, look: preset({body:'Male', style:'Mane', hair:'#e9e3fa', skin:'#975c46', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#793d87'}, 'Full', 'Human') },
+  juna: { height: 0.99, offset: 1.9, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#57353c', gaze:'Pearl', mark:'Ivy', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'None', 'Human') },
+  rook: { height: 1.07, offset: 6.6, look: { ...preset({body:'Male', style:'Swept crest', hair:'#202038', skin:'#cc8b6a', gaze:'Ice', mark:'Thorn', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Short', 'Human'), calling: 3 } },
+  dorro: { height: 1.0, offset: 0.4, look: { ...preset({body:'Male', style:'Topknot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Braided', 'Human'), calling: 1 } },
+  nem: { height: 1.01, offset: 4.6, look: { ...preset({body:'Female', style:'Bob', hair:'#202038', skin:'#b99a6a', gaze:'Ice', mark:'Rain', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human'), calling: 3 } },
+  brisa: { height: 1.0, offset: 2.5, look: preset({body:'Female', style:'Knot and braids', hair:'#e2ad58', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human') },
   maren: {
     height: 1.12, offset: 0.6,
     look: preset({body:'Female', style:'Ponytail', hair:'#903838', skin:'#f0c4a0',
@@ -49,9 +76,11 @@ function lookFor(id:string){
   // everyone keeps the face they had before the men's styles and beards came.
   const first=seed;
   for(const key of Object.keys(choices) as (keyof Look)[]){
-    if(key==='beard')continue;
+    // Keep the fallback villagers and their random sequence unchanged.
+    if(key==='beard'||key==='folk')continue;
     look[key]=Math.floor(rand()*(key==='style'?6:choices[key].length));
   }
+  look.folk=0;
   // Most men wear a beard, and every third one of the men's hairstyles.
   look.beard=look.body?first%5:0;
   if(look.body&&first%3===0)look.style=6+(first>>3)%3;

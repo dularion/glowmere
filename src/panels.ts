@@ -16,8 +16,12 @@ export interface PanelsHost {
   drink(heals: number): boolean;
   /** Eats food. False, with the reason shown, when that is not possible right now. */
   eat(heals: number): boolean;
+  /** Reads a scroll or throws a gadget. False, with the reason shown, when that is not possible right now. */
+  apply(item: string): boolean;
   /** The homestone is used: back to the inn the character calls home. */
   home(): void;
+  /** The fishing rod is used: a line is cast into the water the character stands at. */
+  fish(): void;
   /** The name and the line under it on the character sheet. */
   title(): { name: string; rank: string };
   /** The numbers on the character sheet: the figure's own, and what each learned skill does. */
@@ -42,6 +46,9 @@ export interface Panels {
 }
 
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+/** How many fields a merchant's window shows, two to a row; a merchant with fewer wares leaves the rest empty. */
+const WARE_FIELDS = 12;
 
 function span(className: string, text: string): HTMLSpanElement {
   const made = document.createElement('span');
@@ -104,7 +111,11 @@ export function buildPanels(host: PanelsHost): Panels {
       made.type = 'button';
       made.setAttribute('aria-label', `${label}: ${ITEMS[id].name}. Take off.`);
       made.append(icon(id, 'slot-icon'));
-      describe(made, ITEMS[id].name, () => [...itemFacts(id), 'Click to take it off.']);
+      // A rune set on this place shows as a small mark in the corner and is named with what it gives.
+      const rune = bag.runes[which];
+      if (rune) made.append(icon(rune, 'slot-rune'));
+      const runed = rune ? [`Rune: ${ITEMS[rune].name}`, ITEMS[rune].health ? `+${ITEMS[rune].health} health` : '', ITEMS[rune].might ? `+${Math.round((ITEMS[rune].might ?? 0) * 100)}% damage and mending` : ''].filter(Boolean) : [];
+      describe(made, ITEMS[id].name, () => [...itemFacts(id), ...runed, 'Click to take it off.']);
       made.addEventListener('click', () => {
         host.rustle('equip');
         bag.takeOff(which);
@@ -155,9 +166,21 @@ export function buildPanels(host: PanelsHost): Panels {
           host.rustle('equip');
           bag.wear(id);
         });
-      if (id === 'homestone') return tile(id, count, 'Click to return to your inn.', () => host.home());
+      if (id === 'homestone') return tile(id, count, 'Return home (3 second cast).', () => host.home());
+      if (id === 'fishing-rod') return tile(id, count, 'Click to cast your line into the water you stand at.', () => host.fish());
+      if (item.kind === 'scroll' || item.kind === 'gadget')
+        return tile(id, count, item.kind === 'scroll' ? 'Click to read it.' : 'Click to throw it at the creature you have chosen.', () => {
+          if (host.apply(id)) bag.spend(id);
+        });
+      if (item.kind === 'rune')
+        return tile(id, count, 'Click to set it on what you wear there.', () => {
+          if (bag.bind(id)) {
+            host.rustle('equip');
+            host.toast(`${item.name} is set`);
+          } else host.toast('You wear nothing there to set it on');
+        });
       if (item.kind === 'tonic')
-        return tile(id, count, 'Click to drink it.', () => {
+        return tile(id, count, item.use ?? 'Click to drink it.', () => {
           if (host.drink(item.heals ?? 0)) bag.spend(id);
           else host.toast('You are in full health');
         });
@@ -191,6 +214,7 @@ export function buildPanels(host: PanelsHost): Panels {
     hint.hidden = giving === null;
     if (giving) hint.textContent = tr(`Giving to ${giving.name}: click what you want to hand over.`);
     // The merchant's wares as a list: picture, name and price, two to a row. What costs too much shows its price in red.
+    // There is always the same number of fields, the unused ones empty, so the window is the same size at every merchant's.
     byId('shop-wares').replaceChildren(
       ...wares.map((id) => {
         const row = document.createElement('button');
@@ -205,6 +229,7 @@ export function buildPanels(host: PanelsHost): Panels {
         describe(row, ITEMS[id].name, () => [...itemFacts(id), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id));
         return row;
       }),
+      ...Array.from({ length: Math.max(WARE_FIELDS - wares.length, wares.length % 2) }, () => Object.assign(document.createElement('div'), { className: 'ware ware-empty' })),
     );
   }
 

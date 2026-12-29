@@ -3,6 +3,7 @@ import * as T from 'three';
 import type { Look } from '../shared/protocol.ts';
 import { ranger } from './ranger.ts';
 import type { Garb } from './body.ts';
+import type { Trappings } from './attire.ts';
 
 /** The player's own figure on the character sheet: a small view of its own that can be turned. */
 export interface Preview {
@@ -10,8 +11,10 @@ export interface Preview {
   frame(dt: number): void;
   /** Turns the figure by an angle in radians. */
   turn(by: number): void;
-  /** Shows the charm the figure wears round the neck, or none. */
-  charm(id: string | undefined): void;
+  /** Shows the charm the figure wears round the neck, by the colour of its stone, or none. */
+  charm(colour: string | undefined): void;
+  /** Shows the worn pieces that are shapes of their own: cloak, ring, circlet, lantern. */
+  adorn(trappings: Trappings): void;
   /** Shows worn gear on the figure's clothes. */
   dress(garb: Garb): void;
   /** Shows the weapon the figure carries. */
@@ -47,7 +50,8 @@ export function createPreview(canvas: HTMLCanvasElement, look: Look): Preview {
     turn(by) {
       angle += by;
     },
-    charm: (id) => figure.charm(id),
+    charm: (colour) => figure.charm(colour),
+    adorn: (trappings) => figure.adorn(trappings),
     dress: (garb) => figure.dress(garb),
     wield: (kind, shield) => figure.wield(kind, shield),
   };

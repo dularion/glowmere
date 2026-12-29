@@ -71,7 +71,7 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
   head.updateMatrix();
   const point=new T.Vector3();
   const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
-  const neck=male?.084:.059;
+  const neck=male?.075:.059;
   // Where the torso's open rim lies, seen from the head: its height, its front and back in the middle, its width.
   const lerp=T.MathUtils.lerp, toHead=head.matrix.clone().invert();
   const edge=rim.map(k=>new T.Vector3(pos[3*k],pos[3*k+1],pos[3*k+2]).applyMatrix4(toHead));
@@ -92,7 +92,7 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
     [base,wide,front,rear,base],
     [lerp(base,throat,.45),lerp(wide,male?neck:.061,.4),lerp(front,male?.06:.022,.4),lerp(rear,column,.4),lerp(base,male?-.143:-.15,.45)],
     // A woman's neck widens into the jaw and the skull little by little from here on, not all at once under the ear.
-    [throat,male?.088:.068,male?.07:.04,column,male?-.143:-.15,.012],
+    [throat,male?.079:.068,male?.07:.04,column,male?-.143:-.15,.012],
     // The jaw tapers towards a small chin; the cheeks keep their width.
     // A man's jaw stays broad down to a square chin that stands forward.
     [male?-.178:-.163,male?.084:.078,male?.108:.1,male?-.113:-.078,male?-.126:-.13,.02],

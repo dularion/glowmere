@@ -1,0 +1,49 @@
+# Glimmerholt 3D art direction
+
+- Use the articulated Barrow skeletons in src/undead.ts as the quality reference. Keep the faceted fantasy style. Build distinctive silhouettes and detailed anatomy with real geometry, including details visible from the side and back.
+- Check readability at gameplay distance and in the area's actual lighting. Keep faces, weapons, and entrances recognizable in the dark. Use emissive accents sparingly to guide the eye.
+- Give creatures movable parts suited to their anatomy. Show weight and follow-through in idle, movement, attacks, and hit reactions. Check ground contact and joint connections.
+- Batch fixed details by material or moving part. Keep pose updates cheap for groups. Preserve combat stats, variant identities, and gameplay scale unless the task calls for changes.
+- For scenery, align visible openings, collision, and travel triggers. Check both arrival and departure.
+- Run bun run typecheck and inspect representative rendered views. Use development ports 5197/5198 for testing. Keep test characters out of the stable playtest world on 5199/5200.
+
+## Animal design
+
+Use the Glade Deer, Willow Stag and Dusk Sabercat as the visual standard for wildlife. Keep stylized, faceted silhouettes with natural proportions and recognizable species anatomy. Shape the chest, shoulder blades, haunches, neck and muzzle with tapered rings over a jointed skeleton (src/loft.ts). Add expressive eyes with catchlights, ear interiors, contrasting underfur, species-specific coat markings, and shaped paws or hooves. Check front, side and rear views at play distance.
+
+Use a continuous skinned mesh where practical. Animate weight transfer, joint flexion, planted feet, breathing, attention, ear and tail movement, and distinct attacks and recoil. Keep distinctive variants and gameplay stats. Verify ground contact through a full stride and render the result before finishing.
+
+Every creature can walk (Antonia, 2026-12-28). A calm creature strolls at about one metre a second and a hunting or fleeing one goes five to seven times as fast, and its legs have to show both. `Pose.speed` (`src/beasts.ts`) tells a shape how fast it is going over the ground. Give it a walk for the stroll: short steps, one leg after the other, most feet on the ground. Give it a faster gait for the chase. Take as many strides as the speed needs and no more, so that a planted foot stays where it was put while the body passes over it; never show a slow stroll with a fast trot, and never let a creature glide or bounce along without its legs carrying it. Four-legged kinds get all of this from `Gait` in `src/gait.ts` (the deer, the wolf and the sabercat use it); a shape that walks by itself sets `strides`, so the fight loop does not bob it up and down as well. For what has no legs (a slime, a wisp, a bird in the air) the same holds for whatever carries it: its rhythm follows its speed. Check a walk on the test page with one stride laid out in rows, at stroll speed and at running speed (`_automatic_testing/beast.html?kind=stag&stride=8&gap=0.095&speed=1.1`), read the lowest point of every row, and then watch it in `_automatic_testing/animations.html`.
+
+Every animal comes with an attack sound of its own (Antonia, 2026-12-28). A creature is not finished until its attack is heard: a caw with the peck, a snarl with the bite, a squeal with the charge. It has to fit the species and its size, and it plays at the moment the attack lands or goes wide, for everyone near enough to hear it. A kind names its sound as `voice` in `BEASTS` (`src/beasts.ts`), and `cue` in `src/audio.ts` plays it; a kind without one still gets the shared growl, which is a gap to close and not a choice. When you build or rework an animal, add its sound in the same change, and say in your report whether you heard it.
+
+## 3D world design
+
+- Start from the player's approach, spawn point and camera height. Frame a recognizable landmark at each destination. Reserve sightlines and group-sized paths before placing furniture or clutter.
+- Give each area an activity. Cluster props and people around that activity, turn speakers toward listeners, and vary spacing, wear and occupancy. Leave deliberate stretches of quiet floor and wall between clusters.
+- Build terrain at more than one scale. Continue a cliff into the surrounding ridge and recess openings into the face. Increase the footprint first when a landmark needs more presence.
+- Use one coordinate system for visible geometry, ground height, collision, navigation, map, NPCs and travel. Apply scale once at the boundary. Test routes from both sides of each transition and with the camera against walls.
+- Decide which visible fixture lights each cluster. Use that same position for surface shading and cast shadows, including the height of raised floors. A tabletop shields the floor from its candle. Add soft contact shadows where feet meet a surface.
+- Let the strongest light mark the main destination. Keep skylight cool, use warmer pools around active areas, and test that faces and paths stay readable between them. Switch off a prop's light when removing its visible source.
+- Batch fixed geometry. For repeated animated details such as flames, share geometry and a clock, then vary phase and shape per instance. Update only the active zone. Check frame cost in the assembled scene and note the test hardware.
+
+## Shapes: nothing perfectly regular as the norm
+
+- Avoid complete symmetry. A town, a lake, an island, a square or a building that is a perfect circle, or the mirror image of its other half, reads as drawn with a compass. Give outlines an uneven run, set things off-centre, let the two banks of a river or the two sides of a street differ in what stands there and how far apart.
+- A fully round or fully symmetrical thing may exist where it means something (a fountain's basin, a stone ring, a pavilion). It is the exception that stands out, never what a land is laid out by.
+- This holds for the plan seen from above as much as for the view from the ground: check the map as well as the street.
+
+## Ground, ways and bridges
+
+Antonia approved these in Amberford on 2026-12-28. Apply them to every town and land.
+
+- Pave an elven town with stones as they were found, each fitted to its neighbours, and a town of men with cut stones in courses: `cobbleTexture('natural' | 'coursed')` and `cobbleRelief` in src/textures.ts. Use them for everything that is walked on like a way.
+- Never end paving on a cut edge. Lay it wider than the way and fade it with `vergeOver` in src/shade.ts, so the edge wanders, the stones thin out one by one over trodden earth and the ground shows in the joints.
+- Build each bridge like the houses of its town: the same stone, metal, arch shape and lamps. An elven town has pale stone bridges with pointed openings framed in metal, a kerb with slender balusters under a metal rail and posts that carry crystals (`bridge(deck, looks, true)` in src/townparts.ts), also where a town of men would lay planks. Landing stages stay wood.
+- Draw nothing in a ruled line. No way, bank, border or edge between two kinds of ground runs ruler-straight or stops in a hard cut: let it wander a little and give it a band where one ground turns into the other.
+
+## Maps are painted
+
+- Every land's map is a painting in the old ink-and-wash style on parchment (public/maps/<zone>.webp), made by image generation from the land's exact plan. The drawn map is only the stand-in until the painting exists. How it is made is in CLAUDE.md under "Painted maps".
+- Paint a land's map only once its plan is relatively final: its water, ways and buildings no longer move. Each painting costs a generation, and a painting of a plan that has since changed shows a land that is not there.
+- A painting is tied to the plan it was painted from (`PAINTED` in src/maps.ts holds the plan's mark, `planMark` in src/lands.ts). Change the plan and the game falls back to the drawn map by itself; do not switch it by hand. When the plan has settled again, paint it again and enter the new mark.

@@ -2,34 +2,48 @@ import '@fontsource/cormorant-garamond/400.css';
 import { lang, setLang, tr, translatePage, type Lang } from './lang.ts';
 import '@fontsource/cormorant-garamond/400-italic.css';
 import '@fontsource/cormorant-garamond/600.css';
-import './style.css';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { choices, MOVE_SPEED, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, zoneAt, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
+import { choices, MOVE_SPEED, SAVED_KINDS, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, zoneAt, zoneDisc, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
 import { GladeAudio } from './audio.ts';
 import { ranger, type Channel } from "./ranger.ts";
 import { creator } from "./creator.ts";
 import { blobShadow, nameplate } from './character.ts';
 import { Net } from './net.ts';
-import { CALLING_KIT, ITEMS, icon, tintIcon, Bag, type Carried, type Slot } from './bag.ts';
-import { CAMPS, LUNGE, SKILLS, buildCombat, levelNews, type Combat, type FightKept } from './combat.ts';
+import { CALLING_KIT, ITEMS, attireOf, gearLine, icon, tintIcon, wornFrom, Bag, type Attire, type Slot } from './bag.ts';
+import { flare, mending } from './sparks.ts';
+import { buildPad, WINDOWS } from './gamepad.ts';
+import { CAMPS, LUNGE, SKILLS, buildCombat, levelNews, skillName, type Combat, type FightKept } from './combat.ts';
 import { buildDialogue, type Dialogue } from './dialogue.ts';
 import { buildMaps, type Maps } from './maps.ts';
 import { buildPanels, type Panels } from './panels.ts';
 import { createPreview, portraitOf, type Preview } from './preview.ts';
-import { dropDraft, keepDraft, loadDrafts, loadRoster, remember, story } from './roster.ts';
+import { ago, dropDraft, keepDraft, loadDrafts, loadRoster, remember, story, touch, type Character } from './roster.ts';
 import { describe } from './tip.ts';
-import { NPCS, QUESTS, QuestLog, type NpcId } from './quests.ts';
+import { NPCS, QUESTS, QuestLog, giftOf, type NpcId } from './quests.ts';
 import { villagerLook } from './villagers.ts';
+import { amend } from './amends.ts';
+import { BESIDE } from './story.ts';
+
+/**
+ * The quest at the end of each calling's own line, and what its owner is called from then on: the line under their
+ * name says so. (Each rank needs its German pattern in de.ts.)
+ */
+const RANKS: [quest: string, rank: string][] = [['weave-wright', 'Glimmerwright'], ['oath-sworn', 'Shield of Amberford'], ['vigil-keeper', 'Keeper of the Small Lights'], ['hush-hand', 'Quiet Hand']];
+const rankOf = (log: QuestLog): string | undefined => RANKS.find(([id]) => { const quest = QUESTS.find((one) => one.id === id); return quest && log.phase(quest) === 'done'; })?.[1];
 import { buildVillage, type Target, type Village } from './village.ts';
-import { OBSTACLES, buildWorld, groundHeight } from './world.ts';
-import { DOORS, INN, LANDS, doorToward, landWalkable, wakeSpot } from './lands.ts';
+import { OBSTACLES, buildWorld, groundHeight, waterLevel } from './world.ts';
+import { DOORS, INN, LANDS, doorToward, fires, landWalkable, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
+import { isleCurrent } from './isleplan.ts';
+import { FOUNTAIN, stemmed } from './townplan.ts';
+import { TOO_STEEP } from './rim.ts';
 import { roofOver } from './warren.ts';
-import { buildTrades, type TradeId, type Trades } from './trades.ts';
-import { buildAdmin, playerList, type Admin } from './admin.ts';
+import { SEATS, perchOn, placeOn, seatAt, seatUnder, type Perch, type Place, type Seat } from './seats.ts';
+import { FISHING, TRADE_LEVEL, buildTrades, type TradeId, type Trades } from './trades.ts';
+import { buildAdmin, guestTools, playerList, type Admin } from './admin.ts';
 import { buildTouch } from './touch.ts';
 import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 
@@ -49,6 +63,27 @@ async function loading(share: number): Promise<void> {
   el<HTMLProgressElement>('loading-bar').value = share;
   el('loading').hidden = share >= 1;
   if (share < 1) await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
+}
+
+/** The pictures a loading screen can show: open country, the town, anything under ground, the inside of an inn, the open sea, Brinehook's island. */
+const SCENES = ['forest', 'city', 'cave', 'tavern', 'sea', 'isle'] as const;
+const sceneFile = (scene: (typeof SCENES)[number]): string => `${import.meta.env.BASE_URL}loading/${scene}.webp`;
+/**
+ * Puts up the loading screen with the picture of the land the way leads to, and only comes back once that picture
+ * is really on the screen. Building a land keeps the browser busy for a moment: whoever clicked a door sees where
+ * they are going first, and the wait comes after, behind the picture.
+ */
+async function curtain(scene: (typeof SCENES)[number]): Promise<void> {
+  const picture = el<HTMLImageElement>('loading-scene');
+  if (picture.dataset.scene !== scene) {
+    picture.dataset.scene = scene;
+    picture.src = sceneFile(scene);
+  }
+  picture.hidden = false;
+  el('loading').dataset.scene = scene;
+  // A picture that cannot be had (not loaded yet, no network) must not hold the way up: the plain screen does.
+  await Promise.race([picture.decode().catch(() => undefined), new Promise((done) => window.setTimeout(done, 700))]);
+  await loading(0.5);
 }
 
 const scene = new THREE.Scene();
@@ -80,13 +115,41 @@ interface Figure {
   target: PlayerState;
   /** Height above the ground right now, during a jump. */
   lift: number;
+  /** Whether the figure is in the water. */
+  wet?: boolean;
   /** The pose the figure holds: drawing up a spell or a bowshot, or none. */
   channel: Channel | null;
+  /** What another player's figure sits on, as their game tells it. */
+  seat?: Perch;
   /** What the figure was last dressed in, as the others' games tell it. */
   gear?: string;
+  /** The level the figure was last seen at: when it rises, sparks fly. */
+  level?: number;
+  /** The sparks and glow of a new level, while they last. */
+  flare?: ReturnType<typeof flare>;
+  /** The green light of a spell of mending that has just reached the figure, while it lasts. */
+  mend?: ReturnType<typeof mending>;
 }
 function footing(x:number,z:number){
   return groundHeight(x,z)+.225*THREE.MathUtils.smoothstep(2.5-Math.hypot(x,z),0,.45);
+}
+/** A walker wades until the water reaches the chest, and from there on it carries them more and more. */
+const WADE_DEEP = 0.95, SWIM_DEEP = 1.3;
+/** How far under the water's surface the feet hang of someone it carries. */
+const FLOAT = 1.38;
+/**
+ * Whether a figure is in the water at a spot. Whoever is, stays so under a bridge and past a stepping stone, which
+ * no longer lift them out, until the ground comes up out of the water. Whoever is not, gets in by stepping off the land.
+ */
+function wetAt(was: boolean, x: number, z: number): boolean {
+  const level = waterLevel(x, z);
+  return was ? groundHeight(x, z, true) < level : groundHeight(x, z) < level - 0.05;
+}
+/** Where a figure's feet are at a spot, and how far it is afloat there: from 0, on its feet, to 1, swimming. */
+function standing(x: number, z: number, wet = false): { y: number; afloat: number } {
+  if (!wet) return { y: footing(x, z), afloat: 0 };
+  const [bed, level] = [groundHeight(x, z, true), waterLevel(x, z)];
+  return { y: Math.max(bed, level - FLOAT), afloat: THREE.MathUtils.smoothstep(level - bed, WADE_DEEP, SWIM_DEEP) };
 }
 const figures = new Map<number, Figure>();
 /** What this player's figure wears and carries, in the short form the others are told. */
@@ -98,7 +161,7 @@ const me = { x: 0, z: 9, ry: Math.PI, moving: false };
 /** The player's own jump: height above the ground and upward speed. */
 const air = { y: 0, v: 0 };
 // Test aid, in the development copy only: lets a test put the player somewhere without walking there.
-if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera });
+if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera, glowmereSeats: SEATS, glowmereFoes: () => combat?.foes ?? [] });
 /** Whether the player keeps walking forwards on their own, and when W was last tapped. */
 let autoWalk = false;
 let lastForward = 0;
@@ -140,7 +203,8 @@ function questCard(entry: { id: string; line: string; ready: boolean }): string[
   const where = entry.ready ? undefined : nextPlace(quest)?.where;
   const lines = [entry.line, ...(where ? [`Next: in the ${where}`] : []), `Hand in to ${NPCS[quest.turnIn].name}`, `${quest.xp} experience`];
   if (quest.coins) lines.push(`${quest.coins} glimmer`);
-  if (quest.gift) lines.push(ITEMS[quest.gift].name);
+  const present = giftOf(quest, editor.look.calling);
+  if (present) lines.push(ITEMS[present].name);
   if (quest.rewards?.length) lines.push('Choose one:', ...quest.rewards.map((id) => ITEMS[id].name));
   return lines;
 }
@@ -194,20 +258,78 @@ function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
  * loading screen and puts the player into the other area.
  */
 let zone: ZoneId = 'glade';
+/** Which picture stands for a land. */
+const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'sea' || land === 'isle' ? land : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
+/** On the way through a door or home: the picture is going up, and nobody walks or goes through a second door meanwhile. */
+let travelling = false;
 function travel([x, z]: [number, number], ry: number): void {
+  if (travelling) return;
+  cancelHome();
+  standUp();
   autoWalk = false;
-  void loading(0.5);
-  Object.assign(me, { x, z, ry });
-  window.setTimeout(() => void loading(1), 800);
+  travelling = true;
+  // First the picture of where the way leads, then the step itself: the land there is built behind the picture.
+  void curtain(sceneOf(zoneAt(x))).then(() => {
+    Object.assign(me, { x, z, ry });
+    travelling = false;
+    window.setTimeout(() => void loading(1), 900);
+  });
 }
 function doors(): void {
   const now = zoneAt(me.x);
   if (now !== zone) {
+    const from = zone;
     zone = now;
     world.enter(zone);
+    audio.tavern(zone === 'inn');
+    // On the deck of the Brine Lark the crossing begins: she sails for the shore her passenger did not come from.
+    // Someone found on her deck with no shore behind them (a game opened at sea) is brought to Amberford.
+    if (zone === 'sea') {
+      const home = from !== 'town';
+      voyage = { until: performance.now() + (from === 'town' || from === 'isle' ? VOYAGE : 6) * 1000, to: home ? SHIP_TO_TOWN : SHIP_TO_ISLE, ry: home ? Math.PI : 0 };
+      showToast(home ? 'The Brine Lark casts off for Amberford.' : 'The Brine Lark casts off for Brinehook.');
+    } else voyage = null;
+  }
+  if (travelling) return;
+  // Nobody is put ashore in the middle of a talk with the bosun: the ship takes a few breaths longer.
+  if (voyage && !el('talk').hidden) voyage.until = Math.max(voyage.until, performance.now() + 4000);
+  if (voyage && performance.now() > voyage.until) {
+    const { to, ry } = voyage;
+    voyage = null;
+    showToast('Land ho!');
+    return travel(to, ry);
   }
   const door = DOORS.find((one) => one.zone === zone && Math.hypot(me.x - one.x, me.z - one.z) < one.r);
-  if (door) travel(door.to, door.ry);
+  // A gate between two lands is walked through. A door into or out of an inside is gone through on purpose:
+  // whoever steps up to it is told how, once for each time they come to it.
+  if (door && !byHand(door)) travel(door.to, door.ry);
+  else if (door && door !== doorTold) showToast(door.ship ? 'Click the gangway or press E to board the Brine Lark' : 'Click the door or press E to go through');
+  doorTold = door;
+}
+/** Doors into and out of an inside (an inn, a cave, a cellar, a barrow) open to a click or to E, not to walking into them. */
+const byHand = (door: Door): boolean => !!(door.ship || LANDS[door.zone].warren || LANDS[zoneAt(door.to[0])].warren);
+/** How long the Brine Lark is at sea, in seconds, and the crossing that is under way: when it ends and where. */
+const VOYAGE = 34;
+let voyage: { until: number; to: [number, number]; ry: number } | null = null;
+let doorTold: Door | undefined;
+/** Whether the swimmer has just been told that the current holds them: said once each time they swim out against it. */
+let currentTold = false;
+const doorSpot = new THREE.Vector3();
+/** The door of this land that the pointer is over, if any. A door has no shape of its own: whatever passes close by its middle counts. */
+function doorUnder(ray: THREE.Raycaster): Door | undefined {
+  return DOORS.find((door) => door.zone === zone && byHand(door) && ray.ray.distanceToPoint(doorSpot.set(door.x, groundHeight(door.x, door.z) + 1.5, door.z)) < door.r + 0.6);
+}
+/** Goes through a door from close by. From further off nothing moves; the player walks there themselves. */
+function goThrough(door: Door): void {
+  if (Math.hypot(me.x - door.x, me.z - door.z) <= door.r + 4) {
+    // The Brine Lark takes nobody who has not seen enough of the first land.
+    if (door.level && (log?.level ?? 1) < door.level) return showToast('The bosun shakes her head: not yet. Come back when you have seen more of the world.');
+    // Into a house or out of one, a door opens.
+    if (LANDS[door.zone].house || LANDS[zoneAt(door.to[0])].house) audio.door();
+    return travel(door.to, door.ry);
+  }
+  audio.tooFar(editor.look.body === 1);
+  showToast('Too far away');
 }
 
 let countTimer = 0;
@@ -319,6 +441,8 @@ function drawParty(): void {
  */
 let chosenFoe: { name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null = null;
 let chosenNpc: NpcId | null = null;
+/** The villager who is turned towards the player: the one last spoken to, while the player is still near them. */
+let attending: NpcId | null = null;
 function drawTarget(): void {
   const frame = el('foe-frame');
   const face = el<HTMLImageElement>('foe-face');
@@ -344,28 +468,20 @@ function drawTarget(): void {
 let wornNow: () => Readonly<Partial<Record<Slot, string>>> = () => ({});
 function showGear(): void {
   const worn = wornNow();
-  const colour = (slot: Slot): string | undefined => ITEMS[worn[slot] ?? '']?.colour;
-  const garb = { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps') };
-  const elf = figures.get(myId)?.elf;
-  const carried = ITEMS[worn.weapon ?? '']?.carried ?? null;
-  const shield = ITEMS[worn.offhand ?? '']?.carried === 'shield';
   // The same, as one short line for the other players' games.
-  gearCode = [garb.tunic ?? '', garb.boots ?? '', garb.wraps ?? '', carried ?? '', shield ? '1' : '', worn.charm ?? ''].join('|');
-  elf?.charm(worn.charm);
-  elf?.dress(garb);
-  elf?.wield(carried, shield);
-  preview?.charm(worn.charm);
-  preview?.dress(garb);
-  preview?.wield(carried, shield);
+  gearCode = gearLine(worn);
+  const attire = attireOf(worn);
+  const elf = figures.get(myId)?.elf;
+  if (elf) clothe(elf, attire);
+  if (preview) clothe(preview, attire);
 }
-
-/** Tells the other players which quests are running here and what has been done in them. */
-function shareProgress(): void {
-  // Only which quests are running. What each player gathers is their own; creatures driven off count through the fight itself.
-  for (const quest of log?.taken() ?? []) net?.send({ t: 'take', quest });
+/** Puts everything a figure wears on it: the painted clothes, the charm, what it carries, and the shapes of their own. */
+function clothe(figure: Pick<Preview, 'charm' | 'dress' | 'wield' | 'adorn'>, attire: Attire): void {
+  figure.charm(attire.charm);
+  figure.dress(attire.garb);
+  figure.wield(attire.carried, attire.shield);
+  figure.adorn(attire.trappings);
 }
-// Told again every now and then, so players who met before this existed, or missed a message, end up level.
-window.setInterval(shareProgress, 12000);
 
 let listed = '';
 function onState(players: PlayerState[]): void {
@@ -398,10 +514,7 @@ function onState(players: PlayerState[]): void {
     // Someone else changed what they wear: their figure changes with it.
     if (p.id !== myId && p.gear !== undefined && p.gear !== figure.gear) {
       figure.gear = p.gear;
-      const [tunic, boots, wraps, weapon, shield, charm] = p.gear.split('|');
-      figure.elf.dress({ tunic: tunic || undefined, boots: boots || undefined, wraps: wraps || undefined });
-      figure.elf.wield((weapon || null) as Carried | null, shield === '1');
-      figure.elf.charm(charm || undefined);
+      clothe(figure.elf, attireOf(wornFrom(p.gear)));
     }
   }
   for (const [id, figure] of figures) {
@@ -419,8 +532,6 @@ function onState(players: PlayerState[]): void {
   }
   const key = players.map((p) => `${p.id}:${p.name}:${p.party}`).join('|');
   if (key !== listed) {
-    // Someone came or went: the running quests and everything done in them are told again, so a newcomer catches up.
-    if (listed) shareProgress();
     listed = key;
     listPlayers(players);
     const mates = players.filter((p) => myParty() && p.party === myParty()).length;
@@ -514,6 +625,27 @@ function showLevelUp(level: number): void {
 }
 
 /**
+ * A spell of mending has reached these players: green motes rise round each of them, and whoever stands within
+ * earshot hears the spell. Mending again while the light still shows starts it afresh.
+ */
+function showMending(reached: number[]): void {
+  let heard = false;
+  for (const id of reached) {
+    const figure = figures.get(id);
+    if (!figure) continue;
+    if (figure.mend) {
+      // The light that still showed is put out and given back before the new one starts.
+      figure.mend.update(60);
+      figure.elf.group.remove(figure.mend.group);
+    }
+    figure.mend = mending();
+    figure.elf.group.add(figure.mend.group);
+    heard ||= id === myId || Math.hypot(figure.target.x - me.x, figure.target.z - me.z) < 20;
+  }
+  if (heard) audio.cue('mend');
+}
+
+/**
  * Working on a thing takes a moment: gathering, lighting a lamp, opening a chest. Walking off, starting a skill
  * or being bitten breaks it off.
  */
@@ -521,12 +653,19 @@ let bagNow: Bag | null = null;
 let trades: Trades | null = null;
 let admin: Admin | null = null;
 let noted = 0;
-let opening: { target: Target; left: number; whole: number } | null = null;
+let opening: { target: Target; left: number; whole: number; all: boolean } | null = null;
+/** What is still in a chest that was opened but not emptied, so nothing in it can be taken twice. */
+const chestLeft = new Map<string, { coins: number; item: string | null }>();
 /** Whether a thing lies on the ground and is worked on bent down to it. A lamp on its post and a line in the water are worked standing. */
-const liesLow = (target: Target): boolean => !target.kindle && target.node?.shape !== 'ring';
+const liesLow = (target: Target): boolean => !target.kindle && target.node?.shape !== 'water';
+/** The float of a fishing line, on the water while someone fishes. */
+const bobber = new THREE.Mesh(new THREE.SphereGeometry(0.11, 10, 8), new THREE.MeshBasicMaterial({ color: '#ffe2d0' }));
+bobber.visible = false;
+scene.add(bobber);
 function stopOpening(why?: string): void {
   if (!opening) return;
   opening = null;
+  bobber.visible = false;
   audio.rustle(false);
   el('cast').hidden = true;
   if (why) showToast(why);
@@ -537,11 +676,11 @@ function keepOpening(dt: number): void {
   opening.left -= dt;
   el<HTMLProgressElement>('cast-bar').value = 1 - opening.left / opening.whole;
   if (opening.left > 0) return;
-  const { target } = opening;
+  const { target, all } = opening;
   stopOpening();
   if (target.node) {
     // A vein or a herb is used up for a while; the water never is.
-    if (trades?.gathered(target.node) && target.node.shape !== 'ring') {
+    if (trades?.gathered(target.node) && target.node.shape !== 'water') {
       target.live = false;
       target.object.visible = false;
       window.setTimeout(() => {
@@ -555,25 +694,113 @@ function keepOpening(dt: number): void {
     if (target.ware && log?.note(target.ware, target.id) && target.kindle) showToast('The lamp wakes.');
     return;
   }
-  if (!bagNow.add(target.chest.item)) return showToast('Your bag is full. Make room first.');
-  bagNow.earn(target.chest.coins);
-  bagNow.open(target.id);
-  village?.refresh();
+  // The chest shows what is in it; it counts as opened for good once it is empty.
+  const inside = chestLeft.get(target.id) ?? { coins: target.chest.coins, item: target.chest.item };
+  chestLeft.set(target.id, inside);
   audio.questStep();
-  showToast(`Chest: ${ITEMS[target.chest.item].name}, ${target.chest.coins} glimmer`);
+  combat?.search(inside, all, () => {
+    chestLeft.delete(target.id);
+    bagNow?.open(target.id);
+    village?.refresh();
+  });
 }
 
-function use(target: Target): void {
+/**
+ * Fishing: whoever has learned it and carries a rod uses the rod wherever they stand at water. The line goes into
+ * the nearest water deep enough for a fish, the way the figure looks first; there are no marked fishing spots.
+ */
+function fish(): void {
+  if (!log || !trades || homeLeft > 0 || opening || combat?.casting) return;
+  const refusal = trades.refuses(FISHING);
+  if (refusal) return showToast(refusal === 'You have not learned Fishing' ? `You have not learned Fishing. Marek Longline in Amberford teaches it from level ${TRADE_LEVEL}.` : refusal);
+  if (combat?.fighting) return showToast('Not in a fight');
+  if (figures.get(myId)?.wet) return showToast('Fish from the bank, not from in the water.');
+  let spot: [number, number] | null = null;
+  search: for (const out of [2.5, 4, 5.5, 7]) {
+    for (let turn = 0; turn < 12; turn++) {
+      const way = me.ry + (turn % 2 ? 1 : -1) * Math.ceil(turn / 2) * (Math.PI / 6);
+      const [x, z] = [me.x + Math.sin(way) * out, me.z + Math.cos(way) * out];
+      if (waterLevel(x, z) - groundHeight(x, z, true) > 0.4) {
+        spot = [x, z];
+        break search;
+      }
+    }
+  }
+  if (!spot) return showToast('Stand at the water to fish.');
+  bobber.position.set(spot[0], waterLevel(spot[0], spot[1]) + 0.04, spot[1]);
+  bobber.visible = true;
+  use({ id: 'fishing', object: bobber, x: spot[0], z: spot[1], range: 9, live: true, node: FISHING, work: FISHING.work });
+}
+
+/**
+ * How near a quest thing somebody has to stand to work a skill on it: within arm's reach for a blow, a few steps
+ * for a spell or for what is done to oneself, four metres for a blow that goes all round.
+ */
+const riteReach = (skill: string): number => {
+  const used = SKILLS.find((one) => one.id === skill);
+  const range = used?.range ?? 0;
+  // A blow that goes all round reaches as far round a thing as it does round a creature.
+  return used?.effect === 'whirl' ? 4 : range > 0 && range < 5 ? 2.6 : 7;
+};
+/** Whether the player carries an item; set once the bag is there. */
+let carrying: (item: string) => boolean = () => false;
+/** A live quest thing right here that waits for this skill: the fight code gives the skill to it instead of to a creature. */
+function riteSpot(skill: string): { x: number; z: number } | null {
+  if (!village) return null;
+  const near = village.targets.filter((target) => target.rite === skill && target.live && Math.hypot(target.x - me.x, target.z - me.z) <= riteReach(skill));
+  return near.sort((a, b) => Math.hypot(a.x - me.x, a.z - me.z) - Math.hypot(b.x - me.x, b.z - me.z))[0] ?? null;
+}
+
+/**
+ * What a skill does for a quest besides its own work: a thing that waits for a rite counts when its skill is cast
+ * within a few steps of it, and someone who can be mended counts when a healing skill is cast beside them.
+ */
+function rite(skill: string): void {
+  if (!log || !village) return;
+  let counted = false, early = false;
+  // Whose turn it is among things that have an order: read once, so one cast never wakes two in a row.
+  const turn = new Map<string, number>();
+  for (const target of village.targets) {
+    if (target.rite !== skill || !target.live || !target.ware || Math.hypot(target.x - me.x, target.z - me.z) > riteReach(skill)) continue;
+    if (!turn.has(target.ware)) turn.set(target.ware, log.counted(target.ware));
+    // Things that have an order answer only in their turn.
+    if (target.order !== undefined && target.order !== turn.get(target.ware)) {
+      early = true;
+      continue;
+    }
+    if (log.note(target.ware, target.id)) counted = true;
+  }
+  if (early && !counted) showToast('Not this one yet.');
+  for (const [ware, mend] of Object.entries(BESIDE)) {
+    if (!mend.skills.includes(skill)) continue;
+    for (const id of mend.whom) {
+      const at = village.whereIs(id as NpcId);
+      if (at && Math.hypot(at.x - me.x, at.z - me.z) <= 7 && log.note(ware, id)) counted = true;
+    }
+  }
+  if (counted) {
+    audio.questStep();
+    village.refresh();
+  }
+}
+
+function use(target: Target, all = false): void {
   if (!log) return;
   if (target.npc) {
     dialogue?.open(target.npc);
     return;
   }
-  if (opening || combat?.casting || !target.live) return;
+  // A thing that waits for a skill is not worked by hand.
+  if (target.rite) return showToast(`${tr('Stand here and use')} ${tr(skillName(target.rite))}.`);
+  // Watched things are only taken unseen, and some work needs what a quest handed out for it.
+  if (target.unseen && !combat?.hidden) return showToast('Someone is watching. Vanish first.');
+  if (target.needs && !carrying(target.needs)) return showToast(`${tr('You need this for it:')} ${tr(ITEMS[target.needs]?.name ?? target.needs)}`);
+  if (target.order !== undefined && target.ware && target.order !== log.counted(target.ware)) return showToast('Not this one yet.');
+  if (homeLeft > 0 || opening || combat?.casting || !target.live) return;
   const refusal = target.node ? trades?.refuses(target.node) : null;
   if (refusal) return showToast(refusal);
-  const whole = target.chest ? 3 : target.node?.shape === 'ring' ? 4 : 1.8;
-  opening = { target, left: whole, whole };
+  const whole = target.chest ? 3 : target.node?.shape === 'water' ? 4 : 1.8;
+  opening = { target, left: whole, whole, all };
   el('cast-name').textContent = tr(target.chest ? 'Opening the chest' : (target.work ?? (target.kindle ? 'Lighting the lamp' : 'Gathering')));
   el<HTMLProgressElement>('cast-bar').value = 0;
   el('cast').hidden = false;
@@ -583,23 +810,151 @@ function use(target: Target): void {
   if (Math.hypot(target.x - me.x, target.z - me.z) > 0.2) me.ry = Math.atan2(target.x - me.x, target.z - me.z);
 }
 
-/** What the pointer is over, as the name of the pointer picture for it: `null` over nothing a click would act on. */
-function pointsAt(ray: THREE.Raycaster): 'quest-ready' | 'quest-offer' | 'quest-waiting' | 'trade' | 'talk' | 'work' | 'take' | null {
+/**
+ * Sitting down on a bench or a chair (`src/seats.ts`), by a click on it or with E from close by. The figure walks to
+ * where its feet will stand before the seat, turns its back to it and sits; its place in the world stays where its
+ * feet are. A step, a jump, a spell, work or a fight gets it up again.
+ */
+let sitting: (Place & { seat: Seat; down: boolean; told: number }) | null = null;
+function sitOn(seat: Seat): void {
+  if (!myId || combat?.fallen || combat?.casting || opening || homeLeft > 0) return;
+  if (combat?.fighting) return showToast('Not in the middle of a fight.');
+  const place = placeOn(seat, me, footing);
+  // Already sitting right there: nothing to do.
+  if (sitting?.down && Math.hypot(sitting.x - place.x, sitting.z - place.z) < 0.1) return;
+  if (Math.hypot(me.x - place.x, me.z - place.z) > 3.6) {
+    audio.tooFar(editor.look.body === 1);
+    return showToast('Too far away');
+  }
+  // Somebody else sits there already, or stands in the way.
+  const near = (x: number, z: number): boolean => Math.hypot(x - place.x, z - place.z) < 0.55;
+  if ([...figures].some(([id, figure]) => id !== myId && near(figure.target.x, figure.target.z)) || village?.targets.some((t) => t.npc && near(t.x, t.z))) return showToast('That seat is taken');
+  autoWalk = false;
+  sitting = { ...place, seat, down: false, told: 0 };
+}
+function standUp(): void {
+  if (sitting?.down) net?.send({ t: 'act', kind: 'stand' });
+  sitting = null;
+}
+/** The way to the seat, with nobody steering: round the chair if need be, up to it, the back turned to it, and down. */
+function settle(dt: number): void {
+  if (!sitting || sitting.down) return;
+  const to = sitting.via ?? sitting;
+  const [dx, dz] = [to.x - me.x, to.z - me.z];
+  const gap = Math.hypot(dx, dz);
+  // Carried off meanwhile (a door, the homestone): nobody walks back across the land to a bench.
+  if (gap > 8) return standUp();
+  if (gap > 0.03) {
+    const step = Math.min(MOVE_SPEED * dt, gap);
+    me.x += (dx / gap) * step;
+    me.z += (dz / gap) * step;
+    if (gap > 0.3) me.ry = Math.atan2(dx, dz);
+    me.moving = true;
+    return;
+  }
+  if (sitting.via) return void (sitting.via = undefined);
+  Object.assign(me, { x: sitting.x, z: sitting.z, ry: sitting.ry, moving: false });
+  const turned = figures.get(myId)?.elf.group.rotation.y ?? sitting.ry;
+  if (Math.abs(Math.atan2(Math.sin(sitting.ry - turned), Math.cos(sitting.ry - turned))) < 0.4) sitting.down = true;
+}
+/** Once a frame: what gets a sitter up without a step of their own, and the others are told now and then who sits. */
+function keepSitting(dt: number): void {
+  if (!sitting) return;
+  if (combat?.fallen || combat?.casting || combat?.channel || combat?.fighting || opening || homeLeft > 0 || figures.get(myId)?.wet) return standUp();
+  if (!sitting.down) return;
+  if (Math.hypot(me.x - sitting.x, me.z - sitting.z) > 0.05) return standUp();
+  // Said again every two seconds, so someone who comes by later sees it too.
+  if ((sitting.told -= dt) <= 0) {
+    sitting.told = 2;
+    net?.send({ t: 'act', kind: 'sit' });
+  }
+}
+const seatOver = (ray: THREE.Raycaster): Seat | undefined => seatUnder(ray.ray, zone, footing);
+
+/**
+ * What the pointer is over: the name of the pointer picture for it (`kind`) and the word shown beside the pointer
+ * for what a click would do there (`word`, in English; it is translated when shown).
+ */
+interface Over {
+  kind: 'quest-ready' | 'quest-offer' | 'quest-waiting' | 'trade' | 'talk' | 'work' | 'take' | 'door';
+  word: string;
+}
+/** What the pointer is over, or `null` over nothing a click would act on. */
+function pointsAt(ray: THREE.Raycaster): Over | null {
   const over = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
   if (over?.npc) {
     // Someone with a quest shows its sign, a merchant the bag, anyone else the hand.
     const sign = log?.marker(over.npc);
-    if (sign) return sign === 'turnIn' ? 'quest-ready' : sign === 'offer' ? 'quest-offer' : 'quest-waiting';
-    return NPCS[over.npc].wares ? 'trade' : 'talk';
+    if (sign) return sign === 'turnIn' ? { kind: 'quest-ready', word: 'Hand in' } : sign === 'offer' ? { kind: 'quest-offer', word: 'Quest' } : { kind: 'quest-waiting', word: 'Talk' };
+    return NPCS[over.npc].wares ? { kind: 'trade', word: 'Trade' } : { kind: 'talk', word: 'Talk' };
   }
   // A small gear over a thing to work on, a reaching hand over a fallen creature that can be searched.
-  if (over) return 'work';
-  return combat?.carries(ray) ? 'take' : null;
+  if (over) return { kind: 'work', word: over.chest ? 'Open' : over.kindle ? 'Light' : over.node ? (over.node.shape === 'dig' ? 'Dig' : 'Gather') : 'Take' };
+  if (combat?.carries(ray)) return { kind: 'take', word: 'Search' };
+  // A door, over the way into or out of an inn, a cave, a cellar.
+  const door = doorUnder(ray);
+  if (door) {
+    const [inside, leadsInside] = [!!LANDS[door.zone].warren, !!LANDS[zoneAt(door.to[0])].warren];
+    return { kind: 'door', word: inside === leadsInside ? 'Go through' : leadsInside ? 'Enter' : 'Leave' };
+  }
+  // The gear again over a bench or a chair to sit on, but not over the one the player sits on already.
+  const seat = seatOver(ray);
+  return seat && seat !== sitting?.seat ? { kind: 'work', word: 'Sit' } : null;
+}
+const overWord = el('over-word');
+/**
+ * Shows what the pointer is over: its picture on `on` (the scene under a free pointer, the mark in the middle of the
+ * view in look mode) and its word beside it. The word follows a free pointer (`at`); in look mode its place is the
+ * style sheet's.
+ */
+function showOver(on: HTMLElement, over: Over | null, at?: { x: number; y: number }): void {
+  if (over) on.dataset.over = over.kind;
+  else delete on.dataset.over;
+  overWord.hidden = !over;
+  if (!over) return;
+  overWord.textContent = tr(over.word);
+  overWord.classList.toggle('over-word-middle', !at);
+  // Near the right edge of the window the word stands left of the pointer, so it is never cut off.
+  overWord.classList.toggle('over-word-left', !!at && at.x > window.innerWidth - 150);
+  overWord.style.left = at ? `${at.x}px` : '';
+  overWord.style.top = at ? `${at.y}px` : '';
+}
+/** Where a free pointer was last seen over the scene, to look again at what is under it once a click has changed that. */
+let hovered: { x: number; y: number } | null = null;
+function lookUnder(): void {
+  if (!hovered || !myId || !village) return;
+  ray.setFromCamera(new THREE.Vector2((hovered.x / window.innerWidth) * 2 - 1, -(hovered.y / window.innerHeight) * 2 + 1), camera);
+  showOver(canvas, pointsAt(ray), hovered);
+}
+
+/**
+ * The game has changed since this page was loaded: creatures stand still, what others do is not seen right, and
+ * nothing here can be trusted until the page is loaded anew. A window says so and stays until it is answered.
+ */
+let toldOutOfDate = 0;
+function outOfDate(): void {
+  // Asked again every two minutes for as long as the page stays old.
+  if (Date.now() - toldOutOfDate < 120_000) return;
+  toldOutOfDate = Date.now();
+  ask(tr('The game was updated. This page is out of date: reload it to play on.'), 'Reload now', () => location.reload(), 'Later');
+}
+// The built game checks once a minute whether a newer build is being served: the page names the script it was
+// built with, and a page that no longer names this one is a newer one.
+if (!import.meta.env.DEV) {
+  const mine = new URL(import.meta.url).pathname.split('/').pop() ?? '';
+  window.setInterval(() => {
+    void fetch(import.meta.env.BASE_URL, { cache: 'no-store' })
+      .then((reply) => (reply.ok ? reply.text() : ''))
+      .then((page) => {
+        if (page && mine && !page.includes(mine)) outOfDate();
+      })
+      .catch(() => {});
+  }, 60_000);
 }
 
 /** A click or E on someone or something: it works from close by. From further off nothing moves; the player walks there themselves. */
-function reach(target: Target): void {
-  if (Math.hypot(me.x - target.x, me.z - target.z) <= (target.npc ? 5 : Math.max(target.range, 3.2))) return use(target);
+function reach(target: Target, all = false): void {
+  if (Math.hypot(me.x - target.x, me.z - target.z) <= (target.npc ? 5 : Math.max(target.range, 3.2))) return use(target, all);
   audio.tooFar(editor.look.body === 1);
   showToast('Too far away');
 }
@@ -619,7 +974,28 @@ function showFront(screen: FrontScreen): void {
   if (screen === 'menu') {
     el('menu-user').textContent = account()?.user ?? '';
     el('menu-admin').hidden = !account()?.admin;
+    drawContinue();
   }
+}
+/** Goes into the world as a character from the roster. */
+function enterAs(character: Character): void {
+  Object.assign(editor.look, character.look);
+  creating = false;
+  el<HTMLInputElement>('gate-name').value = character.name;
+  el<HTMLFormElement>('gate-form').requestSubmit();
+}
+/** The signed-in player's character that was played last on this device, if there is one. */
+const lastPlayed = (): Character | undefined => loadRoster().find((character) => character.played > 0 && mine(character.name));
+/** "Continue playing" on the main menu: who it was, how far they are, when, and with how many. With it there, entering the world is the second choice. */
+function drawContinue(): void {
+  const last = lastPlayed();
+  el('menu-continue').hidden = !last;
+  el('menu-enter').classList.toggle('gate-enter', !last);
+  if (!last) return;
+  el<HTMLImageElement>('menu-continue-face').src = last.portrait;
+  // Two lines: who, then when and with how many.
+  const when = [tr(`Last played ${ago(last.played)}`), ...(last.party ? [tr(`Party of ${last.party}`)] : [])];
+  el('menu-continue-note').textContent = `${last.name} · ${tr(`Level ${story(last.name).level}`)}\n${when.join(' · ')}`;
 }
 /** Before the game, the options are the game's own settings panel, opened over the menu without what belongs to a running game. */
 function showOptions(on: boolean): void {
@@ -676,12 +1052,7 @@ function drawRoster(): void {
     portrait.alt = '';
     const been = places.length === 0 ? 'Has not left the stone ring yet' : `Has been to ${places.slice(-3).reverse().join(', ')}${places.length > 3 ? ` and ${places.length - 3} more` : ''}`;
     tile.append(portrait, text('roster-name', character.name), text('roster-level', `Level ${level}`), text('roster-places', been));
-    tile.addEventListener('click', () => {
-      Object.assign(editor.look, character.look);
-      creating = false;
-      el<HTMLInputElement>('gate-name').value = character.name;
-      el<HTMLFormElement>('gate-form').requestSubmit();
-    });
+    tile.addEventListener('click', () => enterAs(character));
     return tile;
   });
   // Elves that were begun and not named yet stand here too, and open the creator where it was left.
@@ -744,6 +1115,13 @@ el('menu-enter').addEventListener('click', async () => {
   if (kept) onRoster(kept);
   showFront('select');
 });
+el('menu-continue').addEventListener('click', async () => {
+  const kept = await pull();
+  if (kept) onRoster(kept);
+  const last = lastPlayed();
+  if (last) enterAs(last);
+  else showFront('select');
+});
 el('menu-options').addEventListener('click', () => showOptions(el('settings').hidden !== false));
 el('menu-signout').addEventListener('click', () => el('front-signout').click());
 // The admin area before the game: everyone who plays here, and the tools that need no elf of one's own.
@@ -753,7 +1131,7 @@ el('menu-admin').addEventListener('click', () => {
   const note = document.createElement('p');
   note.className = 'panel-hint';
   note.textContent = tr('The Workshop for your own elf opens inside the game, in the menu.');
-  const tools: HTMLElement[] = [players, note];
+  const tools: HTMLElement[] = [players, guestTools(visit), note];
   if (import.meta.env.DEV) {
     const sculpt = document.createElement('a');
     sculpt.className = 'talk-button';
@@ -776,6 +1154,13 @@ el('gate-discard').addEventListener('click', () => {
   draft = undefined;
   showFront('select');
 });
+/** Keeps "last played" and the party's size current for the main menu, while a character is in the game. */
+function stamp(): void {
+  const playing = localStorage.getItem(PLAYING);
+  if (playing && myId) touch(playing, partyCards.size);
+}
+setInterval(stamp, 30000);
+addEventListener('pagehide', stamp);
 // "Start a new elf" in the settings comes back here and goes straight to the creator.
 const OPEN_CREATOR = 'glimmerholt.open-creator';
 /** The character that is in the game right now. A reload, or a crash, comes straight back into it; leaving the game forgets it. */
@@ -785,7 +1170,29 @@ if (sessionStorage.getItem(OPEN_CREATOR)) {
   showCreator();
 }
 
+// The music starts with the first click or key anywhere (browsers allow no sound before that), so it already
+// plays on the title screen, in the menu and while a character is made.
+for (const kind of ['pointerdown', 'keydown'] as const) window.addEventListener(kind, () => audio.start(), { once: true });
+
 let entering = false;
+/**
+ * An admin's visit: into any land as a guest without a name. The game keeps a nameless player's things under
+ * `wanderer` on this device and never sends them to the server; they are cleared first, so each visit starts afresh.
+ */
+const GUEST = 'wanderer';
+function visit(to: ZoneId, level: number, calling: number): void {
+  for (const kind of [...SAVED_KINDS, 'fight']) if (kind !== 'key') localStorage.removeItem(`glimmerholt.${kind}.${GUEST}`);
+  localStorage.removeItem('glimmerholt.trades.');
+  const [x, z] = wakeSpot(to);
+  localStorage.setItem(`glimmerholt.at.${GUEST}`, JSON.stringify({ x, z }));
+  new QuestLog(`glimmerholt.quests.${GUEST}`, () => {}).setLevel(level);
+  editor.look.calling = calling;
+  creating = false;
+  el<HTMLInputElement>('gate-name').value = '';
+  el('gate-form').dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
+}
+// Test aid, in the development copy only: a guest of any calling and level, in any land, without the admin area.
+if (import.meta.env.DEV) Object.assign(window, { glowmereVisit: visit, glowmereLog: () => log });
 el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (entering) return;
@@ -810,8 +1217,15 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
     draft = undefined;
     creating = false;
   }
-  // Entering builds the village, the creatures and the panels: the loading screen covers that.
-  void loading(0.5);
+  // Entering builds the village, the creatures and the panels: the loading screen covers that, with the picture of
+  // the land this character last stood in (the forest for one that is new on this device).
+  let stoodAt = 0;
+  try {
+    stoodAt = Number((JSON.parse(localStorage.getItem(`glimmerholt.at.${name || 'wanderer'}`) ?? 'null') as { x?: unknown } | null)?.x) || 0;
+  } catch {
+    stoodAt = 0;
+  }
+  void curtain(sceneOf(zoneAt(stoodAt)));
   // A character kept on the server comes back as it was last played, on whichever device that was.
   const kept = (await pull())?.find((one) => one.name === name);
   if (kept) Object.assign(editor.look, kept.look);
@@ -849,7 +1263,12 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
     if (myId) return { key, x: me.x, z: me.z };
     try {
       const at = JSON.parse(localStorage.getItem(atName) ?? 'null') as { x?: unknown; z?: unknown } | null;
-      if (at && typeof at.x === 'number' && typeof at.z === 'number') return { key, x: at.x, z: at.z };
+      if (at && typeof at.x === 'number' && typeof at.z === 'number') {
+        // A land may have been rebuilt since the place was saved: whoever would now stand in water or in rock
+        // wakes where one comes into that land.
+        const [x, z] = landWalkable(zoneAt(at.x), at.x, at.z) ? [at.x, at.z] : wakeSpot(zoneAt(at.x));
+        return { key, x, z };
+      }
     } catch {
       // unreadable place: start at the ring
     }
@@ -857,12 +1276,14 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   };
   net = new Net({...editor.look},name, resume, {
     onWelcome(id) {
+      // The first welcome is stepping into the world; later ones are the line coming back.
+      if (!myId) audio.entered();
       myId = id;
       if (name) remember(name, editor.look);
       if (name) localStorage.setItem(PLAYING, name);
       if (name && !log) {
         // A character of the account is saved on the server as the game goes. One that is only on this device is offered for upload.
-        const saving = (): void => keepSaving(name, () => ({ ...editor.look }), showToast);
+        const saving = (): void => keepSaving(name, () => ({ ...editor.look }), (line) => ask(tr(line), 'Reload now', () => location.reload(), 'Later'));
         const offer = (): void => keep.offerUpload(name, () => ({ ...editor.look }), () => {
           el('settings-keep').hidden = true;
           showToast('Your elf is kept on the server now.');
@@ -889,7 +1310,11 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       el('bar').hidden = false;
       document.title = tr(`${name || 'Wanderer'} in the Dawnglade – Glowmere`);
       if (!log) {
-        log = new QuestLog(`glimmerholt.quests.${name || 'wanderer'}`, showProgress, showCount, undefined, (quest) => net?.send({ t: 'take', quest }));
+        // Corrections written down for this character are carried out before its log is read.
+        amend(name || 'wanderer');
+        // When the task that asks for two trades is taken, the trades already chosen count for it at once.
+        log = new QuestLog(`glimmerholt.quests.${name || 'wanderer'}`, showProgress, showCount, undefined, (quest) => { if (quest === 'trades-choice') trades?.announce(); });
+        log.calling = editor.look.calling;
         const who = name || 'wanderer';
         const bag = new Bag(`glimmerholt.bag.${who}`, () => {
           panels?.draw();
@@ -898,11 +1323,23 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           drawSpells();
         }, () => audio.coin(), CALLING_KIT[editor.look.calling]);
         wornNow = () => bag.worn;
+        carrying = (item) => bag.holds(item);
+        // What a running quest handed out for its work is still there, or is handed out again.
+        for (const id of log.taken()) {
+          const item = QUESTS.find((quest) => quest.id === id)?.carries;
+          if (item && !bag.holds(item)) bag.add(item);
+        }
+        // A gift that differs by calling was once the same for all: whoever holds the wrong one gets their own for it.
+        for (const quest of QUESTS) {
+          const present = giftOf(quest, editor.look.calling);
+          if (typeof quest.gift === 'string' || !quest.gift || !present) continue;
+          for (const other of quest.gift) if (other !== present) bag.exchange(other, present);
+        }
         // The starting tunic's picture takes the colour chosen for this character.
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         const questLog = log;
-        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware) => void questLog.note(ware, `${ware}-${Date.now()}-${noted++}`) });
+        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), earned: (trade) => QUESTS.some((quest) => quest.teaches === trade && questLog.isDone(quest.id)) });
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
         el('settings-admin').hidden = !account()?.admin;
         if (account()?.admin) {
@@ -926,15 +1363,15 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
               return true;
             },
             sounds: {
-              'Hit landed': () => audio.hit(1), Miss: () => audio.miss(), Hurt: () => audio.hurt(male()), 'Fire bolt': () => audio.fire(), Arrow: () => audio.arrow(), Jump: () => audio.jump(male()),
+              'Hit landed': () => audio.hit(1), Miss: () => audio.miss(), Hurt: () => audio.hurt(male()), 'Attack (man)': () => audio.attack(true), Wingbeat: () => audio.flap(1), 'Fire bolt': () => audio.fire(), Arrow: () => audio.arrow(), Jump: () => audio.jump(male()),
               Coin: () => audio.coin(), 'Quest step': () => audio.questStep(), 'Quest ready': () => audio.questReady(), 'Quest taken': () => audio.questTaken(), 'Quest done': () => audio.questDone(),
               'Level up': () => audio.levelUp(), 'Party call': () => audio.partyCall(), 'Bag open': () => audio.bag('open'), Equip: () => audio.bag('equip'), 'Too far': () => audio.tooFar(male()),
-              Fail: () => audio.fail(), Fallen: () => audio.fallen(), Chime: () => audio.greetingChime(), Growl: () => audio.cue('growl'), Roar: () => audio.cue('roar'), Shimmer: () => audio.cue('shimmer'),
-              Whoosh: () => audio.cue('whoosh'), Thud: () => audio.cue('thud'), Frost: () => audio.cue('frost'), Clink: () => audio.cue('clink'), Splash: () => audio.cue('splash'),
+              Fail: () => audio.fail(), Fallen: () => audio.fallen(), Chime: () => audio.greetingChime(), Growl: () => audio.cue('growl'), Caw: () => audio.cue('caw'), Snarl: () => audio.cue('snarl'), Spider: () => audio.cue('spider'), 'Spider Queen': () => audio.cue('spider-queen'), Squeak: () => audio.cue('squeak'), Bark: () => audio.cue('bark'), Grunt: () => audio.cue('grunt'), Screech: () => audio.cue('screech'), Bellow: () => audio.cue('bellow'), Wail: () => audio.cue('wail'), Squelch: () => audio.cue('squelch'), Troll: () => audio.cue('troll'), Shriek: () => audio.cue('shriek'), Bear: () => audio.cue('bear'), Bowstring: () => audio.cue('twang'), Snap: () => audio.cue('snap'), Rat: () => audio.cue('rat'), Matron: () => audio.cue('matron'), Roar: () => audio.cue('roar'), Shimmer: () => audio.cue('shimmer'),
+              Whoosh: () => audio.cue('whoosh'), Thud: () => audio.cue('thud'), Frost: () => audio.cue('frost'), Mend: () => audio.cue('mend'), Clink: () => audio.cue('clink'), Splash: () => audio.cue('splash'),
             },
           });
         }
-        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', calling: editor.look.calling, wakeSpot: () => wakeSpot(zone), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), miss: () => audio.miss(), arrow: () => audio.arrow(), fire: () => audio.fire(), hurt: () => { audio.hurt(editor.look.body === 1); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0 })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); net?.send({ t: 'act', kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), cue: (kind) => audio.cue(kind), target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
+        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
         try {
           const fight = JSON.parse(localStorage.getItem(fightName) ?? 'null') as ({ at?: unknown } & Partial<FightKept>) | null;
           const sound = fight && typeof fight.at === 'number' && Date.now() - fight.at < 20000 && typeof fight.health === 'number' && Array.isArray(fight.foes)
@@ -951,13 +1388,13 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           rustle: (what) => audio.bag(what),
           eat: (heals) => combat?.eat(heals) ?? false,
           home: () => goHome(who),
-          title: () => ({ name: name || 'Wanderer', rank: `Level ${log?.level ?? 1} elf of the Dawnglade` }),
-          numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false });
-        dialogue = buildDialogue({ log, bag, toast: showToast, greet: (npc, line) => audio.greet(npc, line), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId) });
+          fish,
+          title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} elf of the Dawnglade` }),
+          numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail) => audio.greet(npc, line, hail, villagerLook(npc).body === 1), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [] });
         maps = buildMaps({
           name: who,
           me,
-          foes: combat.foes,
           targets: village.targets,
           others: () => [...figures].filter(([id]) => id !== myId).map(([, figure]) => ({ ...figure.target, friend: !!myParty() && figure.target.party === myParty() })),
           objectives,
@@ -978,14 +1415,9 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
     onStep(ware, id) {
       log?.note(ware, id, false);
     },
-    // A quest someone in the party has running runs here too from now on.
-    onTake(quest) {
-      const taken = log?.join(quest);
-      if (taken) {
-        audio.questTaken();
-        showToast(`Quest accepted: ${taken.title}`);
-      }
-    },
+    // Taking a quest is each player's own business: what a party mate takes is not taken here. (A page that was
+    // not reloaded may still tell; it is not listened to.)
+    onTake() {},
     onFoes(list) {
       combat?.foesFrom(list);
     },
@@ -996,14 +1428,24 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
     onAct(from, kind, foe, skill, amount) {
       const figure = figures.get(from);
       if (!figure) return;
+      // Sitting down and getting up. Which seat it is, is found here from where they stand.
+      if (kind === 'sit' || kind === 'stand') {
+        const seat = kind === 'sit' ? seatAt(figure.target.x, figure.target.z) : undefined;
+        figure.seat = seat && perchOn(seat, figure.target, footing);
+        return;
+      }
       if (kind === 'spell' || kind === 'bow' || kind === 'self' || kind === 'hold' || kind === 'stoop' || kind === 'rest') {
         figure.channel = kind === 'rest' ? null : kind;
         // The skill names the colour of the light they are gathering.
         figure.elf.channel(figure.channel, SKILLS.find((one) => one.id === skill)?.colour);
         figure.elf.hands(kind === 'rest' || kind === 'bow' || kind === 'stoop' ? 'rest' : 'cast');
-      } else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch' || kind === 'self') figure.elf.strike(kind);
+      }
+      // The quick raising of the hands is told as `raise`: `self` is the pose that is held while a spell is drawn
+      // up over oneself, and a figure told to hold it for a quick one never let go of it again.
+      else if (kind === 'raise') figure.elf.strike('self');
+      else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch') figure.elf.strike(kind);
       else if (kind === 'shot' && foe !== undefined && skill) combat?.shotFrom(figure.target.x, figure.target.z, foe, skill);
-      else combat?.actFrom(from, kind, foe, amount);
+      else combat?.actFrom(from, kind, foe, amount, skill);
     },
     // Something handed over by another player goes into the bag. If the bag is full it goes back to them once.
     onGiven(from, name, item, back) {
@@ -1019,6 +1461,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
     onInvited(from, name) {
       audio.partyCall();
       ask(tr(`${name} invites you to a party`), 'Accept', () => net?.send({ t: 'accept', from }), 'Decline');
+    },
+    // The page is older than the game that is running: it must be loaded anew, and says so until it is.
+    onOld() {
+      outOfDate();
     },
     onFull() {
       entering = false;
@@ -1079,6 +1525,7 @@ el('menu-settings').addEventListener('click', () => {
 el('settings-close').addEventListener('click', () => showOptions(false));
 // Progress is saved as it happens, so leaving is simply going back to the start screen.
 el('settings-leave').addEventListener('click', () => {
+  stamp();
   localStorage.removeItem(PLAYING);
   location.reload();
 });
@@ -1111,14 +1558,14 @@ function drawSpells(): void {
     return made;
   };
   el('spells-list').replaceChildren(
-    ...combat.book().map(({ skill, known, facts, power }) => {
+    ...combat.book().map(({ skill, key, known, facts, power }) => {
       const row = document.createElement('li');
       row.className = known ? 'book-spell' : 'book-spell book-locked';
-      const lock = skill.needs && log && log.level >= skill.level ? tr('Needs a bow') : tr(`Learned at level ${skill.level}`);
+      const lock = skill.needs && log && log.level >= skill.level ? tr(skill.needs === 'bramble-sling' ? 'Needs a sling' : 'Needs a bow') : tr(`Learned at level ${skill.level}`);
       row.append(
         icon(skill.id, 'book-icon'),
         part('book-name', tr(skill.name)),
-        part('book-key', known ? tr(`Key ${skill.key}`) : ''),
+        part('book-key', known ? tr(`Key ${key}`) : ''),
         part('book-line', facts.map(tr).join(' · ')),
         part('book-line', skill.does ? tr(skill.does) : ''),
         part('book-line book-power', known ? (skill.power[1] > 0 ? tr(`${skill.mends ? 'Heals' : 'Damage'} ${power}`) : '') : lock),
@@ -1139,6 +1586,10 @@ describe(el('menu-trades'), 'Trades', () => ['What you have learned to gather an
 el('spells-close').addEventListener('click', toggleSpells);
 describe(el('menu-spells'), 'Spellbook', () => ['Everything you can do and will learn. Key P.']);
 el('menu-bag').addEventListener('click', () => panels?.toggleBag());
+el('settings-look').addEventListener('click', () => {
+  el('settings').hidden = true;
+  setLook(!lookWanted);
+});
 el('sheet-turn-left').addEventListener('click', () => preview?.turn(-0.6));
 el('sheet-turn-right').addEventListener('click', () => preview?.turn(0.6));
 el('menu-quests').addEventListener('click', (event) => {
@@ -1149,9 +1600,58 @@ el('menu-quests').addEventListener('click', (event) => {
 
 // Looking around: drag turns the camera, a tap without a drag walks, talks or picks up.
 const view = { yaw: 0.5, pitch: 0.3, distance: 11.5 };
+if (import.meta.env.DEV) Object.assign(window, { glowmereView: view });
 const keys = new Set<string>();
 const pointer = { down: false, dragged: false, x: 0, y: 0 };
+let pointerDownAt = 0;
 const ray = new THREE.Raycaster();
+const turnView = (yaw: number, pitch: number): void => {
+  view.yaw += yaw;
+  view.pitch = Math.min(Math.max(view.pitch + pitch, -0.45), 1.25);
+};
+
+/**
+ * Look mode, for a trackpad: the picture holds the pointer, a finger moved over the pad turns the view with no
+ * button held, and a click acts on what is in the middle of the view. Key V starts and ends it. Escape frees the
+ * pointer (the browser's own rule) and a click on the picture takes it back. An open window gets the pointer for as
+ * long as it is open.
+ */
+const LOOK_KEY = 'glimmerholt.look';
+const MIDDLE = new THREE.Vector2(0, 0);
+const cross = el('cross');
+let lookWanted = localStorage.getItem(LOOK_KEY) === '1';
+/** The game itself let the pointer go for a window, and takes it back when the window closes. */
+let lookLent = false;
+/** The click that took the pointer back does nothing else. */
+let lookClick = false;
+const looking = (): boolean => document.pointerLockElement === canvas;
+const takePointer = (): void => void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
+const windowOpen = (): boolean => WINDOWS.some((id) => id !== '#levelup' && document.querySelector<HTMLElement>(id)?.hidden === false);
+function setLook(on: boolean): void {
+  lookWanted = on;
+  lookLent = false;
+  localStorage.setItem(LOOK_KEY, on ? '1' : '0');
+  if (on) takePointer();
+  else if (looking()) document.exitPointerLock();
+  showToast(on ? 'Look mode on. Escape frees the pointer, V ends it.' : 'Look mode off');
+}
+document.addEventListener('pointerlockchange', () => {
+  cross.hidden = !looking();
+  hovered = null;
+  showOver(cross, null);
+});
+/** Once a frame: a window that opens gets the pointer, and the picture takes it back afterwards. */
+function lendPointer(): void {
+  if (!lookWanted) return;
+  const open = windowOpen();
+  if (open && looking()) {
+    lookLent = true;
+    document.exitPointerLock();
+  } else if (!open && lookLent && !looking()) {
+    lookLent = false;
+    takePointer();
+  }
+}
 
 /** The fingers on the picture, and how far apart two of them were: two fingers zoom instead of turning. */
 const fingers = new Map<number, { x: number; y: number }>();
@@ -1166,20 +1666,33 @@ canvas.addEventListener('pointerdown', (event) => {
     if (myId) autoWalk = !autoWalk;
     return;
   }
+  if (lookWanted && !looking() && event.pointerType === 'mouse') {
+    lookClick = true;
+    takePointer();
+    return;
+  }
   if (event.pointerType === 'touch') fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
   spread = 0;
-  canvas.setPointerCapture(event.pointerId);
+  // A held pointer cannot be captured as well.
+  if (!looking()) canvas.setPointerCapture(event.pointerId);
   Object.assign(pointer, { down: true, dragged: false, x: event.clientX, y: event.clientY });
+  pointerDownAt = performance.now();
 });
 canvas.addEventListener('pointermove', (event) => {
+  if (looking()) {
+    aimHeld = false;
+    turnView(-event.movementX * 0.004, event.movementY * 0.003);
+    ray.setFromCamera(MIDDLE, camera);
+    showOver(cross, myId && village ? pointsAt(ray) : null);
+    return;
+  }
   if (!pointer.down) {
     if (!myId || !village) return;
-    ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
-    // The pointer shows what a click would do. The name set here picks the picture in the style sheet
-    // (`#scene[data-over='…']`): a new kind of thing needs a name here, a rule there and a picture in public/cursors.
-    const kind = pointsAt(ray);
-    if (kind) canvas.dataset.over = kind;
-    else delete canvas.dataset.over;
+    // The pointer shows what a click would do. The name `pointsAt` gives picks the picture in the style sheet
+    // (`#scene[data-over='…']`): a new kind of thing needs a name there, a rule in the sheet and a picture in
+    // public/cursors. Its word stands beside the pointer.
+    hovered = event.pointerType === 'mouse' ? { x: event.clientX, y: event.clientY } : null;
+    lookUnder();
     return;
   }
   if (fingers.has(event.pointerId)) fingers.set(event.pointerId, { x: event.clientX, y: event.clientY });
@@ -1196,21 +1709,40 @@ canvas.addEventListener('pointermove', (event) => {
   const dy = event.clientY - pointer.y;
   if (!pointer.dragged && Math.hypot(dx, dy) < 6) return;
   pointer.dragged = true;
+  // While the view is turned, the pointer says nothing about what is under it.
+  overWord.hidden = true;
   pointer.x = event.clientX;
   pointer.y = event.clientY;
-  view.yaw -= dx * 0.006;
-  view.pitch = Math.min(Math.max(view.pitch + dy * 0.004, -0.45), 1.25);
+  turnView(-dx * 0.006, dy * 0.004);
 });
 canvas.addEventListener('pointerup', (event) => {
   fingers.delete(event.pointerId);
   spread = 0;
   pointer.down = fingers.size > 0;
+  if (lookClick) {
+    lookClick = false;
+    return;
+  }
   if (pointer.dragged || !myId || event.button === 1) return;
-  ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
+  ray.setFromCamera(looking() ? MIDDLE : new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
+  // A short right click on another player's face, held still: their menu.
+  if (event.button === 2 && performance.now() - pointerDownAt < 450 && playerMenu()) return;
   if (combat?.pick(ray, event.ctrlKey || event.metaKey)) return;
   const tapped = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
   // A click on the ground or into the air does nothing: walking is done with the keys.
-  if (tapped) reach(tapped);
+  if (tapped) return reach(tapped, event.ctrlKey || event.metaKey);
+  const door = doorUnder(ray);
+  if (door) return goThrough(door);
+  const seat = seatOver(ray);
+  if (!seat) return;
+  sitOn(seat);
+  // On the way to the seat, the pointer no longer offers it.
+  lookUnder();
+});
+// Off the scene, over a window or the bars, the pointer's word goes.
+canvas.addEventListener('pointerleave', () => {
+  hovered = null;
+  overWord.hidden = true;
 });
 canvas.addEventListener('pointercancel', (event) => {
   fingers.delete(event.pointerId);
@@ -1221,8 +1753,20 @@ canvas.addEventListener('pointercancel', (event) => {
  * A right click on another player opens a small menu: ask them into the party, or hand them
  * something from the bag. The ray has been set by whoever calls. True when a player was under the pointer.
  */
+/**
+ * The menu for another player (invite, give). It is meant, not stumbled upon: a right click on the player's face,
+ * without dragging. A right-drag turns the camera and passes over other players all the time.
+ */
+const faceAt = new THREE.Vector3();
 function playerMenu(): boolean {
-  const other = [...figures].find(([id, figure]) => id !== myId && ray.intersectObject(figure.elf.group, true).length > 0);
+  const other = [...figures].find(([id, figure]) => {
+    if (id === myId) return false;
+    // The head sits about 1.7 m up a figure of full height; a hand's breadth round it counts.
+    const group = figure.elf.group;
+    group.updateWorldMatrix(true, false);
+    faceAt.set(0, 1.7, 0).applyMatrix4(group.matrixWorld);
+    return ray.ray.distanceToPoint(faceAt) < 0.24 * group.scale.y;
+  });
   if (!other) return false;
   const [id, figure] = other;
   const name = figure.target.name;
@@ -1237,12 +1781,8 @@ function playerMenu(): boolean {
   else ask(name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); audio.partyCall(); showToast('Invitation sent'); }, 'Close', give);
   return true;
 }
-canvas.addEventListener('contextmenu', (event) => {
-  event.preventDefault();
-  if (!myId) return;
-  ray.setFromCamera(new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
-  playerMenu();
-});
+// The browser's own menu stays away. What a right click means is decided when the button is let go (see `pointerup`).
+canvas.addEventListener('contextmenu', (event) => event.preventDefault());
 canvas.addEventListener('wheel', (event) => {
   event.preventDefault();
   view.distance = Math.min(Math.max(view.distance * (1 + event.deltaY * 0.0012), 1.4), 22);
@@ -1252,24 +1792,31 @@ window.addEventListener('keydown', (event) => {
   if (!myId || event.target instanceof HTMLInputElement) return;
   const key = event.key.toLowerCase();
   if (key === 'tab' || key === ' ') event.preventDefault();
+  pressKey(key, event.repeat);
+});
+/** A key of the game, from the keyboard or from a controller's button that stands for it. */
+function pressKey(key: string, repeat = false): void {
+  if (!myId) return;
   if (key === ' ') {
-    if (!event.repeat) jump();
+    if (!repeat) jump();
     return;
   }
   // Walking on by itself: two quick taps on W start it; one more tap on W, or S, stops it.
-  if (!event.repeat && (key === 'w' || key === 'arrowup')) {
+  if (!repeat && (key === 'w' || key === 'arrowup')) {
     const now = performance.now();
     if (autoWalk) autoWalk = false;
     else if (now - lastForward < 320) autoWalk = true;
     lastForward = now;
   }
   if (key === 's' || key === 'arrowdown') autoWalk = false;
+  if (key === 'escape' && homeLeft > 0) return cancelHome();
   if (combat?.key(key)) return;
   if (key === 'm') maps?.toggleBig();
   if (key === 'b') panels?.toggleBag();
   if (key === 'c') panels?.toggleSheet();
   if (key === 'p') toggleSpells();
   if (key === 'k') trades?.toggle();
+  if (key === 'v' && !repeat) setLook(!lookWanted);
   if (key === 'escape') {
     // Escape closes what is open, one thing at a time. With nothing open, it brings up the menu.
     if (!el('settings').hidden) el('settings').hidden = true;
@@ -1282,64 +1829,189 @@ window.addEventListener('keydown', (event) => {
     return;
   }
   keys.add(key);
-  if (key !== 'e' || !village) return;
-  // E picks up or lights the nearest thing a quest is waiting for. People are talked to by clicking them.
+  if (key === 'e') useNearest(false);
+}
+/**
+ * E picks up or lights the nearest thing a quest is waiting for; people are talked to by clicking them. A
+ * controller has no pointer, so its button takes whoever or whatever is nearest, people included.
+ */
+function useNearest(folkToo: boolean): void {
+  if (!village) return;
+  // With a controller the same button searches a fallen creature at the player's feet, and takes all it carries.
+  if (folkToo && combat?.searchNearest(true)) return;
   const next = village.targets
-    .filter((t) => !t.npc && t.live)
+    .filter((t) => (folkToo && t.npc) || (!t.npc && t.live))
     .map((t) => ({ t, d: Math.hypot(me.x - t.x, me.z - t.z) }))
     .sort((a, b) => a.d - b.d)[0];
-  if (next) reach(next.t);
+  // A door the player stands at comes before anything further off.
+  const door = DOORS.find((one) => one.zone === zone && byHand(one) && Math.hypot(me.x - one.x, me.z - one.z) < one.r + 1.5);
+  // A seat right beside the player comes before a thing that is out of reach.
+  const seat = sitting ? undefined : seatAt(me.x, me.z);
+  if (door) goThrough(door);
+  else if (seat && !(next && next.d <= Math.max(next.t.range, 3.2))) sitOn(seat);
+  else if (next) reach(next.t);
   else audio.fail();
-});
+}
 window.addEventListener('keyup', (event) => keys.delete(event.key.toLowerCase()));
 window.addEventListener('blur', () => keys.clear());
 
 /**
- * The homestone: from anywhere back into the inn the character calls home. Not in the middle of a fight, and not
- * again for a while.
+ * The homestone, which everyone carries from the start: from anywhere back home. That is the inn the character has
+ * made its home, and until then the stone ring of the Dawnglade. Not in the middle of a fight, and not again for a
+ * while.
  */
 const HOME_REST = 5 * 60_000;
 let homeUsed = 0;
+const HOME_CAST = 3;
+let homeLeft = 0;
+/** Where the cast that is running leads: into the inn, or to the stone ring. */
+let homeIsInn = false;
+/**
+ * Where a beaten player wakes. A dungeon has its own way back in: its entrance. The glade's small quest cave has
+ * none: from there, as from the glade itself, the homestone decides. That is the inn made home, or the stone ring
+ * for whoever has no inn yet.
+ */
+function wakeAt(who: string): { at: [number, number]; line: string } {
+  if (zone !== 'glade' && zone !== 'cave') return { at: wakeSpot(zone), line: 'You wake where you came in.' };
+  if (zone === 'cave' && localStorage.getItem(`glimmerholt.home.${who}`) === 'inn') return { at: INN.inRoom('taproom', 0, 5), line: 'You wake at your inn.' };
+  return { at: [0, 9], line: 'You wake at the stone ring.' };
+}
+
 function goHome(who: string): void {
-  if (localStorage.getItem(`glimmerholt.home.${who}`) !== 'inn') return showToast('You have not made an inn your home yet. Ask an innkeeper.');
+  if (!myId || homeLeft > 0 || combat?.fallen || opening || combat?.casting) return;
+  if (me.moving || air.y > 0 || air.v !== 0) return showToast('Stand still to cast');
   if (combat?.fighting) return showToast('Not in the middle of a fight.');
   const wait = Math.ceil((homeUsed + HOME_REST - Date.now()) / 60_000);
   if (wait > 0) return showToast(`Your homestone is resting: ${wait} more minutes.`);
-  homeUsed = Date.now();
   panels?.closeAll();
-  travel(INN.inRoom('taproom', 0, 5), Math.PI);
+  homeIsInn = localStorage.getItem(`glimmerholt.home.${who}`) === 'inn';
+  homeLeft = HOME_CAST;
+  el('cast-name').textContent = tr('Homestone');
+  el<HTMLProgressElement>('cast-bar').value = 0;
+  el('cast').hidden = false;
+}
+
+function cancelHome(): void {
+  if (homeLeft <= 0) return;
+  homeLeft = 0;
+  // A new spell may have taken over the shared progress bar this frame.
+  if (!combat?.casting) el('cast').hidden = true;
+  showToast('Interrupted');
+}
+
+function keepHome(dt: number): void {
+  if (homeLeft <= 0) return;
+  if (me.moving || air.y > 0 || air.v !== 0 || combat?.casting || combat?.fighting || combat?.fallen) return cancelHome();
+  homeLeft = Math.max(0, homeLeft - dt);
+  el<HTMLProgressElement>('cast-bar').value = 1 - homeLeft / HOME_CAST;
+  if (homeLeft > 0) return;
+  el('cast').hidden = true;
+  homeUsed = Date.now();
+  // Home is the inn an innkeeper has made it, and until then the stone ring where every wanderer sets out.
+  travel(homeIsInn ? INN.inRoom('taproom', 0, 5) : [0, 9], Math.PI);
 }
 
 /** A jump, from the space bar, the touch button or the workshop: only from the ground, and not while beaten. */
 function jump(): void {
   if (!myId || air.y !== 0 || combat?.fallen) return;
+  // Whoever sits, gets up first.
+  if (sitting) return standUp();
+  // There is nothing to push off from where the water carries.
+  if (standing(me.x, me.z, figures.get(myId)?.wet).afloat > 0.5) return;
   air.v = 6.4;
   audio.jump(editor.look.body === 1);
 }
+const aimWay = new THREE.Vector3();
+let aimHeld = false;
 const stick = buildTouch(jump);
+// A controller: its buttons press the game's keys, its sticks walk and look.
+const pad = buildPad({
+  key: (key) => {
+    // A target chosen by hand stays until the player looks elsewhere.
+    if (key === 'tab') aimHeld = true;
+    pressKey(key);
+    // A key held on the keyboard is let go by its key-up; a button's press is over at once.
+    keys.delete(key);
+  },
+  look: (yaw, pitch) => {
+    aimHeld = false;
+    turnView(yaw, pitch);
+  },
+  interact: () => useNearest(true),
+  toast: showToast,
+  wake: () => audio.start(),
+  cancel: () => homeLeft > 0 ? cancelHome() : void combat?.key('escape'),
+});
+if (import.meta.env.DEV) Object.assign(window, { glowmerePad: pad });
 
 function steer(dt: number): void {
-  // Beaten and lying down: no walking until the player wakes.
-  if (combat?.fallen) {
+  // Beaten and lying down: no walking until the player wakes. Nor on the way through a door.
+  if (combat?.fallen || travelling) {
     autoWalk = false;
     me.moving = false;
     return;
   }
   // The keys and the thumb stick together; the stick also says how fast.
-  const ahead = (autoWalk ? 1 : Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'))) - stick.y;
-  const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')) + stick.x;
+  const ahead = (autoWalk ? 1 : Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'))) - stick.y - pad.y;
+  const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')) + stick.x + pad.x;
   const dx = -Math.sin(view.yaw) * ahead + Math.cos(view.yaw) * side;
   const dz = -Math.cos(view.yaw) * ahead - Math.sin(view.yaw) * side;
   const length = Math.hypot(dx, dz);
+  // On the way to a seat or on it, nobody steers; the first step taken ends it.
+  if (sitting && length === 0) return settle(dt);
+  standUp();
   me.moving = length > 0;
+  // Nobody stands in solid rock. Whoever is found there under ground, however they got there, is set back on the
+  // nearest floor before anything else. Not someone who has just gone through a door: they already stand in the
+  // next land while `zone` still names the one they left, and would be fetched back into it.
+  const rock = zoneAt(me.x) === zone ? LANDS[zone].warren : undefined;
+  if (rock && !rock.walkable(me.x, me.z, -0.3)) {
+    // The way in, if no floor is found any nearer.
+    let floor = rock.entry;
+    search: for (let out = 0.4; out < 80; out += 0.4) {
+      for (let turn = 0; turn < 6.28; turn += Math.min(0.3, 2 / out)) {
+        const [x, z] = [me.x + Math.sin(turn) * out, me.z + Math.cos(turn) * out];
+        if (rock.walkable(x, z, -0.7)) {
+          floor = [x, z];
+          break search;
+        }
+      }
+    }
+    [me.x, me.z] = floor;
+  }
   if (!me.moving) return;
-  const step = MOVE_SPEED * dt * Math.min(length, 1);
+  // In water the going gets slower the deeper it is: swimming is a little more than half as fast as walking.
+  const wet = figures.get(myId)?.wet ?? false;
+  const deep = wet ? THREE.MathUtils.clamp((waterLevel(me.x, me.z) - groundHeight(me.x, me.z, true)) / SWIM_DEEP, 0, 1) : 0;
+  // Unseen, the player goes at a sneak: a little more than half as fast.
+  const step = MOVE_SPEED * (combat?.hidden ? 0.55 : 1) * (1 - 0.45 * deep) * dt * Math.min(length, 1);
   const from = { x: me.x, z: me.z };
   [me.x, me.z] = clampToWorld(me.x + (dx / length) * step, me.z + (dz / length) * step);
+  // Amberford is open to the river: out there the current holds a swimmer back, more and more, until no stroke leads further.
+  if (wet && zone === 'town') {
+    const town = zoneDisc('town').x;
+    const stroke = stemmed(from.x - town, from.z, me.x - town, me.z);
+    [me.x, me.z] = [stroke.x + town, stroke.z];
+    if (stroke.held && !currentTold) showToast('The current is too strong here.');
+    currentTold = stroke.held;
+  }
+  // Round Brinehook's island lies open sea: the further out, the less headway, until no stroke leads further.
+  if (wet && zone === 'isle') {
+    const isle = zoneDisc('isle').x;
+    const hold = isleCurrent(me.x - isle, me.z);
+    if (hold < 1 && Math.hypot(me.x - isle, me.z) > Math.hypot(from.x - isle, from.z)) {
+      [me.x, me.z] = [from.x + (me.x - from.x) * hold, from.z + (me.z - from.z) * hold];
+      if (hold < 0.08 && !currentTold) showToast('The current is too strong here.');
+      currentTold = hold < 0.08;
+    }
+  }
   // Inside the cave only chambers and tunnels can be walked. Against rock the walker slides along it, or stops.
-  if (!landWalkable(zone, me.x, me.z, -0.5)) {
-    if (landWalkable(zone, me.x, from.z, -0.5)) me.z = from.z;
-    else if (landWalkable(zone, from.x, me.z, -0.5)) me.x = from.x;
+  // A low wall is no rock: in the middle of a jump the feet are over its top, and the walker passes.
+  const stood = standing(from.x, from.z, wet).y;
+  const feet = wet ? -Infinity : stood + air.y;
+  if (!landWalkable(zone, me.x, me.z, -0.5, wet, feet)) {
+    if (landWalkable(zone, me.x, from.z, -0.5, wet, feet)) me.z = from.z;
+    else if (landWalkable(zone, from.x, me.z, -0.5, wet, feet)) me.x = from.x;
     else Object.assign(me, from);
   }
   for (const o of OBSTACLES) {
@@ -1349,6 +2021,21 @@ function steer(dt: number): void {
       me.z = o.z + ((me.z - o.z) / gap) * o.r;
     }
   }
+  // Being pushed aside by something that stands in the way must not carry a walker through a wall of rock.
+  if (!landWalkable(zone, me.x, me.z, -0.5, wet, feet)) Object.assign(me, from);
+  // Nobody walks up a wall of earth: where the ground rises steeper than a walker can climb, the step is not
+  // taken, or only the part of it that runs along the slope. That, and no unseen wall, is what closes a land at its rim.
+  if (!wet) {
+    const climb = (x: number, z: number): number => (footing(x, z) - footing(from.x, from.z)) / Math.max(Math.hypot(x - from.x, z - from.z), 0.01);
+    if (climb(me.x, me.z) > TOO_STEEP) {
+      if (me.x !== from.x && climb(me.x, from.z) <= TOO_STEEP) me.z = from.z;
+      else if (me.z !== from.z && climb(from.x, me.z) <= TOO_STEEP) me.x = from.x;
+      else Object.assign(me, from);
+    }
+  }
+  // Where the floor ends under the walker, off a bridge or the terrace, they do not drop at once: they fall.
+  const drop = stood - standing(me.x, me.z, wet).y;
+  if (drop > 0.45) air.y += drop;
   me.ry = Math.atan2(dx, dz);
 
   // Nothing happens by walking up to it: things are worked on and people are spoken to by a click.
@@ -1368,6 +2055,8 @@ const turnTowards = (from: number, to: number, amount: number): number => {
 const timer = new THREE.Timer();
 let sinceSend = 0;
 const focus = new THREE.Vector3(0, 1.6, 0);
+/** How far the player's figure is down on a seat, from 0 to 1, as the camera follows it. */
+let sunk = 0;
 
 /**
  * Every lamp costs every lit pixel a little, however far away it stands. So only the nearest few shine at a
@@ -1420,9 +2109,24 @@ renderer.setAnimationLoop(() => {
   const dt = Math.min(timer.getDelta(), 0.1);
   const time = timer.getElapsed();
   lightNearest(myId ? me.x : 0, myId ? me.z : 0, time, dt);
+  pad.update(dt);
+  lendPointer();
+  // With a controller the creature in the middle of the view is the target, since there is nothing to click with.
+  // In look mode that is not so: there a click on the middle of the view chooses, or Tab. A creature that merely
+  // walks into view is not chosen for the player (Antonia, 2026-12-29).
+  if (pad.on && combat && myId && !aimHeld) combat.aim(camera.position, camera.getWorldDirection(aimWay));
   world.update(camera.position, focus);
+  // The fountain of Amberford is heard on its square, louder the nearer one stands.
+  // A fire is heard from sixteen metres off, and loudest from two.
+  audio.hearth(Math.max(0, ...fires(zone).map(([x, z]) => 1 - (Math.hypot(me.x - x, me.z - z) - 2) / 14)));
+  audio.water(zone === 'town' ? 1 - (Math.hypot(me.x - zoneDisc('town').x - FOUNTAIN.x, me.z - FOUNTAIN.z) - 6) / 30 : 0);
   drawParty();
-  village?.update(time, dt, me, dialogue?.withNpc ?? null);
+  // Whoever was spoken to keeps their eyes on the player, through the talk, their shop and after, for as long as the
+  // player stays near them; they turn back to their work when the player walks off.
+  attending = dialogue?.withNpc ?? attending;
+  const attended = attending ? village?.whereIs(attending) : undefined;
+  if (attending && (!attended || Math.hypot(me.x - attended.x, me.z - attended.z) > 7)) attending = null;
+  village?.update(time, dt, me, dialogue?.withNpc ?? null, attending);
   if ((dialogue?.withNpc ?? null) !== chosenNpc) {
     chosenNpc = dialogue?.withNpc ?? null;
     drawTarget();
@@ -1443,8 +2147,11 @@ renderer.setAnimationLoop(() => {
     }
     combat?.update(dt, time);
     keepOpening(dt);
-    audio.setFighting(combat?.fighting ?? false);
+    keepHome(dt);
+    keepSitting(dt);
+    audio.setFighting((combat?.fighting || combat?.bossFight) ?? false, combat?.bossFight ?? false);
     panels?.tick(dt);
+    trades?.tick();
     if (panels?.sheetOpen) preview?.frame(dt);
     maps?.update();
     sinceSend += dt;
@@ -1471,15 +2178,40 @@ renderer.setAnimationLoop(() => {
     const lifted = figure.lift;
     figure.lift = id === myId ? air.y : figure.lift + ((figure.target.y ?? 0) - figure.lift) * Math.min(dt * 18, 1);
     figure.elf.leap(figure.lift, (figure.lift - lifted) / Math.max(dt, 0.001));
-    body.position.y = footing(body.position.x, body.position.z) + figure.lift;
+    figure.elf.veil(combat?.unseenIs(id) ?? false);
+    // In water a figure wades on the bed, and swims where it is out of its depth.
+    // Nobody is in the water while still in the air over it.
+    figure.wet = !figure.wet && figure.lift > 0.3 ? false : wetAt(figure.wet ?? false, body.position.x, body.position.z);
+    const stand = standing(body.position.x, body.position.z, figure.wet);
+    figure.elf.swim(stand.afloat);
+    // Whoever walks on has got up, whatever was last heard of them.
+    if (id !== myId && goal.moving) figure.seat = undefined;
+    figure.elf.sit(id === myId ? (sitting?.down ? sitting : null) : (figure.seat ?? null));
+    body.position.y = stand.y + figure.lift;
     body.rotation.y = turnTowards(body.rotation.y, goal.ry, Math.min(dt * 12, 1));
     figure.elf.update(id === myId && slowPoses ? dt * 0.25 : dt, goal.moving);
+    // A new level, the player's own or another's: sparks fly from the figure and it glows for a moment.
+    const level = id === myId ? (log?.level ?? 1) : figure.target.level;
+    if (figure.level !== undefined && level > figure.level && !figure.flare) {
+      figure.flare = flare();
+      body.add(figure.flare.group);
+    }
+    figure.level = level;
+    if (figure.flare && !figure.flare.update(dt)) {
+      body.remove(figure.flare.group);
+      figure.flare = undefined;
+    }
+    if (figure.mend && !figure.mend.update(dt)) {
+      body.remove(figure.mend.group);
+      figure.mend = undefined;
+    }
     // The player's own figure shows what it is doing: drawing up a spell or a bowshot, or lying beaten.
     if (id === myId) {
       const low = opening && liesLow(opening.target);
-      const channel = combat?.channel ?? (low ? 'stoop' : null);
+      const channel = combat?.channel ?? (homeLeft > 0 ? 'self' : low ? 'stoop' : null);
       // The others are told when the pose changes, so they see the spell or the bowshot being drawn up.
       const drawing = combat?.channelSkill;
+      audio.kindle(drawing === 'flare');
       if (channel !== figure.channel) net?.send({ t: 'act', kind: channel ?? 'rest', skill: drawing });
       figure.channel = channel;
       figure.elf.channel(channel, SKILLS.find((one) => one.id === drawing)?.colour);
@@ -1489,11 +2221,13 @@ renderer.setAnimationLoop(() => {
     }
   }
 
-  if (myId) focus.set(me.x, footing(me.x, me.z) + 1.4 + air.y * 0.5, me.z);
+  // Seated, the head is lower and the body sits behind the feet: the camera's eye goes with it.
+  sunk += ((sitting?.down ? 1 : 0) - sunk) * Math.min(dt * 4, 1);
+  if (myId) focus.set(me.x - Math.sin(me.ry) * 0.3 * sunk, standing(me.x, me.z, figures.get(myId)?.wet).y + 1.4 - 0.38 * sunk + air.y * 0.5, me.z - Math.cos(me.ry) * 0.3 * sunk);
   const flat = Math.cos(view.pitch) * view.distance;
   camera.position.set(focus.x + Math.sin(view.yaw) * flat, focus.y + Math.sin(view.pitch) * view.distance, focus.z + Math.cos(view.yaw) * flat);
-  // The camera never dips below the hills.
-  camera.position.y = Math.max(camera.position.y, groundHeight(camera.position.x, camera.position.z) + 0.25);
+  // The camera never dips below the hills, nor under water.
+  camera.position.y = Math.max(camera.position.y, Math.max(groundHeight(camera.position.x, camera.position.z), waterLevel(camera.position.x, camera.position.z)) + 0.25);
   // Under a roof the camera stays in the room with the walker: below the rock overhead, and never behind a wall.
   // It is drawn in along its line to the walker until it stands in the open.
   const warren = LANDS[zone].warren;
@@ -1502,8 +2236,23 @@ renderer.setAnimationLoop(() => {
     let free = 0;
     for (let gone = 0.3; gone <= reach && landWalkable(zone, focus.x + ((camera.position.x - focus.x) * gone) / reach, focus.z + ((camera.position.z - focus.z) * gone) / reach, -0.9); gone += 0.3) free = gone;
     // It never comes closer than an arm's length and a bit, or the walker's own back would fill the picture.
-    if (reach > 0 && free < reach - 0.3) camera.position.lerpVectors(focus, camera.position, Math.max(free / reach, Math.min(1.3 / reach, 1)));
-    camera.position.y = Math.min(camera.position.y, roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
+    if (reach > 0 && free < reach - 0.3) {
+      const arm = Math.min(1.3, reach);
+      let along = Math.max(free, arm);
+      // Rock stands back from the walkable ground, so in a cave that arm's length may reach past its edge. The walls
+      // of a hall are thin and stand on the edge: there the camera stays on this side of them, clear of their
+      // timber and windows, and rises instead, to look down on the walker.
+      if (zone === 'inn' && free < arm) {
+        const inside = (gone: number): boolean => landWalkable(zone, focus.x + ((camera.position.x - focus.x) * gone) / reach, focus.z + ((camera.position.z - focus.z) * gone) / reach, -0.45);
+        let [near, far] = [0.05, arm];
+        if (inside(far)) near = far;
+        else for (let halving = 0; halving < 6; halving++) [near, far] = inside((near + far) / 2) ? [(near + far) / 2, far] : [near, (near + far) / 2];
+        along = near;
+      }
+      camera.position.lerpVectors(focus, camera.position, along / reach);
+      if (along < arm) camera.position.y = Math.max(camera.position.y, focus.y + (arm - along) * 1.7);
+    }
+    camera.position.y = Math.min(camera.position.y, zone === 'inn' ? 6.45 : roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
   }
   camera.lookAt(focus);
 
@@ -1513,3 +2262,7 @@ renderer.setAnimationLoop(() => {
 // Everything is built and the first picture is on its way: the loading screen goes. It stays if the page is
 // already on its way back into a running game, and goes when the player stands in their place.
 if (!entering) void loading(1);
+// The pictures for the loading screen are fetched once the game runs, so that a door shows its picture at once.
+window.setTimeout(() => {
+  for (const scene of SCENES) new Image().src = sceneFile(scene);
+}, 2500);

@@ -1,20 +1,28 @@
-import { WORLD_RADIUS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
-import { LANDS, landChart } from './lands.ts';
+import { innRooms, innScale } from './tavern.ts';
+import { WORLD_RADIUS, ZONE_IDS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
+import { DOORS, LANDS, landChart, planMark } from './lands.ts';
+import { ISLE, ISLETS, LAKE, QUARTERS, RUNS, isleRim, lakeRim, riverBank } from './townplan.ts';
+import { isleShore } from './isleplan.ts';
 import { tr } from './lang.ts';
 import { hideTip, showTipAt } from './tip.ts';
-import { CAMPS, type Foe } from './combat.ts';
+import { CAMPS } from './combat.ts';
+import { NPCS } from './quests.ts';
 import type { Target } from './village.ts';
 import { grassTexture, stoneTexture } from './textures.ts';
 import { CAVE, ELDERS, HALLS, POND, WAYS, pondRim } from './world.ts';
 
 /**
- * The round minimap and the big map. Both draw the same picture of the Dawnglade; what the player
- * has not walked near yet stays covered, and named places are discovered by reaching them.
+ * The round minimap and the big map. Both draw the same picture of the land. A land's map is there from the
+ * start, as a sketch in ink on old paper; what the player walks near is coloured in, with all its detail, and
+ * named places are discovered by reaching them.
  */
 
 const EXTENT = WORLD_RADIUS + 6;
+/** The realm's name, and how many metres of no man's land lie between two lands' gates on its map. */
+const REALM = 'Glowmere';
+const REALM_GAP = 14;
 const CELLS = 96;
-const SIGHT = 18;
+const SIGHT = 24;
 
 /** How many metres the minimap shows to each side, from closest to widest. */
 const SPANS = [18, 32, 56, 95];
@@ -36,19 +44,25 @@ const PLACES: { name: string; x: number; z: number; reach: number }[] = [
   { name: 'The Pond Way', x: -30, z: 18, reach: 8 },
   { name: 'The Gloom Cave', x: CAVE.x, z: CAVE.z, reach: 12 },
   { name: 'The North Elder', x: ELDERS[1].x, z: ELDERS[1].z, reach: 9 },
-  ...CAMPS.filter((camp) => !camp.inside).map((camp) => ({ name: camp.name, x: camp.x, z: camp.z, reach: 12 })),
+  ...CAMPS.filter((camp) => !camp.inside && !camp.wild).map((camp) => ({ name: camp.name, x: camp.x, z: camp.z, reach: 12 })),
 ];
 const DISCOVERY_XP = 15;
+/**
+ * The lands whose map is a painting in public/maps, each with the mark of the plan it was painted from
+ * (`planMark` in lands.ts). A land whose plan has changed since shows its drawn map until it is painted again.
+ */
+const PAINTED: Partial<Record<ZoneId, string>> = { town: 'gkb180' };
+/** What lies under ground and has not been found yet: drawn in, but only as a breath of pale ink. */
+const SKETCH_INK = 'rgba(190, 172, 132, 0.17)';
 
 export interface MapsHost {
   name: string;
   me: { x: number; z: number; ry: number };
-  foes: Foe[];
   targets: Target[];
   /** The area the player is in: each has a map of its own. */
   zone(): ZoneId;
   /** The other players, each with the hue of their party frame. */
-  others(): { x: number; z: number; hue: number; friend: boolean }[];
+  others(): { x: number; z: number; hue: number; friend: boolean; name: string; level: number }[];
   /** Where the running quests want the player to go: the quest's number in the list, a spot, and whether it is ready to hand in. */
   objectives(): { n: number; x: number; z: number; ready: boolean }[];
   /** The card of the quest with this number in the list, shown when its mark on a map is pointed at. */
@@ -70,19 +84,62 @@ export function buildMaps(host: MapsHost): Maps {
   const panel = document.getElementById('bigmap') as HTMLElement;
   const key = `glimmerholt.map.${host.name}`;
 
-  let seen = new Uint8Array(CELLS * CELLS);
+  let seen: Uint8Array = new Uint8Array(CELLS * CELLS);
   let found = new Set<string>();
+  /** What has been seen of the open lands beyond the glade, each on a grid of its own. */
+  const seenBeyond = new Map<ZoneId, Uint8Array>();
+  const cells = (text: string): Uint8Array => Uint8Array.from(text, (c) => (c === '1' ? 1 : 0));
   try {
-    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { seen?: string; found?: string[] } | null;
-    if (saved?.seen?.length === CELLS * CELLS) seen = Uint8Array.from(saved.seen, (c) => (c === '1' ? 1 : 0));
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { seen?: string; found?: string[]; lands?: Record<string, string> } | null;
+    if (saved?.seen?.length === CELLS * CELLS) seen = cells(saved.seen);
     if (Array.isArray(saved?.found)) found = new Set(saved.found.filter((name) => PLACES.some((p) => p.name === name)));
+    for (const [zone, text] of Object.entries(saved?.lands ?? {})) if (zone in LANDS && text.length === CELLS * CELLS) seenBeyond.set(zone as ZoneId, cells(text));
   } catch {
-    // unreadable map: start covered
+    // unreadable map: start as a sketch
   }
-  const save = (): void => localStorage.setItem(key, JSON.stringify({ seen: Array.from(seen).join(''), found: [...found] }));
+  const save = (): void =>
+    localStorage.setItem(key, JSON.stringify({ seen: Array.from(seen).join(''), found: [...found], lands: Object.fromEntries([...seenBeyond].map(([zone, grid]) => [zone, Array.from(grid).join('')])) }));
 
-  const cellSize = (EXTENT * 2) / CELLS;
-  let lastCell = -1;
+  /** The square of land a zone's map shows: its middle and half its width. */
+  /**
+   * The sheet an open land's map is drawn on. `half` is how far the grid of what was walked reaches from the middle
+   * (it must not change: saved maps are kept by it); `wide` is how far the drawing reaches, which is further, so that
+   * the land's uneven coast has room.
+   */
+  const sheetOf = (zone: ZoneId): { x: number; z: number; half: number; wide: number } => {
+    const disc = zoneDisc(zone);
+    return zone === 'glade' ? { x: 0, z: 0, half: EXTENT, wide: Math.round(WORLD_RADIUS * 1.26) } : { x: disc.x, z: 0, half: disc.r + 6, wide: Math.round(disc.r * 1.26) };
+  };
+  /**
+   * No land is a circle on its map: its coast wanders in and out, each land's its own way. This is how far it lies
+   * from the land's middle looking the way of an angle, as a share of the land's reach; it is never nearer than a
+   * walker can get.
+   */
+  const coast = (zone: ZoneId, a: number): number => {
+    const own = ZONE_IDS.indexOf(zone) * 1.7 + 0.6;
+    return 1.1 + 0.045 * Math.sin(2 * a + own) + 0.035 * Math.sin(3 * a + own * 2.3) + 0.025 * Math.sin(5 * a + own * 3.1) + 0.015 * Math.sin(9 * a + own * 1.3) + 0.01 * Math.sin(14 * a + own * 4.2);
+  };
+  /** Traces a land's coast as a closed path. */
+  function outline(pen: CanvasRenderingContext2D, zone: ZoneId): void {
+    const disc = zoneDisc(zone);
+    pen.beginPath();
+    for (let k = 0; k <= 240; k++) {
+      const a = (k / 240) * Math.PI * 2;
+      const out = disc.r * coast(zone, a);
+      pen[k ? 'lineTo' : 'moveTo'](disc.x + Math.sin(a) * out, disc.z + Math.cos(a) * out);
+    }
+    pen.closePath();
+  }
+  /** How far from its middle a land's big map shows: a small inside, such as an inn, fills the sheet as a wide land does. */
+  const spanOf = (zone: ZoneId): number => (LANDS[zone].warren ? LANDS[zone].warren.r + 8 : sheetOf(zone).wide + 2);
+  /** What has been seen of an open land, one cell for a few steps each way. */
+  const seenOf = (zone: ZoneId): Uint8Array => {
+    if (zone === 'glade') return seen;
+    let grid = seenBeyond.get(zone);
+    if (!grid) seenBeyond.set(zone, (grid = new Uint8Array(CELLS * CELLS)));
+    return grid;
+  };
+  let lastCell = '';
 
   /** Uncovers the cells around the player and finds places. Returns whether anything changed. */
   // Inside the cave the map grows chamber by chamber: a chamber is drawn once the player has stood in it.
@@ -96,7 +153,7 @@ export function buildMaps(host: MapsHost): Maps {
     }
     return rooms;
   };
-  /** A warren's map: the tunnels and chambers found so far, and the way out. */
+  /** A warren's map: all of it as a faint sketch, the tunnels and chambers found so far in full ink, and the way out. */
   function warrenLand(pen: CanvasRenderingContext2D, zone: ZoneId): void {
     const warren = LANDS[zone].warren;
     if (!warren) return;
@@ -104,22 +161,24 @@ export function buildMaps(host: MapsHost): Maps {
     const [tunnelInk, roomInk] = LANDS[zone].ink ?? ['#3d4a4d', '#4a595d'];
     pen.lineCap = 'round';
     for (const [from, to] of warren.tunnels) {
-      if (!rooms.has(from) && !rooms.has(to)) continue;
+      if (zone === 'inn') break;
       const a = warren.rooms.find((r) => r.id === from);
       const b = warren.rooms.find((r) => r.id === to);
       if (!a || !b) continue;
       pen.beginPath();
       pen.moveTo(a.x, a.z);
       pen.lineTo(b.x, b.z);
-      pen.strokeStyle = tunnelInk;
+      pen.strokeStyle = rooms.has(from) || rooms.has(to) ? tunnelInk : SKETCH_INK;
       pen.lineWidth = 6.2;
       pen.stroke();
     }
     for (const room of warren.rooms) {
-      if (!rooms.has(room.id)) continue;
       pen.beginPath();
-      pen.arc(room.x, room.z, room.r, 0, Math.PI * 2);
-      pen.fillStyle = roomInk;
+      if (zone === 'inn') {
+        const [left, north, right, south] = innRooms[room.id];
+        pen.rect(warren.x + left * innScale, north * innScale, (right - left) * innScale, (south - north) * innScale);
+      } else pen.arc(room.x, room.z, room.r, 0, Math.PI * 2);
+      pen.fillStyle = rooms.has(room.id) ? roomInk : SKETCH_INK;
       pen.fill();
     }
     // The way out, as a pale mark.
@@ -130,13 +189,66 @@ export function buildMaps(host: MapsHost): Maps {
       pen.fill();
     }
   }
-  /** An open land's map: meadow, water, ways, squares and the roofs of its buildings. It is known from the start. */
+  /** Brinehook's sea: everything round the island's coast, the bay included. The lagoon is one of its plan's waters. */
+  function isleSea(pen: CanvasRenderingContext2D, cx: number, zone: ZoneId): void {
+    pen.save();
+    outline(pen, zone);
+    pen.clip();
+    pen.fillStyle = '#3f7f90';
+    pen.beginPath();
+    // A wide square round everything with the coast as a hole in it: what lies between the two is water.
+    pen.rect(cx - 400, -400, 800, 800);
+    for (let k = 0; k <= 180; k++) {
+      const a = (k / 180) * Math.PI * 2;
+      let out = 150;
+      while (out > 0 && isleShore(Math.sin(a) * out, Math.cos(a) * out) < 0) out -= 1;
+      pen[k ? 'lineTo' : 'moveTo'](cx + Math.sin(a) * out, Math.cos(a) * out);
+    }
+    pen.closePath();
+    pen.fill('evenodd');
+    pen.restore();
+  }
+  /** Amberford's water: the lake with its islands, the river along the south, the channel and the stream. */
+  function townWater(pen: CanvasRenderingContext2D, cx: number, reach: number, zone: ZoneId): void {
+    const rim = (out: (a: number) => number, x: number, z: number): void => {
+      for (let k = 0; k <= 72; k++) {
+        const a = (k / 72) * Math.PI * 2;
+        pen[k ? 'lineTo' : 'moveTo'](cx + x + Math.sin(a) * out(a), z + Math.cos(a) * out(a));
+      }
+      pen.closePath();
+    };
+    pen.save();
+    outline(pen, zone);
+    pen.clip();
+    pen.fillStyle = '#3f7f90';
+    pen.strokeStyle = '#3f7f90';
+    // The lake is filled round its islands: what lies inside an inner outline stays land.
+    pen.beginPath();
+    rim(lakeRim, LAKE.x, LAKE.z);
+    rim(isleRim, ISLE.x, ISLE.z);
+    for (const islet of ISLETS) rim(() => islet.r, islet.x, islet.z);
+    pen.fill('evenodd');
+    pen.beginPath();
+    // The river runs out to the coast on both sides and fills everything south of its bank.
+    for (let x = -reach * 1.3; x <= reach * 1.3; x += 6) pen.lineTo(cx + x, riverBank(x));
+    pen.lineTo(cx + reach * 1.3, reach * 1.3);
+    pen.lineTo(cx - reach * 1.3, reach * 1.3);
+    pen.fill();
+    pen.lineJoin = 'round';
+    for (const run of RUNS) {
+      pen.beginPath();
+      run.line.forEach(([x, z], k) => pen[k ? 'lineTo' : 'moveTo'](cx + x, z));
+      pen.lineWidth = run.half * 2;
+      pen.stroke();
+    }
+    pen.restore();
+  }
+  /** An open land's map: meadow, water, ways, squares and the roofs of its buildings. */
   function openLand(pen: CanvasRenderingContext2D, zone: ZoneId): void {
     const chart = landChart(zone);
     if (!chart) return;
     const disc = zoneDisc(zone);
-    pen.beginPath();
-    pen.arc(disc.x, disc.z, disc.r + 4, 0, Math.PI * 2);
+    outline(pen, zone);
     pen.fillStyle = '#2f6a4a';
     pen.fill();
     for (const water of chart.waters) {
@@ -146,6 +258,8 @@ export function buildMaps(host: MapsHost): Maps {
       pen.fill();
     }
     pen.lineCap = 'round';
+    if (zone === 'town') townWater(pen, disc.x, disc.r + 4, zone);
+    if (zone === 'isle') isleSea(pen, disc.x, zone);
     for (const [colour, width] of [['#6f6248', 5], ['#c9b48a', 3.4]] as const) {
       for (const [ax, az, bx, bz] of chart.ways) {
         pen.beginPath();
@@ -173,11 +287,48 @@ export function buildMaps(host: MapsHost): Maps {
       pen.fill();
     }
   }
-  /** Draws the land of an area, whatever kind it is. */
-  function landOf(pen: CanvasRenderingContext2D, zone: ZoneId): void {
-    if (zone === 'glade') land(pen);
-    else if (LANDS[zone].warren) warrenLand(pen, zone);
+  /**
+   * A land's map as a painting, where one was made (public/maps/<zone>.webp, painted from the land's exact plan):
+   * it takes the place of the drawn map. Until it has loaded, the drawn one shows.
+   */
+  const paintings = new Map<ZoneId, HTMLImageElement>();
+  /** Each land's plan mark, worked out once. */
+  const planMarks = new Map<ZoneId, string>();
+  const markOf = (zone: ZoneId): string => planMarks.get(zone) ?? (planMarks.set(zone, planMark(zone)), planMarks.get(zone) ?? '');
+  function paintingOf(zone: ZoneId): HTMLImageElement | null {
+    if (PAINTED[zone] === undefined || PAINTED[zone] !== markOf(zone)) return null;
+    let picture = paintings.get(zone);
+    if (!picture) {
+      picture = new Image();
+      // The sketch of what was not walked yet is made from the land's picture: it is made anew from the painting.
+      picture.addEventListener('load', () => veils.delete(zone));
+      picture.src = `${import.meta.env.BASE_URL}maps/${zone}.webp`;
+      paintings.set(zone, picture);
+    }
+    return picture.complete && picture.naturalWidth > 0 ? picture : null;
+  }
+  /** An open land in full colour, as if all of it had been walked. */
+  function painted(pen: CanvasRenderingContext2D, zone: ZoneId): void {
+    const picture = paintingOf(zone);
+    const sheet = sheetOf(zone);
+    if (picture) {
+      // The painting covers the land a walker reaches; the coast round it is plain meadow.
+      outline(pen, zone);
+      pen.fillStyle = '#2f6a4a';
+      pen.fill();
+      pen.drawImage(picture, sheet.x - sheet.half, sheet.z - sheet.half, sheet.half * 2, sheet.half * 2);
+    }
+    else if (zone === 'glade') land(pen);
     else openLand(pen, zone);
+  }
+  /** Draws the land of an area, whatever kind it is: under ground chamber by chamber, under the sky in colour where it was walked and as a sketch elsewhere. */
+  function landOf(pen: CanvasRenderingContext2D, zone: ZoneId): void {
+    if (LANDS[zone].warren) return warrenLand(pen, zone);
+    painted(pen, zone);
+    const sheet = sheetOf(zone);
+    pen.imageSmoothingEnabled = true;
+    pen.imageSmoothingQuality = 'high';
+    pen.drawImage(veilOf(zone), sheet.x - sheet.wide, sheet.z - sheet.wide, sheet.wide * 2, sheet.wide * 2);
   }
 
   function explore(): boolean {
@@ -193,22 +344,26 @@ export function buildMaps(host: MapsHost): Maps {
       localStorage.setItem(roomsKey(zone), JSON.stringify([...rooms]));
       return true;
     }
-    if (zone !== 'glade') return false;
-    const here = Math.floor((x + EXTENT) / cellSize) + Math.floor((z + EXTENT) / cellSize) * CELLS;
-    if (here === lastCell) return false;
-    lastCell = here;
+    // Under the sky the land is coloured in round the walker, cell by cell.
+    const sheet = sheetOf(zone);
+    const cellSize = (sheet.half * 2) / CELLS;
+    const [mx, mz] = [Math.floor((x - sheet.x + sheet.half) / cellSize), Math.floor((z - sheet.z + sheet.half) / cellSize)];
+    if (`${zone} ${mx} ${mz}` === lastCell) return false;
+    lastCell = `${zone} ${mx} ${mz}`;
+    const grid = seenOf(zone);
+    const reach = Math.ceil(SIGHT / cellSize);
     let changed = false;
-    for (let cz = 0; cz < CELLS; cz++) {
-      for (let cx = 0; cx < CELLS; cx++) {
-        const wx = -EXTENT + (cx + 0.5) * cellSize;
-        const wz = -EXTENT + (cz + 0.5) * cellSize;
-        if (!seen[cx + cz * CELLS] && Math.hypot(wx - x, wz - z) < SIGHT) {
-          seen[cx + cz * CELLS] = 1;
+    for (let cz = Math.max(mz - reach, 0); cz <= Math.min(mz + reach, CELLS - 1); cz++) {
+      for (let cx = Math.max(mx - reach, 0); cx <= Math.min(mx + reach, CELLS - 1); cx++) {
+        const wx = sheet.x - sheet.half + (cx + 0.5) * cellSize;
+        const wz = sheet.z - sheet.half + (cz + 0.5) * cellSize;
+        if (!grid[cx + cz * CELLS] && Math.hypot(wx - x, wz - z) < SIGHT) {
+          grid[cx + cz * CELLS] = 1;
           changed = true;
         }
       }
     }
-    for (const place of PLACES) {
+    for (const place of zone === 'glade' ? PLACES : []) {
       if (found.has(place.name) || Math.hypot(place.x - x, place.z - z) > place.reach) continue;
       found.add(place.name);
       changed = true;
@@ -216,23 +371,83 @@ export function buildMaps(host: MapsHost): Maps {
       host.gain(DISCOVERY_XP);
     }
     if (changed) {
-      drawCover();
+      veils.get(zone)?.redraw();
       save();
     }
     return changed;
   }
 
-  // What has not been seen lies under a soft cover: one pixel per cell, stretched smoothly over the land.
-  const cover = document.createElement('canvas');
-  cover.width = cover.height = CELLS;
-  function drawCover(): void {
-    const pen = cover.getContext('2d');
-    if (!pen) return;
-    const image = pen.createImageData(CELLS, CELLS);
-    for (let i = 0; i < seen.length; i++) image.data.set([7, 20, 26, seen[i] ? 0 : 255], i * 4);
-    pen.putImageData(image, 0, 0);
+  /**
+   * What has not been walked yet is not hidden: it shows as a sketch, the same land drawn in brown ink on old
+   * paper, without its colours. Each land's sketch is made once from its full picture; the veil is that sketch
+   * with holes where the walker has been, and is laid over the coloured map.
+   */
+  const SHEET = 640;
+  const veils = new Map<ZoneId, { veil: HTMLCanvasElement; redraw(): void }>();
+  function veilOf(zone: ZoneId): HTMLCanvasElement {
+    const known = veils.get(zone);
+    if (known) return known.veil;
+    const sheet = sheetOf(zone);
+    const canvas = (size: number): HTMLCanvasElement => Object.assign(document.createElement('canvas'), { width: size, height: size });
+    const [sketch, veil, holes] = [canvas(SHEET), canvas(SHEET), canvas(CELLS)];
+    const pen = sketch.getContext('2d', { willReadFrequently: true });
+    if (pen) {
+      pen.scale(SHEET / (sheet.wide * 2), SHEET / (sheet.wide * 2));
+      pen.translate(sheet.wide - sheet.x, sheet.wide - sheet.z);
+      painted(pen, zone);
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      const image = pen.getImageData(0, 0, SHEET, SHEET);
+      // Sepia, and light: every dot becomes a shade between brown ink and pale parchment, by how light the land
+      // is there, and most of it stays near the paper, so the sheet reads as light old parchment with the land
+      // drawn on it in ink. Water counts as a little darker than it is, so that it still reads as water now
+      // that its blue is gone. Of the land's own colour almost nothing is kept.
+      const [ink, paper] = [[104, 72, 40], [226, 199, 146]];
+      const tones = new Float32Array(SHEET * SHEET);
+      const counts = new Uint32Array(256);
+      for (let i = 0, at = 0; i < image.data.length; i += 4, at++) {
+        const [r, g, b] = [image.data[i], image.data[i + 1], image.data[i + 2]];
+        tones[at] = Math.min(Math.max(r * 0.3 + g * 0.59 + b * 0.11 - Math.max(b - (r + g) / 2, 0) * 0.35, 0), 255);
+        counts[Math.round(tones[at])]++;
+      }
+      // The darkest and the lightest that occur, a few stray dots aside: the shades are spread between those,
+      // so a dark drawn map and a light painted one both keep their detail.
+      const shadeAt = (share: number): number => {
+        let seen = 0;
+        for (let shade = 0; shade < 256; shade++) if ((seen += counts[shade]) >= SHEET * SHEET * share) return shade;
+        return 255;
+      };
+      const [low, high] = [shadeAt(0.03), Math.max(shadeAt(0.97), shadeAt(0.03) + 1)];
+      for (let i = 0, at = 0; i < image.data.length; i += 4, at++) {
+        const grey = image.data[i] * 0.3 + image.data[i + 1] * 0.59 + image.data[i + 2] * 0.11;
+        const share = Math.min(Math.max((tones[at] - low) / (high - low), 0), 1) ** 0.5;
+        for (let k = 0; k < 3; k++) image.data[i + k] = ink[k] + (paper[k] - ink[k]) * share + (image.data[i + k] - grey) * 0.06;
+      }
+      pen.putImageData(image, 0, 0);
+    }
+    const redraw = (): void => {
+      const grid = seenOf(zone);
+      const dots = holes.getContext('2d');
+      const lay = veil.getContext('2d');
+      if (!dots || !lay) return;
+      const image = dots.createImageData(CELLS, CELLS);
+      for (let i = 0; i < grid.length; i++) image.data[i * 4 + 3] = grid[i] ? 255 : 0;
+      dots.putImageData(image, 0, 0);
+      lay.globalCompositeOperation = 'copy';
+      lay.drawImage(sketch, 0, 0);
+      // What was walked is taken out of the sketch. Its edge is soft: one cell of the grid is stretched smoothly
+      // over many dots. The grid covers the land a walker reaches; the coast beyond it always stays a sketch.
+      lay.globalCompositeOperation = 'destination-out';
+      lay.imageSmoothingEnabled = true;
+      lay.imageSmoothingQuality = 'high';
+      lay.filter = `blur(${Math.round((SHEET / CELLS) * 0.8 * (sheet.half / sheet.wide))}px)`;
+      const [from, across] = [((sheet.wide - sheet.half) / (sheet.wide * 2)) * SHEET, (sheet.half / sheet.wide) * SHEET];
+      lay.drawImage(holes, from, from, across, across);
+      lay.filter = 'none';
+    };
+    redraw();
+    veils.set(zone, { veil, redraw });
+    return veil;
   }
-  drawCover();
 
   // The map is painted with the land's own textures: the brushed grass of the ground and the mottled
   // stone of the ways. They are laid over the colours, so the map reads as the glade seen from above.
@@ -255,14 +470,18 @@ export function buildMaps(host: MapsHost): Maps {
     };
 
     // Forest floor, then the lighter meadow of the clearing fading out into it.
-    disc(0, 0, EXTENT, '#1d4638');
+    outline(pen, 'glade');
+    pen.fillStyle = '#1d4638';
+    pen.fill();
     const meadow = pen.createRadialGradient(0, 0, 6, 0, 0, 27);
     meadow.addColorStop(0, '#5f9a68');
     meadow.addColorStop(0.75, '#3f7d5a');
     meadow.addColorStop(1, 'rgba(29, 70, 56, 0)');
     disc(0, 0, 27, meadow);
     pen.globalCompositeOperation = 'multiply';
-    disc(0, 0, EXTENT, brushed(pen, grassTile, 14));
+    outline(pen, 'glade');
+    pen.fillStyle = brushed(pen, grassTile, 14);
+    pen.fill();
     pen.globalCompositeOperation = 'source-over';
 
     // The pond is part of the land: an uneven bank of damp earth fading into the grass, dark still water inside
@@ -346,10 +565,6 @@ export function buildMaps(host: MapsHost): Maps {
     pen.globalCompositeOperation = 'multiply';
     for (const hall of HALLS) disc(hall.x, hall.z, hall.r * 1.6, brushed(pen, stoneTile, 9));
     pen.globalCompositeOperation = 'source-over';
-
-    pen.imageSmoothingEnabled = true;
-    pen.imageSmoothingQuality = 'high';
-    pen.drawImage(cover, -EXTENT, -EXTENT, EXTENT * 2, EXTENT * 2);
   }
 
   /** `reach` is how far the map shows around the player; what lies further is marked at the rim, in its direction. */
@@ -362,33 +577,78 @@ export function buildMaps(host: MapsHost): Maps {
   }
 
   /** Where the quest marks are on a map's canvas, in its own dots: the small map's or the big one's. */
-  function spots(small: boolean): { n: number; x: number; y: number; r: number }[] {
+  /** Something on a map that can be pointed at: where it is on the canvas, in its own dots, and the card that tells about it. */
+  interface Spot {
+    x: number;
+    y: number;
+    r: number;
+    card(): { title: string; lines: string[] } | null;
+  }
+  /**
+   * Everything on a map that tells something when it is pointed at, the foremost first: quest marks, other
+   * players and the people of the land. Creatures are on no map: where they are is found by looking.
+   */
+  function spots(small: boolean): Spot[] {
+    if (!small && realm) {
+      // On the realm only the ways in to what lies under ground or behind a door tell their name.
+      const view = realmView(big.width);
+      return insides().flatMap((inside) => {
+        const at = view.spot(inside.zone, inside.x, inside.z);
+        return at ? [{ x: at.x, y: at.y, r: 9, card: () => ({ title: inside.name, lines: [`In ${LANDS[inside.zone].name}`] }) }] : [];
+      });
+    }
+    const zone = host.zone();
+    const me = host.me;
+    // From a place in the world to a place on the canvas. On the small map what lies beyond the rim is left out,
+    // or with `rim` set on the rim in its direction, the way it is drawn.
+    let place: (x: number, z: number, rim?: number) => { x: number; y: number; far: boolean } | null;
     if (small) {
       const size = mini.width - 2 * MINI_MARGIN;
       const scale = size / (SPANS[span] * 2);
       const reach = SPANS[span] * 0.875;
       const mid = MINI_MARGIN + size / 2;
-      return inSight().map((goal) => {
-        const [dx, dz] = [goal.x - host.me.x, goal.z - host.me.z];
+      place = (x, z, rim) => {
+        const [dx, dz] = [x - me.x, z - me.z];
         const away = Math.hypot(dx, dz);
-        if (away <= reach) return { n: goal.n, x: mid + dx * scale, y: mid + dz * scale, r: 15 };
-        return { n: goal.n, x: mid + (dx / away) * (size / 2 - 3), y: mid + (dz / away) * (size / 2 - 3), r: 9.5 };
-      });
+        if (away <= reach) return { x: mid + dx * scale, y: mid + dz * scale, far: false };
+        return rim === undefined ? null : { x: mid + (dx / away) * rim, y: mid + (dz / away) * rim, far: true };
+      };
+    } else {
+      const disc = zoneDisc(zone);
+      const inside = zone !== 'glade';
+      const scale = big.width / (spanOf(zone) * 2);
+      place = (x, z) => ({ x: big.width / 2 + (x - (inside ? disc.x : 0)) * scale, y: big.height / 2 + (z - (inside ? disc.z : 0)) * scale, far: false });
     }
-    const zone = host.zone();
-    const disc = zoneDisc(zone);
-    const inside = zone !== 'glade';
-    const scale = big.width / ((inside ? (LANDS[zone].warren?.r ?? disc.r) + 8 : EXTENT) * 2);
-    return inSight().map((goal) => ({ n: goal.n, x: big.width / 2 + (goal.x - (inside ? disc.x : 0)) * scale, y: big.height / 2 + (goal.z - (inside ? disc.z : 0)) * scale, r: 15 }));
+    const list: Spot[] = [];
+    const rim = (mini.width - 2 * MINI_MARGIN) / 2;
+    for (const goal of inSight()) {
+      const at = place(goal.x, goal.z, rim - 3);
+      if (at) list.push({ x: at.x, y: at.y, r: at.far ? 9.5 : 15, card: () => host.about(goal.n) });
+    }
+    for (const other of host.others()) {
+      if (zoneAt(other.x) !== zone) continue;
+      // A party mate too far off sits on the small map's rim; anyone else shows only while in view.
+      const at = place(other.x, other.z, other.friend ? rim * 0.875 : undefined);
+      if (at) list.push({ x: at.x, y: at.y, r: other.friend ? 9 : 5, card: () => ({ title: other.name, lines: [`Level ${other.level}`, other.friend ? 'In your party' : 'Another player'] }) });
+    }
+    for (const target of host.targets) {
+      if (!target.npc || zoneAt(target.x) !== zone) continue;
+      const at = place(target.x, target.z);
+      if (!at) continue;
+      const person = NPCS[target.npc];
+      const what = target.marked === 'turnIn' ? 'Waits for you to hand in a quest' : target.marked === 'offer' ? 'Has a quest for you' : target.marked === 'waiting' ? 'Waits for you to finish a quest' : null;
+      list.push({ x: at.x, y: at.y, r: target.marked ? 11 : 5, card: () => ({ title: person.name, lines: [...(person.role ? [person.role] : []), ...(person.wares ? ['Merchant'] : []), ...(what ? [what] : [])] }) });
+    }
+    return list;
   }
-  // Pointing at a quest's mark, on either map, shows the quest's card.
+  // Pointing at anything marked, on either map, shows a card about it.
   for (const [canvas, small] of [[mini, true], [big, false]] as const) {
     canvas.addEventListener('pointermove', (event) => {
       const box = canvas.getBoundingClientRect();
       const k = canvas.width / box.width;
       const [x, y] = [(event.clientX - box.left) * k, (event.clientY - box.top) * k];
       const hit = spots(small).find((spot) => Math.hypot(spot.x - x, spot.y - y) <= spot.r + 2);
-      const card = hit ? host.about(hit.n) : null;
+      const card = hit ? hit.card() : null;
       canvas.classList.toggle('map-pointing', !!card);
       if (!hit || !card) return hideTip();
       showTipAt(new DOMRect(box.left + (hit.x - hit.r) / k, box.top + (hit.y - hit.r) / k, (2 * hit.r) / k, (2 * hit.r) / k), card.title, card.lines);
@@ -399,7 +659,7 @@ export function buildMaps(host: MapsHost): Maps {
     });
   }
 
-  function marks(pen: CanvasRenderingContext2D, unit: number, withFoes: boolean, reach: number): void {
+  function marks(pen: CanvasRenderingContext2D, unit: number, reach: number): void {
     const dot = (x: number, z: number, r: number, fill: string): void => {
       pen.beginPath();
       pen.arc(x, z, r, 0, Math.PI * 2);
@@ -433,7 +693,6 @@ export function buildMaps(host: MapsHost): Maps {
       }
       // Things a quest wants are not drawn one by one; the numbered badge says where to look.
     }
-    if (withFoes) for (const foe of host.foes) if (foe.mood !== 'gone' && zoneAt(foe.x) === here) dot(foe.x, foe.z, unit * 2.4, '#b8584a');
     const { x, z, ry } = host.me;
     // The other players, in the colour of their party frame. Someone further away than the map shows
     // sits at its rim, in their direction.
@@ -539,7 +798,7 @@ export function buildMaps(host: MapsHost): Maps {
     pen.scale(scale, scale);
     pen.translate(-host.me.x, -host.me.z);
     landOf(pen, host.zone());
-    marks(pen, 1 / scale, true, reach);
+    marks(pen, 1 / scale, reach);
     pen.restore();
     // A soft shade towards the rim, then the frame: dark ring, gold ring, a small N at the top.
     const shade = pen.createRadialGradient(size / 2, size / 2, size * 0.3, size / 2, size / 2, size / 2);
@@ -592,25 +851,264 @@ export function buildMaps(host: MapsHost): Maps {
   }
 
   /** Writes an area's name into its map like on an old chart: spaced, slanted, in faded ink. */
-  function inked(pen: CanvasRenderingContext2D, size: number, name: string, y: number): void {
+  function inked(pen: CanvasRenderingContext2D, size: number, name: string, y: number, x = size / 2, tall = 0.04, onPaper = false): void {
     pen.save();
-    pen.font = `italic 600 ${Math.round(size * 0.04)}px 'Cormorant Garamond', Georgia, serif`;
+    pen.font = `italic 600 ${Math.round(size * tall)}px 'Cormorant Garamond', Georgia, serif`;
     pen.textAlign = 'center';
-    pen.letterSpacing = `${Math.round(size * 0.012)}px`;
-    pen.fillStyle = 'rgba(232, 222, 190, 0.34)';
-    pen.fillText(tr(name), size / 2, y);
+    pen.letterSpacing = `${Math.round(size * tall * 0.3)}px`;
+    // On a painted map the paper is light: the names are written in brown ink. On a drawn one they are pale.
+    pen.fillStyle = onPaper ? `rgba(48, 28, 12, ${tall < 0.04 ? 0.9 : 0.6})` : tall < 0.04 ? 'rgba(244, 236, 208, 0.62)' : 'rgba(232, 222, 190, 0.34)';
+    if (onPaper) {
+      // A pale edge round each letter, so the brown ink stands out from the brown paper under it.
+      pen.lineJoin = 'round';
+      pen.lineWidth = size * tall * 0.16;
+      pen.strokeStyle = 'rgba(244, 226, 184, 0.55)';
+      pen.strokeText(tr(name), x, y);
+    }
+    pen.fillText(tr(name), x, y);
     pen.restore();
   }
+
+  /**
+   * A land's name on its map: gold capitals on a ribbon at the foot of the sheet, its middle a little raised and
+   * its two ends folded back into swallow tails.
+   */
+  function ribbon(pen: CanvasRenderingContext2D, size: number, name: string, at?: { x: number; y: number; tall: number }): void {
+    const text = tr(name).toUpperCase();
+    const tall = at?.tall ?? size * 0.052;
+    pen.save();
+    pen.font = `700 ${Math.round(tall * 0.6)}px 'Cormorant Garamond', Georgia, serif`;
+    pen.letterSpacing = `${Math.round(tall * 0.17)}px`;
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    const wide = Math.max(pen.measureText(text).width + tall * 1.5, at ? 0 : size * 0.22);
+    const [cx, cy] = at ? [at.x, at.y] : [size / 2, size - tall * 1.3];
+    const [bow, drop, tail] = [tall * 0.13, tall * 0.3, tall * 0.9];
+    pen.lineJoin = 'round';
+    pen.lineWidth = Math.max(size * 0.0022, 1);
+    pen.strokeStyle = '#24150a';
+    pen.shadowColor = 'rgba(0, 0, 0, 0.55)';
+    pen.shadowBlur = tall * 0.3;
+    pen.shadowOffsetY = tall * 0.1;
+    // The two tails first: they lie behind the band and a little lower.
+    for (const side of [-1, 1]) {
+      const edge = cx + (side * wide) / 2;
+      const [inner, end] = [edge - side * tall * 0.44, edge + side * tail];
+      const [top, foot] = [cy - tall / 2 + bow + drop, cy + tall / 2 + bow + drop];
+      pen.beginPath();
+      pen.moveTo(inner, top);
+      pen.lineTo(end, top + bow);
+      pen.lineTo(end - side * tall * 0.36, (top + foot) / 2 + bow);
+      pen.lineTo(end, foot + bow);
+      pen.lineTo(inner, foot);
+      pen.closePath();
+      pen.fillStyle = '#5b3f1d';
+      pen.fill();
+      pen.stroke();
+    }
+    pen.shadowColor = 'transparent';
+    // The fold that joins each tail to the band.
+    for (const side of [-1, 1]) {
+      const edge = cx + (side * wide) / 2;
+      pen.beginPath();
+      pen.moveTo(edge, cy + tall / 2 + bow);
+      pen.lineTo(edge - side * tall * 0.44, cy + tall / 2 + bow + drop);
+      pen.lineTo(edge - side * tall * 0.44, cy + tall / 2 + bow * 0.6);
+      pen.closePath();
+      pen.fillStyle = '#2a1a0b';
+      pen.fill();
+    }
+    // The band: both long edges bow upwards in the middle.
+    const band = (inset: number): void => {
+      pen.beginPath();
+      pen.moveTo(cx - wide / 2 + inset, cy - tall / 2 + bow + inset);
+      pen.quadraticCurveTo(cx, cy - tall / 2 - bow + inset, cx + wide / 2 - inset, cy - tall / 2 + bow + inset);
+      pen.lineTo(cx + wide / 2 - inset, cy + tall / 2 + bow - inset);
+      pen.quadraticCurveTo(cx, cy + tall / 2 - bow - inset, cx - wide / 2 + inset, cy + tall / 2 + bow - inset);
+      pen.closePath();
+    };
+    const cloth = pen.createLinearGradient(0, cy - tall / 2, 0, cy + tall / 2 + bow);
+    cloth.addColorStop(0, '#9a7436');
+    cloth.addColorStop(0.45, '#7c5a28');
+    cloth.addColorStop(1, '#54391a');
+    band(0);
+    pen.fillStyle = cloth;
+    pen.fill();
+    pen.stroke();
+    // A fine line of gold just inside the edge.
+    band(tall * 0.1);
+    pen.lineWidth = Math.max(size * 0.0012, 0.75);
+    pen.strokeStyle = 'rgba(240, 208, 130, 0.5)';
+    pen.stroke();
+    const gold = pen.createLinearGradient(0, cy - tall * 0.3, 0, cy + tall * 0.3);
+    gold.addColorStop(0, '#fbeab0');
+    gold.addColorStop(1, '#d9a548');
+    pen.shadowColor = 'rgba(20, 10, 2, 0.85)';
+    pen.shadowBlur = 0;
+    pen.shadowOffsetY = Math.max(size * 0.0016, 1);
+    pen.fillStyle = gold;
+    pen.fillText(text, cx, cy + tall * 0.04);
+    pen.restore();
+  }
+
+  /**
+   * Zoomed out, the big map shows the whole realm: every open land in its place, each set against the gate that
+   * leads to it, so the ways run on from one into the next. Caves, cellars and other insides have no place of
+   * their own; they are marked where their door is.
+   */
+  let realm = false;
+  let placed: Map<ZoneId, { x: number; z: number }> | null = null;
+  function realmPlaces(): Map<ZoneId, { x: number; z: number }> {
+    if (placed) return placed;
+    const at = new Map<ZoneId, { x: number; z: number }>([['glade', { x: 0, z: 0 }]]);
+    for (let grew = true; grew; ) {
+      grew = false;
+      for (const door of DOORS) {
+        const to = zoneAt(door.to[0]);
+        const from = at.get(door.zone);
+        if (!from || at.has(to) || LANDS[door.zone].warren || LANDS[to].warren) continue;
+        const back = DOORS.find((one) => one.zone === to && zoneAt(one.to[0]) === door.zone);
+        if (!back) continue;
+        const [here, there] = [zoneDisc(door.zone), zoneDisc(to)];
+        // The two gates face each other over a few steps of no man's land, the way the first one looks out.
+        const out = Math.hypot(door.x - here.x, door.z - here.z) || 1;
+        at.set(to, { x: from.x + (door.x - here.x) * (1 + REALM_GAP / out) - (back.x - there.x), z: from.z + (door.z - here.z) * (1 + REALM_GAP / out) - (back.z - there.z) });
+        grew = true;
+      }
+    }
+    placed = at;
+    return at;
+  }
+  /** From a spot in a land to a spot on the sheet of the realm. */
+  function realmView(size: number): { scale: number; spot(zone: ZoneId, x: number, z: number): { x: number; y: number } | null } {
+    const places = realmPlaces();
+    let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
+    for (const [zone, at] of places) {
+      const reach = sheetOf(zone).wide;
+      [west, east, north, south] = [Math.min(west, at.x - reach), Math.max(east, at.x + reach), Math.min(north, at.z - reach), Math.max(south, at.z + reach)];
+    }
+    // The foot of the sheet is kept for the ribbon.
+    const scale = (size * 0.86) / Math.max(east - west, south - north);
+    return {
+      scale,
+      spot(zone, x, z) {
+        const at = places.get(zone);
+        const disc = zoneDisc(zone);
+        return at ? { x: size / 2 + (at.x + x - disc.x - (west + east) / 2) * scale, y: size * 0.465 + (at.z + z - disc.z - (north + south) / 2) * scale } : null;
+      },
+    };
+  }
+  /** The doors from an open land into an inside, with that inside's name: what the realm marks besides its lands. */
+  const insides = (): { zone: ZoneId; x: number; z: number; name: string }[] =>
+    DOORS.filter((door) => !LANDS[door.zone].warren && LANDS[zoneAt(door.to[0])].warren).map((door) => ({ zone: door.zone, x: door.x, z: door.z, name: LANDS[zoneAt(door.to[0])].name }));
+  /** Where the player is, as a spot in an open land: under ground, the door that leads down there. */
+  function standing(): { zone: ZoneId; x: number; z: number } {
+    let [zone, x, z] = [host.zone(), host.me.x, host.me.z];
+    for (let depth = 0; depth < 3 && LANDS[zone].warren; depth++) {
+      const door = DOORS.find((one) => zoneAt(one.to[0]) === zone && one.zone !== zone);
+      if (!door) break;
+      [zone, x, z] = [door.zone, door.x, door.z];
+    }
+    return { zone, x, z };
+  }
+  function drawRealm(pen: CanvasRenderingContext2D, size: number): void {
+    const view = realmView(size);
+    const title = panel.querySelector('.panel-title');
+    if (title) title.textContent = tr(REALM);
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.fillStyle = '#0a1a20';
+    pen.fillRect(0, 0, size, size);
+    for (const [zone] of realmPlaces()) {
+      const disc = zoneDisc(zone);
+      const middle = view.spot(zone, disc.x, disc.z);
+      if (!middle) continue;
+      pen.save();
+      // Each land keeps to its own side of its gates, so that a neighbour's unwalked fringe does not lie over it.
+      for (const door of DOORS) {
+        if (door.zone !== zone || LANDS[zoneAt(door.to[0])].warren) continue;
+        const gate = view.spot(zone, door.x, door.z);
+        const out = Math.hypot(door.x - disc.x, door.z - disc.z) || 1;
+        const [nx, ny] = [(door.x - disc.x) / out, (door.z - disc.z) / out];
+        if (!gate) continue;
+        const [ex, ey, far] = [gate.x + nx * (REALM_GAP / 2) * view.scale, gate.y + ny * (REALM_GAP / 2) * view.scale, size * 3];
+        pen.beginPath();
+        pen.moveTo(ex - ny * far, ey + nx * far);
+        pen.lineTo(ex + ny * far, ey - nx * far);
+        pen.lineTo(ex + ny * far - nx * far, ey - nx * far - ny * far);
+        pen.lineTo(ex - ny * far - nx * far, ey + nx * far - ny * far);
+        pen.closePath();
+        pen.clip();
+      }
+      pen.translate(middle.x, middle.y);
+      pen.scale(view.scale, view.scale);
+      pen.translate(-disc.x, -disc.z);
+      landOf(pen, zone);
+      pen.restore();
+    }
+    // What lies under ground or behind a door: a dark dot with a golden rim where the way in is.
+    for (const inside of insides()) {
+      const at = view.spot(inside.zone, inside.x, inside.z);
+      if (!at) continue;
+      pen.beginPath();
+      pen.arc(at.x, at.y, size * 0.008, 0, Math.PI * 2);
+      pen.fillStyle = '#1a1410';
+      pen.strokeStyle = '#ffd27a';
+      pen.lineWidth = size * 0.003;
+      pen.fill();
+      pen.stroke();
+    }
+    // Each land's name on a small ribbon of its own, the realm's on the large one at the foot.
+    for (const [zone] of realmPlaces()) {
+      const disc = zoneDisc(zone);
+      const at = view.spot(zone, disc.x, disc.z + disc.r * 0.62);
+      if (at) ribbon(pen, size, LANDS[zone].name, { x: at.x, y: at.y, tall: size * 0.03 });
+    }
+    const me = standing();
+    const here = view.spot(me.zone, me.x, me.z);
+    if (here) {
+      const unit = size * 0.0012;
+      pen.save();
+      pen.translate(here.x, here.y);
+      pen.rotate(-host.me.ry + Math.PI);
+      pen.beginPath();
+      pen.moveTo(0, -unit * 14);
+      pen.lineTo(unit * 9.5, unit * 10);
+      pen.lineTo(0, unit * 4.5);
+      pen.lineTo(-unit * 9.5, unit * 10);
+      pen.closePath();
+      pen.fillStyle = '#ffd23a';
+      pen.strokeStyle = '#2a1a00';
+      pen.lineWidth = unit * 2.4;
+      pen.lineJoin = 'round';
+      pen.fill();
+      pen.stroke();
+      pen.restore();
+    }
+    ribbon(pen, size, REALM);
+  }
+  const setRealm = (now: boolean): void => {
+    realm = now;
+    (document.getElementById('bigmap-in') as HTMLButtonElement | null)?.toggleAttribute('disabled', !now);
+    (document.getElementById('bigmap-out') as HTMLButtonElement | null)?.toggleAttribute('disabled', now);
+    hideTip();
+    drawBig();
+  };
+  document.getElementById('bigmap-in')?.addEventListener('click', () => setRealm(false));
+  document.getElementById('bigmap-out')?.addEventListener('click', () => setRealm(true));
+  big.addEventListener('wheel', (event) => {
+    event.preventDefault();
+    if (event.deltaY > 0 !== realm) setRealm(event.deltaY > 0);
+  }, { passive: false });
 
   function drawBig(): void {
     const pen = big.getContext('2d');
     if (!pen) return;
     const size = big.width;
+    if (realm) return drawRealm(pen, size);
     const zone = host.zone();
     const disc = zoneDisc(zone);
     const inside = zone !== 'glade';
-    // A small inside, such as an inn, fills the sheet as a wide one does.
-    const scale = size / ((inside ? (LANDS[zone].warren?.r ?? disc.r) + 8 : EXTENT) * 2);
+    const scale = size / (spanOf(zone) * 2);
     const title = panel.querySelector('.panel-title');
     if (title) title.textContent = tr(LANDS[zone].name);
     pen.setTransform(1, 0, 0, 1, 0, 0);
@@ -623,21 +1121,22 @@ export function buildMaps(host: MapsHost): Maps {
       // Every other area has a map of its own, centred on its middle.
       pen.translate(-disc.x, -disc.z);
       landOf(pen, zone);
-      marks(pen, 1 / scale, false, Infinity);
+      marks(pen, 1 / scale, Infinity);
       pen.restore();
-      if (!LANDS[zone].warren) inked(pen, size, LANDS[zone].name, size * 0.2);
+      const onPaper = paintingOf(zone) !== null;
+      // Amberford's quarters are written in where they lie.
+      if (zone === 'town') for (const quarter of Object.values(QUARTERS)) inked(pen, size, quarter.name, size / 2 + (quarter.z + 4) * scale, size / 2 + quarter.x * scale, 0.026, onPaper);
+      ribbon(pen, size, LANDS[zone].name);
       return;
     }
-    land(pen);
+    landOf(pen, 'glade');
     pen.restore();
-    // The village's name is written into the map like on an old chart: spaced, slanted, in faded ink, under
-    // everything that is marked. No other place carries a name; only what a quest points at stands out.
-    inked(pen, size, 'The Dawnglade', size / 2 - 54 * scale);
     pen.save();
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
-    marks(pen, 1 / scale, false, Infinity);
+    marks(pen, 1 / scale, Infinity);
     pen.restore();
+    ribbon(pen, size, LANDS[zone].name);
   }
 
   mini.hidden = false;

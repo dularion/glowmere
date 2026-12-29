@@ -54,15 +54,18 @@ export function batch(parent:T.Object3D){
 
 // A swept ear with a recessed inner bowl. The raised outer rim and the back
 // share the two edges, so the profile stays solid when the head turns.
-export function ear(side:number){
+/** An ear. An elf's is long and swept back to a point; `round` makes the small rounded ear of a human. */
+export function ear(side:number,round=false){
   const vertices:number[]=[], indices:number[]=[], tint:number[]=[];
   const rows=28, steps=20;
   for(let i=0;i<=rows;i++){
     const t=i/rows;
-    const x=.112+.21*t**.68;
-    const y=-.046+.112*t**.88;
-    const z=-.009-.467*t;
-    const h=.053*(1-t)**.96+.0003;
+    // The human ear is a sixth as long, stands closer to the head and ends round instead of in a point.
+    const reach=round?.17:1;
+    const x=.112+.21*reach*t**.68;
+    const y=-.046+.112*(round?.45:1)*t**.88;
+    const z=-.009-.467*reach*t;
+    const h=round?.05*Math.sqrt(Math.max(1-t*t,0))+.0003:.053*(1-t)**.96+.0003;
     for(let j=0;j<steps;j++){
       const angle=Math.PI*2*j/steps;
       const front=Math.cos(angle), v=Math.sin(angle);

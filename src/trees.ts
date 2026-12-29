@@ -16,6 +16,17 @@ export interface TreeSpot {
   size: number;
 }
 
+/**
+ * How high a great tree's foot has to stand so that none of it hangs in the air. Its trunk flares out wide at the
+ * ground, and on a slope the downhill side of that flare would float and show the sky under it. The lowest ground
+ * under the flare decides, less a little, so the roots sink in all round. `trunk` is the trunk's radius.
+ */
+export function rooted(height: (x: number, z: number) => number, x: number, z: number, trunk: number): number {
+  let low = height(x, z);
+  for (let k = 0; k < 8; k++) low = Math.min(low, height(x + Math.sin((k * Math.PI) / 4) * trunk * 2.6, z + Math.cos((k * Math.PI) / 4) * trunk * 2.6));
+  return low - 0.6;
+}
+
 /** A sheet of small leaves on a clear background. It is white to grey, so each tree can tint it. */
 function leafTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -102,7 +113,7 @@ function tint(mesh: THREE.InstancedMesh, tones: string[], pick: (i: number) => n
  * Adds the forest: slender saplings in loose groves, giants standing far apart. Each giant's trunk has
  * a material of its own, so one that stands between the camera and the player can fade by itself.
  */
-export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.MeshStandardMaterial): { group: THREE.Group; trunks: THREE.MeshStandardMaterial[] } {
+export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.MeshStandardMaterial, tones?: { saplings: string[]; giants: string[] }): { group: THREE.Group; trunks: THREE.MeshStandardMaterial[] } {
   const group = new THREE.Group();
   const leaves = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 });
 
@@ -112,8 +123,8 @@ export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.Mes
   const slim = (spot: TreeSpot): [number, number, number] => [spot.size / 7, spot.size / 7, spot.size / 7];
   place(stem, saplings, slim);
   place(spray, saplings, slim);
-  // Dusk teal for most, a silver-mint and a few in autumn amber.
-  tint(spray, ['#2f8f80', '#3fa08c', '#2a7a78', '#6fb8a4', '#2f8f80', '#3a9486', '#c9963f'], (i) => (i * 7 + 3) % 7);
+  // Dusk teal for most, a silver-mint and a few in autumn amber; a land may bring colours of its own.
+  tint(spray, tones?.saplings ?? ['#2f8f80', '#3fa08c', '#2a7a78', '#6fb8a4', '#2f8f80', '#3a9486', '#c9963f'], (i) => (i * 7 + 3) % 7);
 
   // Giants, modelled 48 m tall for a trunk 1 m thick: the canopy hangs high above the haze.
   const tallBark = bark.clone();
@@ -132,59 +143,93 @@ export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.Mes
   });
   const canopy = new THREE.InstancedMesh(crown(38, 9, 39, 15, 7, 23), leaves, giants.length);
   place(canopy, giants, (spot) => [spot.size / 3, 1, spot.size / 3]);
-  tint(canopy, ['#1f5f5c', '#266a60', '#1b5252', '#2f6f5c'], (i) => i);
+  tint(canopy, tones?.giants ?? ['#1f5f5c', '#266a60', '#1b5252', '#2f6f5c'], (i) => i);
 
   group.add(stem, spray, canopy);
   return { group, trunks };
 }
 
-/**
- * A cave: boulders heaped in a wide ring with a roof of slabs, open towards `face` (an angle in radians).
- * `room` is the radius of the floor inside. Returns the heap and the circles a walker cannot pass.
- */
+/** The exposed rock face of a terrain ridge. Local +Z points out of the doorway. */
 export function cave(x: number, y: number, z: number, face: number, room: number, stone: THREE.Material): { group: THREE.Group; walls: { x: number; z: number; r: number }[] } {
   const group = new THREE.Group();
   const walls: { x: number; z: number; r: number }[] = [];
   let seed = 311;
   const rand = (): number => ((seed = (seed * 16807) % 2147483647) % 10000) / 10000;
-  const boulder = (bx: number, by: number, bz: number, r: number, flat = 1): void => {
-    const rock = new THREE.Mesh(new THREE.DodecahedronGeometry(r, 0), stone);
-    rock.position.set(bx, by, bz);
-    rock.rotation.set(rand() * 6, rand() * 6, rand() * 6);
-    rock.scale.y = flat;
-    group.add(rock);
-  };
-  // The wall: a ring of boulders with a gap for the mouth.
   const ring = room + 3.5;
-  const stones = 20;
-  for (let i = 0; i < stones; i++) {
-    const a = face + Math.PI + ((i - (stones - 1) / 2) / ((stones - 1) / 2)) * (Math.PI - 0.34);
-    const r = 4.2 + rand() * 1.6;
-    const bx = Math.sin(a) * ring;
-    const bz = Math.cos(a) * ring;
-    boulder(bx, r * 0.6, bz, r, 1.25);
-    walls.push({ x: x + bx, z: z + bz, r: r * 0.8 });
+  const entry = new THREE.Group();
+  entry.rotation.y = face;
+  entry.position.set(Math.sin(face) * ring, 0, Math.cos(face) * ring);
+  group.add(entry);
+  const glow = new THREE.MeshStandardMaterial({ color: '#264c50', emissive: room === 8 ? '#c098ff' : '#72fbe2', emissiveIntensity: 2 });
+  function place(geo: THREE.BufferGeometry, mat: THREE.Material, u: number, v: number, depth: number) {
+    const part = new THREE.Mesh(geo, mat);
+    part.position.set(u, v, depth);
+    entry.add(part);
+    return part;
   }
-  // The roof: flat slabs resting on the wall, and a few smaller rocks on top.
-  for (let i = 0; i < 18; i++) {
-    const a = rand() * 6.28;
-    const d = Math.sqrt(rand()) * (room + 1);
-    boulder(Math.sin(a) * d, 8.6 + rand() * 1.2, Math.cos(a) * d, 6 + rand() * 2.5, 0.36);
+  // Weathered ribs of stone rise from the apron and lean back into the hillside.
+  const ledges: THREE.BufferGeometry[] = [];
+  for (const side of [-1, 1]) {
+    for (let i = 0; i < 13; i++) {
+      const u = side * (6.7 + i * 3.5);
+      const front = i < 3 ? 1.5 : 1 - 4 * Math.sin(u * 0.21) - 2 * Math.cos(u * 0.37);
+      const height = (8.7 + Math.sin(u * 0.17) * 2.4 + rand() * 3.8) * Math.min(1, (54 - Math.abs(u)) / 18);
+      const width = i === 0 ? 3.85 : 4 + rand() * 1.8;
+      const column = new THREE.CylinderGeometry(width * 0.72, width, height + 3, 7, 3);
+      const vertices = column.attributes.position;
+      for (let j = 0; j < vertices.count; j++) {
+        const vx = vertices.getX(j), vy = vertices.getY(j), vz = vertices.getZ(j);
+        const t = vy / (height + 3) + 0.5;
+        vertices.setXYZ(j, u + vx + side * t * (0.55 + 1.15 * Math.cos(u)), vy + (height - 3) / 2 + vx * 0.26 - vz * 0.31,
+          front + (vz - width) * 1.42 - 2.5 * t + Math.sin(vx + vy) * 0.86);
+      }
+      ledges.push(column.toNonIndexed());
+      // Broken shelves and talus interrupt the vertical seams at the foot of the cliff.
+      if (i > 0) {
+        const shelf = new THREE.DodecahedronGeometry(1).rotateY(rand() * 3)
+          .scale(2.4 + rand() * 2, height * (0.28 + rand() * 0.26), 2.5)
+          .rotateZ(side * (rand() - 0.5) * 0.68).translate(u, height * 0.17, front - 0.9);
+        ledges.push(shelf);
+        for (let k = 0; k < 3; k++) {
+          const r = 0.3 + rand() * 0.74;
+          const chip = new THREE.DodecahedronGeometry(r).scale(1.37, 0.74, 1)
+            .rotateY(rand() * 6).translate(u + rand() * 3 - 1.5, 0.34, front + rand() * 2);
+          ledges.push(chip);
+        }
+      }
+      const distance = ring + front - 2.6;
+      walls.push({ x: x + Math.sin(face) * distance + Math.cos(face) * u,
+        z: z + Math.cos(face) * distance - Math.sin(face) * u, r: 2.9 });
+    }
   }
-  for (let i = 0; i < 8; i++) boulder((rand() - 0.5) * room * 1.6, 10.6 + rand(), (rand() - 0.5) * room * 1.6, 2 + rand() * 2, 0.7);
-  // The dark inside, and pale caps that give it a faint light of its own.
-  const dark = new THREE.Mesh(new THREE.SphereGeometry(room + 1.5, 18, 10, 0, 6.28, 0, Math.PI / 2), new THREE.MeshBasicMaterial({ color: '#03080a', side: THREE.BackSide }));
-  dark.position.y = 0.1;
-  dark.scale.y = 0.72;
-  group.add(dark);
-  const cap = new THREE.MeshStandardMaterial({ color: '#12302e', emissive: '#7fe8d8', emissiveIntensity: 1.1 });
-  for (let i = 0; i < 16; i++) {
-    const a = rand() * 6.28;
-    const d = 2 + rand() * (room - 2.5);
-    const shroom = new THREE.Mesh(new THREE.SphereGeometry(0.16 + rand() * 0.14, 8, 5, 0, 6.28, 0, Math.PI / 2), cap);
-    shroom.position.set(Math.sin(a) * d, 0.3 + rand() * 0.2, Math.cos(a) * d);
-    group.add(shroom);
+  const cliff = mergeGeometries(ledges);
+  cliff.computeVertexNormals();
+  entry.add(new THREE.Mesh(cliff, stone));
+  for (const ledge of ledges) ledge.dispose();
+  // The recessed arch faces local +Z, directly down the approach.
+  const opening = new THREE.Shape();
+  opening.moveTo(-3.7, 0);
+  opening.lineTo(-3.7, 3.5);
+  opening.absarc(0, 3.5, 3.7, Math.PI, 0, true);
+  opening.lineTo(3.7, 0);
+  place(new THREE.ShapeGeometry(opening), new THREE.MeshBasicMaterial({ color: '#020309' }), 0, 0, -1.6);
+  for (const side of [-1, 1]) {
+    const u = side * 4.5;
+    for (let i = 0; i < 3; i++) {
+      place(new THREE.DodecahedronGeometry(1), stone, u, i * 2.5 + 1, -0.8).scale.set(2.1, 2.4, 3.2);
+    }
+    walls.push({ x: x + entry.position.x + Math.cos(face) * u, z: z + entry.position.z - Math.sin(face) * u, r: 2 });
+    for (let i = 0; i < 3; i++) {
+      place(new THREE.OctahedronGeometry(1), glow, side * 3.54, 1.1 + i * 0.97, 1.78).scale.set(0.19, 0.38, 0.19);
+    }
   }
+  for (let i = 0; i <= 10; i++) {
+    const a = Math.PI * i / 10;
+    place(new THREE.BoxGeometry(1.47, 1.65, 3.8), stone, 4 * Math.cos(a), 3.5 + 4 * Math.sin(a), 0).rotation.z = a - Math.PI / 2;
+    place(new THREE.OctahedronGeometry(1), glow, 3.55 * Math.cos(a), 3.5 + 3.55 * Math.sin(a), 1.93)
+      .scale.set(0.14, i === 5 ? 0.62 : 0.21, 0.14);
+  }
+  place(new THREE.DodecahedronGeometry(1), stone, 0, 9.6, -4).scale.set(8.5, 3.3, 6);
   group.position.set(x, y, z);
   return { group, walls };
 }

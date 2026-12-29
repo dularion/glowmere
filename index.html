@@ -5,11 +5,16 @@
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>The Dawnglade – Glowmere</title>
+    <!-- Linked here and not loaded by the script: the page is never painted before its styles are there. -->
+    <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
     <canvas id="scene"></canvas>
+    <div id="cross" class="cross" hidden></div>
+    <span id="over-word" class="over-word" hidden></span>
 
     <div id="loading" class="loading" role="status" aria-label="Loading">
+      <img id="loading-scene" class="loading-scene" alt="" hidden />
       <img class="loading-logo" src="/logo.png" alt="Glowmere" />
       <progress id="loading-bar" class="loading-bar" max="1" value="0.05"></progress>
     </div>
@@ -24,6 +29,10 @@
       <nav class="front-menu" aria-label="Main menu" data-tr-label>
         <img class="front-logo-image front-menu-logo" src="/logo.png" alt="Glowmere" />
         <p class="front-menu-user"><span data-tr>Signed in as</span> <strong id="menu-user"></strong></p>
+        <button id="menu-continue" class="gate-enter menu-button menu-continue" type="button" hidden>
+          <img id="menu-continue-face" class="menu-continue-face" alt="" />
+          <span class="menu-continue-text"><span data-tr>Continue playing</span><small id="menu-continue-note" class="menu-continue-note"></small></span>
+        </button>
         <button id="menu-enter" class="gate-enter menu-button" type="button" data-tr>Enter the world</button>
         <button id="menu-options" class="menu-button" type="button" data-tr>Options</button>
         <button id="menu-admin" class="menu-button" type="button" hidden data-tr>Admin area</button>
@@ -96,15 +105,14 @@
       </div>
     </section>
 
-    <div id="cast" class="cast" hidden>
-      <span id="cast-name" class="cast-name"></span>
-      <progress id="cast-bar" class="cast-bar" max="1" value="0" aria-label="Casting"></progress>
-    </div>
-
     <div id="stick" class="stick" aria-hidden="true"><span id="stick-knob" class="stick-knob"></span></div>
     <button id="touch-jump" class="touch-jump" type="button" aria-label="Jump" data-tr-label>▲</button>
 
     <nav id="bar" class="bar" hidden aria-label="Action bar">
+      <div id="cast" class="cast" hidden>
+        <progress id="cast-bar" class="cast-bar" max="1" value="0" aria-label="Casting" data-tr-label></progress>
+        <span id="cast-name" class="cast-name"></span>
+      </div>
       <p id="bar-info" class="bar-info" aria-live="polite"></p>
       <progress id="level-bar" class="bar-xp" max="1" value="0" aria-label="Progress to the next level"></progress>
       <div class="bar-row">
@@ -168,6 +176,10 @@
     <section id="bigmap" class="panel panel-map" hidden aria-label="Map of the Dawnglade">
       <header class="panel-head"><h2 class="panel-title" data-tr>The Dawnglade</h2><button id="bigmap-close" class="panel-close" type="button" aria-label="Close the map">×</button></header>
       <canvas id="bigmap-canvas" class="bigmap-canvas" width="720" height="720"></canvas>
+      <div class="bigmap-zoom">
+        <button id="bigmap-in" class="minimap-button" type="button" aria-label="Zoom in to this land" data-tr-label disabled>+</button>
+        <button id="bigmap-out" class="minimap-button" type="button" aria-label="Zoom out to the whole realm" data-tr-label>−</button>
+      </div>
     </section>
 
     <section id="levelup" class="levelup" hidden role="status">
@@ -183,6 +195,7 @@
       <label class="setting"><span data-tr>Language</span> <select id="language" class="setting-select"><option value="en">English</option><option value="de">Deutsch</option></select></label>
       <div class="setting-actions">
         <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
+        <button id="settings-look" class="talk-button" type="button" data-tr>Look mode (V)</button>
         <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
         <button id="settings-new" class="talk-button" type="button" data-tr>Start a new elf</button>
         <button id="settings-keep" class="talk-button" type="button" hidden data-tr>Keep your elf safe</button>

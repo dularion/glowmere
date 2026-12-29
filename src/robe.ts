@@ -18,6 +18,13 @@ function clothSamples(g:T.BufferGeometry){
   return [...new Set(bins.flat())].filter(k=>k>=0);
 }
 
+/**
+ * The legs of someone sitting, as the skirt needs them, all in the hips' own measure: how far they are down
+ * (`sat`, 0 to 1), the angles of thigh and shin from hanging straight down, how far below the hips the knee lies,
+ * how much shorter a length is that points forward (`flat`), and where the seat's top, its front edge and the floor are.
+ */
+export interface Lap{sat:number;thigh:number;shin:number;knee:number;flat:number;seat:number;edge:number;floor:number}
+
 export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
   const g=new T.BufferGeometry(), uv:number[]=[], idx:number[]=[];
   const sides=64, rows=36, step=1.054/rows, top=.047;
@@ -28,6 +35,8 @@ export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
     return {a,x:Math.sin(a),z:Math.cos(a)};
   });
   const planes=ring.filter((_,k)=>k%2===0);
+  // Seated: how far the cloth stands off the line of the legs on the lap, before the shins, under the thighs and behind the calves.
+  const LAP=.125, FALL=.1, UNDER=.11, CALF=.14;
   const support=Array.from({length:rows+1},()=>new Float32Array(planes.length));
   const point=new T.Vector3();
   for(let i=0;i<=rows;i++)for(let j=0;j<=sides;j++){
@@ -45,8 +54,29 @@ export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
   // The upper rings follow the hip contours. Below them, add progressively
   // more slack at the back and let the forward knee lift just its own panel.
   let running=true;
-  // `posed`: the legs are in a pose other than standing (kneeling), so the cloth is laid over them anew.
-  function update(time:number,run:number,phase:number,posed=false){
+  let atRest:Float32Array[]|null=null;
+  // Seated, the skirt keeps its cut but follows the legs: each ring hangs on a line that runs forward along the
+  // thighs and down again from the knees. `spine` is that line, a point and a direction for every ring.
+  const spine=Array.from({length:rows+2},()=>({z:0,y:0,turn:0}));
+  const HIP_BEND=.1, KNEE_BEND=.07;
+  // Behind, the cloth does not swing under with the thighs at once: it hangs from the waist down to the seat first.
+  const BACK_LAG=.12;
+  const unit=(x:number)=>T.MathUtils.smoothstep(x,0,1);
+  // How far the cloth's line has turned forward at a depth `d` below the waist; `late` puts the turn at the hip off by that much.
+  const turnAt=(lap:Lap,d:number,late=0)=>lap.thigh*unit((d-late)/HIP_BEND)-(lap.thigh-lap.shin)*unit((d-top-lap.knee+KNEE_BEND)/(2*KNEE_BEND));
+  function bend(lap:Lap){
+    let [z,y]=[0,top];
+    for(let i=0;i<spine.length;i++){
+      Object.assign(spine[i],{z,y,turn:turnAt(lap,i*step)});
+      for(let part=0;part<4;part++){
+        const turn=turnAt(lap,(i+(part+.5)/4)*step);
+        z+=Math.sin(turn)*lap.flat*step/4;
+        y-=Math.cos(turn)*step/4;
+      }
+    }
+  }
+  // `posed`: the legs are in a pose other than standing (kneeling, sitting), so the cloth is laid over them anew.
+  function update(time:number,run:number,phase:number,posed=false,lap?:Lap){
     mesh.rotation.z=.005*Math.sin(time*1.7)*(1-run);
     if(!running&&run<.001&&!posed)return;
     running=run>=.001||posed;
@@ -54,37 +84,44 @@ export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
     // its inverse bind transform in updateMatrixWorld, before sampling.
     hips.updateWorldMatrix(true,false);
     hips.updateMatrixWorld(true);
-    for(let i=0;i<=rows;i++){
-      const t=i/rows, slack=T.MathUtils.smoothstep(t,.12,1);
-      const halfWidth=.143+.128*slack;
-      const front=.106+.118*slack,back=.134+(.095+.409*run)*slack;
-      const mid=(front-back)*.5;
-      for(let j=0;j<planes.length;j++){
-        const {x,z}=planes[j];
-        support[i][j]=Math.hypot(halfWidth*x,(front-mid)*z)+mid*z;
-      }
-    }
-    for(const id of samples){
-      body.getVertexPosition(id,point).applyMatrix4(body.parent!.matrix);
-      const i=Math.round((top-point.y)/step);
-      if(i<0||i>rows)continue;
-      const fall=1-T.MathUtils.smoothstep(i/rows,.54,.88);
-      for(let j=0;j<planes.length;j++){
-        const {x,z}=planes[j];
-        const depth=point.x*x+point.z*z+.007;
-        support[i][j]+=fall*Math.max(0,depth-support[i][j]);
-      }
-    }
-    // Draw fabric taut across the space between the legs. A two-way pass
-    // limits abrupt folds where one knee passes the other.
-    for(let j=0;j<planes.length;j++){
-      for(let i=rows-1;i>=4;i--)support[i][j]=Math.max(support[i][j],support[i+1][j]-.025);
-      for(let i=1;i<=rows;i++)support[i][j]=Math.max(support[i][j],support[i-1][j]-.004);
-      for(let pass=0;pass<6;pass++){
-        for(let i=pass<2?2:6;i<rows;i++){
-          support[i][j]=.25*(support[i-1][j]+2*support[i][j]+support[i+1][j]);
+    if(lap)bend(lap);
+    // Sitting down, the skirt keeps the cut it had when its wearer last stood still, and is bent after the legs.
+    if(lap&&atRest)support.forEach((row,i)=>row.set(atRest![i]));
+    else{
+      for(let i=0;i<=rows;i++){
+        const t=i/rows, slack=T.MathUtils.smoothstep(t,.12,1);
+        const halfWidth=.143+.128*slack;
+        const front=.106+.118*slack,back=.134+(.095+.409*run)*slack;
+        const mid=(front-back)*.5;
+        for(let j=0;j<planes.length;j++){
+          const {x,z}=planes[j];
+          support[i][j]=Math.hypot(halfWidth*x,(front-mid)*z)+mid*z;
         }
       }
+      // The legs push the cloth out where they stand.
+      for(const id of samples){
+        body.getVertexPosition(id,point).applyMatrix4(body.parent!.matrix);
+        const i=Math.round((top-point.y)/step);
+        if(i<0||i>rows)continue;
+        const fall=1-T.MathUtils.smoothstep(i/rows,.54,.88);
+        for(let j=0;j<planes.length;j++){
+          const {x,z}=planes[j];
+          const depth=point.x*x+point.z*z+.007;
+          support[i][j]+=fall*Math.max(0,depth-support[i][j]);
+        }
+      }
+      // Draw fabric taut across the space between the legs. A two-way pass
+      // limits abrupt folds where one knee passes the other.
+      for(let j=0;j<planes.length;j++){
+        for(let i=rows-1;i>=4;i--)support[i][j]=Math.max(support[i][j],support[i+1][j]-.025);
+        for(let i=1;i<=rows;i++)support[i][j]=Math.max(support[i][j],support[i-1][j]-.004);
+        for(let pass=0;pass<6;pass++){
+          for(let i=pass<2?2:6;i<rows;i++){
+            support[i][j]=.25*(support[i-1][j]+2*support[i][j]+support[i+1][j]);
+          }
+        }
+      }
+      if(!lap&&!posed&&run<.001)atRest=support.map(row=>row.slice());
     }
     for(let i=0;i<=rows;i++){
       const t=i/rows, stride=Math.sin(phase-.85*t);
@@ -100,8 +137,40 @@ export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
         r+=.012*t*(.6+fold)-.02*(1-T.MathUtils.smoothstep(t,0,.07));
         const trail=run*t*t;
         const lift=.094+.136*Math.max(0,z)+.034*Math.cos(2*a)+.019*Math.sin(5*a+2*phase-5*t);
-        pos.setXYZ(i*(sides+1)+j,r*x+.014*trail*stride,top-i*step+.014*Math.cos(8*a)*t**5+trail*lift,
-          mid+r*z-.055*trail+.015*trail*Math.sin(phase-4*t));
+        const hung:[number,number,number]=[r*x+.014*trail*stride,top-i*step+.014*Math.cos(8*a)*t**5+trail*lift,
+          mid+r*z-.055*trail+.015*trail*Math.sin(phase-4*t)];
+        if(lap){
+          // How far down the cloth the point hangs, and how far before (or behind) the line of its ring it lies.
+          const down=top-hung[1], at=spine[i];
+          let out=hung[2];
+          const below=unit((down-(out<0?BACK_LAG:.03))/.1)*lap.sat;
+          // Seated, the cloth has less room: it rests on the lap, lies on the seat under the thighs and hangs
+          // close behind the calves.
+          const pastKnee=unit((down-top-lap.knee)/KNEE_BEND), behind=T.MathUtils.lerp(UNDER,CALF,pastKnee);
+          if(out>0){
+            // On the lap the cloth lies flat across both thighs, which are thicker lying than hanging (the legs'
+            // frame is stretched). Below the knees it falls closer to the shins than a standing skirt's slack would.
+            const most=support[i][0], share=Math.min(out/most,1);
+            const lying=Math.min(most/lap.flat+.012,LAP)*(share*share*(2-share*share))**.25;
+            const falling=share*(most>FALL?FALL+(most-FALL)*.4:most);
+            out=T.MathUtils.lerp(out,T.MathUtils.lerp(lying,falling,pastKnee),below);
+          }else if(out<-behind)out=T.MathUtils.lerp(out,-behind,below);
+          const along=down-i*step;
+          // Which way the point stands off the line: with the line's own turn in front, later than it behind.
+          const lean=out<0?T.MathUtils.lerp(at.turn,turnAt(lap,down,BACK_LAG),Math.min(-out/.05,1)):at.turn;
+          let y=at.y+out*Math.sin(lean)-along*Math.cos(at.turn);
+          let z=at.z+out*Math.cos(lean)+along*Math.sin(at.turn)*lap.flat;
+          // In front the cloth climbs from the waist onto the lap; it never falls back against the belly.
+          if(out>0)z=Math.max(z,hung[2]);
+          // It lies on the seat and does not hang through it; past the knees it falls in front of the seat's edge.
+          if(y<lap.seat+.004&&z<lap.edge+.012){
+            if(down<top+lap.knee)y=lap.seat+.004;
+            else z=lap.edge+.012;
+          }
+          hung[1]=Math.max(y,lap.floor+.012);
+          hung[2]=z;
+        }
+        pos.setXYZ(i*(sides+1)+j,...hung);
       }
     }
     pos.needsUpdate=true;

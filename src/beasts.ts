@@ -1,4 +1,25 @@
+import { deer } from './deer.ts';
+import { mudling } from './mudling.ts';
+import { undead } from './undead.ts';
 import * as THREE from 'three';
+import { MOVE_SPEED, cleanLook, type Look } from '../shared/protocol.ts';
+import type { Carried } from './bag.ts';
+import { cat } from './sabercat.ts';
+import { crow } from './crow.ts';
+import { hare } from './hare.ts';
+import { wolf } from './wolf.ts';
+import { boar } from './boar.ts';
+import { bat } from './bat.ts';
+import { wisp } from './wisp.ts';
+import { sludge } from './sludge.ts';
+import { troll } from './troll.ts';
+import { harpy } from './harpy.ts';
+import { bear } from './bear.ts';
+import { lurker } from './lurker.ts';
+import { ranger } from './ranger.ts';
+import { rat } from './rat.ts';
+import { crab } from './crab.ts';
+import { monkey } from './monkey.ts';
 
 /**
  * The creatures beyond the glade. Each is built from a few plain shapes and moves by itself: it breathes and looks
@@ -12,12 +33,22 @@ export interface Pose {
   attack: number;
   /** How fresh the last blow it took is, from 1 (just now) down to 0. */
   hurt: number;
+  /** Whether a player is anywhere near. A shape that is costly to build waits for that. */
+  near?: boolean;
+  /** How fast it is going over the ground, in metres a second, where the caller knows: a stroll is slow, a chase fast, and the legs should show it. */
+  speed?: number;
+  /** It stands with its prey in its sights and readies its next shot: only for a kind that shoots. */
+  aim?: boolean;
 }
 
 export interface Beast {
   group: THREE.Group;
   /** Moves the parts for this moment. `time` in seconds; every beast gets its own offset so a pack does not move as one. */
   pose(time: number, state: Pose): void;
+  /** For a bird: how many beats its wings have made so far. Each one is heard by whoever stands near. */
+  flaps?: number;
+  /** It moves its own feet and body as it goes, so whoever moves it does not bob it up and down as well. */
+  strides?: boolean;
 }
 
 const hide = (colour: string): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: 1, flatShading: true });
@@ -37,193 +68,51 @@ function limb(length: number, thick: number, material: THREE.Material, x: number
   return joint;
 }
 
-interface FourLegs {
-  coat: string;
-  belly?: string;
-  eyes: string;
-  /** Length of the body, its height at the shoulder and its girth. */
-  long: number;
-  tall: number;
-  girth: number;
-  snout: number;
-  ears: number;
-  tail: number;
-  tusks?: boolean;
-  antlers?: boolean;
-  size?: number;
-}
-
-/** Anything on four legs: a wolf, a boar, a rat, a stag. */
-function fourLegs(look: FourLegs): Beast {
+/**
+ * A creature that is a person: the same figure the players and villagers are, with a look of its own. It walks,
+ * strikes and flinches with the figure's own movements. `folk: 1` in the look makes it human (round ears). `build`
+ * makes it bigger and broader than the figure is: the body is only stretched across, so limbs keep their length as
+ * they swing. A folk of its own (a dwarf, say) would need its own proportions in the rig (src/body.ts) instead.
+ *
+ * Building a figure is costly, so it is put off until a player is near, and no two are built in the same moment.
+ */
+let humanoidBuilt = 0;
+let humanoids = 0;
+function humanoid(looks: Partial<Look>[], weapon: Carried, build: { size: number; wide: number } = { size: 1, wide: 1 }, shoots = false): Beast {
   const group = new THREE.Group();
-  const coat = hide(look.coat);
-  const dark = hide(look.belly ?? look.coat);
-  const trunk = new THREE.Group();
-  trunk.position.y = look.tall;
-  trunk.add(mesh(new THREE.DodecahedronGeometry(0.5, 0).scale(look.girth, look.girth * 0.92, look.long), coat));
-  const neck = new THREE.Group();
-  neck.position.set(0, look.girth * 0.18, look.long * 0.42);
-  neck.add(mesh(new THREE.DodecahedronGeometry(0.26, 0).scale(look.girth * 1.5, look.girth * 1.4, 1.2), coat, 0, 0.06, 0.14));
-  neck.add(mesh(new THREE.ConeGeometry(0.13 * look.girth * 1.6, look.snout, 5).rotateX(Math.PI / 2), dark, 0, -0.02, 0.3 + look.snout / 2));
-  for (const side of [-1, 1]) {
-    neck.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), glow(look.eyes), side * 0.11 * look.girth * 1.5, 0.12, 0.32));
-    if (look.ears) neck.add(mesh(new THREE.ConeGeometry(0.07, look.ears, 4), coat, side * 0.13, 0.26 + look.ears / 2, 0.06));
-    if (look.tusks) neck.add(mesh(new THREE.ConeGeometry(0.035, 0.22, 4), hide('#e8dfc8'), side * 0.12, 0.02, 0.36 + look.snout * 0.6));
-    if (look.antlers) {
-      const antler = mesh(new THREE.CylinderGeometry(0.02, 0.035, 0.6, 4), hide('#d8c8a0'), side * 0.14, 0.52, 0.02);
-      antler.rotation.z = side * -0.5;
-      neck.add(antler, mesh(new THREE.CylinderGeometry(0.015, 0.02, 0.3, 4).rotateZ(side * 1.1), hide('#d8c8a0'), side * 0.3, 0.66, 0.02));
-    }
-  }
-  trunk.add(neck);
-  const tail = limb(look.tail, 0.05, coat, 0, look.girth * 0.2, -look.long * 0.46);
-  tail.rotation.x = -1.1;
-  trunk.add(tail);
-  const legs = [-1, 1].flatMap((side) => [1, -1].map((end) => limb(look.tall * 0.98, 0.07 * look.girth * 1.5, dark, side * look.girth * 0.3, 0, end * look.long * 0.33)));
-  for (const leg of legs) leg.position.y = look.tall;
-  group.add(trunk, ...legs);
-  group.scale.setScalar(look.size ?? 1);
-  const wrapper = new THREE.Group();
-  wrapper.add(group);
-  return {
-    group: wrapper,
-    pose(time, { moving, attack, hurt }) {
-      const stride = moving ? Math.sin(time * 11) : 0;
-      legs.forEach((leg, i) => (leg.rotation.x = stride * 0.7 * (i === 0 || i === 3 ? 1 : -1)));
-      // Idle: slow breath, the head looks about, the tail sways. An attack snaps the head forward; a blow throws it back.
-      const strike = Math.sin(attack * Math.PI);
-      trunk.position.y = look.tall + Math.sin(time * 2.2) * 0.015 + Math.abs(stride) * 0.04;
-      trunk.rotation.x = -strike * 0.25 + hurt * 0.3;
-      neck.rotation.set(-strike * 0.7 + hurt * 0.5 + (moving ? 0 : Math.sin(time * 0.9) * 0.08), moving ? 0 : Math.sin(time * 0.6) * 0.35, 0);
-      tail.rotation.z = Math.sin(time * (moving ? 7 : 2.5)) * 0.4;
-    },
-  };
-}
-
-interface TwoLegs {
-  skin: string;
-  cloth: string;
-  eyes: string;
-  /** What it holds in its right hand. */
-  weapon: 'club' | 'blade' | 'none';
-  hood?: boolean;
-  crown?: boolean;
-  /** Bare ribs instead of a filled chest: a husk. */
-  bony?: boolean;
-  size?: number;
-}
-
-/** Anything upright: a robber, a husk risen from the barrow, a hulking cellar brute, the Hollow King. */
-function twoLegs(look: TwoLegs): Beast {
-  const group = new THREE.Group();
-  const skin = hide(look.skin);
-  const cloth = hide(look.cloth);
-  const torso = new THREE.Group();
-  torso.position.y = 0.95;
-  if (look.bony) for (let i = 0; i < 4; i++) torso.add(mesh(new THREE.TorusGeometry(0.2 - i * 0.012, 0.025, 4, 8).rotateX(Math.PI / 2), skin, 0, 0.08 + i * 0.13, 0));
-  torso.add(mesh(new THREE.CylinderGeometry(look.bony ? 0.05 : 0.27, look.bony ? 0.05 : 0.21, 0.66, 6), look.bony ? skin : cloth, 0, 0.3, 0));
-  const head = new THREE.Group();
-  head.position.y = 0.76;
-  head.add(mesh(new THREE.DodecahedronGeometry(0.19, 0), skin));
-  for (const side of [-1, 1]) head.add(mesh(new THREE.SphereGeometry(0.035, 6, 4), glow(look.eyes), side * 0.07, 0.03, 0.16));
-  if (look.hood) head.add(mesh(new THREE.ConeGeometry(0.26, 0.42, 6), cloth, 0, 0.14, -0.03));
-  if (look.crown) for (let i = 0; i < 5; i++) head.add(mesh(new THREE.ConeGeometry(0.04, 0.2, 4), glow('#b98cff', 1.6), Math.sin(i * 1.257) * 0.16, 0.24, Math.cos(i * 1.257) * 0.16));
-  torso.add(head);
-  const arms = [-1, 1].map((side) => limb(0.62, 0.06, skin, side * 0.33, 0.58, 0));
-  if (look.weapon !== 'none') {
-    const held = look.weapon === 'club' ? mesh(new THREE.CylinderGeometry(0.09, 0.04, 0.8, 5), hide('#6a4a30'), 0, -0.62, 0.3) : mesh(new THREE.BoxGeometry(0.05, 0.9, 0.12), new THREE.MeshStandardMaterial({ color: '#b8c0c8', roughness: 0.35, metalness: 0.7 }), 0, -0.62, 0.36);
-    held.rotation.x = Math.PI / 2;
-    arms[1].add(held);
-  }
-  torso.add(...arms);
-  const legs = [-1, 1].map((side) => limb(0.92, 0.085, look.bony ? skin : cloth, side * 0.13, 0.95, 0));
-  group.add(torso, ...legs);
-  group.scale.setScalar(look.size ?? 1);
-  const wrapper = new THREE.Group();
-  wrapper.add(group);
-  return {
-    group: wrapper,
-    pose(time, { moving, attack, hurt }) {
-      const stride = moving ? Math.sin(time * 9) : 0;
-      legs[0].rotation.x = stride * 0.75;
-      legs[1].rotation.x = -stride * 0.75;
-      // The weapon arm winds up over the shoulder and comes down; the other arm swings with the walk.
-      const windup = attack > 0 ? (attack < 0.45 ? -2.6 * (attack / 0.45) : -2.6 + 3.5 * ((attack - 0.45) / 0.55)) : 0;
-      arms[0].rotation.x = -stride * 0.6 + (moving ? 0 : Math.sin(time * 1.3) * 0.06);
-      arms[1].rotation.x = attack > 0 ? windup : stride * 0.6 - 0.25;
-      torso.position.y = 0.95 + Math.sin(time * 2) * 0.012 + Math.abs(stride) * 0.03;
-      torso.rotation.x = hurt * -0.35 + (attack > 0.45 ? 0.3 * Math.sin(((attack - 0.45) / 0.55) * Math.PI) : 0);
-      torso.rotation.y = moving ? stride * 0.12 : Math.sin(time * 0.7) * 0.12;
-      head.rotation.y = moving ? 0 : Math.sin(time * 0.5 + 1) * 0.4;
-    },
-  };
-}
-
-/** A lump of mud or sludge that pulls itself along: it squashes and stretches. */
-function blob(colour: string, eyes: string, size: number): Beast {
-  const group = new THREE.Group();
-  const body = mesh(new THREE.SphereGeometry(0.6, 8, 6, 0, 6.28, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: colour, roughness: 0.35, flatShading: true }));
-  group.add(body);
-  for (const side of [-1, 1]) body.add(mesh(new THREE.SphereGeometry(0.07, 6, 4), glow(eyes), side * 0.2, 0.36, 0.42));
-  group.scale.setScalar(size);
-  const wrapper = new THREE.Group();
-  wrapper.add(group);
-  return {
-    group: wrapper,
-    pose(time, { moving, attack, hurt }) {
-      const pulse = Math.sin(time * (moving ? 7 : 2.4));
-      const strike = Math.sin(attack * Math.PI);
-      body.scale.set(1 - pulse * 0.1 - strike * 0.3 + hurt * 0.35, 1 + pulse * 0.16 + strike * 0.7 - hurt * 0.4, 1 - pulse * 0.1 + strike * 0.4 + hurt * 0.2);
-    },
-  };
-}
-
-/** Something that flies at head height: a crow, a bat. */
-function flyer(colour: string, eyes: string, span: number): Beast {
-  const group = new THREE.Group();
-  const coat = hide(colour);
-  const body = new THREE.Group();
-  body.position.y = 1.5;
-  body.add(mesh(new THREE.DodecahedronGeometry(0.2, 0).scale(1, 0.9, 1.5), coat), mesh(new THREE.ConeGeometry(0.06, 0.2, 4).rotateX(Math.PI / 2), hide('#d8b060'), 0, 0.02, 0.38));
-  for (const side of [-1, 1]) body.add(mesh(new THREE.SphereGeometry(0.03, 6, 4), glow(eyes), side * 0.08, 0.08, 0.24));
-  const wings = [-1, 1].map((side) => {
-    const wing = new THREE.Group();
-    const sheet = mesh(new THREE.PlaneGeometry(span, 0.34).translate((side * span) / 2, 0, 0).rotateX(-Math.PI / 2), new THREE.MeshStandardMaterial({ color: colour, roughness: 1, side: THREE.DoubleSide, flatShading: true }));
-    wing.add(sheet);
-    wing.position.x = side * 0.12;
-    return wing;
-  });
-  body.add(...wings);
-  group.add(body);
+  group.scale.set(build.size * build.wide, build.size, build.size);
+  // Each one of a camp takes the next look of the list, so a band is not six times the same face.
+  const look = cleanLook(looks[humanoids++ % looks.length]);
+  let figure: ReturnType<typeof ranger> | null = null;
+  let last = 0;
+  let attacking = false;
+  let aiming = false;
+  let hurtBefore = 0;
   return {
     group,
-    pose(time, { attack, hurt }) {
-      const flap = Math.sin(time * 14);
-      wings[0].rotation.z = -flap * 0.8;
-      wings[1].rotation.z = flap * 0.8;
-      const dive = Math.sin(attack * Math.PI);
-      body.position.y = 1.5 + Math.sin(time * 2.6) * 0.14 - dive * 0.7 + hurt * 0.25;
-      body.rotation.x = dive * 0.7 - hurt * 0.6;
-    },
-  };
-}
-
-/** A will-o'-the-wisp: a cold light with shards circling it. */
-function wisp(colour: string): Beast {
-  const group = new THREE.Group();
-  const core = mesh(new THREE.IcosahedronGeometry(0.26, 1), glow(colour, 3), 0, 1.2, 0);
-  const ring = new THREE.Group();
-  ring.position.y = 1.2;
-  for (let i = 0; i < 5; i++) ring.add(mesh(new THREE.OctahedronGeometry(0.08, 0), glow(colour, 1.6), Math.sin(i * 1.257) * 0.5, 0, Math.cos(i * 1.257) * 0.5));
-  group.add(core, ring);
-  return {
-    group,
-    pose(time, { attack, hurt }) {
-      ring.rotation.y = time * 2.4;
-      ring.rotation.x = Math.sin(time * 1.1) * 0.5;
-      const flare = 1 + Math.sin(attack * Math.PI) * 1.2 - hurt * 0.4;
-      core.scale.setScalar(flare * (1 + Math.sin(time * 5) * 0.06));
-      core.position.y = ring.position.y = 1.2 + Math.sin(time * 1.8) * 0.12;
+    // The figure walks by itself: whoever moves it need not bob it up and down as well.
+    strides: true,
+    pose(time, state) {
+      if (!figure) {
+        if (!state.near || performance.now() - humanoidBuilt < 150) return;
+        humanoidBuilt = performance.now();
+        figure = ranger(look);
+        figure.wield(weapon);
+        group.add(figure.group);
+        last = time;
+      }
+      // A stroll is a walk and a chase a run: the figure's steps get shorter and slower with its speed.
+      figure.update(Math.min(Math.max(time - last, 0), 0.1), state.moving, false, Math.sqrt(Math.min((state.speed ?? 1.1) / MOVE_SPEED, 1)));
+      last = time;
+      // An archer draws while its prey is in its sights, and lets the arrow go as its attack begins.
+      const draws = shoots && !!state.aim && state.attack === 0;
+      if (draws !== aiming) figure.channel(draws ? 'bow' : null);
+      aiming = draws;
+      // A blow begins: the figure swings, or looses. A fresh hit taken: it flinches.
+      if (state.attack > 0 && !attacking) figure.strike(shoots ? 'loose' : 'swing');
+      attacking = state.attack > 0;
+      if (state.hurt > hurtBefore + 0.4) figure.strike('flinch');
+      hurtBefore = state.hurt;
     },
   };
 }
@@ -252,6 +141,9 @@ function crawler(): Beast {
   };
 }
 
+/** The attack sounds that kinds of creatures have of their own; `cue` in src/audio.ts plays them. */
+export type Voice = 'caw' | 'snarl' | 'spider' | 'spider-queen' | 'squeak' | 'bark' | 'grunt' | 'screech' | 'bellow' | 'wail' | 'squelch' | 'rat' | 'matron' | 'troll' | 'shriek' | 'bear' | 'twang' | 'snap';
+
 export interface KindOf {
   name: string;
   health: number;
@@ -262,6 +154,8 @@ export interface KindOf {
   spoils: string;
   /** What a skinner gets from it, if anything. */
   pelt?: string;
+  /** The cloth a tailor or a bandager takes off it, or the silk a tailor winds off a spider. */
+  cloth?: string;
   /** It leaves a walker alone until it is struck. */
   tame?: boolean;
   /** It is only there while a quest hunts for it. */
@@ -273,26 +167,100 @@ export interface KindOf {
   elite?: boolean;
   /** Its level, where the land it lives in does not say it. */
   level?: number;
+  /** It attacks from afar: how far its shots reach, in metres. It stops within that and shoots instead of closing in. */
+  shoots?: number;
+  /** It lives in water and never leaves it, and goes after nobody who is not in the water too. */
+  swims?: boolean;
+  /** A quest that wants this other kind beaten counts it as one of them: an archer of the robbers is a robber. */
+  as?: string;
+  /** The sound of its attack, where it has one of its own. Every animal is to have one; the others still share a growl. */
+  voice?: Voice;
   make?: () => Beast;
 }
 
 /** Every creature beyond the glade and its cave. The older ones are listed in combat.ts with their own shapes. */
+/** The robbers of the road: humans in dark, worn clothes, men and women, no two alike. */
+/** The brutes of the cellars: heavy bearded men, as broad as two. */
+const BRUTES: Partial<Look>[] = [
+  { folk: 1, body: 1, calling: 1, skin: 6, hair: 1, style: 8, beard: 2, tunic: 6 },
+  { folk: 1, body: 1, calling: 1, skin: 3, hair: 8, style: 6, beard: 3, tunic: 5 },
+];
+
+/** The Redtide crew: sea-burnt, in red and black. The first of them is their captain. */
+const REDTIDE: Partial<Look>[] = [
+  { folk: 1, body: 1, calling: 1, skin: 3, hair: 1, style: 7, beard: 3, tunic: 4 },
+  { folk: 1, body: 0, calling: 3, skin: 2, hair: 8, style: 5, tunic: 4 },
+  { folk: 1, body: 1, calling: 3, skin: 4, hair: 3, style: 2, beard: 1, tunic: 6 },
+  { folk: 1, body: 0, calling: 1, skin: 3, hair: 1, style: 8, tunic: 4 },
+  { folk: 1, body: 1, calling: 1, skin: 1, hair: 6, style: 10, beard: 2, tunic: 6 },
+  { folk: 1, body: 0, calling: 3, skin: 4, hair: 2, style: 3, tunic: 6 },
+];
+/** Two who fight alone: the champion of the Watch, and the Grey Factor in his grey coat. */
+const DUELLISTS: Partial<Look>[] = [
+  { folk: 0, body: 1, calling: 1, skin: 1, hair: 4, style: 7, beard: 1, tunic: 5 },
+  { folk: 0, body: 1, calling: 3, skin: 0, hair: 6, style: 2, tunic: 6 },
+];
+const ROBBERS: Partial<Look>[] = [
+  { folk: 1, body: 1, calling: 3, skin: 2, hair: 1, style: 6, beard: 1, tunic: 6 },
+  { folk: 1, body: 0, calling: 3, skin: 1, hair: 8, style: 5, tunic: 5 },
+  { folk: 1, body: 1, calling: 1, skin: 4, hair: 1, style: 8, beard: 2, tunic: 5 },
+  { folk: 1, body: 0, calling: 3, skin: 3, hair: 3, style: 3, tunic: 6 },
+  { folk: 1, body: 1, calling: 3, skin: 1, hair: 8, style: 2, beard: 3, tunic: 6 },
+  { folk: 1, body: 0, calling: 1, skin: 2, hair: 1, style: 1, tunic: 5 },
+];
+
 export const BEASTS: Record<string, KindOf> = {
-  wolf: { name: 'Dusk Wolf', health: 150, hit: [14, 20], speed: 5.2, xp: 46, spoils: 'wolf-fang', pelt: 'light-hide', tall: 1.5, shadow: 0.8, make: () => fourLegs({ coat: '#5a6470', belly: '#3c444e', eyes: '#ffe27a', long: 1.5, tall: 0.62, girth: 0.72, snout: 0.3, ears: 0.2, tail: 0.6 }) },
-  boar: { name: 'Bristle Boar', health: 190, hit: [16, 22], speed: 4.6, xp: 52, spoils: 'boar-meat', pelt: 'light-hide', tall: 1.4, shadow: 0.9, make: () => fourLegs({ coat: '#6a4a38', belly: '#4a3428', eyes: '#ff8a3c', long: 1.4, tall: 0.5, girth: 1.0, snout: 0.26, ears: 0.12, tail: 0.25, tusks: true }) },
-  stag: { name: 'Willow Stag', health: 120, hit: [8, 12], speed: 5.6, xp: 30, spoils: 'venison', pelt: 'light-hide', tame: true, tall: 2.2, shadow: 0.8, make: () => fourLegs({ coat: '#a8845a', belly: '#d8c8a8', eyes: '#201810', long: 1.5, tall: 0.95, girth: 0.66, snout: 0.26, ears: 0.18, tail: 0.18, antlers: true }) },
-  hare: { name: 'Meadow Hare', health: 40, hit: [2, 4], speed: 6, xp: 12, spoils: 'hare-meat', pelt: 'light-hide', tame: true, tall: 0.9, shadow: 0.35, make: () => fourLegs({ coat: '#b8a888', eyes: '#201810', long: 1.0, tall: 0.34, girth: 0.6, snout: 0.12, ears: 0.42, tail: 0.1, size: 0.55 }) },
-  robber: { name: 'Road Robber', health: 170, hit: [15, 22], speed: 4.4, xp: 50, spoils: 'stolen-coin-purse', tall: 2.1, shadow: 0.6, make: () => twoLegs({ skin: '#c89a78', cloth: '#4a4238', eyes: '#201810', weapon: 'club', hood: true }) },
-  mudling: { name: 'Mudling', health: 120, hit: [10, 16], speed: 3.2, xp: 36, spoils: 'river-clay', tall: 1.2, shadow: 0.7, make: () => blob('#6a5a44', '#ffe27a', 1) },
-  crow: { name: 'Carrion Crow', health: 90, hit: [9, 14], speed: 5.8, xp: 30, spoils: 'crow-feather', tall: 2.1, shadow: 0.4, make: () => flyer('#22242c', '#ff5a5a', 0.7) },
-  rat: { name: 'Cellar Rat', health: 210, hit: [16, 23], speed: 5.4, xp: 56, spoils: 'rat-tail', pelt: 'light-hide', tall: 1.0, shadow: 0.6, make: () => fourLegs({ coat: '#5c5048', belly: '#8a7868', eyes: '#ff5a5a', long: 1.2, tall: 0.3, girth: 0.7, snout: 0.3, ears: 0.12, tail: 0.9, size: 0.9 }) },
-  sludge: { name: 'Cellar Sludge', health: 260, hit: [18, 25], speed: 3, xp: 62, spoils: 'sludge-drop', tall: 1.4, shadow: 0.9, make: () => blob('#4a6a3a', '#c8ff9a', 1.3) },
-  bat: { name: 'Vault Bat', health: 150, hit: [14, 20], speed: 6.2, xp: 48, spoils: 'bat-wing', tall: 2.1, shadow: 0.4, make: () => flyer('#3a2c3c', '#ffe27a', 0.85) },
-  brute: { name: 'Cellar Brute', health: 520, hit: [24, 32], speed: 3.8, xp: 120, spoils: 'brute-key', tall: 2.9, shadow: 0.9, elite: true, make: () => twoLegs({ skin: '#7a8a6a', cloth: '#3c3428', eyes: '#ff8a3c', weapon: 'club', size: 1.35 }) },
-  matron: { name: 'The Cellar Matron', health: 1500, hit: [30, 40], speed: 4.2, xp: 420, spoils: 'matron-fang', pelt: 'heavy-hide', tall: 2.6, shadow: 1.8, elite: true, make: () => fourLegs({ coat: '#4a3c3c', belly: '#8a6868', eyes: '#ff3a5a', long: 1.3, tall: 0.42, girth: 0.9, snout: 0.34, ears: 0.14, tail: 1.1, size: 2.4 }) },
-  husk: { name: 'Barrow Husk', health: 320, hit: [20, 28], speed: 3.6, xp: 76, spoils: 'old-bone', tall: 2.1, shadow: 0.6, make: () => twoLegs({ skin: '#cfc8b4', cloth: '#3a3046', eyes: '#b98cff', weapon: 'blade', bony: true }) },
-  wisp: { name: 'Grave Wisp', health: 240, hit: [22, 30], speed: 4.8, xp: 70, spoils: 'wisp-dust', tall: 2.0, shadow: 0.4, make: () => wisp('#9fd0ff') },
+  wolf: { name: 'Dusk Wolf', health: 150, hit: [14, 20], speed: 5.2, xp: 46, spoils: 'wolf-fang', pelt: 'light-hide', tall: 1.5, shadow: 0.8, voice: 'bark', make: () => wolf({ coat: '#6a7684', belly: '#b9c0c6', eyes: '#ffe27a' }) },
+  boar: { name: 'Bristle Boar', health: 190, hit: [16, 22], speed: 4.6, xp: 52, spoils: 'boar-meat', pelt: 'light-hide', tall: 1.4, shadow: 0.9, voice: 'grunt', make: () => boar({ coat: '#6a4a38', belly: '#8a6a52', eyes: '#ff8a3c' }) },
+  stag: { name: 'Willow Stag', health: 120, hit: [8, 12], speed: 5.6, xp: 30, spoils: 'venison', pelt: 'light-hide', tame: true, tall: 2.2, shadow: 0.8, make: () => deer(true) },
+  hare: { name: 'Meadow Hare', health: 40, hit: [2, 4], speed: 6, xp: 12, spoils: 'hare-meat', pelt: 'light-hide', tame: true, tall: 0.95, shadow: 0.35, voice: 'squeak', make: () => hare({ coat: '#b39a74', belly: '#ece2cc', skin: '#c99a90', eyes: '#3a2410', size: 1.2 }) },
+  // The glade's own game: neither goes for a walker.
+  deer: { name: 'Glade Deer', health: 70, hit: [3, 6], speed: 5.8, xp: 16, spoils: 'venison', pelt: 'light-hide', tame: true, tall: 1.9, shadow: 0.7, make: () => deer() },
+  sabercat: { name: 'Dusk Sabercat', health: 130, hit: [8, 12], speed: 6, xp: 30, spoils: 'saber-fang', pelt: 'light-hide', tame: true, tall: 1.6, shadow: 0.85, voice: 'snarl', make: () => cat({ coat: '#db8e42', belly: '#ffebbe', eyes: '#ffe27a' }) },
+  // A strong one of the Willow Road's woods, meant for a party: it lives alone in its hollow.
+  troll: { name: 'Moss Troll', health: 640, hit: [24, 33], speed: 3.6, xp: 160, spoils: 'troll-tooth', tall: 3.0, shadow: 1.1, elite: true, voice: 'troll', make: () => troll({ hide: '#8f6e40', moss: '#5f8f42', eyes: '#ffd24a', size: 1.05 }) },
+  // Bird-women of the Willow Road's western woods: they hold the air over their eyrie and stoop on whoever comes near.
+  harpy: { name: 'Gale Harpy', health: 210, hit: [17, 24], speed: 5.6, xp: 58, spoils: 'harpy-feather', tall: 3.5, shadow: 0.6, voice: 'shriek', make: () => harpy({ plume: '#6c6696', breast: '#cdc1e2', skin: '#d6c9c0', eyes: '#ffc23a' }) },
+  // The big animal of the Willow Road's western woods: slow to start and hard to stop.
+  bear: { name: 'Dusk Bear', health: 300, hit: [20, 28], speed: 4.6, xp: 78, spoils: 'bear-claw', pelt: 'heavy-hide', tall: 2.1, shadow: 1.2, voice: 'bear', make: () => bear({ coat: '#8c7058', muzzle: '#c4ab8a', eyes: '#ffcf6a' }) },
+  // In the pools by the road: it takes whoever wades or swims, and nobody on the bank.
+  lurker: { name: 'Reed Lurker', health: 230, hit: [18, 25], speed: 4.8, xp: 60, spoils: 'lurker-scale', swims: true, tall: 1.0, shadow: 0.5, voice: 'snap', make: () => lurker({ back: '#55683a', belly: '#d3d1a6', eyes: '#ffd24a' }) },
+  // Robbers with bows: they stand back and shoot, and count as robbers for whoever hunts those.
+  archer: { name: 'Robber Archer', health: 140, hit: [15, 21], speed: 4.4, xp: 50, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'robber', voice: 'twang', make: () => humanoid(ROBBERS, 'bow', undefined, true) },
+  robber: { name: 'Road Robber', health: 170, hit: [15, 22], speed: 4.4, xp: 50, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(ROBBERS, 'dagger') },
+  mudling: { name: 'Mudling', health: 120, hit: [10, 16], speed: 3.2, xp: 36, spoils: 'river-clay', tall: 1.2, shadow: 0.7, make: mudling },
+  crow: { name: 'Carrion Crow', health: 90, hit: [9, 14], speed: 5.8, xp: 30, spoils: 'crow-feather', tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#343745', sheen: '#55608c', beak: '#4a4640', eyes: '#ff5a5a' }) },
+  rat: { name: 'Cellar Rat', health: 210, hit: [16, 23], speed: 5.4, xp: 56, tame: true, spoils: 'rat-tail', pelt: 'light-hide', tall: 1.0, shadow: 0.6, voice: 'rat', make: () => rat({ coat: '#6a5c50', belly: '#9a8876', skin: '#b08880', eyes: '#ff5a5a' }) },
+  sludge: { name: 'Cellar Sludge', health: 260, hit: [18, 25], speed: 3, xp: 62, spoils: 'sludge-drop', tall: 1.5, shadow: 0.9, voice: 'squelch', make: () => sludge({ slime: '#5a8a3e' }) },
+  bat: { name: 'Vault Bat', health: 150, hit: [14, 20], speed: 6.2, xp: 48, spoils: 'bat-wing', tall: 2.5, shadow: 0.4, voice: 'screech', make: () => bat({ fur: '#6a5468', skin: '#4a3550', eyes: '#ffe27a' }) },
+  brute: { name: 'Cellar Brute', health: 520, hit: [24, 32], speed: 3.8, xp: 120, spoils: 'brute-key', cloth: 'linen-scrap', tall: 2.9, shadow: 0.9, elite: true, voice: 'bellow', make: () => humanoid(BRUTES, 'mace', { size: 1.3, wide: 1.24 }) },
+  matron: { name: 'The Cellar Matron', health: 1500, hit: [30, 40], speed: 4.2, xp: 420, spoils: 'matron-fang', pelt: 'heavy-hide', tall: 2.6, shadow: 1.8, elite: true, voice: 'matron', make: () => rat({ coat: '#4a3c3c', belly: '#8a6868', skin: '#a07474', eyes: '#ff3a5a', girth: 1.15, size: 2.4 }) },
+  husk: { name: 'Barrow Husk', health: 320, hit: [20, 28], speed: 3.6, xp: 76, spoils: 'old-bone', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => undead({ skin: '#cfc8b4', cloth: '#3a3046', eyes: '#b98cff' }) },
+  // The priest's trial: what is left when a place has been afraid for long enough. It is only there while its quest runs.
+  snuffer: { name: 'The Snuffer', health: 620, hit: [15, 21], speed: 4.0, xp: 260, spoils: 'wisp-dust', wakes: true, tall: 2.3, shadow: 0.5, make: () => wisp('#3b2a66') },
+  // The other callings' trials wake for their own quests as well: a mage's Echo, the Watch's champion and its
+  // Oathbreaker for a warrior, the Grey Factor for a rogue.
+  echo: { name: 'Your Echo', health: 900, hit: [22, 30], speed: 4.4, xp: 300, spoils: 'wisp-dust', wakes: true, tall: 2.3, shadow: 0.5, make: () => wisp('#8ff5e4') },
+  champion: { name: 'Hadrik Two-Shields', health: 1100, hit: [24, 32], speed: 4.2, xp: 320, spoils: 'linen-scrap', wakes: true, tall: 2.3, shadow: 0.7, make: () => humanoid(DUELLISTS.slice(0, 1), 'sword', { size: 1.1, wide: 1.12 }) },
+  oathbreaker: { name: 'The Oathbreaker', health: 1700, hit: [32, 42], speed: 3.8, xp: 520, spoils: 'warden-seal', wakes: true, elite: true, tall: 3.2, shadow: 0.9, make: () => undead({ skin: '#c8c0b0', cloth: '#3a4660', eyes: '#ffb347', size: 1.5 }) },
+  factor: { name: 'The Grey Factor', health: 1000, hit: [24, 34], speed: 5, xp: 320, spoils: 'stolen-coin-purse', wakes: true, tall: 2.1, shadow: 0.6, make: () => humanoid(DUELLISTS.slice(1), 'dagger') },
+  // Brinehook's island and the Drowned Stair under it. (Its crab and its monkey have shapes of their own, at the end.)
+  parrot: { name: 'Scarlet Parrot', health: 120, hit: [6, 9], speed: 6, xp: 30, spoils: 'parrot-feather', tame: true, tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#c8382c', sheen: '#2f6fc8', beak: '#e8c070', eyes: '#1a1a1a' }) },
+  gull: { name: 'Harbour Gull', health: 110, hit: [5, 8], speed: 6, xp: 26, spoils: 'parrot-feather', tame: true, tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#e8e8ee', sheen: '#9aa0b0', beak: '#e8b040', eyes: '#1a1a1a' }) },
+  cutthroat: { name: 'Redtide Cutthroat', health: 380, hit: [24, 32], speed: 4.6, xp: 96, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(REDTIDE, 'sword') },
+  marksman: { name: 'Redtide Marksman', health: 300, hit: [22, 30], speed: 4.4, xp: 92, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'cutthroat', voice: 'twang', make: () => humanoid(REDTIDE, 'bow', undefined, true) },
+  bosun: { name: 'Redtide Bosun', health: 1100, hit: [34, 44], speed: 3.9, xp: 240, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.8, shadow: 0.9, elite: true, voice: 'bellow', make: () => humanoid(REDTIDE, 'mace', { size: 1.28, wide: 1.2 }) },
+  saltscar: { name: 'Captain Mordane Saltscar', health: 3000, hit: [40, 54], speed: 4.2, xp: 900, spoils: 'redtide-coin', wakes: true, elite: true, tall: 2.6, shadow: 0.9, make: () => humanoid(REDTIDE.slice(0, 1), 'sword', { size: 1.18, wide: 1.1 }) },
+  panther: { name: 'Shade Panther', health: 400, hit: [26, 34], speed: 6.2, xp: 100, spoils: 'saber-fang', pelt: 'heavy-hide', tall: 1.6, shadow: 0.85, voice: 'snarl', make: () => cat({ coat: '#2c2a36', belly: '#4a4658', eyes: '#9fe8a0' }) },
+  tidelurker: { name: 'Tide Lurker', health: 420, hit: [26, 34], speed: 4.8, xp: 104, spoils: 'lurker-scale', swims: true, tall: 1.0, shadow: 0.5, voice: 'snap', make: () => lurker({ back: '#3f6a6a', belly: '#d8e0c0', eyes: '#ffd24a' }) },
+  drowned: { name: 'Drowned Deckhand', health: 460, hit: [28, 36], speed: 3.6, xp: 112, spoils: 'drowned-locket', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => undead({ skin: '#9fc8c0', cloth: '#2c4a50', eyes: '#7fe8d8' }) },
+  brine: { name: 'Brine Sludge', health: 420, hit: [26, 34], speed: 3, xp: 104, spoils: 'sludge-drop', tall: 1.5, shadow: 0.9, voice: 'squelch', make: () => sludge({ slime: '#3f8a8a' }) },
+  reefbat: { name: 'Reef Bat', health: 320, hit: [24, 31], speed: 6.2, xp: 96, spoils: 'bat-wing', tall: 2.5, shadow: 0.4, voice: 'screech', make: () => bat({ fur: '#4a5a68', skin: '#34485a', eyes: '#7fe8d8' }) },
+  heroncaptain: { name: 'The Drowned Captain', health: 3400, hit: [42, 56], speed: 3.6, xp: 1000, spoils: 'black-pearl', wakes: true, elite: true, tall: 3.4, shadow: 1.1, make: () => undead({ skin: '#b0d8d0', cloth: '#1c3a44', eyes: '#ffb347', hood: true, size: 1.7 }) },
+  wisp: { name: 'Grave Wisp', health: 240, hit: [22, 30], speed: 4.8, xp: 70, spoils: 'wisp-dust', tall: 2.0, shadow: 0.4, voice: 'wail', make: () => wisp('#9fd0ff') },
   crawler: { name: 'Root Crawler', health: 300, hit: [19, 27], speed: 4.2, xp: 72, spoils: 'heartroot', tall: 1.4, shadow: 0.8, make: crawler },
-  warden: { name: 'Barrow Warden', health: 760, hit: [28, 38], speed: 3.6, xp: 170, spoils: 'warden-seal', tall: 3.0, shadow: 0.9, elite: true, make: () => twoLegs({ skin: '#b8b0c8', cloth: '#2c2438', eyes: '#b98cff', weapon: 'blade', bony: true, hood: true, size: 1.4 }) },
-  king: { name: 'The Hollow King', health: 2600, hit: [38, 52], speed: 3.4, xp: 800, spoils: 'hollow-crown', tall: 4.2, shadow: 1.4, elite: true, make: () => twoLegs({ skin: '#d8d0e8', cloth: '#2a1838', eyes: '#ff5ad8', weapon: 'blade', bony: true, crown: true, size: 2.0 }) },
+  warden: { name: 'Barrow Warden', health: 760, hit: [28, 38], speed: 3.6, xp: 170, spoils: 'warden-seal', tall: 3.0, shadow: 0.9, elite: true, make: () => undead({ skin: '#b8b0c8', cloth: '#2c2438', eyes: '#b98cff', hood: true, size: 1.4 }) },
+  king: { name: 'The Hollow King', health: 2600, hit: [38, 52], speed: 3.4, xp: 800, spoils: 'hollow-crown', tall: 4.2, shadow: 1.4, elite: true, make: () => undead({ skin: '#d8d0e8', cloth: '#2a1838', eyes: '#ff5ad8', crown: true, size: 2.0 }) },
+  crab: { name: 'Reef Crab', health: 360, hit: [22, 30], speed: 3.8, xp: 84, spoils: 'crab-claw', tall: 0.9, shadow: 0.8, make: () => crab({ shell: '#b5532f', belly: '#e9c9a0', claw: '#d9693a', eyes: '#1a1a1a' }) },
+  monkey: { name: 'Palm Monkey', health: 300, hit: [20, 27], speed: 6, xp: 80, spoils: 'monkey-charm', tall: 1.1, shadow: 0.5, make: () => monkey({ coat: '#7a5a3a', face: '#d9b48a', belly: '#c9a070', eyes: '#2a1a0a' }) },
 };

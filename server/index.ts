@@ -35,7 +35,9 @@ interface Seat {
 
 const players = new Map<number, PlayerState>();
 const sockets = new Set<ServerWebSocket<Seat>>();
-let nextId = 1;
+// Player numbers go on from where an earlier run of the server left off (they start from the clock), so a page
+// that reconnects after a restart never meets its old number on somebody else's figure.
+let nextId = (Math.floor(Date.now() / 1000) % 100_000_000) + 1;
 
 function send(ws: ServerWebSocket<Seat>, message: ServerMessage): void {
   ws.send(JSON.stringify(message));
@@ -87,9 +89,21 @@ function parse(raw: string | Buffer): ClientMessage | null {
  * Parties. Everyone shares the one world, but nobody is in a party by joining: one player asks another,
  * the other says yes. Quests are shared within a party only.
  */
-let nextParty = 1;
-/** Which party each character was in, by its token, for as long as the server runs: a reload brings a player back into it. */
-const remembered = new Map<string, number>();
+/**
+ * Which party each character is in, by its token. It is part of the server's game state and kept in its store
+ * with the saved games: a reload brings a player back into their party, and so does a restart of the server.
+ * Without that, every restart quietly broke the parties up, and kills made for a party mate stopped counting.
+ */
+const remembered = store.parties();
+let nextParty = Math.max(0, ...remembered.values()) + 1;
+/** Sets a character's party here and in the store; 0 takes it out of its party. */
+function remember(key: string, party: number): void {
+  if (!key) return;
+  if (party > 0) remembered.set(key, party);
+  else remembered.delete(key);
+  store.setParty(key, party);
+}
+
 const keyOf = (id: number): string => [...sockets].find((ws) => ws.data.id === id)?.data.key ?? '';
 const members = (party: number): PlayerState[] => [...players.values()].filter((p) => p.party === party);
 
@@ -112,7 +126,7 @@ function accept(ws: ServerWebSocket<Seat>, from: number): void {
   leave(ws.data.id);
   if (!host.party) host.party = nextParty++;
   me.party = host.party;
-  for (const id of [from, ws.data.id]) if (keyOf(id)) remembered.set(keyOf(id), host.party);
+  for (const id of [from, ws.data.id]) remember(keyOf(id), host.party);
 }
 
 /** Out of the party. A party of one is no party: whoever is left alone is on their own again too. */
@@ -121,11 +135,11 @@ function leave(id: number): void {
   if (!me || !me.party) return;
   const was = me.party;
   me.party = 0;
-  remembered.delete(keyOf(id));
+  remember(keyOf(id), 0);
   const left = members(was);
   if (left.length === 1) {
     left[0].party = 0;
-    remembered.delete(keyOf(left[0].id));
+    remember(keyOf(left[0].id), 0);
   }
 }
 
@@ -210,11 +224,23 @@ Bun.serve<Seat>({
       const m = parse(raw);
       if (!m) return;
       if (m.t === 'keep') {
-        void store.answer(m).then((reply) => send(ws, reply), () => send(ws, { t: 'kept', ok: false, why: 'bad' }));
+        void store.answer(m).then(
+          (reply) => {
+            // A save that is refused is a game that is not being kept: it is written down, so it can be looked into.
+            if (m.op === 'save' && !reply.ok) console.log(`${new Date().toLocaleTimeString()} save refused: ${cleanName(m.name)} of ${cleanName(m.user)}: ${reply.why}`);
+            send(ws, reply);
+          },
+          (error) => {
+            console.log(`${new Date().toLocaleTimeString()} keep failed: ${m.op} ${cleanName(m.user)}: ${String(error)}`);
+            send(ws, { t: 'kept', ok: false, why: 'bad' });
+          },
+        );
         return;
       }
       if (m.t === 'join') {
         ws.data.version = m.v ?? 1;
+        // A page from before the last change is told so; it shows a window asking to be loaded anew.
+        if (ws.data.version !== PROTOCOL) send(ws, { t: 'old' });
         ws.data.key = m.key ?? '';
         join(ws, m.name, m.look, m.x !== undefined && m.z !== undefined ? { x: m.x, z: m.z } : undefined);
       }
@@ -234,6 +260,9 @@ Bun.serve<Seat>({
         const told: ServerMessage = { ...m, from: ws.data.id };
         // The creatures' state and hits are newer than quest sharing: a page that was not reloaded would not understand them.
         const needs = m.t === 'step' || m.t === 'take' ? 1 : PROTOCOL;
+        // A page that was not reloaded speaks the old form of these messages: what it says about the creatures is
+        // not passed on, or it would freeze them for everybody who is up to date.
+        if (ws.data.version < needs) return;
         // Quests are a party's business. The creatures, the blows on them and what the figures do are everybody's.
         const mine = players.get(ws.data.id)?.party ?? 0;
         const within = m.t === 'step' || m.t === 'take';
@@ -252,8 +281,19 @@ Bun.serve<Seat>({
   },
 });
 
+/** After so many milliseconds without a word a player counts as away. */
+const AWAY_AFTER = 2500;
+
 setInterval(() => {
   if (sockets.size === 0) return;
+  // A page in the background stops sending: whoever was not heard from for a while is marked, so that the others
+  // do not wait for a sleeping game to lead the creatures.
+  const now = performance.now();
+  for (const ws of sockets) {
+    const player = ws.data.joined ? players.get(ws.data.id) : undefined;
+    // Asleep, or a page that was not reloaded since the game changed: neither can lead the creatures.
+    if (player) player.away = now - ws.data.lastMove > AWAY_AFTER || ws.data.version < PROTOCOL ? true : undefined;
+  }
   const state = JSON.stringify({ t: 'state', players: [...players.values()] } satisfies ServerMessage);
   for (const ws of sockets) if (ws.data.joined) ws.send(state);
 }, 1000 / SNAPSHOT_HZ);

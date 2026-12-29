@@ -45,14 +45,63 @@ export interface Admin {
   close(): boolean;
 }
 
+const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] => {
+  const made = document.createElement(tag);
+  made.className = className;
+  if (text) made.textContent = tr(text);
+  return made;
+};
+const button = (label: string, act: () => void): HTMLButtonElement => {
+  const made = node('button', 'talk-button admin-button', label);
+  made.type = 'button';
+  made.addEventListener('click', act);
+  return made;
+};
+const select = (options: [value: string, label: string][]): HTMLSelectElement => {
+  const made = node('select', 'setting-select admin-select');
+  for (const [value, label] of options) {
+    const option = document.createElement('option');
+    option.value = value;
+    option.textContent = label;
+    made.append(option);
+  }
+  return made;
+};
+const part = (title: string, ...rows: HTMLElement[]): HTMLElement => {
+  const made = node('section', 'admin-part');
+  made.append(node('h3', 'panel-sub', title), ...rows);
+  return made;
+};
+const row = (...parts: HTMLElement[]): HTMLElement => {
+  const made = node('div', 'admin-row');
+  made.append(...parts);
+  return made;
+};
+const landSelect = (): HTMLSelectElement => select(ZONE_IDS.map((zone) => [zone, tr(LANDS[zone].name)]));
+const levelField = (level: number): HTMLInputElement => {
+  const made = node('input', 'setting-select admin-number');
+  made.type = 'number';
+  made.min = '1';
+  made.max = '60';
+  made.value = String(level);
+  made.addEventListener('keydown', (event) => event.stopPropagation());
+  return made;
+};
+const levelOf = (field: HTMLInputElement): number => Math.min(Math.max(Math.round(Number(field.value)) || 1, 1), 60);
+
+/**
+ * For the admin area before the game: go to any land as a guest of a chosen calling and level. The guest is nobody's
+ * elf: it lives on this device only and starts afresh each time.
+ */
+export function guestTools(go: (zone: ZoneId, level: number, calling: number) => void): HTMLElement {
+  const lands = landSelect();
+  const calling = select(choices.calling.map((name, index) => [String(index), tr(name)]));
+  const level = levelField(20);
+  return part('Visit a land as a guest', row(lands, calling, level, button('Go', () => go(lands.value as ZoneId, levelOf(level), Number(calling.value)))), node('p', 'panel-hint', 'The guest is not one of your elves: no quest of theirs is touched, and nothing of it is saved on the server.'));
+}
+
 /** Everyone who plays here, as a table: asked from the server each time `list` is called. Admins only. */
 export function playerList(): { players: HTMLDivElement; list: () => Promise<void> } {
-  const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] => {
-    const made = document.createElement(tag);
-    made.className = className;
-    if (text) made.textContent = tr(text);
-    return made;
-  };
   const players = node('div', 'admin-players');
   const list = async (): Promise<void> => {
     players.textContent = tr('Loading...');
@@ -80,55 +129,18 @@ export function buildAdmin(host: AdminHost): Admin {
   const panel = document.getElementById('admin') as HTMLElement;
   const body = document.getElementById('admin-body') as HTMLElement;
 
-  const node = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = ''): HTMLElementTagNameMap[K] => {
-    const made = document.createElement(tag);
-    made.className = className;
-    if (text) made.textContent = tr(text);
-    return made;
-  };
-  const button = (label: string, act: () => void): HTMLButtonElement => {
-    const made = node('button', 'talk-button admin-button', label);
-    made.type = 'button';
-    made.addEventListener('click', act);
-    return made;
-  };
-  const select = (options: [value: string, label: string][]): HTMLSelectElement => {
-    const made = node('select', 'setting-select admin-select');
-    for (const [value, label] of options) {
-      const option = document.createElement('option');
-      option.value = value;
-      option.textContent = label;
-      made.append(option);
-    }
-    return made;
-  };
-  const part = (title: string, ...rows: HTMLElement[]): HTMLElement => {
-    const made = node('section', 'admin-part');
-    made.append(node('h3', 'panel-sub', title), ...rows);
-    return made;
-  };
-  const row = (...parts: HTMLElement[]): HTMLElement => {
-    const made = node('div', 'admin-row');
-    made.append(...parts);
-    return made;
-  };
 
   function tools(): void {
     const { log, bag } = host;
 
-    const level = node('input', 'setting-select admin-number');
-    level.type = 'number';
-    level.min = '1';
-    level.max = '60';
-    level.value = String(log.level);
-    level.addEventListener('keydown', (event) => event.stopPropagation());
+    const level = levelField(log.level);
     const setLevel = (): void => {
-      log.setLevel(Math.min(Math.max(Math.round(Number(level.value)) || 1, 1), 60));
+      log.setLevel(levelOf(level));
       host.refresh();
       host.toast(`Level ${log.level}`);
     };
 
-    const lands = select(ZONE_IDS.map((zone) => [zone, tr(LANDS[zone].name)]));
+    const lands = landSelect();
     const people = select((Object.keys(NPCS) as NpcId[]).filter((id) => host.whereIs(id)).map((id): [string, string] => [id, tr(NPCS[id].name)]).sort((a, b) => a[1].localeCompare(b[1])));
     const toPerson = (id: NpcId): void => {
       const at = host.whereIs(id);

@@ -1,5 +1,5 @@
 import {hairstyle} from './hair.ts';
-import {bodyMap,inTrousers,rigBody,shoulderX,SHOULDER,type Garb} from './body.ts';
+import {armOut,bodyMap,inTrousers,rigBody,shoulderX,SHOULDER,type Garb} from './body.ts';
 import {fabric} from './fabric.ts';
 import {robe} from './robe.ts';
 import {createHand,type HandPose} from './hand.ts';
@@ -7,6 +7,10 @@ import {batch, sweep, ear} from './sculpt.ts';
 import * as T from 'three';
 import { choices, type Look } from '../shared/protocol.ts';
 import type { Carried } from './bag.ts';
+import { LEGS, seated, type Perch } from './seats.ts';
+import { longbow, quiver, shield as roundShield, sword as leafSword } from './arms.ts';
+import { spellOrb } from './sparks.ts';
+import { circlet, cloak, fingerRing, helm, lantern, sling, type Trappings } from './attire.ts';
 
 /** `startAt` is where in its 14-second idle routine the figure begins; figures that stand together get different ones. */
 /**
@@ -26,7 +30,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   }
   const group=new T.Group(), hips=joint(group,0,.91), chest=joint(hips,0,.04), head=joint(chest,0,.651,.033);
   const lower=joint(hips,0,0);
-  lower.scale.set(.9,1.22,.96);
+  lower.scale.set(...LEGS.stretch);
   const material=(color:string)=>new T.MeshStandardMaterial({color});
   const skin=material(choices.skin[l.skin]), cloth=new T.Color(choices.tunic[l.tunic]);
   const gold=material('#efb854'), ink=material('#181426'), lip=material('#392338');
@@ -64,7 +68,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const limbs=[-1,1].map(s=>{
     const line=(parent:T.Object3D,m:T.Material,...pts:number[][])=>
       detail(parent,m,sweep(pts.map(([x,y,z,r])=>[x*s,y,z,r])));
-    detail(head,earSkin,ear(s));
+    detail(head,earSkin,ear(s,l.folk===1));
     // Earrings are a woman's ornament here.
     if(!male){
       shape(head,gold,s*.162,-.075,-.039,.013,.013,.013);
@@ -87,20 +91,24 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     const arm=joint(chest,s*shoulderX(l.body),SHOULDER,-.012), elbow=joint(arm,0,.069-SHOULDER);
     // Keep scale off the elbow so flexion cannot inflate the forearm.
     elbow.rotation.z=s*Math.atan(.27);
+    // The skin is bound with the arm where it was shaped: held out, for a man.
+    arm.rotation.z=s*armOut(l.body);
     const mount=joint(elbow,0,0);
     mount.scale.set(male?.96:.78,1.19,male?.9:.72);
     const hand=joint(mount,0,.014,.025);
     hand.scale.y=.978;
-    const leg=joint(lower,s*.098,0), knee=joint(leg,0,-.42), foot=joint(knee,0,-.402);
+    const leg=joint(lower,s*.098,0), knee=joint(leg,0,-LEGS.thigh), foot=joint(knee,0,-LEGS.shin);
     return {s,arm,elbow,mount,hand,leg,knee,foot,eye};
   });
 
 
   batch(group);
+  // The hands have a skin of their own: gloves colour it (`dress`).
+  const mitt=skin.clone();
   // Each hand is one surface (palm, fingers, thumb) in two poses. It is modelled in metres, so the
   // stretch of the forearm joint it hangs on is taken out again; the left hand is the mirrored right.
   const palms=limbs.map(({s,hand,mount})=>{
-    const made=createHand(skin);
+    const made=createHand(mitt);
     made.group.position.y=-.262;
     made.group.scale.set(s/mount.scale.x,1/(mount.scale.y*hand.scale.y),1/mount.scale.z);
     // The hand turns on the wrist: first bent back or forward, then twisted about the forearm.
@@ -140,27 +148,10 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const grip=joint(limbs[1].mount,-.022,-.278,.036);
   let gripping=false;
   const belt=joint(hips,0,.048,0);
-  // A worn charm: a pendant on the breastbone, on a cord that is painted onto the neck and chest (`cord` in
-  // body.ts). The pendant hangs on the chest, so it breathes and leans with it.
-  const necklace=joint(chest,0,0,0);
-  necklace.scale.x=1/width;
-  necklace.visible=false;
-  const pendantSkin=new T.MeshStandardMaterial({roughness:.25,metalness:.1});
-  // A drop: short and blunt above, where it hangs from the chain, drawn out to a point below.
-  const drop=new T.OctahedronGeometry(1);
-  const at=drop.attributes.position;
-  for(let i=0;i<at.count;i++)at.setY(i,at.getY(i)>0?at.getY(i)*.35-.35:at.getY(i)-.35);
-  drop.computeVertexNormals();
-  const pendant=new T.Mesh(drop,pendantSkin);
-  // It hangs from the lowest link of the chain, on the breastbone, which lies further back on a woman.
-  pendant.position.set(0,.424,male?.106:.117);
-  // The chest slopes forward below the chain: the drop leans with it instead of standing off.
-  pendant.rotation.x=male?-.8:-.52;
-  necklace.add(pendant);
-  const charms:Record<string,{colour:string;glow:number;size:[number,number,number]}>={
-    'dewglass-charm':{colour:'#8fe6dc',glow:.35,size:[.024,.034,.016]},
-    'ring-shard-pendant':{colour:'#b9a8e6',glow:.2,size:[.019,.046,.013]},
-  };
+  // A worn charm is painted onto the body's picture: a chain round the neck with a large drop below it (`charm` in
+  // body.ts). It lies on the skin, so it breathes and leans with the chest by itself.
+  let charmWorn:string|undefined, cordWorn:string|undefined;
+  let veiled=false, sneak=0, shown=1, fadeCheck=0;
   // Two-bone reach in chest space. Aim the fingertips at a moving cheek
   // landmark, allowing the elbow to swing out clear of the ribs.
   const down=new T.Vector3(0,-1,0),axis=new T.Vector3(1,0,0);
@@ -168,25 +159,30 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const align=new T.Quaternion().setFromUnitVectors(finger.clone().normalize(),down);
   const direction=new T.Vector3(),upper=new T.Vector3(),fore=new T.Vector3(),pole=new T.Vector3();
   const basis=new T.Matrix4(),rotation=new T.Quaternion();
-  function scratch(weight:number,stroke:number){
-    const {arm,elbow}=limbs[0];
-    head.updateMatrix();
-    direction.set(-.062,-.064+.012*stroke,.132).applyMatrix4(head.matrix).sub(arm.position);
-    const distance=direction.length(),a=elbow.position.length(),b=finger.length();
-    direction.normalize();
+  // Lays the fingertips of an arm on a point given in chest space (`to`), the elbow swung out towards `bent`.
+  // Both are used up.
+  function reach(limb:number,to:T.Vector3,bent:T.Vector3,weight:number){
+    const {arm,elbow}=limbs[limb];
+    to.sub(arm.position);
+    const a=elbow.position.length(),b=finger.length(),distance=Math.min(to.length(),a+b-.002);
+    to.normalize();
     const along=(a*a+distance*distance-b*b)/(2*distance);
-    pole.set(-.72,-.63,1);
-    pole.addScaledVector(direction,-pole.dot(direction)).normalize();
-    upper.copy(direction).multiplyScalar(along).addScaledVector(pole,Math.sqrt(Math.max(0,a*a-along*along)));
-    fore.copy(direction).multiplyScalar(distance).sub(upper).normalize();
+    bent.addScaledVector(to,-bent.dot(to)).normalize();
+    upper.copy(to).multiplyScalar(along).addScaledVector(bent,Math.sqrt(Math.max(0,a*a-along*along)));
+    fore.copy(to).multiplyScalar(distance).sub(upper).normalize();
     upper.normalize();
     const bend=-Math.acos(T.MathUtils.clamp(upper.dot(fore),-1,1));
-    pole.crossVectors(fore,upper).normalize();
+    bent.crossVectors(fore,upper).normalize();
     upper.negate();
-    basis.makeBasis(pole,upper,direction.crossVectors(pole,upper));
+    basis.makeBasis(bent,upper,to.crossVectors(bent,upper));
     arm.quaternion.slerp(rotation.setFromRotationMatrix(basis),weight);
     elbow.quaternion.slerp(rotation.setFromAxisAngle(axis,bend).multiply(align),weight);
   }
+  function scratch(weight:number,stroke:number){
+    head.updateMatrix();
+    reach(0,direction.set(-.062,-.064+.012*stroke,.132).applyMatrix4(head.matrix),pole.set(-.72,-.63,1),weight);
+  }
+  const intoChest=new T.Matrix4();
   let staff:T.Group|undefined;
   let carried:{poles:Record<string,T.Group>;slung:T.Group;hand:Record<string,T.Group>;guard:T.Group}|undefined;
   let time=startAt, phase=0, run=0, speech=0;
@@ -194,15 +190,21 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const STRIKE=.75;
   // How far the hands bend on the wrist and twist about the forearm when gathering, thrusting and cast over oneself.
   const WRIST={bend:[-.3,-1.15,-.4],twist:[0,0]};
+  // How far a hand is turned about the forearm to lie palm down on a leg.
+  const PALM_DOWN=-1.45;
   // A leap: how far off the ground the figure is, and whether it is going up (1) or coming down (-1).
   let aloft=0, rising=0;
+  // How far the figure is afloat, and how far it is meant to be.
+  let afloat=0, floating=0;
   let channelKind:Channel|null=null, lastKind:Channel='spell', chan=0, gathered=0;
   let strikeKind:Exclude<Strike,'flinch'>|null=null, strikeLeft=0;
+  // Sitting: the seat, whether the figure is on it or getting up, and how far down it is (0 standing, 1 seated).
+  const SIT_DOWN=.6;
+  let perch:Perch={top:.54,edge:.25}, sitting=false, sat=0, satDrawn=0;
   // What is being cast shows as a ball of light between the hands, in the spell's own colour.
-  const orbCore=new T.MeshBasicMaterial({color:'#8ff5e4',toneMapped:false});
-  const orbGlow=new T.MeshBasicMaterial({color:'#8ff5e4',transparent:true,opacity:.28,blending:T.AdditiveBlending,depthWrite:false,toneMapped:false});
-  const orb=new T.Group();
-  orb.add(new T.Mesh(new T.SphereGeometry(1,14,10),orbCore),new T.Mesh(new T.SphereGeometry(2.1,14,10),orbGlow));
+  // The gathered light: a heart in a glow with motes circling it (spellOrb in src/sparks.ts).
+  const magic=spellOrb();
+  const orb=magic.group;
   orb.visible=false;
   group.add(orb);
   const palmAt=[new T.Vector3(),new T.Vector3()];
@@ -213,15 +215,19 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const bowHand=limbs.find(a=>a.s<0)!.mount;
   const bow=joint(bowHand,0,-.3,.03);
   bow.scale.set(1/bowHand.scale.x,1/bowHand.scale.y,1/bowHand.scale.z);
-  bow.add(new T.Mesh(new T.TorusGeometry(.34,.011,5,18,2.3).rotateZ(-Math.PI/2-1.15).rotateY(Math.PI/2).translate(0,.34,0),material('#9db36a')));
-  bow.add(new T.Mesh(new T.CylinderGeometry(.003,.003,.62,4).rotateX(Math.PI/2).translate(0,.201,0),material('#e8e2cf')));
+  const inHand=longbow();
+  bow.add(...inHand.parts,inHand.arrow);
   bow.visible=false;
   // What is worn over the look: gear changes the colours of the painted clothes and of the skirt.
   let garb:Garb={}, garbKey='{}', outfitNow=l.outfit;
+  // What is worn beyond the painted clothes (attire.ts), each built when first worn.
+  let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Group|undefined, lamp:T.Group|undefined;
+  const lampHold=joint(limbs[0].mount,.022,-.278,.036), upright=new T.Vector3();
+  let staffMake:Trappings['staff'], tintStaff:(()=>void)|undefined;
   function repaint(){
     const m=bodyMesh.material;
     m.map?.dispose();
-    m.map=bodyMap({...l,outfit:outfitNow},{...garb,cord:necklace.visible});
+    m.map=bodyMap({...l,outfit:outfitNow},{...garb,charm:charmWorn,cord:cordWorn});
   }
   return {group,bodyMesh,belt,
     /** Shows worn gear on the clothes. Painting is slow, so the same gear twice does nothing. */
@@ -230,6 +236,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       if(key===garbKey)return;
       garb=next; garbKey=key;
       repaint();
+      mitt.color.copy(garb.gloves?new T.Color(garb.gloves):skin.color);
       if(drape)drape.mesh.material=fabric(new T.Color(garb.tunic??choices.tunic[l.tunic]),true);
     },
     setOutfit(outfit:number){
@@ -243,19 +250,67 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       }
     },
     /** Opens both hands for casting, or lets them hang relaxed. */
-    /** Shows the charm that is worn round the neck, or none. */
-    charm(id:string|undefined){
-      const made=id?charms[id]:undefined, worn=necklace.visible;
-      necklace.visible=!!made;
-      // Painting is slow: the cord is only painted on or off when a charm is put on or taken off.
-      if(worn!==necklace.visible)repaint();
-      if(!made)return;
-      pendantSkin.color.set(made.colour);
-      pendantSkin.emissive.set(made.colour);
-      pendantSkin.emissiveIntensity=made.glow;
-      pendant.scale.set(...made.size);
+    /** Shows the charm that is worn round the neck, by the colour of its stone, or none. */
+    charm(colour:string|undefined){
+      // Painting is slow: the body is only painted anew when the charm changes.
+      if(colour===charmWorn)return;
+      charmWorn=colour;
+      repaint();
+    },
+    /**
+     * Shows the worn things that are shapes of their own (attire.ts): a cloak on the back, a ring and a lantern on
+     * the hand that holds no weapon, a circlet or a helm, and the make of a staff. Each is built when it is first worn and taken away when it
+     * is put off; the same things twice do nothing.
+     */
+    adorn(next:Trappings){
+      const key=JSON.stringify(next);
+      if(key===trappingsKey)return;
+      trappingsKey=key;
+      const drop=(thing:T.Object3D)=>{
+        thing.removeFromParent();
+        thing.traverse(part=>{
+          const mesh=part as T.Mesh;
+          mesh.geometry?.dispose();
+          for(const used of mesh.material?[mesh.material].flat():[]){(used as T.MeshStandardMaterial).map?.dispose();used.dispose();}
+        });
+      };
+      if(cape)drop(cape.group);
+      cape=next.mantle?cloak(next.mantle):undefined;
+      if(cape)chest.add(cape.group);
+      // The cloak's cord is painted round the neck; painting is slow, so only when the cloak changes.
+      if(next.mantle!==cordWorn){
+        cordWorn=next.mantle;
+        repaint();
+      }
+      if(ring)drop(ring);
+      ring=next.band?fingerRing(next.band):undefined;
+      if(ring)palms[0].group.add(ring);
+      if(crown)drop(crown);
+      crown=next.circlet?(next.helm?helm:circlet)(next.circlet):undefined;
+      if(crown)head.add(crown);
+      if(!!next.lantern!==!!lamp){
+        if(lamp)drop(lamp);
+        lamp=next.lantern?lantern():undefined;
+        if(lamp)group.add(lamp);
+        palms[0].setPose(lamp?'grip':'rest');
+      }
+      staffMake=next.staff;
+      tintStaff?.();
+      // Whatever was put on while the figure is faded has to fade with it.
+      fadeCheck=1;
+    },
+    /**
+     * Unseen: the figure goes at a sneak, low and leaning forward with short quiet steps, and is drawn half faded.
+     * Its materials are its own, so nobody else fades with it.
+     */
+    veil(on:boolean){
+      veiled=on;
     },
     /** Tells the figure it is in the air: how high above the ground, and how fast it rises (or, negative, falls). */
+    /** How far the water carries the figure, from 0 (on its feet) to 1: it then swims, or treads water where it stays. */
+    swim(amount:number){
+      floating=amount;
+    },
     leap(height:number,speed:number){
       aloft=T.MathUtils.smoothstep(height,.02,.22);
       rising=T.MathUtils.clamp(speed/2.5,-1,1);
@@ -265,7 +320,15 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       if(kind&&kind!==channelKind)gathered=0;
       channelKind=kind;
       if(kind)lastKind=kind;
-      if(colour){orbCore.color.set(colour);orbGlow.color.set(colour);}
+      if(colour)magic.tint(colour);
+    },
+    /**
+     * Sits the figure down on a seat (`Perch`: how high it is and how far before the hips it ends), or lets it get
+     * up again. Its feet stay where they stand: the hips go back and down onto the seat behind them.
+     */
+    sit(on:Perch|null){
+      sitting=!!on;
+      if(on)perch=on;
     },
     /** One short move: a swing of the arm, a spell thrown forward, an arrow loosed, hands raised over oneself. */
     strike(kind:Strike){
@@ -275,16 +338,48 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     },
     hands(pose:HandPose){
       // The hand that holds a weapon stays closed around it when it is not casting.
-      palms.forEach((palm,i)=>palm.setPose(pose==='rest'&&gripping&&i===1?'grip':pose));
+      palms.forEach((palm,i)=>palm.setPose(pose==='rest'&&((gripping&&i===1)||(lamp&&i===0))?'grip':pose));
     },
     /** Shows what is worn in the hands: a staff of any make (plain, a forest stick or branch, the priest's crosier, the mage's arcane staff) planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
     wield(kind:Carried|null,shield=false){
       if(!carried){
         const wood=material('#d8d2c2'), dark=material('#6a4a30'), crystal=new T.MeshStandardMaterial({color:'#12302e',emissive:'#7fe8d8',emissiveIntensity:1.6});
         const steel=new T.MeshStandardMaterial({color:'#c2c9d0',roughness:.35,metalness:.75});
+        // The mage's staff, like its picture in the bag: one poleWood length of grey-brown wood, a vine of the
+        // same wood wound round it, and a head that curls over into a crook with a green stone glowing in the curl.
         const pole=new T.Group();
-        pole.add(new T.Mesh(new T.CylinderGeometry(.022,.03,1.9,6).translate(0,.95,0),wood));
-        pole.add(new T.Mesh(new T.OctahedronGeometry(.07,0).translate(0,1.98,0),crystal));
+        const poleWood=new T.MeshStandardMaterial({color:'#6b5a4a',roughness:1,flatShading:true});
+        const vine=new T.MeshStandardMaterial({color:'#4a3c30',roughness:1,flatShading:true});
+        const green=new T.MeshStandardMaterial({color:'#0f3a24',emissive:'#5dffa0',emissiveIntensity:1.7,flatShading:true});
+        // The shaft is not straight: it wanders a finger's width as it rises, and is thickest at the foot.
+        const sway=(y:number)=>new T.Vector3(.014*Math.sin(y*4.3+.6),y,.012*Math.cos(y*3.4));
+        const heights=Array.from({length:15},(_,k)=>k*1.72/14);
+        for(const [from,to,thick] of [[0,5,.03],[4,10,.026],[9,14,.022]] as const){
+          pole.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(heights.slice(from,to+1).map(sway)),12,thick,6),poleWood));
+        }
+        pole.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(Array.from({length:40},(_,k)=>{
+          const y=.18+k*1.5/39, at=sway(y);
+          return at.add(new T.Vector3(Math.sin(y*7.5)*.033,0,Math.cos(y*7.5)*.033));
+        })),80,.008,4),vine));
+        // A few knots where twigs once grew.
+        for(const [y,turn] of [[.42,.5],[.83,2.4],[1.27,4.1],[1.55,1.3]])pole.add(new T.Mesh(new T.IcosahedronGeometry(.026,0).translate(sway(y).x+Math.sin(turn)*.022,y,sway(y).z+Math.cos(turn)*.022),poleWood));
+        // The crook: up, over and round into a curl that ends inside itself.
+        const top=sway(1.72);
+        const crook=([[0,0],[.035,.14],[.02,.3],[-.07,.4],[-.18,.37],[-.235,.26],[-.2,.15],[-.12,.12],[-.065,.18],[-.075,.25]] as const).map(([x,y])=>new T.Vector3(top.x+x,1.72+y,top.z));
+        for(const [from,to,thick] of [[0,4,.021],[3,7,.017],[6,9,.012]] as const){
+          pole.add(new T.Mesh(new T.TubeGeometry(new T.CatmullRomCurve3(crook.slice(from,to+1)),12,thick,6),poleWood));
+        }
+        const poleStone=new T.Mesh(new T.OctahedronGeometry(.05,0).scale(1,1.3,1),green);
+        poleStone.position.set(top.x-.115,1.72+.245,top.z);
+        pole.add(poleStone);
+        pole.userData.spin=poleStone;
+        // A staff of a make of its own has its own wood and its own light (`adorn`).
+        tintStaff=()=>{
+          poleWood.color.set(staffMake?.[0]??'#6b5a4a');
+          vine.color.set(staffMake?.[0]??'#4a3c30').multiplyScalar(staffMake?.7:1);
+          green.emissive.set(staffMake?.[1]??'#5dffa0');
+        };
+        tintStaff();
         // The priest's staff: pale wood bound in gold, a wrapped grip, and an open golden ring that cradles a light.
         const gold=new T.MeshStandardMaterial({color:'#e2b64e',roughness:.3,metalness:.85,emissive:'#5a3c08',emissiveIntensity:.35});
         const glow=new T.MeshStandardMaterial({color:'#ffe9b0',emissive:'#ffc860',emissiveIntensity:.9,flatShading:true});
@@ -389,7 +484,17 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         twig(branch,-.01,1.32,3.6,.8,.1,2);
         group.add(pole,crosier,arcane,stick,branch);
         const slung=new T.Group();
-        slung.add(new T.Mesh(new T.TorusGeometry(.34,.011,5,18,2.3).rotateZ(-1.15),material('#9db36a')));
+        // On the back: the bow, unstrung of its arrow, with its limbs along the back and its string towards the spine, and a quiver across it.
+        const backBow=new T.Group();
+        backBow.add(...longbow().parts);
+        backBow.quaternion.setFromRotationMatrix(new T.Matrix4().makeBasis(new T.Vector3(0,0,1),new T.Vector3(-1,0,0),new T.Vector3(0,1,0)));
+        backBow.position.set(.3,0,0);
+        backBow.scale.setScalar(.9);
+        const arrows=new T.Group();
+        arrows.add(...quiver());
+        arrows.position.set(.02,-.3,-.03);
+        arrows.rotation.z=-1.25;
+        slung.add(backBow,arrows);
         slung.position.set(.04,.36,-.15);
         slung.rotation.z=.75;
         chest.add(slung);
@@ -409,11 +514,12 @@ export function ranger(l: Look, showcase=false, startAt=0) {
           wand:held(new T.Mesh(new T.CylinderGeometry(.012,.018,.5,5).translate(0,-.2,0),wood),new T.Mesh(new T.OctahedronGeometry(.03,0).translate(0,-.47,0),crystal)),
           axe:held(haft(.7),new T.Mesh(new T.CylinderGeometry(.17,.17,.02,10,1,false,0,Math.PI).rotateX(Math.PI/2).translate(0,-.56,.02),steel)),
           dagger:held(haft(.14),new T.Mesh(new T.ConeGeometry(.028,.3,4).rotateX(Math.PI).translate(0,-.23,0),steel)),
-          sword:held(haft(.16),new T.Mesh(new T.BoxGeometry(.16,.02,.03).translate(0,-.1,0),steel),new T.Mesh(new T.BoxGeometry(.045,.7,.014).translate(0,-.46,0),steel)),
+          sword:held(...leafSword()),
           mace:held(haft(.55),new T.Mesh(new T.DodecahedronGeometry(.075,0).translate(0,-.52,0),steel)),
+          sling:held(...sling()),
         };
         const guard=new T.Group();
-        guard.add(new T.Mesh(new T.CylinderGeometry(.24,.24,.03,12).rotateZ(Math.PI/2),material('#7a5a3a')),new T.Mesh(new T.SphereGeometry(.06,8,6).translate(-.03,0,0),steel));
+        guard.add(...roundShield());
         guard.scale.set(1/limbs[0].mount.scale.x,1/limbs[0].mount.scale.y,1/limbs[0].mount.scale.z);
         guard.position.set(-.07,-.16,.02);
         limbs[0].mount.add(guard);
@@ -431,11 +537,28 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       staff=prop;
       group.add(prop);
     },
-    update(dt:number,moving:boolean,speaking=false){
+    /** `stride`, from 0 to 1, says how much of a run the going is: 1 is a player's run, less is a walk with shorter and slower steps. */
+    update(dt:number,moving:boolean,speaking=false,stride=1){
     speech+=(Number(speaking && !moving)-speech)*(1-Math.exp(-dt*6));
     // The stride: a calm walking pace, not a scurry.
-    time+=dt; phase+=dt*10.5;
-    run+=((moving?1:0)-run)*(1-Math.exp(-dt*13));
+    sneak+=((veiled?1:0)-sneak)*(1-Math.exp(-dt*7));
+    // Faded while unseen. The whole figure is gone through only while the fading changes, and now and then while
+    // it lasts, so gear put on in hiding fades too.
+    const faded=1-.5*sneak;
+    if(Math.abs(faded-shown)>.004||(veiled&&(fadeCheck+=dt)>.6)){
+      shown=faded; fadeCheck=0;
+      group.traverse(o=>{
+        const m=(o as T.Mesh).material as T.Material|undefined;
+        if(!m||Array.isArray(m))return;
+        m.userData.full??={opacity:m.opacity,transparent:m.transparent};
+        const full=m.userData.full as {opacity:number;transparent:boolean};
+        const clear=shown<.996;
+        if(m.transparent!==(clear||full.transparent)){m.transparent=clear||full.transparent;m.needsUpdate=true;}
+        m.opacity=full.opacity*(clear?shown:1);
+      });
+    }
+    time+=dt; phase+=dt*10.5*(1-.4*sneak)*stride;
+    run+=((moving?stride:0)-run)*(1-Math.exp(-dt*13));
     const breath=Math.sin(time*1.72)*(1-run), swing=Math.sin(phase)*run;
     const idle=(1-run)*(1-speech), beat=time%14;
     const ease=T.MathUtils.smoothstep, mix=T.MathUtils.lerp;
@@ -453,6 +576,10 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     // Down on one knee over what lies on the ground, the back bent to it, both hands busy with it.
     const stoop=lastKind==='stoop'?chan:0;
     bow.visible=bowW>.05;
+    // The string comes back with an arrow on it while a shot is drawn, and springs straight when it is loosed.
+    inHand.draw(lastKind==='bow'?chan:0,channelKind==='bow'&&chan>.15);
+    // There is one bow: while it is in the hand it is not on the back as well (the first thing slung there; the quiver stays).
+    if(carried)carried.slung.children[0].visible=!bow.visible;
     const touch=idle*ease(beat,3.05,4.02)*(1-ease(beat,4.93,5.98));
     const cast=showcase?idle*ease(beat,8,9.3)*(1-ease(beat,10.45,11.8)):0;
     sparks.forEach((p,i)=>{
@@ -460,7 +587,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       p.scale.setScalar(Math.max(.001,(cast-.28)*1.36*(1+.11*Math.sin(time*8+i))));
       p.rotation.set(time*1.6,time*2,i+time*.8);
     });
-    hips.position.y=.911*lower.scale.y+run*(.037*Math.cos(2*phase)*-1-.014);
+    hips.position.y=LEGS.hip*lower.scale.y+run*(.037*Math.cos(2*phase)*-1-.014);
     const shift=.018*Math.sin(time*.94)*(1-run);
     bodyMesh.morphTargetInfluences![0]=.5*(1+breath);
     chest.position.x=shift*.52;
@@ -476,24 +603,52 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       hips.position.y-=.05*jolt;
     }
     hips.rotation.y=-.3*gather;
+    // The sneak: knees bent under a lowered body, the back leaning forward, the head up to look ahead.
+    hips.position.y-=.05*sneak*(1-stoop);
+    chest.rotation.x+=.34*sneak*(1-stoop);
+    head.rotation.x-=.22*sneak*(1-stoop);
     hips.position.y-=.46*stoop;
     chest.rotation.x+=.92*stoop;
     head.rotation.x-=.1*stoop;
     chest.rotation.x+=aloft*(-.1*rising-.04);
+    // Afloat and under way, the body lies forward in the water and the head is held up out of it. At rest it
+    // stands in the water, bobbing, and treads it.
+    afloat+=(floating-afloat)*(1-Math.exp(-dt*5));
+    const stroke=afloat*run, tread=afloat*(1-run), glide=.5+.5*Math.cos(phase*.42);
+    hips.rotation.x=.95*stroke+.1*tread;
+    hips.position.y+=.2*stroke+.025*Math.sin(time*2.3)*afloat;
+    chest.rotation.x-=.19*stroke;
+    head.rotation.x-=.8*stroke+.08*tread;
     hips.position.y-=(.08*gather+.05*thrust)*(drape?.mesh.visible?.22:1);
     chest.rotation.y+=-.75*gather+.18*thrust;
     chest.rotation.x+=.2*gather+.1*thrust-.08*over;
     head.rotation.y+=.9*gather-.14*thrust;
     head.rotation.x-=.06*gather+.3*over;
+    // Sitting down and getting up: the hips travel back and down over the planted feet, and the back leans
+    // forward on the way, as it does when someone lowers themselves onto a seat.
+    sat=T.MathUtils.clamp(sat+(sitting?dt:-dt)/SIT_DOWN,0,1);
+    const sit=ease(sat,0,1), pose=seated(perch.top,sit), full=seated(perch.top);
+    hips.position.y-=pose.drop;
+    hips.position.z=-pose.back;
+    if(sit>0){
+      const onTheWay=Math.sin(Math.PI*sit);
+      chest.rotation.x+=.32*onTheWay-.03*sit;
+      head.rotation.x-=.2*onTheWay;
+    }
     hair.stream(.38*run+.03*Math.sin(time*2)+.05*run*Math.sin(phase*2));
     for(const {s,arm,elbow,leg,knee,foot,eye} of limbs){
       eye.scale.y=Math.min(1,Math.abs(time%4.7-3)*13+.05);
       arm.position.y=SHOULDER+.0035*breath;
-      arm.rotation.set(s*swing*.74+.15*run+(.127+.033*s*Math.sin(time*1.28))*idle*(1-cast),0,s*((male?.135:.202)+.015*breath+cast*(.83+.082*Math.sin(time*2+s))));
+      arm.rotation.set(s*swing*.74+.15*run+(.127+.033*s*Math.sin(time*1.28))*idle*(1-cast),0,s*((male?.41-.12*run:.202)+.015*breath+cast*(.83+.082*Math.sin(time*2+s))));
       elbow.rotation.set(-.258-run*.862-cast*.342,0,s*(-.09*(1-run)+cast*(.75+.12*Math.sin(time*2))));
       if(s<0){
         elbow.rotation.x-=speech*(.84+.25*Math.sin(time*3.4));
         arm.rotation.z-=speech*.14;
+        // A lantern is held a little before the hip, where it lights the way. (This is the hand that holds no weapon.)
+        if(lamp){
+          elbow.rotation.x-=.62*(1-.55*run);
+          arm.rotation.z-=.09;
+        }
       }else if(staff){
         elbow.rotation.x-=1.08*(1-run);
         arm.rotation.z+=.16;
@@ -536,9 +691,10 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         arm.rotation.x=mix(arm.rotation.x,mix(-2.7*Math.min(sp/.3,1),-.45,hit),hold);
         elbow.rotation.x=mix(elbow.rotation.x,-.9*(1-hit)-.1,hold);
       }
-      leg.rotation.x=-s*swing*.58-.18*run;
-      knee.rotation.x=run*(.283+.87*Math.max(0,s*Math.cos(phase)));
-      foot.rotation.x=-.42*knee.rotation.x;
+      // At a sneak the stride is short and the knees stay bent, which is what lowers the body.
+      leg.rotation.x=-s*swing*.58*(1-.35*sneak)-.18*run-.34*sneak;
+      knee.rotation.x=run*(.283+.87*Math.max(0,s*Math.cos(phase)))+.66*sneak;
+      foot.rotation.x=-.42*run*(.283+.87*Math.max(0,s*Math.cos(phase)))-.3*sneak;
       foot.rotation.y=s*.105*(1-run);
       // A long robe does not follow a leg: under one, the legs only move a little, so they stay inside it.
       const stride=drape?.mesh.visible?.22:1;
@@ -552,6 +708,19 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         arm.rotation.x=mix(mix(arm.rotation.x,-.85,tuck),-.25,reach);
         arm.rotation.z=mix(mix(arm.rotation.z,s*.35,tuck),s*.95,reach);
         elbow.rotation.x=mix(mix(elbow.rotation.x,-.6,tuck),-.35,reach);
+      }
+      if(afloat>.001){
+        // Swimming, both arms reach forward together, sweep out and back and come in again under the chest, while
+        // the legs kick by turns. Treading water, the hands scull at the sides and the legs pedal.
+        const scull=Math.sin(time*3.1+s);
+        arm.rotation.x=mix(arm.rotation.x,mix(-.55+.14*scull,mix(-.95,-2.75,glide),run),afloat);
+        arm.rotation.z=mix(arm.rotation.z,s*mix(.85+.2*scull,mix(1.1,.1,glide),run),afloat);
+        elbow.rotation.x=mix(elbow.rotation.x,mix(-.75,mix(-1.45,-.08,glide),run),afloat);
+        elbow.rotation.z=mix(elbow.rotation.z,0,afloat);
+        const kick=s*Math.sin(run>.5?phase*.84:time*3.1);
+        leg.rotation.x=mix(leg.rotation.x,(-.3*kick-.12)*stride,afloat);
+        knee.rotation.x=mix(knee.rotation.x,(.35+.3*Math.max(0,kick))*stride,afloat);
+        foot.rotation.x=mix(foot.rotation.x,.5,afloat);
       }
       if(stoop>.001){
         // One knee on the ground with the shin laid back, the other leg set in front with its foot flat.
@@ -572,15 +741,37 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         knee.rotation.x=mix(knee.rotation.x,(s>0?.3:.38)*stride,thrust);
         foot.rotation.x=mix(foot.rotation.x,(s>0?.08:.2)*stride,thrust);
       }else leg.rotation.z=0;
+      if(sit>.001){
+        // The thighs lie on the seat and the shins hang from the knees, one foot a little before the other. The
+        // feet stand flat, or point down where the seat is too high for them to reach the floor.
+        leg.rotation.x=mix(leg.rotation.x,-full.thigh,sit);
+        knee.rotation.x=mix(knee.rotation.x,full.thigh-full.shin-s*.05,sit);
+        foot.rotation.x=mix(foot.rotation.x,full.shin+s*.05+Math.min(full.hang*4,.55),sit);
+      }
+    }
+    if(sit>.001){
+      // Seated, the hands rest on the legs: the fingertips at the knees, on top of a skirt if one is worn, the
+      // forearms along the thighs and the elbows hanging at the sides. A hand that holds a staff keeps it planted
+      // beside the knee.
+      chest.updateMatrix();
+      intoChest.copy(chest.matrix).invert();
+      const onLap=.95, over=drape?.mesh.visible?.125:.11;
+      limbs.forEach(({s},i)=>{
+        if(s>0&&staff)return;
+        direction.set(s*.11,over-onLap*LEGS.thigh*lower.scale.y*Math.cos(full.thigh),onLap*LEGS.thigh*lower.scale.z*Math.sin(full.thigh)).applyMatrix4(intoChest);
+        reach(i,direction,pole.set(s*.15,-.8,-.6),sit);
+      });
     }
     if(touch>0)scratch(touch,Math.sin((beat-4.02)*15));
     // Gathering, the hands cup the ball. Thrusting, they are bent back and spread, so the target sees the palms and
     // not the fingertips.
-    palms.forEach((palm,i)=>palm.group.rotation.set(WRIST.bend[0]*gather+WRIST.bend[1]*thrust+WRIST.bend[2]*over,limbs[i].s*(WRIST.twist[0]*gather+WRIST.twist[1]*thrust),0));
+    // A hand that rests on a leg is turned palm down, so it lies flat on it.
+    palms.forEach((palm,i)=>palm.group.rotation.set(WRIST.bend[0]*gather+WRIST.bend[1]*thrust+WRIST.bend[2]*over,limbs[i].s*(WRIST.twist[0]*gather+WRIST.twist[1]*thrust+(limbs[i].s>0&&staff?0:PALM_DOWN*sit)),0));
     // The ball of light lies between the two hands while something is drawn up, and grows as it gathers.
     const drawn=channelKind&&channelKind!=='bow'&&channelKind!=='stoop'?chan:0;
     orb.visible=drawn>.05;
     if(orb.visible){
+      magic.update(time);
       gathered+=dt;
       group.updateWorldMatrix(true,true);
       // Between the palms; cast over oneself, it floats above the head.
@@ -590,8 +781,27 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       if(channelKind==='self')orb.position.y+=.1;
       orb.scale.setScalar(drawn*(.03+.035*Math.min(gathered/1.5,1))*(1+.1*Math.sin(time*9)));
     }
-    if(drape?.mesh.visible)drape.update(time,run,phase,stoop>.001);
+    // The skirt is laid anew while the figure sits down or gets up, and follows the bent legs for as long as it sits.
+    if(drape?.mesh.visible)drape.update(time,run,phase,stoop>.001||sneak>.01||sit!==satDrawn,sit>0?{
+      sat:sit,thigh:pose.thigh,shin:pose.shin,knee:LEGS.thigh*lower.scale.y,flat:lower.scale.z/lower.scale.y,
+      seat:perch.top-hips.position.y,edge:perch.edge-full.back-hips.position.z,floor:-hips.position.y}:undefined);
+    satDrawn=sit;
+    if(cape){
+      // The cloak hangs by its own weight however the chest leans, streams out behind a runner and lifts in a fall.
+      // In the water it lies along the back.
+      upright.set(0,1,0).applyQuaternion(chest.quaternion).applyQuaternion(hips.quaternion);
+      cape.hang(Math.atan2(upright.z,upright.y)*(1-afloat),.4*run+.45*aloft*Math.max(0,-rising)+.025*Math.sin(time*1.3),time,run,hips.position.y+.485);
+    }
+    if(lamp){
+      // The lantern hangs from the hand that holds no weapon and stays upright, swaying a little with each step.
+      lamp.visible=afloat<.5;
+      lampHold.getWorldPosition(lamp.position);
+      group.worldToLocal(lamp.position);
+      lamp.rotation.set(.1*run*Math.sin(phase*2),0,.05*Math.sin(time*2.1)+.08*run*Math.cos(phase));
+    }
     if(staff){
+      // Nobody swims with a staff in the hand: it is out of sight while the water carries its owner.
+      staff.visible=afloat<.5;
       // Keep the shaft upright and planted as the hand breathes.
       grip.getWorldPosition(staff.position);
       group.worldToLocal(staff.position);

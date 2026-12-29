@@ -13,6 +13,16 @@ const ownerKey = (name: string): string => `glimmerholt.owner.${name}`;
 const revKey = (name: string): string => `glimmerholt.rev.${name}`;
 const stateKey = (kind: string, name: string): string => `glimmerholt.${kind}.${name}`;
 
+/** The game that was on this device before the server's replaced it: kept so that nothing is lost for good. */
+const backupKey = (name: string): string => `glimmerholt.backup.${name}`;
+/** How far a saved game has come: its experience, which only ever grows. */
+function xpOf(quests: string | undefined): number {
+  try {
+    return Number((JSON.parse(quests ?? 'null') as { xp?: unknown } | null)?.xp) || 0;
+  } catch {
+    return 0;
+  }
+}
 const revOf = (name: string): number => Number(localStorage.getItem(revKey(name))) || 0;
 
 interface Account {
@@ -88,7 +98,7 @@ function reason(reply: KeepReply | null, what: 'user' | 'elf' = 'user'): string 
     pin: 'Wrong PIN.',
     unknown: 'There is no account of this name. Create it first.',
     wait: 'Too many wrong PINs. Wait five minutes.',
-    stale: 'A newer game of this elf is on the server. Reload the page to fetch it.',
+    stale: 'A game of this elf that has come further is on the server. Saving has stopped: reload the page to fetch it.',
     bad: 'Enter a user name and a PIN of 4 to 8 digits.',
     denied: 'This account has no admin rights.',
   }[reply.why];
@@ -99,6 +109,17 @@ function take(user: string, characters: KeptCharacter[]): void {
   for (const one of characters) {
     localStorage.setItem(ownerKey(one.name), user.toLowerCase());
     if (one.rev <= revOf(one.name)) continue;
+    // The server's game has more saves than the one here. That alone does not make it the better one: this
+    // device may have played on without its saves getting through. The game that has come further is kept. If
+    // that is the one here, it stays and is saved up next; otherwise it is put aside before it is replaced.
+    const here = localStorage.getItem(stateKey('quests', one.name));
+    if (here !== null) {
+      if (xpOf(here) > xpOf(one.state.quests)) {
+        localStorage.setItem(revKey(one.name), String(one.rev));
+        continue;
+      }
+      localStorage.setItem(backupKey(one.name), JSON.stringify({ at: Date.now(), rev: revOf(one.name), state: gather(one.name) }));
+    }
     for (const kind of SAVED_KINDS) {
       if (kind in one.state) localStorage.setItem(stateKey(kind, one.name), one.state[kind]);
       else localStorage.removeItem(stateKey(kind, one.name));

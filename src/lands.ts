@@ -1,3 +1,11 @@
+import { cityStyles, guildSign, moonHouse } from './mooncourt.ts';
+import { cityGate } from './citygate.ts';
+import type { TownLooks } from './townparts.ts';
+import { HEARTHS, innScale, taproom, tavernFront, timberHall } from './tavern.ts';
+import { ridge, uplands } from './ridge.ts';
+import { rim } from './rim.ts';
+import { wares, type Wares } from './stall.ts';
+import { workshop, type Workshop } from './workshop.ts';
 import * as THREE from 'three';
 import { ZONE_IDS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
 import { budHall, type HallLooks } from './buildings.ts';
@@ -5,8 +13,13 @@ import { nameplate } from './character.ts';
 import { DEN } from './den.ts';
 import { tr } from './lang.ts';
 import { grassTexture } from './textures.ts';
-import { cave, forest, type TreeSpot } from './trees.ts';
+import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { buildWarren, makeWarren, type Warren, type WarrenLook } from './warren.ts';
+import { buildTown } from './town.ts';
+import { DECKS, LEVEL, SQUARES as TOWN_SQUARES, TOWN_GATE, WAYS as TOWN_WAYS, townWalkable } from './townplan.ts';
+import { LANDING, LAGOON, PIER, isleHeight, isleWalkable, onDeck } from './isleplan.ts';
+import { SHACKS, SIGHTS, raiseCrossing, raiseIsle } from './isle.ts';
+import { ship } from './ship.ts';
 
 /**
  * The lands of the world beyond the Dawnglade: the Willow Road, the town of Amberford and two dungeons. Each is
@@ -24,9 +37,13 @@ export interface Air {
   light: number;
   tint: string;
   sun: number;
+  /** The sky's own colours, overhead and at the horizon, where a land has a sky unlike the glade's. */
+  heaven?: [string, string];
 }
 
 const DUSK: Air = { fog: '', near: 14, far: 105, sky: true, light: 1.0, tint: '#86c6d6', sun: 0.36 };
+/** The air over the sea and over Brinehook: early evening, warm and clear. */
+const SUNSET: Air = { fog: '#d9a07c', near: 40, far: 230, sky: true, light: 1.55, tint: '#ffe0bc', sun: 1.0, heaven: ['#27357a', '#ffad76'] };
 
 /** A spot in an area: so far east and south of its middle. */
 export const inLand = (zone: ZoneId, dx: number, dz: number): [number, number] => [zoneDisc(zone).x + dx, dz];
@@ -43,6 +60,17 @@ export const CELLARS = makeWarren(zoneDisc('cellars').x, 0, 130, [
   ['flooded-hall', 'gate-hall'], ['brewery', 'gate-hall'], ['bone-store', 'gate-hall'], ['gate-hall', 'matrons-den'],
 ]);
 
+/** The Drowned Stair: a sea cave in the west cliff of Brinehook's island, where the crew of the Grey Heron walk. */
+export const GROTTO = makeWarren(zoneDisc('grotto').x, 0, 125, [
+  [0, 104, 9, 'mouth'], [0, 76, 10, 'tide-hall'], [-33, 62, 9, 'west-pool'], [33, 63, 9, 'east-pool'], [0, 44, 11, 'shell-gallery'],
+  [-42, 24, 9, 'net-room'], [42, 22, 9, 'bone-shelf'], [0, 8, 12, 'drowned-deck'], [-31, -20, 9, 'pearl-bed'], [31, -22, 9, 'log-room'],
+  [0, -48, 10, 'the-stair'], [0, -90, 15, 'low-shrine'],
+], [
+  ['mouth', 'tide-hall'], ['tide-hall', 'west-pool'], ['tide-hall', 'east-pool'], ['tide-hall', 'shell-gallery'], ['west-pool', 'net-room'],
+  ['east-pool', 'bone-shelf'], ['shell-gallery', 'drowned-deck'], ['net-room', 'drowned-deck'], ['bone-shelf', 'drowned-deck'],
+  ['drowned-deck', 'pearl-bed'], ['drowned-deck', 'log-room'], ['pearl-bed', 'the-stair'], ['log-room', 'the-stair'], ['the-stair', 'low-shrine'],
+]);
+
 /** The old barrow east of the road, grown through with roots: the second dungeon, and the end of the long quest. */
 export const BARROW = makeWarren(zoneDisc('barrow').x, 0, 135, [
   [0, 115, 9, 'threshold'], [0, 85, 11, 'root-hall'], [-40, 75, 9, 'west-crypt'], [40, 75, 9, 'east-crypt'], [0, 52, 8, 'bone-walk'],
@@ -57,19 +85,36 @@ export const BARROW = makeWarren(zoneDisc('barrow').x, 0, 135, [
 ]);
 
 /** Where the creatures of these lands live: a name for the map, the kind, the spot and how many. */
-export const CAMPS_BEYOND: { name: string; kind: string; x: number; z: number; count: number; inside?: boolean }[] = [
+export const CAMPS_BEYOND: { name: string; kind: string; x: number; z: number; count: number; inside?: boolean; close?: boolean }[] = [
   ...([
     ['Wolf Run', 'wolf', 70, -62, 5], ['Howling Rise', 'wolf', 104, -84, 4], ["Robbers' Camp", 'robber', -95, -40, 6], ['Boar Wallow', 'boar', -72, 50, 5],
     ['Creek Bank', 'mudling', 86, 42, 4], ['Crow Roost', 'crow', -44, -88, 4], ['Stag Meadow', 'stag', 34, -104, 3], ['Hare Field', 'hare', -40, -2, 4],
-  ] as const).map(([name, kind, dx, dz, count]) => ({ name, kind, x: inLand('road', dx, dz)[0], z: dz, count })),
+    // The priest's trial waits at the Unlit Shrine, and only while its quest runs.
+    ['The Unlit Shrine', 'snuffer', -104, 82, 1],
+    // And the other callings' trials: each wakes for its own quest only.
+    ['The Old Stone Circle', 'echo', -112, 8, 1], ['The Muster Field', 'champion', 56, -9, 1], ['The Drowned Mill', 'factor', 100, 66, 1],
+  // The robbers sit round their tents: theirs is the one true camp, everything else lives scattered through the woods.
+  ] as const).map(([name, kind, dx, dz, count]) => ({ name, kind, x: inLand('road', dx, dz)[0], z: dz, count, close: kind === 'robber' })),
   ...([
     ['tap-room', 'rat', 4], ['west-store', 'rat', 4], ['east-store', 'rat', 3], ['cistern', 'sludge', 4], ['flooded-hall', 'sludge', 5], ['west-run', 'bat', 3],
     ['east-run', 'bat', 3], ['wine-vault', 'bat', 4], ['cold-store', 'bat', 4], ['brewery', 'brute', 2], ['bone-store', 'brute', 2], ['gate-hall', 'brute', 2], ['matrons-den', 'matron', 1],
   ] as const).map(([room, kind, count]) => ({ name: 'The Sunken Cellars', kind, x: CELLARS.inRoom(room)[0], z: CELLARS.inRoom(room)[1], count, inside: true })),
   ...([
     ['root-hall', 'husk', 4], ['west-crypt', 'husk', 3], ['east-crypt', 'husk', 3], ['bone-walk', 'husk', 3], ['sunken-shrine', 'wisp', 4], ['ember-pit', 'wisp', 4],
-    ['great-roots', 'crawler', 5], ['west-maze', 'crawler', 3], ['east-maze', 'crawler', 3], ['west-ward', 'warden', 1], ['east-ward', 'warden', 1], ['seal-hall', 'warden', 2], ['kings-rest', 'king', 1],
+    ['great-roots', 'crawler', 5], ['west-maze', 'crawler', 3], ['east-maze', 'crawler', 3], ['west-ward', 'warden', 1], ['east-ward', 'warden', 1], ['seal-hall', 'warden', 2], ['kings-rest', 'king', 1], ['seal-hall', 'oathbreaker', 1],
   ] as const).map(([room, kind, count]) => ({ name: 'Hollowroot Barrow', kind, x: BARROW.inRoom(room)[0], z: BARROW.inRoom(room)[1], count, inside: true })),
+  // Brinehook's island: crabs on the strands, monkeys and parrots in the grove, a panther or two in the shade, lurkers
+  // in the lagoon's reeds, gulls over the harbour, and the Redtide crew round their fire in Deadman's Hollow.
+  ...([
+    ['Wreck Strand', 'crab', 86, 16, 6], ['The East Sands', 'crab', 92, -26, 4], ['Chatter Grove', 'monkey', 26, 16, 6], ['The Grove Edge', 'monkey', 46, -10, 4],
+    ['Chatter Grove', 'parrot', 10, 2, 4], ['The Harbour', 'gull', 14, -82, 3], ['The Shade Thicket', 'panther', 38, 42, 3], ['Lagoon Reeds', 'tidelurker', -80, 6, 3],
+    ["Deadman's Hollow", 'cutthroat', -48, 78, 6], ['The Jungle Path', 'cutthroat', -22, 54, 4], ['The Hollow Watch', 'marksman', -64, 62, 3],
+    ["The Bosuns' Fire", 'bosun', -22, 91, 2], ["Deadman's Hollow", 'saltscar', -46, 73, 1],
+  ] as const).map(([name, kind, dx, dz, count]) => ({ name, kind, x: inLand('isle', dx, dz)[0], z: dz, count, close: name !== 'Wreck Strand' && name !== 'The East Sands' && kind !== 'monkey' && kind !== 'panther' && kind !== 'tidelurker' && kind !== 'parrot' && kind !== 'gull' })),
+  ...([
+    ['tide-hall', 'brine', 3], ['west-pool', 'brine', 3], ['east-pool', 'reefbat', 3], ['shell-gallery', 'drowned', 3], ['net-room', 'drowned', 3], ['bone-shelf', 'drowned', 3],
+    ['drowned-deck', 'drowned', 3], ['pearl-bed', 'brine', 3], ['log-room', 'reefbat', 3], ['the-stair', 'drowned', 3], ['low-shrine', 'heroncaptain', 1],
+  ] as const).map(([room, kind, count]) => ({ name: 'The Drowned Stair', kind, x: GROTTO.inRoom(room)[0], z: GROTTO.inRoom(room)[1], count, inside: true })),
 ];
 
 export interface Land {
@@ -79,36 +124,67 @@ export interface Land {
   warren?: Warren;
   /** Colours of a warren's map: tunnels, chambers, the paper behind them. */
   ink?: [string, string, string];
+  /** The inside of a house: whoever goes in or out of it opens a door, and it is heard. */
+  house?: boolean;
 }
 
 /**
  * The inn of Amberford from the inside: a warm hall under the roots of the house, with a hearth to one side, the
  * kitchen to the other and a snug at the back. The first chamber is the doorway.
  */
-export const INN = makeWarren(zoneDisc('inn').x, 0, 40, [
+export const INN = timberHall(makeWarren(zoneDisc('inn').x, 0, 40, [
   [0, 19, 4.5, 'doorway'], [0, 3, 10, 'taproom'], [-15, -3, 5.5, 'hearth'], [15, -3, 5.5, 'kitchen'], [0, -16, 5.5, 'snug'],
-], [['doorway', 'taproom'], ['taproom', 'hearth'], ['taproom', 'kitchen'], ['taproom', 'snug']]);
+], [['doorway', 'taproom'], ['taproom', 'hearth'], ['taproom', 'kitchen'], ['taproom', 'snug']]));
 
 export const LANDS: Record<ZoneId, Land> = {
   glade: { id: 'glade', name: 'The Dawnglade', air: DUSK },
   cave: { id: 'cave', name: 'The Gloom Cave', air: { fog: '#071417', near: 9, far: 60, sky: false, light: 1.5, tint: '#a8e6de', sun: 0 }, warren: DEN, ink: ['#3d4a4d', '#4a595d', '#060c0e'] },
   road: { id: 'road', name: 'The Willow Road', air: { ...DUSK, far: 120, tint: '#9cc9c4' } },
-  town: { id: 'town', name: 'Amberford', air: { ...DUSK, far: 125, light: 1.1, tint: '#b8c8c0' } },
+  // Amberford lies in a warm haze: amber and rose where the glade is teal.
+  town: { id: 'town', name: 'Amberford', air: cityStyles.town === 'elf' ? { ...DUSK, fog: '#23223f', near: 12, far: 124, light: 0.84, tint: '#b6b8ea', sun: 0.3, heaven: ['#070617', '#3a3566'] } : { ...DUSK, fog: '#54404a', near: 12, far: 118, light: 1.1, tint: '#ecd4c2', sun: 0.42, heaven: ['#12101e', '#54404a'] } },
   cellars: { id: 'cellars', name: 'The Sunken Cellars', air: { fog: '#0e0c08', near: 9, far: 58, sky: false, light: 1.45, tint: '#e6cfa0', sun: 0 }, warren: CELLARS, ink: ['#4d4436', '#5d5240', '#0c0a06'] },
-  inn: { id: 'inn', name: 'The Golden Kettle', air: { fog: '#1c130a', near: 14, far: 70, sky: false, light: 1.75, tint: '#ffdfb4', sun: 0 }, warren: INN, ink: ['#6a4f30', '#7c5f3c', '#140c06'] },
+  inn: { id: 'inn', name: 'The Golden Kettle', air: { fog: '#21130d', near: 10, far: 54, sky: false, light: 1.42, tint: '#ffdfb4', sun: 0 }, warren: INN, ink: ['#6a4f30', '#7c5f3c', '#140c06'], house: true },
   barrow: { id: 'barrow', name: 'Hollowroot Barrow', air: { fog: '#0c0812', near: 9, far: 58, sky: false, light: 1.4, tint: '#c8b0e8', sun: 0 }, warren: BARROW, ink: ['#42364d', '#52445d', '#08060c'] },
+  // Beyond the sea the hour is another: a low sun, warm haze, a sky that runs from deep blue to apricot.
+  sea: { id: 'sea', name: 'The Crossing', air: SUNSET },
+  isle: { id: 'isle', name: 'Brinehook', air: SUNSET },
+  grotto: { id: 'grotto', name: 'The Drowned Stair', air: { fog: '#06141a', near: 9, far: 58, sky: false, light: 1.45, tint: '#a8e6e0', sun: 0 }, warren: GROTTO, ink: ['#36504d', '#44625d', '#060c0c'] },
 };
 
 const WARREN_LOOKS: Partial<Record<ZoneId, WarrenLook>> = {
   cellars: { floor: '#8a7c64', rock: '#8f8068', glow: '#ffc46a', out: '#e8c890', seed: 911 },
   barrow: { floor: '#6c627c', rock: '#7a6c8e', glow: '#b98cff', out: '#a9b8d8', seed: 1297 },
-  inn: { floor: '#9a7448', rock: '#b48e60', glow: '#ffb45a', out: '#ffe2b0', seed: 55, tidy: true },
+  grotto: { floor: '#5c7a7a', rock: '#4f6f78', glow: '#7fe8d8', out: '#ffd9a0', seed: 1731 },
 };
 
+/**
+ * Where the small things of some kinds stand in a land, in world coordinates: its forges, its looms. The inn's
+ * hearths count as its fires. The trades ask this for the places their work is done at.
+ */
+export function standing(zone: ZoneId, kinds: readonly string[]): [x: number, z: number][] {
+  if (zone === 'inn') return kinds.includes('fire') ? HEARTHS.map(([x, z]): [number, number] => [INN.x + x * innScale, z * innScale]) : [];
+  return (OPEN.find((one) => one.zone === zone)?.props ?? []).filter((item) => kinds.includes(item.kind)).map((item) => inLand(zone, item.x, item.z));
+}
+
+const burning = new Map<ZoneId, [number, number][]>();
+/** Where fire burns in a land: its camp fires and forges, and in the inn its hearths. From close by they are heard crackling. */
+export function fires(zone: ZoneId): [x: number, z: number][] {
+  let known = burning.get(zone);
+  if (!known) {
+    known = standing(zone, ['fire', 'forge']);
+    burning.set(zone, known);
+  }
+  return known;
+}
+
 /** Whether a walker can stand at a spot, as far as the area's own shape goes. */
-export function landWalkable(zone: ZoneId, x: number, z: number, slack = 0): boolean {
+export function landWalkable(zone: ZoneId, x: number, z: number, slack = 0, afloat = false, feet = -Infinity): boolean {
   const warren = LANDS[zone].warren;
-  return warren ? warren.walkable(x, z, slack) : true;
+  // Amberford stands on water, and all of it can be walked or swum: only its walls stop a walker.
+  if (zone === 'isle') return isleWalkable(x - zoneDisc('isle').x, z);
+  // At sea there is the ship's deck and nothing else.
+  if (zone === 'sea') return onDeck(x - zoneDisc('sea').x, z);
+  return warren ? warren.walkable(x, z, slack) : zone === 'town' ? townWalkable(x - zoneDisc('town').x, z, afloat, feet) : true;
 }
 
 /** A way from one area into another: walking into it brings up the loading screen and moves the walker. */
@@ -120,21 +196,50 @@ export interface Door {
   to: [number, number];
   /** The way the walker faces on arrival. */
   ry: number;
+  /** The gangway of a ship: it is boarded on purpose, like a door into a house, and only by whoever has reached this level. */
+  ship?: boolean;
+  level?: number;
 }
 
 const NORTH = Math.PI;
 const SOUTH = 0;
+const EAST = Math.PI / 2;
+const WEST = -Math.PI / 2;
+/**
+ * Where the gate of Amberford stands at the road's south end, and the ground behind it: level, without hills or
+ * trees, so that the archway looks out into the haze and not at a hillside. Nobody walks there.
+ */
+const CITY_GATE = { x: 0, z: 141 };
+const BEYOND_GATE = { x: 0, z: 166, r: 30 };
+
+/** Where the Brine Lark lies at Amberford's eastern landing stage, and where her passengers step ashore at either end. */
+const SHIP_AT_TOWN = { x: 38.4, z: 105 };
+export const SHIP_TO_TOWN: [number, number] = inLand('town', 32, 96);
+export const SHIP_TO_ISLE: [number, number] = inLand('isle', LANDING[0], LANDING[1]);
+
 export const DOORS: Door[] = [
   { zone: 'glade', x: 0, z: 124, r: 3, to: inLand('road', 0, -131), ry: SOUTH },
   { zone: 'road', x: inLand('road', 0, -140)[0], z: -140, r: 3.5, to: [0, 116], ry: NORTH },
-  { zone: 'road', x: inLand('road', 0, 140)[0], z: 140, r: 3.5, to: inLand('town', 0, -131), ry: SOUTH },
-  { zone: 'town', x: inLand('town', 0, -140)[0], z: -140, r: 3.5, to: inLand('road', 0, 131), ry: NORTH },
-  { zone: 'town', x: inLand('town', 36, -9)[0], z: -9, r: 2.2, to: CELLARS.entry, ry: NORTH },
+  // The gate of Amberford: whoever steps into its archway is in the town.
+  { zone: 'road', x: inLand('road', CITY_GATE.x, 142)[0], z: CITY_GATE.z + 1, r: 3.4, to: inLand('town', -7, -99.5), ry: SOUTH },
+  { zone: 'town', x: inLand('town', TOWN_GATE.x, TOWN_GATE.z)[0], z: TOWN_GATE.z - 1, r: 3.4, to: inLand('road', 0, 131), ry: NORTH },
+  // The door at the foot of the stairs down to the cellars.
+  { zone: 'town', x: inLand('town', 36, -11.2)[0], z: -11.2, r: 1.6, to: CELLARS.entry, ry: NORTH },
   { zone: 'cellars', x: CELLARS.exit[0], z: CELLARS.exit[1], r: 2.2, to: inLand('town', 36, -2), ry: SOUTH },
   // The door of the Golden Kettle, and the doorway inside that leads back out to the street.
-  { zone: 'town', x: inLand('town', 21, -14)[0], z: -14, r: 1.8, to: INN.inRoom('doorway', 0, -2), ry: NORTH },
+  { zone: 'town', x: inLand('town', 21, -14)[0], z: -14, r: 1.8, to: INN.inRoom('taproom', 0, 9), ry: NORTH },
   { zone: 'inn', x: INN.exit[0], z: INN.exit[1], r: 1.8, to: inLand('town', 21, -9), ry: SOUTH },
-  { zone: 'road', x: inLand('road', 121, 30)[0], z: 30, r: 2.6, to: BARROW.entry, ry: NORTH },
+  // The Brine Lark: boarded from Amberford's eastern landing stage and from Brinehook's pier. From her deck nobody
+  // walks off: the crossing ends by itself (`voyage` in main.ts); the two doors in the Crossing are only there so that
+  // the way from land to land can be found.
+  { zone: 'town', x: inLand('town', 32, 100.6)[0], z: 100.6, r: 1.7, to: inLand('sea', 0, 4), ry: NORTH, ship: true, level: 17 },
+  { zone: 'isle', x: inLand('isle', PIER.x, PIER.to + 1.6)[0], z: PIER.to + 1.6, r: 1.7, to: inLand('sea', 0, 4), ry: NORTH, ship: true },
+  { zone: 'sea', x: inLand('sea', 0, -400)[0], z: -400, r: 1, to: SHIP_TO_ISLE, ry: SOUTH },
+  { zone: 'sea', x: inLand('sea', 0, 400)[0], z: 400, r: 1, to: SHIP_TO_TOWN, ry: NORTH },
+  // The Drowned Stair in the west cliff of Brinehook's island.
+  { zone: 'isle', x: inLand('isle', SIGHTS.grotto.x, SIGHTS.grotto.z)[0], z: SIGHTS.grotto.z, r: 2.4, to: GROTTO.entry, ry: NORTH },
+  { zone: 'grotto', x: GROTTO.exit[0], z: GROTTO.exit[1], r: 1.8, to: inLand('isle', SIGHTS.grotto.x + 5, SIGHTS.grotto.z), ry: EAST },
+  { zone: 'road', x: inLand('road', 116.5, 30)[0], z: 30, r: 2.6, to: BARROW.entry, ry: NORTH },
   { zone: 'barrow', x: BARROW.exit[0], z: BARROW.exit[1], r: 2.2, to: inLand('road', 112, 30), ry: Math.PI * 1.5 },
 ];
 
@@ -172,9 +277,15 @@ export interface Place {
   /** What the sign over it says. */
   label?: string;
   roof: string;
+  /** In Amberford: a timber house, the Town Hall, or the inn with its own front. Without it, a round bud hall. */
+  style?: 'house' | 'townhall' | 'tavern';
+  /** The way its front looks (0 is south, a quarter turn is east). Without it, towards the nearest way. */
+  face?: number;
+  /** How far from its middle people keep who would otherwise stand in it. */
+  room?: number;
 }
 
-type PropKind = 'cart' | 'stall' | 'forge' | 'well' | 'tent' | 'fire' | 'dock' | 'shrine' | 'crates' | 'fence' | 'trapdoor' | 'gate' | 'haystack';
+type PropKind = 'cart' | 'stall' | 'forge' | 'well' | 'tent' | 'fire' | 'dock' | 'shrine' | 'crates' | 'fence' | 'trapdoor' | 'gate' | 'citygate' | 'haystack' | 'stones' | 'mill' | Workshop;
 
 interface OpenPlan {
   zone: ZoneId;
@@ -183,7 +294,8 @@ interface OpenPlan {
   squares: { x: number; z: number; r: number }[];
   places: Place[];
   waters: { x: number; z: number; r: number }[];
-  props: { kind: PropKind; x: number; z: number; turn?: number }[];
+  /** A stall says what it `sells`, and that lies on it. */
+  props: { kind: PropKind; x: number; z: number; turn?: number; sells?: Wares }[];
   /** Where no tree stands, beyond ways, buildings and water. */
   clearings: { x: number; z: number; r: number }[];
   saplings: number;
@@ -205,61 +317,109 @@ const ROAD: OpenPlan = {
   ],
   waters: [{ x: 62, z: 48, r: 11 }, { x: 78, z: 60, r: 8 }, { x: 48, z: 62, r: 6 }],
   props: [
-    { kind: 'gate', x: 0, z: -143 }, { kind: 'gate', x: 0, z: 143 },
+    // In the north the plain gate to the glade; in the south the gate of Amberford (src/citygate.ts).
+    { kind: 'gate', x: 0, z: -143 }, { kind: 'citygate', x: CITY_GATE.x, z: CITY_GATE.z },
     { kind: 'cart', x: -27, z: -72, turn: 0.7 }, { kind: 'crates', x: -31, z: -68 },
     { kind: 'tent', x: -92, z: -44, turn: 0.4 }, { kind: 'tent', x: -100, z: -36, turn: 1.9 }, { kind: 'fire', x: -95, z: -39 }, { kind: 'crates', x: -88, z: -34 },
     { kind: 'tent', x: -54, z: 102, turn: 2.6 }, { kind: 'fire', x: -50, z: 98 },
     { kind: 'haystack', x: 54, z: 96 }, { kind: 'haystack', x: 58, z: 100 }, { kind: 'fence', x: 38, z: 112, turn: 0 }, { kind: 'fence', x: 54, z: 112, turn: 0 }, { kind: 'well', x: 38, z: 98 },
     { kind: 'dock', x: 55, z: 39, turn: 0.5 }, { kind: 'shrine', x: 86, z: -6 },
+    // The Unlit Shrine: the first house of the Keepers of the Small Lights, in the woods in the south-west.
+    { kind: 'shrine', x: -104, z: 78, turn: 2.2 },
+    // Where three callings meet their trials: the old stone circle, the Watch's muster field (its straw men are quest things), the drowned mill.
+    { kind: 'stones', x: -112, z: 8 }, { kind: 'mill', x: 104, z: 70, turn: 0.6 },
   ],
-  clearings: [{ x: -95, z: -40, r: 16 }, { x: 46, z: 104, r: 18 }, { x: -52, z: 100, r: 10 }, { x: 70, z: -62, r: 20 }, { x: -72, z: 50, r: 20 }, { x: 121, z: 30, r: 14 }],
+  clearings: [{ x: -95, z: -40, r: 16 }, { x: 46, z: 104, r: 18 }, { x: -52, z: 100, r: 10 }, { x: 70, z: -62, r: 20 }, { x: -72, z: 50, r: 20 }, { x: 121, z: 30, r: 14 }, { x: -112, z: 8, r: 13 }, { x: 53, z: -6, r: 11 }, { x: 102, z: 68, r: 10 }, { x: BEYOND_GATE.x, z: BEYOND_GATE.z, r: BEYOND_GATE.r + 14 }, { x: CITY_GATE.x, z: CITY_GATE.z - 20, r: 17 }],
   saplings: 260,
   giants: 14,
   seed: 4201,
 };
 
-/** Amberford: a town on a river, with a square in the middle, a market street and a house for every trade. */
+/** A timber house of Amberford. */
+const house = (x: number, z: number, r: number, h: number, roof: string, label?: string, face?: number): Place => ({ x, z, r, h, roof, label, face, style: 'house', room: r * 1.4 + 1.2 });
+
+/**
+ * Amberford: a town on a lake. Its shape (water, islands, bridges, ways) is in townplan.ts and it is raised by
+ * town.ts; here stand its houses and the small things that dress it. The inn stays where its own front and porch
+ * were built for.
+ */
 const TOWN: OpenPlan = {
   zone: 'town',
-  ways: [
-    [0, -146, 0, 0], [-104, 0, 104, 0], [0, 0, 0, 112], [-46, 0, -46, 58], [46, 0, 46, 58], [-84, 58, 84, 58], [-84, 0, -84, 58], [84, 0, 84, 58],
-    [0, -70, -40, -70], [0, -70, 40, -70],
-  ],
-  squares: [{ x: 0, z: 0, r: 15 }, { x: 0, z: 58, r: 9 }],
+  // For the map and for whoever asks where the ways are, the bridges are ways too.
+  ways: [...TOWN_WAYS, ...DECKS.map((deck): [number, number, number, number] => [deck.ax, deck.az, deck.bx, deck.bz])],
+  squares: TOWN_SQUARES,
   places: [
-    { x: -24, z: -24, r: 7.5, h: 5.2, label: 'Town Hall', roof: '#8a3c3c' },
-    { x: 26, z: -24, r: 6.8, h: 4.2, label: 'The Gilded Kettle', roof: '#c08a3c' },
-    { x: -46, z: 16, r: 5.6, h: 3.4, label: 'Smithy', roof: '#5a5a62' },
-    { x: -72, z: -15, r: 5.2, h: 3.4, label: 'Armourer', roof: '#6a6f7a' },
-    { x: -98, z: 14, r: 5.0, h: 3.4, label: 'Weaponsmith', roof: '#7a5a4a' },
-    { x: 46, z: 16, r: 5.4, h: 3.4, label: 'Bakery', roof: '#c9a25a' },
-    { x: 72, z: -15, r: 5.2, h: 3.6, label: 'Alchemist', roof: '#6a4a9a' },
-    { x: 98, z: 14, r: 5.0, h: 3.2, label: 'Herb Garden', roof: '#4a8a5a' },
-    { x: -46, z: 74, r: 5.2, h: 3.2, label: 'Tannery', roof: '#8a6240' },
-    { x: -92, z: 74, r: 5.2, h: 3.2, label: "Miners' Lodge", roof: '#6a6258' },
-    { x: 46, z: 74, r: 5.4, h: 3.4, label: 'General Store', roof: '#3c7a8a' },
-    { x: 92, z: 74, r: 5.6, h: 4.0, label: 'Hall of Callings', roof: '#2f9a94' },
-    { x: -42, z: -84, r: 4.6, h: 3.0, roof: '#a8643c' }, { x: 42, z: -84, r: 4.6, h: 3.0, roof: '#8a6a4a' },
-    { x: -62, z: -58, r: 4.4, h: 3.0, roof: '#9a5a44' }, { x: 62, z: -58, r: 4.4, h: 3.0, roof: '#7a6a52' },
-    { x: 18, z: 96, r: 4.4, h: 2.8, label: 'Fishers’ Hut', roof: '#4a7a8a' },
+    { x: 0, z: 24, r: 7.5, h: 5.2, label: 'Town Hall', roof: '#8a3c3c', style: 'townhall', face: NORTH, room: 13 },
+    { x: 26, z: -24, r: 6.8, h: 4.2, label: 'The Gilded Kettle', roof: '#c08a3c', style: 'tavern', room: 13 },
+    // Each looks onto its street: south on the north side, north on the south side, and the two at the street's ends along it.
+    house(-70.2, -24.3, 5.6, 3.4, '#5a5a62', 'Smithy', SOUTH - 0.16), house(-93.1, -28.6, 5.2, 3.4, '#6a6f7a', 'Armourer', SOUTH - 0.16), house(-81.8, -27, 5.0, 3.4, '#7a5a4a', 'Weaponsmith', SOUTH - 0.16),
+    house(75, -10, 5.4, 3.4, '#c9a25a', 'Bakery', SOUTH - 0.05), house(98.1, -8.9, 5.2, 3.6, '#6a4a9a', 'Alchemist', SOUTH - 0.06), house(86.6, -9.7, 5.0, 3.2, '#4a8a5a', 'Herb Garden', SOUTH - 0.06),
+    house(-81.7, 34.2, 5.2, 3.2, '#8a6240', 'Tannery', NORTH - 0.03), house(-102.3, 30.1, 5.2, 3.2, '#6a6258', "Miners' Lodge", NORTH - 0.06),
+    house(75, 39.2, 5.4, 3.4, '#3c7a8a', 'General Store', NORTH - 0.05), house(95.3, 41.3, 5.6, 4.0, '#2f9a94', 'Hall of Callings', NORTH - 0.06),
+    house(-33.3, -92.3, 4.6, 3.0, '#a8643c', undefined, SOUTH), house(23.7, -92.4, 4.6, 3.0, '#8a6a4a', undefined, SOUTH + 0.11), house(-44.6, -80.4, 4.4, 3.0, '#9a5a44', undefined, EAST - 0.07), house(43.2, -82.3, 4.4, 3.0, '#7a6a52', undefined, WEST + 0.09),
+    // Shared infill around the island, workshop yard, market, gate and docks.
+    house(-27.3, -12.8, 4, 3.4, '#805535', 'Scriptorium', SOUTH), house(-17.8, 20, 4, 4, '#958165', undefined, NORTH),
+    house(-70.1, -38.9, 4, 3, '#554448', 'Coal Shed', EAST - 0.17), house(-81.4, -40.7, 4, 4, '#795a46', undefined, SOUTH - 0.17),
+    house(-99.4, -2.3, 4, 3, '#755047', 'Wheelwright', EAST - 0.12), house(-108.1, -31.2, 4, 4, '#775849', undefined, SOUTH - 0.16),
+    house(73.8, -24.5, 4, 3, '#b06145', 'Tea House', WEST - 0.03), house(87, -23.8, 4, 4, '#784a42', undefined, SOUTH - 0.04),
+    house(100.2, -23, 4, 3, '#538682', undefined, SOUTH - 0.04), house(99.6, 17.1, 4, 3, '#90654a', 'Covered Exchange', EAST - 0.07),
+    house(114.3, -8.6, 4, 3, '#754752', undefined, SOUTH - 0.06),
+    // (The two houses that flanked the way just inside the gate, one of them the stable, are gone: Antonia,
+    // 2026-12-29, "Amberford starts with too many buildings". The gate now opens onto the green.)
+    house(14.7, -72.1, 4, 4, '#665044', undefined, NORTH + 0.11),
+    house(2.1, 75.8, 4, 3, '#814738', 'Smokehouse', EAST + 0.14), house(2.6, 85.2, 4, 3, '#487462', 'Net Loft', EAST + 0.14),
+    house(26.7, 72.4, 4.4, 2.8, '#4a7a8a', 'Fishers’ Hut', WEST + 0.11),
   ],
-  waters: [{ x: -90, z: 138, r: 26 }, { x: -52, z: 136, r: 24 }, { x: -14, z: 134, r: 24 }, { x: 24, z: 136, r: 24 }, { x: 62, z: 138, r: 26 }, { x: 100, z: 140, r: 26 }],
+  waters: [],
   props: [
-    { kind: 'gate', x: 0, z: -143 }, { kind: 'well', x: 0, z: 0 },
-    { kind: 'forge', x: -38, z: 9, turn: 0.6 }, { kind: 'trapdoor', x: 36, z: -11.5 },
-    { kind: 'stall', x: -12, z: 12, turn: 0.4 }, { kind: 'stall', x: 12, z: 12, turn: -0.4 }, { kind: 'stall', x: -14, z: -6, turn: 1.6 }, { kind: 'stall', x: 14, z: -6, turn: -1.6 },
-    { kind: 'stall', x: -8, z: 62, turn: 0.2 }, { kind: 'stall', x: 8, z: 62, turn: -0.2 },
-    { kind: 'crates', x: 40, z: 68 }, { kind: 'crates', x: -40, z: 68 }, { kind: 'crates', x: -52, z: 9 }, { kind: 'haystack', x: 56, z: -52 },
-    { kind: 'dock', x: 0, z: 114, turn: 0 }, { kind: 'dock', x: 30, z: 114, turn: 0 }, { kind: 'fire', x: 52, z: 22 },
-    { kind: 'fence', x: 92, z: 22, turn: 0 }, { kind: 'fence', x: 104, z: 22, turn: 0 }, { kind: 'shrine', x: -10, z: -52 },
+    // The same gatehouse as on the road, its banners and lanterns turned into the town.
+    { kind: 'citygate', x: TOWN_GATE.x, z: TOWN_GATE.z, turn: Math.PI }, { kind: 'trapdoor', x: 36, z: -11.5 },
+    { kind: 'forge', x: -58.5, z: -14.5, turn: 0.44 }, { kind: 'cart', x: -88.5, z: -1.5, turn: 0.59 }, { kind: 'crates', x: -84, z: 3.5 },
+    { kind: 'stall', x: -10, z: -20, turn: 0.5, sells: 'fruit' }, { kind: 'stall', x: 10, z: -18, turn: -0.5, sells: 'herbs' },
+    { kind: 'stall', x: 81.5, z: 12.5, turn: 0.33, sells: 'bread' }, { kind: 'stall', x: 91, z: 12.5, turn: -0.47, sells: 'cloth' }, { kind: 'stall', x: 81.5, z: 20, turn: 2.63, sells: 'pots' }, { kind: 'stall', x: 90.5, z: 21.5, turn: -2.77, sells: 'greens' },
+    { kind: 'crates', x: 81.5, z: 32.5 }, { kind: 'crates', x: 33.5, z: 78.5 }, { kind: 'haystack', x: 51.5, z: -81 }, { kind: 'fire', x: 69, z: -3 },
+    { kind: 'fence', x: 88.5, z: -19, turn: -0.06 }, { kind: 'fence', x: 92, z: -12.5, turn: -0.06 }, { kind: 'shrine', x: -18, z: -75.5 },
+    // Beside the teachers of the later trades (src/workshop.ts); each is turned so that its working side looks at its teacher.
+    { kind: 'loom', x: 92.5, z: -20, turn: -0.79 }, { kind: 'gembench', x: -93, z: 23.5, turn: 3.14 }, { kind: 'runestone', x: -22, z: 1.5, turn: 3.14 },
+    { kind: 'tinkerbench', x: -83, z: -1, turn: 3.14 }, { kind: 'lectern', x: -21.4, z: -7.1, turn: -1 }, { kind: 'cot', x: -13.2, z: -95.8, turn: 0.46 },
+    { kind: 'finds', x: -22.8, z: 12.8, turn: 1.99 },
+    // The two older making trades that had no workplace of their own: the alchemist's bench by Zerah, the tanner's rack by Bodo.
+    { kind: 'still', x: 94, z: -0.6, turn: 1.16 }, { kind: 'rack', x: -75.9, z: 26.7, turn: -2 },
   ],
-  clearings: [{ x: 0, z: 0, r: 118 }, { x: 0, z: 90, r: 110 }],
-  saplings: 150,
-  giants: 8,
+  clearings: [],
+  saplings: 0,
+  giants: 0,
   seed: 5303,
 };
 
-const OPEN: OpenPlan[] = [ROAD, TOWN];
+// Amberford's lawns rise and fall; under every house and every small thing the ground stays level.
+LEVEL.push(...TOWN.places.map((place) => ({ x: place.x, z: place.z, r: (place.room ?? place.r * 1.5) + 2 })), ...TOWN.props.map((item) => ({ x: item.x, z: item.z, r: 3.5 })));
+
+/**
+ * Brinehook: a pirate town round a bay on a hot island (its shape is in isleplan.ts, it is raised by isle.ts). The
+ * plan here is what the map, the creatures and the quest marks ask about: its sandy paths, its houses, the lagoon,
+ * and the small things: the Redtide crew's tents in Deadman's Hollow, crates on the quay, the cook's fire.
+ */
+const ISLE: OpenPlan = {
+  zone: 'isle',
+  ways: [
+    [0, -76, -2, -40], [-2, -40, 22, 8], [22, 8, 6, 74], [6, 74, 2, 112], [-2, -40, -40, -10], [-40, -10, -50, 18], [-50, 18, -98, 36],
+    [22, 8, 86, 10], [6, 74, -40, 78], [-15, -60, -41, -84], [19, -55, 45, -86], [22, 8, 50, 44], [PIER.x, PIER.from, PIER.x, PIER.to],
+  ],
+  squares: [{ x: 0, z: -72, r: 8 }],
+  places: SHACKS.map((one) => ({ x: one.x, z: one.z, r: Math.max(one.wide, one.deep) / 2, h: one.high, label: one.label, roof: one.roof })),
+  waters: [{ x: LAGOON.x, z: LAGOON.z, r: LAGOON.r }],
+  props: [
+    { kind: 'tent', x: -53, z: 71, turn: 0.5 }, { kind: 'tent', x: -43, z: 83, turn: 2.2 }, { kind: 'tent', x: -56, z: 82, turn: 1.2 }, { kind: 'fire', x: -48, z: 77 }, { kind: 'crates', x: -41, z: 73 },
+    { kind: 'crates', x: -7, z: -73 }, { kind: 'crates', x: 9, z: -75 }, { kind: 'fire', x: 29, z: -52 }, { kind: 'well', x: -11, z: -55 }, { kind: 'stall', x: -30, z: -55, turn: 0.4, sells: 'fruit' },
+  ],
+  clearings: [],
+  saplings: 0,
+  giants: 0,
+  seed: 4471,
+};
+
+const OPEN: OpenPlan[] = [ROAD, TOWN, ISLE];
 export const openPlan = (zone: ZoneId): OpenPlan | undefined => OPEN.find((plan) => plan.zone === zone);
 /** The ways, buildings and water of an open land in world coordinates, for its map. */
 export function landChart(zone: ZoneId): { ways: [number, number, number, number][]; places: Place[]; waters: { x: number; z: number; r: number }[]; squares: { x: number; z: number; r: number }[] } | null {
@@ -272,6 +432,20 @@ export function landChart(zone: ZoneId): { ways: [number, number, number, number
     waters: plan.waters.map((water) => ({ ...water, x: water.x + cx })),
     squares: plan.squares.map((square) => ({ ...square, x: square.x + cx })),
   };
+}
+
+/**
+ * A short mark of an open land's plan: its ways and where its buildings stand. A painted map carries the mark of
+ * the plan it was painted from, and is only shown while the land still has that plan.
+ */
+export function planMark(zone: ZoneId): string {
+  const chart = landChart(zone);
+  if (!chart) return '';
+  const cx = zoneDisc(zone).x;
+  const text = JSON.stringify([chart.ways.map((way) => way.map((n, at) => Math.round((at % 2 ? n : n - cx) * 10))), chart.places.map((place) => [Math.round(place.x - cx), Math.round(place.z), place.r, place.face ?? ''])]);
+  let mark = 5381;
+  for (let i = 0; i < text.length; i++) mark = ((mark * 33) ^ text.charCodeAt(i)) >>> 0;
+  return mark.toString(36);
 }
 
 function seeded(seed: number): () => number {
@@ -300,7 +474,7 @@ export interface LandKit {
 }
 
 /** Small things that dress a land: carts, stalls, a forge. Each is a handful of plain shapes. */
-function prop(kind: PropKind, kit: LandKit): { group: THREE.Group; blocks: number } {
+function prop(kind: PropKind, kit: LandKit, sells?: Wares, seed = 1): { group: THREE.Group; blocks: number; walls?: { x: number; z: number; r: number }[] } {
   const group = new THREE.Group();
   const wood = kit.wood;
   const cloth = (colour: string): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: 1, side: THREE.DoubleSide });
@@ -319,6 +493,13 @@ function prop(kind: PropKind, kit: LandKit): { group: THREE.Group; blocks: numbe
   };
   let blocks = 0;
   switch (kind) {
+    // What stands beside the teachers of the later trades (src/workshop.ts).
+    case 'loom': case 'gembench': case 'runestone': case 'tinkerbench': case 'lectern': case 'cot': case 'finds': case 'still': case 'rack': {
+      const made = workshop(kind, wood, kit.stone);
+      group.add(made.group);
+      blocks = made.blocks;
+      break;
+    }
     case 'cart': {
       box(2.6, 0.5, 1.4, wood, 0, 0.75, 0).rotation.z = 0.16;
       for (const [x, z] of [[-0.8, 0.8], [0.9, -0.8], [-0.8, -0.8]]) tube(0.48, 0.48, 0.1, wood, x, 0.5, z, 12).rotation.x = Math.PI / 2;
@@ -330,11 +511,13 @@ function prop(kind: PropKind, kit: LandKit): { group: THREE.Group; blocks: numbe
     }
     case 'stall': {
       box(2.2, 0.9, 1.0, wood, 0, 0.45, 0);
-      for (const x of [-1.05, 1.05]) for (const z of [-0.45, 0.45]) tube(0.05, 0.05, 2.3, wood, x, 1.15, z, 5);
+      // The awning is high on the buyer's side, and each post ends under it.
+      for (const x of [-1.05, 1.05]) for (const [z, tall] of [[-0.45, 2.45], [0.45, 2.23]]) tube(0.05, 0.05, tall, wood, x, tall / 2, z, 5);
       const roof = new THREE.Mesh(new THREE.PlaneGeometry(2.6, 1.6), cloth(['#a8483c', '#3c7a8a', '#c9a25a', '#6a4a9a'][Math.abs(Math.round(group.id)) % 4]));
       roof.rotation.x = -Math.PI / 2 + 0.25;
       roof.position.y = 2.35;
       group.add(roof);
+      if (sells) group.add(wares(sells, seed));
       blocks = 1.3;
       break;
     }
@@ -400,11 +583,13 @@ function prop(kind: PropKind, kit: LandKit): { group: THREE.Group; blocks: numbe
       break;
     }
     case 'trapdoor': {
-      // A low stone arch with a dark doorway: the stairs down into a cellar.
-      for (const x of [-1.5, 1.5]) box(0.7, 2.4, 1.2, kit.stone, x, 1.2, 0);
-      box(3.7, 0.7, 1.2, kit.stone, 0, 2.7, 0);
-      box(2.3, 2.3, 0.2, new THREE.MeshBasicMaterial({ color: '#05080a' }), 0, 1.15, -0.3);
+      // The way down into a cellar is a stairwell with a door at its foot, raised with the town (`STAIRWELLS` in
+      // src/townplan.ts, `stairwell` in src/townparts.ts). This only keeps the spot level and clear of trees.
       break;
+    }
+    case 'citygate': {
+      const made = cityGate(kit.stone);
+      return { group: made.group, blocks: 0, walls: made.walls };
     }
     case 'gate': {
       for (const x of [-3.2, 3.2]) tube(0.32, 0.4, 4.6, wood, x, 2.3, 0, 7);
@@ -414,6 +599,41 @@ function prop(kind: PropKind, kit: LandKit): { group: THREE.Group; blocks: numbe
         lamp.position.set(x * 0.8, 4.0, 0);
         group.add(lamp);
       }
+      break;
+    }
+    case 'stones': {
+      // An old ring of standing stones, none like its neighbour, one fallen.
+      const old = new THREE.MeshStandardMaterial({ color: '#77748a', roughness: 1, flatShading: true });
+      for (let i = 0; i < 7; i++) {
+        const a = (i / 7) * Math.PI * 2 + 0.3;
+        const tall = 2.1 + ((i * 37) % 11) * 0.12;
+        const stone = new THREE.Mesh(new THREE.BoxGeometry(0.9 + (i % 3) * 0.18, tall, 0.5 + (i % 2) * 0.15), old);
+        stone.position.set(Math.sin(a) * 7.2, i === 4 ? 0.3 : tall / 2 - 0.2, Math.cos(a) * 7.2);
+        stone.rotation.set(i === 4 ? 1.45 : ((i * 13) % 5) * 0.03 - 0.06, a + 0.2, ((i * 7) % 5) * 0.04 - 0.08);
+        group.add(stone);
+      }
+      break;
+    }
+    case 'mill': {
+      // What the creek left of a mill: three broken walls, a wheel that leans in the mud.
+      const wall = new THREE.MeshStandardMaterial({ color: '#8a8478', roughness: 1, flatShading: true });
+      const beam = new THREE.MeshStandardMaterial({ color: '#4a3a2c', roughness: 1, flatShading: true });
+      for (const [w, h, d, x, y, z] of [[5, 2.6, 0.5, 0, 1.3, -2.2], [0.5, 1.9, 4.4, -2.5, 0.95, 0], [0.5, 3.1, 2.4, 2.5, 1.55, -1], [2.2, 1.2, 0.5, 1.4, 0.6, 2.2]] as const) {
+        const part = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wall);
+        part.position.set(x, y, z);
+        group.add(part);
+      }
+      const wheel = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.16, 5, 14), beam);
+      wheel.position.set(3.4, 1.3, 1.4);
+      wheel.rotation.set(0.25, Math.PI / 2 - 0.3, 0);
+      group.add(wheel);
+      for (let i = 0; i < 4; i++) {
+        const spoke = new THREE.Mesh(new THREE.BoxGeometry(0.12, 3.3, 0.12), beam);
+        spoke.position.copy(wheel.position);
+        spoke.rotation.set(0.25 + (i * Math.PI) / 4, Math.PI / 2 - 0.3, 0);
+        group.add(spoke);
+      }
+      blocks = 3.4;
       break;
     }
     case 'haystack': {
@@ -427,10 +647,109 @@ function prop(kind: PropKind, kit: LandKit): { group: THREE.Group; blocks: numbe
   return { group, blocks };
 }
 
+/** Local Willow Road coordinates. Leave the north and south gates on level ground. */
+export function roadHeight(x: number, z: number): number {
+  const hills = uplands(x, z, 160) * smooth(9, 33, Math.abs(x));
+  // The rock in the east stands as it is; the meadow's swells die away where it rises.
+  const rock = ridge(z - 30, x - 116.5);
+  // Behind the city gate the ground lies level and bare: the archway opens onto haze, not onto a hillside.
+  const open = smooth(BEYOND_GATE.r, BEYOND_GATE.r + 12, Math.hypot(x - BEYOND_GATE.x, z - BEYOND_GATE.z));
+  let land = (Math.max(hills, rock) + roll(x, z) * (1 - smooth(0, 2, rock))) * open;
+  // Each pool lies in a bowl of its own.
+  for (const pool of ROAD.waters) land -= poolDepth(pool.r) * (1 - smooth(pool.r * 0.35, pool.r, Math.hypot(x - pool.x, z - pool.z)));
+  // At the land's edge the ground is pulled up too steeply to climb. The gates stand well inside it.
+  return land + rim(x, z, zoneDisc('road').r, [BEYOND_GATE]);
+}
+
+/**
+ * The meadows by the road roll: long swells as high as a house door, with smaller ones on them, and the ways run
+ * over them. They ease out to level ground wherever something stands on it: the buildings, the camps and the other
+ * small things, the two gates, and the banks of the pools.
+ */
+function roll(x: number, z: number): number {
+  const wave = Math.sin(x * 0.052 + 0.7) * Math.cos(z * 0.047 - 1.1) * 1.9 + Math.sin((x - z) * 0.031 + 2.2) * 1.3 + Math.sin(x * 0.13 + z * 0.11) * Math.cos(z * 0.15 - x * 0.06) * 0.45;
+  let room = 999;
+  for (const place of ROAD.places) room = Math.min(room, Math.hypot(x - place.x, z - place.z) - place.r - 4);
+  for (const item of ROAD.props) room = Math.min(room, Math.hypot(x - item.x, z - item.z) - 8);
+  for (const pool of ROAD.waters) room = Math.min(room, Math.hypot(x - pool.x, z - pool.z) - pool.r - 3);
+  return wave * smooth(0, 16, room);
+}
+
+/** How deep a pool by the road is in its middle: a small one comes up to the hip, the largest is deep enough to swim in. */
+const poolDepth = (r: number): number => Math.min(r * 0.17, 1.9);
+/** The pools' water lies a little under the meadow round it, so the land itself cuts its edge. */
+const POOL_LEVEL = -0.12;
+
+/** The surface of the water over a spot of the Willow Road, in its own coordinates: far below everything where there is no pool. */
+export function roadWater(x: number, z: number): number {
+  return ROAD.waters.some((pool) => Math.hypot(x - pool.x, z - pool.z) < pool.r) ? POOL_LEVEL : -Infinity;
+}
+
+/** Lays a plan's small things into its land, each in the walker's way as far as it blocks. */
+function dress(plan: OpenPlan, kit: LandKit, group: THREE.Group): void {
+  const disc = zoneDisc(plan.zone);
+  for (const item of plan.props) {
+    const made = prop(item.kind, kit, item.sells, Math.abs(Math.round(item.x * 31 + item.z * 17)) + 7);
+    // Brinehook's ground is nowhere level: its small things stand on it where they are.
+    made.group.position.set(disc.x + item.x, plan.zone === 'isle' ? isleHeight(item.x, item.z) : 0, item.z);
+    made.group.rotation.y = item.turn ?? 0;
+    group.add(made.group);
+    if (made.blocks) kit.obstacles.push({ x: disc.x + item.x, z: item.z, r: made.blocks });
+    for (const wall of made.walls ?? []) kit.obstacles.push({ x: disc.x + item.x + wall.x, z: item.z + wall.z, r: wall.r });
+  }
+}
+
+/** The Gilded Kettle from the street: the timber house with its porch, its sign, and its walls in the walker's way. */
+function kettle(looks: TownLooks, place: Place, cx: number, group: THREE.Group, kit: LandKit): void {
+  const x = cx + place.x;
+  const front = cityStyles.town === 'elf' ? moonHouse(place, looks, 0) : tavernFront();
+  if (cityStyles.town === 'elf') {
+    const sign = guildSign(looks, place.label!);
+    sign.position.set(-2.48,.88,10.9);
+    front.add(sign);
+  }
+  front.position.set(x, 0, place.z);
+  group.add(front);
+  kit.occluder(front, x, place.z, 8.1);
+  const sign = nameplate(tr(place.label ?? ''), '#ffe3a3');
+  sign.scale.multiplyScalar(2.1);
+  sign.position.set(x - 5, 6.47, -12);
+  group.add(sign);
+  for (const s of [-1, 1]) {
+    for (let i = -8; i <= 8; i += 2) kit.obstacles.push({ x: x + i, z: place.z + s * 6.8, r: 1.82 });
+    for (let i = -6; i <= 6; i += 2) kit.obstacles.push({ x: x + s * 8.2, z: place.z + i, r: 1.82 });
+    kit.obstacles.push({ x: x - 5 + s * 2.52, z: -13.1, r: 0.47 });
+  }
+}
+
+/** What moves in a land while a walker is in it: a fountain running, leaves falling. */
+const lively = new Map<ZoneId, (time: number, dt: number, focus: THREE.Vector3) => void>();
+/** Once a frame, for the land the walker is in. */
+export function tickLand(zone: ZoneId, time: number, dt: number, focus: THREE.Vector3): void {
+  lively.get(zone)?.(time, dt, focus);
+}
+
+/** Amberford is raised by its own builder; the inn's front and the small things are laid into it here. */
+function raiseTown(plan: OpenPlan, kit: LandKit): THREE.Group {
+  // The gatehouse is wide: trees and way lamps keep off the whole of its wall and off the ground before its arch.
+  const kept = plan.props.flatMap((item) => {
+    if (item.kind !== 'citygate') return [item];
+    const along = Array.from({ length: 31 }, (_, i) => ({ x: item.x - 75 + i * 5, z: item.z }));
+    const before = [3.4, 5.8].flatMap((off) => Array.from({ length: 9 }, (_, i) => ({ x: item.x - 10 + i * 2.5, z: item.z + off })));
+    return [item, ...along, ...before];
+  });
+  const town = buildTown(plan.places.filter((place) => place.style !== 'tavern'), kept, kit, cityStyles[plan.zone]);
+  for (const inn of plan.places.filter((place) => place.style === 'tavern')) kettle(town.looks, inn, zoneDisc(plan.zone).x, town.group, kit);
+  dress(plan, kit, town.group);
+  lively.set(plan.zone, town.tick);
+  return town.group;
+}
+
 /** Builds one open land: ground, ways, water, buildings with their signs, trees, lamps and the small things. */
 function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   const group = new THREE.Group();
   const disc = zoneDisc(plan.zone);
+  const height = plan.zone === 'road' ? roadHeight : () => 0;
   const rand = seeded(plan.seed);
   const nearWay = (x: number, z: number): number => Math.min(...plan.ways.map((way) => fromWay(x, z, way)));
   const nearWater = (x: number, z: number): number => Math.min(...plan.waters.map((water) => Math.hypot(x - water.x, z - water.z) - water.r), 999);
@@ -441,6 +760,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   const geometry = new THREE.PlaneGeometry(size, size, 220, 220).rotateX(-Math.PI / 2);
   const position = geometry.attributes.position as THREE.BufferAttribute;
   const colours = new Float32Array(position.count * 3);
+  const slate = new THREE.Color('#696778');
   const meadow = new THREE.Color('#4f8a55');
   const moss = new THREE.Color('#2c6c5a');
   const earth = new THREE.Color('#b99a6c');
@@ -450,26 +770,29 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
     const z = position.getZ(i);
+    const elevation = height(x, z);
+    position.setY(i, elevation);
     tint.copy(meadow).lerp(moss, (0.5 + 0.5 * Math.sin(x * 0.19 + Math.sin(z * 0.15) * 2)) * 0.7);
     tint.lerp(earth, 1 - smooth(1.6, 3.6, nearWay(x, z)));
     tint.lerp(paving, 1 - smooth(-1, 1.5, nearSquare(x, z)));
     tint.lerp(shore, 1 - smooth(0, 3, nearWater(x, z)));
+    tint.lerp(slate, smooth(3, 12, elevation));
     colours.set([tint.r, tint.g, tint.b], i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
+  geometry.computeVertexNormals();
   const grass = grassTexture();
   grass.repeat.set(70, 70);
   const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: grass, vertexColors: true, roughness: 1 }));
   ground.position.set(disc.x, 0, 0);
   group.add(ground);
 
-  // Water lies a hand's breadth above the ground; nobody walks into it.
+  // Water fills the bowls the ground makes for it (`roadHeight`): a walker wades in, and swims where it is deep.
   const waterLook = new THREE.MeshStandardMaterial({ color: '#2f6f7c', roughness: 0.15, metalness: 0.35, transparent: true, opacity: 0.86 });
   for (const water of plan.waters) {
     const pool = new THREE.Mesh(new THREE.CircleGeometry(water.r, 28).rotateX(-Math.PI / 2), waterLook);
-    pool.position.set(disc.x + water.x, 0.06, water.z);
+    pool.position.set(disc.x + water.x, POOL_LEVEL, water.z);
     group.add(pool);
-    kit.obstacles.push({ x: disc.x + water.x, z: water.z, r: water.r - 1.2 });
   }
 
   // Buildings, each with the colours of its trade and a sign over the door.
@@ -500,17 +823,12 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
     group.add(built);
   }
 
-  for (const item of plan.props) {
-    const made = prop(item.kind, kit);
-    made.group.position.set(disc.x + item.x, 0, item.z);
-    made.group.rotation.y = item.turn ?? 0;
-    group.add(made.group);
-    if (made.blocks) kit.obstacles.push({ x: disc.x + item.x, z: item.z, r: made.blocks });
-  }
+  dress(plan, kit, group);
 
   // Trees keep off the ways, the buildings, the water and the clearings.
   const free = (x: number, z: number, room: number): boolean =>
     Math.hypot(x, z) < disc.r + 22 &&
+    height(x, z) < 6 &&
     nearWay(x, z) > 4.5 + room &&
     nearWater(x, z) > 2 + room &&
     plan.places.every((place) => Math.hypot(x - place.x, z - place.z) > place.r * 2 + 3 + room) &&
@@ -522,7 +840,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
     const z = (rand() * 2 - 1) * (disc.r + 14);
     const trunk = 1.2 + rand() * 0.9;
     if (!free(x, z, 5) || giants.some((g) => Math.hypot(g.x - disc.x - x, g.z - z) < 22)) continue;
-    giants.push({ x: disc.x + x, y: -0.6, z, turn: rand() * 6.28, size: trunk });
+    giants.push({ x: disc.x + x, y: rooted(height, x, z, trunk), z, turn: rand() * 6.28, size: trunk });
     kit.obstacles.push({ x: disc.x + x, z, r: trunk * 1.7 });
   }
   const saplings: TreeSpot[] = [];
@@ -532,7 +850,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
     // Loose groves: more trees where a slow wave says so, open meadow between.
     if (Math.sin(x * 0.045 + 1) * Math.cos(z * 0.05) + rand() * 0.8 < 0.35 && Math.hypot(x, z) < disc.r - 6) continue;
     if (!free(x, z, 0) || giants.some((g) => Math.hypot(g.x - disc.x - x, g.z - z) < g.size * 2.4)) continue;
-    saplings.push({ x: disc.x + x, y: -0.1, z, turn: rand() * 6.28, size: 5 + rand() * 5 });
+    saplings.push({ x: disc.x + x, y: height(x, z) - 0.1, z, turn: rand() * 6.28, size: 5 + rand() * 5 });
   }
   group.add(forest(saplings, giants, kit.bark).group);
 
@@ -543,6 +861,8 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
     for (let d = 9, side = 1; d < length - 4; d += 19, side = -side) {
       const x = ax + ((bx - ax) * d) / length + (-(bz - az) / length) * 3.4 * side;
       const z = az + ((bz - az) * d) / length + ((bx - ax) / length) * 3.4 * side;
+      // No way lamp stands in the city gate's own light, or in its archway.
+      if (plan.zone === 'road' && Math.hypot(x - CITY_GATE.x, z - CITY_GATE.z) < 18) continue;
       if (plan.places.every((place) => Math.hypot(x - place.x, z - place.z) > place.r * 1.6) && nearSquare(x, z) > 0 && posts.every(([px, pz]) => Math.hypot(px - x, pz - z) > 9)) posts.push([x, z]);
     }
   }
@@ -550,7 +870,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   const bulb = new THREE.InstancedMesh(new THREE.SphereGeometry(0.22, 8, 6).translate(0, 3.3, 0), new THREE.MeshStandardMaterial({ color: '#201408', emissive: plan.zone === 'town' ? '#ffc667' : '#8ff5e4', emissiveIntensity: 1.6 }), posts.length);
   const dummy = new THREE.Object3D();
   posts.forEach(([x, z], i) => {
-    dummy.position.set(disc.x + x, 0, z);
+    dummy.position.set(disc.x + x, height(x, z), z);
     dummy.updateMatrix();
     pole.setMatrixAt(i, dummy.matrix);
     bulb.setMatrixAt(i, dummy.matrix);
@@ -575,9 +895,30 @@ export function raise(zone: ZoneId): void {
 }
 
 /** Sets up every land beyond the glade and its cave, each to be built on first entry, and the gate that leads out of the glade. */
+/** Brinehook is raised by its own builder; its small things are laid into it here. */
+function raiseBrinehook(plan: OpenPlan, kit: LandKit): THREE.Group {
+  const isle = raiseIsle(zoneDisc('isle').x, kit);
+  dress(plan, kit, isle.group);
+  lively.set('isle', isle.tick);
+  return isle.group;
+}
+
 export function buildLands(kit: LandKit): THREE.Group {
   const group = new THREE.Group();
-  for (const plan of OPEN) whenEntered(plan.zone, () => group.add(buildOpen(plan, kit)));
+  for (const plan of OPEN) whenEntered(plan.zone, () => group.add(plan.zone === 'town' ? raiseTown(plan, kit) : plan.zone === 'isle' ? raiseBrinehook(plan, kit) : buildOpen(plan, kit)));
+  // The Crossing has no plan: it is a ship and the sea.
+  whenEntered('sea', () => {
+    const crossing = raiseCrossing(zoneDisc('sea').x, kit);
+    group.add(crossing.group);
+    lively.set('sea', crossing.tick);
+  });
+  // The Brine Lark at Amberford's landing stage, before she sails.
+  whenEntered('town', () => {
+    const lark = ship({ furled: true });
+    lark.position.set(inLand('town', SHIP_AT_TOWN.x, 0)[0], -0.1, SHIP_AT_TOWN.z);
+    group.add(lark);
+    kit.occluder(lark, lark.position.x, SHIP_AT_TOWN.z, 9);
+  });
   for (const zone of ZONE_IDS) {
     const look = WARREN_LOOKS[zone];
     const warren = LANDS[zone].warren;
@@ -587,37 +928,10 @@ export function buildLands(kit: LandKit): THREE.Group {
   const gate = prop('gate', kit).group;
   gate.position.set(0, 0, 127);
   group.add(gate);
-  // The barrow shows on the road as a heap of rock with a dark mouth.
-  // The inn's furniture: a fire in the hearth, round tables in the taproom, crates in the kitchen.
   whenEntered('inn', () => {
-    const fire = prop('fire', kit).group;
-    const [fx, fz] = INN.inRoom('hearth', -1.5, 0);
-    fire.position.set(fx, 0, fz);
-    const glow = new THREE.PointLight('#ffb060', 22, 26, 2);
-    glow.position.set(INN.inRoom('hearth')[0], 2.2, INN.inRoom('hearth')[1]);
-    const stores = prop('crates', kit).group;
-    stores.position.set(INN.inRoom('kitchen', 2, -1)[0], 0, INN.inRoom('kitchen', 2, -1)[1]);
-    group.add(fire, glow, stores);
-    const top = new THREE.CylinderGeometry(0.9, 0.9, 0.09, 12);
-    const leg = new THREE.CylinderGeometry(0.11, 0.16, 0.8, 6);
-    const stool = new THREE.CylinderGeometry(0.26, 0.22, 0.45, 8);
-    for (const [dx, dz] of [[-4.5, 3], [4.5, 3], [-3.5, -3.5], [3.5, -3.5], [0, 6.5]]) {
-      const [x, z] = INN.inRoom('taproom', dx, dz);
-      const table = new THREE.Group();
-      const board = new THREE.Mesh(top, kit.wood);
-      board.position.y = 0.84;
-      const foot = new THREE.Mesh(leg, kit.wood);
-      foot.position.y = 0.4;
-      table.add(board, foot);
-      for (let seat = 0; seat < 3; seat++) {
-        const one = new THREE.Mesh(stool, kit.wood);
-        one.position.set(Math.sin(seat * 2.1 + dx) * 1.35, 0.22, Math.cos(seat * 2.1 + dx) * 1.35);
-        table.add(one);
-      }
-      table.position.set(x, 0, z);
-      group.add(table);
-      kit.obstacles.push({ x, z, r: 1.05 });
-    }
+    const inn = taproom(INN.x, kit.obstacles);
+    group.add(inn.group);
+    lively.set('inn', inn.tick);
   });
   whenEntered('road', () => {
     const [bx, bz] = inLand('road', 128, 30);

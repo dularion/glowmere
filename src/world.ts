@@ -1,12 +1,18 @@
+import { innHeight, porchHeight } from './tavern.ts';
+import { ridge, uplands } from './ridge.ts';
 import * as THREE from 'three';
 import { WORLD_RADIUS, zoneDisc } from '../shared/protocol.ts';
 import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
 import { plant, type Spot } from './flora.ts';
-import { cave, forest, type TreeSpot } from './trees.ts';
+import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
-import { DOORS, LANDS, buildLands, raise, whenEntered } from './lands.ts';
+import { DOORS, LANDS, roadHeight, roadWater, buildLands, raise, tickLand, whenEntered } from './lands.ts';
+import { seat } from './seats.ts';
+import { WATER_LEVEL, townHeight, shore } from './townplan.ts';
+import { SEA, deckHeight, isleHeight, isleWater } from './isleplan.ts';
+import { rim } from './rim.ts';
 import type { ZoneId } from '../shared/protocol.ts';
-import { grainTexture, grassTexture, scaleTexture, softDot, stoneTexture } from './textures.ts';
+import { grainTexture, grassTexture, scaleTexture, softDot, stoneRelief, stoneTexture } from './textures.ts';
 
 /** Seeded, so every device builds the same glade. */
 function seeded(seed: number): () => number {
@@ -68,7 +74,11 @@ export const CHESTS: { id: string; x: number; z: number; coins: number; item: st
   { id: 'chest-east', x: 113, z: -18, coins: 25, item: 'willowpan-soup' },
 ];
 /** Glowcaps grow outside, around the cave's mouth. */
-export const GLOWCAP_SPOTS: [number, number][] = [inCave(19, 0), inCave(18, 4), inCave(18, -4), inCave(22, 1), inCave(23, 6), inCave(21, -7), inCave(25, 2)];
+// Fourteen grow in front of the cave, twice what there was: the pot wants six, and several players pick at once.
+export const GLOWCAP_SPOTS: [number, number][] = [
+  inCave(19, 0), inCave(18, 4), inCave(18, -4), inCave(22, 1), inCave(23, 6), inCave(21, -7), inCave(25, 2),
+  inCave(20, 9), inCave(20, -11), inCave(26, -5), inCave(27, 8), inCave(29, -1), inCave(24, -12), inCave(24, 12),
+];
 /** The spiders' eggs lie inside, spread over the chambers of the warren. */
 export const EGG_SPOTS: [number, number][] = [inRoom('west-hall', 3, 2), inRoom('west-hall', -5, -3), inRoom('east-hall', 3, 2), inRoom('west-nook', -2, 1), inRoom('east-nook', 2, 2), inRoom('silk-hall', 2, -3), inRoom('far-nook', 1, -2), inRoom('antechamber', -3, 1)];
 /** Where the cave's mouth lets a walker in, outside; they arrive inside at `DEN_ENTRY`. */
@@ -78,6 +88,11 @@ export { DEN_ENTRY };
 // The cave's two doors: its mouth in the glade, and the pale arch inside.
 DOORS.push({ zone: 'glade', x: CAVE_MOUTH[0], z: CAVE_MOUTH[1], r: 2.8, to: DEN_ENTRY, ry: Math.PI }, { zone: 'cave', x: DEN_EXIT[0], z: DEN_EXIT[1], r: 2.2, to: CAVE_OUTSIDE, ry: CAVE.face });
 /** Where the creatures live, and the cave behind the gloomcaps' dell; it opens towards them. */
+/** The halls of the cave where spiders live besides the two nests, and how many in each. */
+export const SPIDER_HALLS: { x: number; z: number; count: number; spread: number }[] = (
+  // The hall, how many live there, and how far from its middle they may make their home (the hall's width less a margin to the wall).
+  [['west-hall', 3, 8], ['east-hall', 3, 7], ['west-nook', 2, 6], ['east-nook', 2, 6], ['heart', 4, 7], ['silk-hall', 5, 7], ['crossing', 3, 6], ['antechamber', 4, 7], ['far-nook', 3, 6]] as const
+).map(([room, count, spread]) => ({ x: inRoom(room)[0], z: inRoom(room)[1], count, spread }));
 export const CAMP_SPOTS = { hollow: { x: -86, z: 64 }, rise: { x: 66, z: 70 }, dell: { x: 84, z: -72 }, cavern: { x: inRoom('nest')[0], z: inRoom('nest')[1] }, deep: { x: inRoom('deep-nest')[0], z: inRoom('deep-nest')[1] }, web: { x: inRoom('throne')[0], z: inRoom('throne')[1] } };
 const CLEAR: [number, number][] = [...CHESTS.map((c): [number, number] => [c.x, c.z]), ...SHARD_SPOTS, ...DARK_LAMP_SPOTS, ...BEACON_SPOTS, ...CRATE_SPOTS, LADLE_SPOT, ...Object.values(CAMP_SPOTS).map((c): [number, number] => [c.x, c.z]), [CAVE.x, CAVE.z]];
 
@@ -126,12 +141,28 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   { x: KEEPER_SPOT.x, z: KEEPER_SPOT.z, r: 0.7 },
 ];
 
+const townCentre = zoneDisc('town').x, innCentre = zoneDisc('inn').x;
+const roadCentre = zoneDisc('road').x;
+const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x;
+/** Where the glade's rim stays level: the gate in the south, where the way leaves for the Willow Road. */
+const GLADE_GATES = [{ x: 0, z: 126, r: 7 }];
+
 /**
  * The land: flat at the stone ring, gentle around the village, then real hills with smaller bumps on them.
  * It levels out around the pond, which lies in a dip.
  */
-export function groundHeight(x: number, z: number): number {
-  // Insides have a level floor.
+export function groundHeight(x: number, z: number, afloat = false): number {
+  // Brinehook's island, and the deck of the ship that sails there.
+  if (Math.abs(x - isleCentre) < 500) return isleHeight(x - isleCentre, z, afloat);
+  if (Math.abs(x - seaCentre) < 500) return deckHeight(x - seaCentre, z);
+  // Amberford: its bridges, its terrace, the bed of its water, and the steps up to the inn's porch. Someone who is
+  // `afloat` in that water is not lifted onto what spans it.
+  if (Math.abs(x - townCentre) < 500) {
+    const porch = porchHeight(x - townCentre, z);
+    return porch > 0 ? Math.max(townHeight(x - townCentre, z), porch) : townHeight(x - townCentre, z, afloat);
+  }
+  if (Math.abs(x - innCentre) < 500) return innHeight(x - innCentre, z);
+  if (Math.abs(x - roadCentre) < 500) return roadHeight(x - roadCentre, z);
   if (x > 500) return 0;
   const d = Math.hypot(x, z);
   const fromPond = pondAway(x, z);
@@ -140,8 +171,33 @@ export function groundHeight(x: number, z: number): number {
   const rise = smooth(70, 140, d) * 9;
   const dip = (1 - smooth(POND.r * 0.6, POND.r * 1.6, fromPond)) * 1.1;
   const land = (gentle * smooth(9, 30, d) + wild * smooth(26, 70, d)) * smooth(POND.r, POND.r + 16, fromPond) + rise - dip;
-  // The cave stands on a level floor that eases into the hills around it.
-  return land + (CAVE_LEVEL - land) * (1 - smooth(CAVE.r + 3, CAVE.r + 18, Math.hypot(x - CAVE.x, z - CAVE.z)));
+  const dx = x - CAVE.x, dz = z - CAVE.z;
+  const u = dx * Math.cos(CAVE.face) - dz * Math.sin(CAVE.face);
+  const depth = CAVE.r + 3.5 - dx * Math.sin(CAVE.face) - dz * Math.cos(CAVE.face);
+  const base = land + uplands(x, z, WORLD_RADIUS);
+  const apron = 1 - smooth(19, 42, Math.hypot(dx, dz));
+  const plateau = base + (CAVE_LEVEL - base) * apron;
+  const rock = ridge(u, depth);
+  // At the glade's edge the ground is pulled up into hills too steep to climb; only the south gate stands level.
+  return plateau + rock * Math.max(0, 1 - Math.max(0, plateau - CAVE_LEVEL) / 14) + rim(x, z, WORLD_RADIUS, GLADE_GATES);
+}
+
+let pondSurface: number | undefined;
+/** How high the pond's water stands: three quarters of a metre over the middle of its bed. */
+const pondLevel = (): number => (pondSurface ??= groundHeight(POND.x, POND.z) + 0.75);
+
+/**
+ * The surface of the water over a spot, and far below everything where there is none: the glade's pond, the pools
+ * by the Willow Road, Amberford's lake and river. The water is as deep as the ground lies under it.
+ */
+export function waterLevel(x: number, z: number): number {
+  // In Amberford water stands only where the plan has water. On dry land there is none, however deep the ground
+  // goes: someone on the stairs down to a cellar is below the lake's level and still has dry feet.
+  if (Math.abs(x - townCentre) < 500) return shore(x - townCentre, z) > 0.3 ? -Infinity : WATER_LEVEL;
+  if (Math.abs(x - roadCentre) < 500) return roadWater(x - roadCentre, z);
+  if (Math.abs(x - isleCentre) < 500) return isleWater(x - isleCentre, z);
+  if (Math.abs(x - seaCentre) < 500) return SEA;
+  return Math.abs(x) < 500 && pondAway(x, z) < POND.r * 1.3 ? pondLevel() : -Infinity;
 }
 
 function sky(): THREE.Mesh {
@@ -191,6 +247,7 @@ function ground(): THREE.Mesh {
   geometry.rotateX(-Math.PI / 2);
   const position = geometry.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(position.count * 3);
+  const slate = new THREE.Color('#687376');
   const meadow = new THREE.Color('#4f8a55');
   const moss = new THREE.Color('#2c6c5a');
   const earth = new THREE.Color('#b99a6c');
@@ -204,6 +261,7 @@ function ground(): THREE.Mesh {
     tint.copy(meadow).lerp(moss, patch * 0.7);
     tint.lerp(earth, 1 - smooth(5.5, 9, Math.hypot(x, z)));
     tint.lerp(shore, 1 - smooth(POND.r, POND.r + 3, pondAway(x, z)));
+    tint.lerp(slate, smooth(10, 18, position.getY(i)));
     colors.set([tint.r, tint.g, tint.b], i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colors, 3));
@@ -270,7 +328,7 @@ function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardM
   // them; the giants stand far apart, each one a landmark. A walker cannot pass through a giant.
   const grove = (x: number, z: number): number => Math.sin(x * 0.045 + 1.3) * Math.cos(z * 0.05 - 0.7) + 0.6 * Math.sin((x - z) * 0.031);
   const saplings: TreeSpot[] = [];
-  const giants: TreeSpot[] = ELDERS.map((e) => ({ x: e.x, y: groundHeight(e.x, e.z) - 0.6, z: e.z, turn: rand() * 6.28, size: 2.3 }));
+  const giants: TreeSpot[] = ELDERS.map((e) => ({ x: e.x, y: rooted(groundHeight, e.x, e.z, 2.3), z: e.z, turn: rand() * 6.28, size: 2.3 }));
   for (let tries = 0; giants.length < ELDERS.length + 44 && tries < 6000; tries++) {
     const a = rand() * 6.28;
     const d = 40 + rand() * (WORLD_RADIUS - 2);
@@ -278,7 +336,7 @@ function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardM
     const z = Math.cos(a) * d;
     if (!free(x, z) || giants.some((g) => Math.hypot(g.x - x, g.z - z) < 24)) continue;
     const size = 1.5 + rand() * 1.6;
-    giants.push({ x, y: groundHeight(x, z) - 0.6, z, turn: rand() * 6.28, size });
+    giants.push({ x, y: rooted(groundHeight, x, z, size), z, turn: rand() * 6.28, size });
     OBSTACLES.push({ x, z, r: size * 1.7 });
   }
   for (let tries = 0; saplings.length < 340 && tries < 30000; tries++) {
@@ -355,7 +413,7 @@ function pond(): THREE.Mesh {
     new THREE.MeshStandardMaterial({ color: '#1f6f78', emissive: '#1fa6a0', emissiveIntensity: 0.3, roughness: 0.75, transparent: true, opacity: 0.88 }),
   );
   water.rotation.x = -Math.PI / 2;
-  water.position.set(POND.x, groundHeight(POND.x, POND.z) + 0.75, POND.z);
+  water.position.set(POND.x, pondLevel(), POND.z);
   return water;
 }
 
@@ -554,9 +612,9 @@ function benches(wood: THREE.Material): THREE.Group {
   const group = new THREE.Group();
   for (const [x, z, turn] of [[-7.5, -3.2, 1.1], [8.2, -2, -1.2], [-3.5, 12.5, 2.6], [-30, 20.4, 2.68]]) {
     const bench = new THREE.Group();
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.5), wood);
-    seat.position.y = 0.48;
-    bench.add(seat);
+    const plank = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 0.5), wood);
+    plank.position.y = 0.48;
+    bench.add(plank);
     for (const end of [-0.75, 0.75]) {
       const leg = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.48, 0.44), wood);
       leg.position.set(end, 0.24, 0);
@@ -568,6 +626,7 @@ function benches(wood: THREE.Material): THREE.Group {
     bench.position.set(x, groundHeight(x, z), z);
     bench.rotation.y = turn;
     group.add(bench);
+    seat({ x, z, ry: turn, top: 0.54, wide: 1.9, deep: 0.5, back: 0, sides: 2 });
   }
   return group;
 }
@@ -604,7 +663,7 @@ export function buildWorld(scene: THREE.Scene): World {
   const roofMap = scaleTexture();
   roofMap.repeat.set(7, 6);
 
-  const stone = new THREE.MeshStandardMaterial({ map: stoneMap, color: '#b4b9bb', roughness: 0.95 });
+  const stone = new THREE.MeshStandardMaterial({ map: stoneMap, bumpMap: stoneRelief(), bumpScale: 1.6, color: '#b4b9bb', roughness: 0.95 });
   const benchWood = new THREE.MeshStandardMaterial({ map: woodMap, color: '#8a6240', roughness: 1 });
   const hall: HallLooks = {
     wall: new THREE.MeshStandardMaterial({ map: woodMap, color: '#ece6d6', roughness: 0.9 }),
@@ -627,19 +686,23 @@ export function buildWorld(scene: THREE.Scene): World {
   }
   const bark = new THREE.MeshStandardMaterial({ map: barkMap, color: '#8a6a52', roughness: 1 });
   flora(scene, rand, bark);
-  const hollow = cave(CAVE.x, groundHeight(CAVE.x, CAVE.z) - 0.3, CAVE.z, CAVE.face, CAVE.r, new THREE.MeshStandardMaterial({ map: stoneMap, color: '#6f7a7c', roughness: 1, flatShading: true }));
+  // The rock face stands on the cave's own level, where its doorway and apron are. The ground at the cave's
+  // middle is the top of the cliff over it: standing the face there left it hanging in the air.
+  const hollow = cave(CAVE.x, CAVE_LEVEL - 0.3, CAVE.z, CAVE.face, CAVE.r, new THREE.MeshStandardMaterial({ map: stoneMap, color: '#6f7a7c', roughness: 1, flatShading: true }));
   OBSTACLES.push(...hollow.walls);
-  // Outside, the heap is only the cave's face: nobody walks into it, the mouth leads to the inside.
   OBSTACLES.push({ x: CAVE.x, z: CAVE.z, r: CAVE.r - 0.5 });
   whenEntered('cave', () => scene.add(buildDen()));
   scene.add(buildLands({ stone, bark, wood: benchWood, hall, obstacles: OBSTACLES, occluder }));
-  occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r + 7);
+  occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r);
   scene.add(hollow.group);
 
   const ringLight = new THREE.PointLight('#58f3dc', 0, 22, 2);
   ringLight.position.set(0, 3, 0);
   scene.add(ringLight);
   let awake = false;
+  /** The land the walker is in, and when its moving things were last moved. */
+  let here: ZoneId = 'glade';
+  let ticked = performance.now() / 1000;
 
   return {
     ground: floor,
@@ -649,7 +712,12 @@ export function buildWorld(scene: THREE.Scene): World {
     },
     enter(zone) {
       raise(zone);
+      here = zone;
       const look = LANDS[zone].air;
+      // A land may have a sky of its own; elsewhere it is the glade's teal dusk.
+      const dome = (heaven[0] as THREE.Mesh).material as THREE.ShaderMaterial;
+      (dome.uniforms.zenith.value as THREE.Color).set(look.heaven?.[0] ?? '#04121c');
+      (dome.uniforms.horizon.value as THREE.Color).set(look.heaven?.[1] ?? HAZE);
       const fog = scene.fog as THREE.Fog;
       fog.color.set(look.fog || HAZE);
       fog.near = look.near;
@@ -667,6 +735,9 @@ export function buildWorld(scene: THREE.Scene): World {
     // Lamps and runes burn steadily: nothing in the village flickers.
     update(eye, focus) {
       ring.runes.emissiveIntensity = awake ? 2.4 : 1.2;
+      const now = performance.now() / 1000;
+      tickLand(here, now, Math.min(now - ticked, 0.1), focus);
+      ticked = now;
       // Whatever stands on the line from the camera to the player, or around the camera itself, fades.
       const ax = focus.x - eye.x;
       const az = focus.z - eye.z;

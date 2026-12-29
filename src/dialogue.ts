@@ -1,8 +1,9 @@
 import { ITEMS, icon, itemLine, type Bag } from './bag.ts';
 import { tr } from './lang.ts';
-import { elvenFarewell, elvenGreeting } from './tongue.ts';
-import { TRADES, type TradeId } from './trades.ts';
-import { NPCS, QUESTS, type NpcId, type Quest, type QuestLog } from './quests.ts';
+import { GREETINGS, elvenFarewell, elvenGreeting } from './tongue.ts';
+import { FREE, TRADES, TRADES_MOST, type TradeId } from './trades.ts';
+import { TWO_TRADES } from './story.ts';
+import { NPCS, QUESTS, giftOf, type NpcId, type Quest, type QuestLog } from './quests.ts';
 
 /**
  * Talking to someone in the village, page by page: their greeting with the quests they have,
@@ -12,11 +13,14 @@ import { NPCS, QUESTS, type NpcId, type Quest, type QuestLog } from './quests.ts
 export interface DialogueHost {
   log: QuestLog;
   bag: Bag;
+  /** The player's calling, as its place in `choices.calling`: some gifts differ by it. */
+  calling: number;
   /** Opens the merchant's panel. */
   trade(keeper: NpcId, wares: string[]): void;
   toast(text: string): void;
   /** Plays one of the villager's spoken greetings; `line` counts through their barks. */
-  greet(npc: NpcId, line: number): void;
+  /** The spoken greeting: the villager's own line of that number where they have a voice, else the elvish greeting `hail`. */
+  greet(npc: NpcId, line: number, hail: number): void;
   /** The sounds for taking a quest and for handing one in. */
   questTaken(): void;
   /** A task is laid before the player. */
@@ -26,8 +30,10 @@ export interface DialogueHost {
   makeHome(): void;
   questDone(): void;
   /** For a teacher: whether their trade can be learned now, and learning it. */
-  canLearn(trade: string): 'yes' | 'known' | 'level' | 'earned';
+  canLearn(trade: string): 'yes' | 'known' | 'level' | 'earned' | 'full';
   learn(trade: string): void;
+  /** The trades the character holds that count towards the two it may have. */
+  chosenTrades(): string[];
 }
 
 export interface Dialogue {
@@ -102,14 +108,17 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   function gives(quest: Quest, pick?: (reward: string) => void): HTMLElement[] {
     const parts: HTMLElement[] = [node('h4', 'talk-head', 'Rewards'), node('p', 'talk-xp', `${quest.xp} experience`)];
     if (quest.coins) parts.push(node('p', 'talk-xp', `${quest.coins} glimmer`));
-    if (quest.gift) {
+    const present = giftOf(quest, host.calling);
+    if (present) {
       const gift = node('div', 'talk-reward');
-      gift.append(icon(quest.gift, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[quest.gift].name), node('span', 'talk-reward-line', itemLine(quest.gift)));
+      gift.append(icon(present, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[present].name), node('span', 'talk-reward-line', itemLine(present)));
       parts.push(gift);
     }
     if (quest.teaches) {
       const taught = node('div', 'talk-reward');
-      taught.append(icon(TRADES[quest.teaches as TradeId].art, 'talk-reward-icon'), node('span', 'talk-reward-name', TRADES[quest.teaches as TradeId].name), node('span', 'talk-reward-line', 'You learn this trade'));
+      // With both places taken it cannot be learned yet: the teacher keeps the offer open until there is room.
+      const room = FREE.includes(quest.teaches as TradeId) || host.chosenTrades().length < TRADES_MOST;
+      taught.append(icon(TRADES[quest.teaches as TradeId].art, 'talk-reward-icon'), node('span', 'talk-reward-name', TRADES[quest.teaches as TradeId].name), node('span', 'talk-reward-line', room ? 'You learn this trade' : 'You hold two trades already: give one up, then learn it here'));
       parts.push(taught);
     }
     if (!quest.rewards) return parts;
@@ -134,8 +143,10 @@ export function buildDialogue(host: DialogueHost): Dialogue {
 
   function offer(npc: NpcId, quest: Quest): void {
     host.questOffered();
-    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), node('h4', 'talk-head', 'What to do'), needs(quest), ...gives(quest)], [
+    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'What to do'), needs(quest), ...gives(quest)], [
       ['Accept', () => {
+        // What the work needs is handed over with it.
+        if (quest.carries && !host.bag.holds(quest.carries) && !host.bag.add(quest.carries)) return host.toast('Your bag is full. Make room first.');
         log.accept(quest);
         close();
         host.questTaken();
@@ -146,18 +157,22 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   }
 
   function waiting(npc: NpcId, quest: Quest): void {
-    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.waiting), node('h4', 'talk-head', 'Still needed'), needs(quest)], [['Back', () => greet(npc)]]);
+    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.waiting), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'Still needed'), needs(quest)], [['Back', () => greet(npc)]]);
   }
 
   function handIn(npc: NpcId, quest: Quest): void {
     let chosen: string | undefined;
     const finish = (): void => {
       if (chosen && !host.bag.add(chosen)) return host.toast('Your bag is full. Make room first.');
-      if (quest.gift && !host.bag.add(quest.gift)) return host.toast('Your bag is full. Make room first.');
+      const present = giftOf(quest, host.calling);
+      if (present && !host.bag.add(present)) return host.toast('Your bag is full. Make room first.');
       if (quest.coins) host.bag.earn(quest.coins);
-      if (quest.teaches) host.learn(quest.teaches);
+      if (quest.carries) host.bag.spend(quest.carries);
       log.complete(quest);
       host.toast(`${quest.title} complete`);
+      // After the quest counts as done: a trade that has to be earned is only taught to someone who has. What it
+      // says comes last, so that a refusal for want of room is what the player reads.
+      if (quest.teaches) host.learn(quest.teaches);
       // Whoever has more to say right away keeps talking: the next quest opens without closing the page.
       const next = log.at(npc).find((entry) => entry.mode !== 'waiting');
       if (!next) close();
@@ -175,6 +190,30 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     if (!quest.goal) return page();
     // First the check that everything is there, then the thanks and the reward.
     show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-done', 'Completed'), node('p', 'talk-line', quest.check), node('h4', 'talk-head', 'Required'), needs(quest)], [['Continue', page], ['Cancel', close]]);
+  }
+
+  /**
+   * The page a teacher shows before their trade is learned: what it is, and the rule that only two may be held
+   * (cooking and fishing aside). With both places taken it says how to make room instead of teaching.
+   */
+  function choose(npc: NpcId, id: TradeId): void {
+    const trade = TRADES[id];
+    const held = host.chosenTrades().map((one) => TRADES[one as TradeId].name);
+    const full = host.canLearn(id) === 'full';
+    const parts = [node('h3', 'talk-quest', trade.name), node('p', 'talk-line', trade.about)];
+    if (FREE.includes(id)) parts.push(node('p', 'talk-line', `${trade.name} does not count towards your two trades. Anyone may learn it.`));
+    else {
+      parts.push(
+        node('p', 'talk-warning', TWO_TRADES),
+        node('p', 'talk-line', held.length ? `Your trades so far: ${held.join(' · ')}` : 'You have not chosen a trade yet.'),
+        node('p', 'talk-line', full ? 'Both your places are taken. Give a trade up in the Trades window (K) to make room: everything you learned in it is lost.' : 'You can give a trade up later in the Trades window (K), but everything you learned in it is lost.'),
+      );
+    }
+    const back = (): void => greet(npc);
+    show(npc, parts, full ? [['Back', back]] : [[`Learn ${trade.name}`, () => {
+      host.learn(id);
+      close();
+    }], ['Not yet', back]]);
   }
 
   function greet(npc: NpcId): void {
@@ -199,17 +238,15 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     }
     // A teacher offers their trade in the same list, until it is learned.
     const teaches = NPCS[npc].teaches;
-    if (teaches && (host.canLearn(teaches) === 'yes' || host.canLearn(teaches) === 'level')) {
+    if (teaches && ['yes', 'level', 'full'].includes(host.canLearn(teaches))) {
       const row = node('li', 'talk-list-row');
       const pick = node('button', 'talk-pick');
       pick.type = 'button';
-      const ready = host.canLearn(teaches) === 'yes';
+      // Nothing is learned by one click: first comes the page with the rule of two trades.
+      const ready = host.canLearn(teaches) !== 'level';
       pick.append(icon('trades', 'talk-pick-icon'), node('span', 'talk-pick-title', ready ? 'Learn this trade' : 'Learn this trade (from level 15)'));
       (pick as HTMLButtonElement).disabled = !ready;
-      pick.addEventListener('click', () => {
-        host.learn(teaches);
-        close();
-      });
+      pick.addEventListener('click', () => choose(npc, teaches as TradeId));
       row.append(pick);
       list.append(row);
     }
@@ -266,6 +303,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
           ...(ready ? [node('p', 'talk-done', 'Completed')] : []),
           node('p', 'talk-hint', `Given by ${NPCS[quest.giver].name}`),
           node('p', 'talk-line', quest.offer),
+          ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []),
           node('h4', 'talk-head', ready ? 'Done' : 'What to do'),
           needs(quest),
           node('h4', 'talk-head', 'Hand in to'),
@@ -279,8 +317,10 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       // Every visit starts with a short spoken greeting, a different one each time.
       const turn = voiceTurn.get(npc) ?? 0;
       voiceTurn.set(npc, turn + 1);
-      hailed = elvenGreeting();
-      host.greet(npc, turn % NPCS[npc].barks.length);
+      // What is shown is what is heard: the same greeting in words and in the villager's voice.
+      const hail = elvenGreeting();
+      hailed = GREETINGS[hail];
+      host.greet(npc, turn % NPCS[npc].barks.length, hail);
       greet(npc);
     },
     close,

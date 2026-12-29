@@ -13,6 +13,8 @@ export interface Character {
   portrait: string;
   /** When the character was last played, in milliseconds since 1970. */
   played: number;
+  /** How many were in its party when it was last played, itself included; 1 or nothing for none. */
+  party?: number;
 }
 
 const KEY = 'glimmerholt.characters';
@@ -37,7 +39,7 @@ export function loadRoster(): Character[] {
       if (!name || list.some((c) => c.name === name)) continue;
       const look = cleanLook(entry.look);
       const portrait = typeof entry.portrait === 'string' && entry.portrait.startsWith('data:image/') ? entry.portrait : portraitOf(look);
-      list.push({ name, look, portrait, played: Number(entry.played) || 0 });
+      list.push({ name, look, portrait, played: Number(entry.played) || 0, party: Number(entry.party) || undefined });
     }
   }
   const old = read(OLD_KEY) as { name?: unknown; look?: unknown } | null;
@@ -55,6 +57,27 @@ export function remember(name: string, look: Look): void {
   const mine: Character = { name, look: { ...look }, portrait: portraitOf(look), played: Date.now() };
   localStorage.setItem(KEY, JSON.stringify([mine, ...others]));
   localStorage.removeItem(OLD_KEY);
+}
+
+/** Notes that a character is being played right now, and with how many in its party. Its portrait stays as it is. */
+export function touch(name: string, party: number): void {
+  const list = loadRoster();
+  const mine = list.find((c) => c.name === name);
+  if (!mine) return;
+  mine.played = Date.now();
+  mine.party = party > 1 ? party : undefined;
+  localStorage.setItem(KEY, JSON.stringify(list));
+}
+
+/** How long ago a moment was, in words: "just now", "2 minutes ago", "3 days ago". */
+export function ago(then: number): string {
+  const minutes = Math.floor((Date.now() - then) / 60000);
+  if (minutes < 1) return 'just now';
+  if (minutes < 60) return minutes === 1 ? 'a minute ago' : `${minutes} minutes ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return hours === 1 ? 'an hour ago' : `${hours} hours ago`;
+  const days = Math.floor(hours / 24);
+  return days === 1 ? 'yesterday' : `${days} days ago`;
 }
 
 /** An elf that was begun in the creator and not named yet. Drafts stay on this device. */

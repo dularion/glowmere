@@ -3,6 +3,8 @@ import { PROTOCOL, type Look, type ClientMessage, type PlayerState, type ServerM
 export interface NetHandlers {
   onWelcome(id: number): void;
   onState(players: PlayerState[]): void;
+  /** The server speaks a newer form of the messages than this page does. */
+  onOld(): void;
   onFull(): void;
   onConnection(online: boolean): void;
   /** Another player did one step of a quest. */
@@ -55,6 +57,7 @@ export class Net {
       else if (message.t === 'act') this.handlers.onAct(message.from, message.kind, message.foe, message.skill, message.amount);
       else if (message.t === 'invited') this.handlers.onInvited(message.from, message.name);
       else if (message.t === 'given') this.handlers.onGiven(message.from, message.name, message.item, message.back);
+      else if (message.t === 'old') this.handlers.onOld();
       else if (message.t === 'full') {
         this.stopped = true;
         this.handlers.onFull();

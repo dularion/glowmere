@@ -5,7 +5,7 @@ export const MAX_PLAYERS = 16;
 export const PARTY_SIZE = 4;
 export const WORLD_RADIUS = 130;
 /** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
-export const PROTOCOL = 3;
+export const PROTOCOL = 11;
 export const MOVE_SPEED = 6.5;
 export const SNAPSHOT_HZ = 12;
 export const NAME_MAX = 16;
@@ -31,6 +31,11 @@ export interface PlayerState {
   party: number;
   /** What the figure wears and carries, for the others to see: see `gearCode` in the client. */
   gear?: string;
+  /**
+   * Set by the server when nothing was heard from this player for a while: their page is hidden or asleep, and a
+   * sleeping game cannot lead the creatures.
+   */
+  away?: boolean;
 }
 
 export type ClientMessage =
@@ -60,6 +65,8 @@ export type ServerMessage =
   | KeepReply
   | { t: 'welcome'; id: number }
   | { t: 'full' }
+  /** Told to a page whose protocol is not the server's: it must be loaded anew. */
+  | { t: 'old' }
   | { t: 'state'; players: PlayerState[] }
   | { t: 'invited'; from: number; name: string }
   | { t: 'given'; from: number; name: string; item: string; back: boolean }
@@ -69,8 +76,13 @@ export type ServerMessage =
   | { t: 'hit'; from: number; foe: number; amount: number }
   | { t: 'act'; from: number; kind: string; foe?: number; skill?: string; amount?: number };
 
-/** Experience a level takes: the same for the first ten, then a little more with every level. */
-export const xpFor = (level: number): number => (level < 10 ? 320 : 320 + 80 * (level - 9));
+/**
+ * Experience a level takes: every level costs 150 more than the one before (350, 500, 650 and so on). The glade
+ * and its cave take a character to about level 8, the road and the town on from there. Until 2026-12-28 the
+ * first ten levels all cost 320, which was far too quick; a character's level is counted from its experience, so
+ * everyone dropped to where the new costs put them.
+ */
+export const xpFor = (level: number): number => 200 + 150 * level;
 /** The level a sum of experience amounts to, and how far into that level it reaches (0 to 1). */
 export function levelOf(xp: number): { level: number; share: number } {
   let level = 1;
@@ -131,7 +143,7 @@ export type KeepReply =
   | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad' | 'denied'; rev?: number };
 
 /** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */
-export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn'].map((zone) => `rooms.${zone}`)];
+export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', 'bar', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto'].map((zone) => `rooms.${zone}`)];
 const SAVED_MOST = 300_000;
 
 export function isPin(raw: unknown): raw is string {
@@ -165,13 +177,13 @@ export function cleanName(raw: unknown): string {
  */
 /** The areas of the world lie far apart on the east-west line: one every `ZONE_SPAN` metres, each a disc. */
 export const ZONE_SPAN = 1000;
-export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn'] as const;
+export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto'] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 const zoneIndex = (x: number): number => Math.min(Math.max(Math.round(x / ZONE_SPAN), 0), ZONE_IDS.length - 1);
 /** The area a spot lies in. */
 export const zoneAt = (x: number): ZoneId => ZONE_IDS[zoneIndex(x)];
 /** Where an area's middle lies, and how far it reaches. */
-export const zoneDisc = (zone: ZoneId): { x: number; z: number; r: number } => ({ x: ZONE_IDS.indexOf(zone) * ZONE_SPAN, z: 0, r: zone === 'glade' ? WORLD_RADIUS : 160 });
+export const zoneDisc = (zone: ZoneId): { x: number; z: number; r: number } => ({ x: ZONE_IDS.indexOf(zone) * ZONE_SPAN, z: 0, r: zone === 'glade' ? WORLD_RADIUS : zone === 'town' ? 132 : 160 });
 
 /** Keeps a position inside its area. */
 export function clampToWorld(x: number, z: number): [number, number] {
@@ -181,8 +193,8 @@ export function clampToWorld(x: number, z: number): [number, number] {
   return [zone.x + ((x - zone.x) / d) * zone.r, zone.z + ((z - zone.z) / d) * zone.r];
 }
 
-/** What a figure wears, as one short line: six fields joined by `|`. Only these characters may appear in it. */
-export const isGear = (value: unknown): value is string => typeof value === 'string' && value.length <= 96 && /^[#a-z0-9|-]*$/.test(value);
+/** What a figure wears, as one short line: the item worn in each gear slot, joined by `|` (`gearLine` in the client). Only these characters may appear in it. */
+export const isGear = (value: unknown): value is string => typeof value === 'string' && value.length <= 320 && /^[#a-z0-9|-]*$/.test(value);
 
 export const choices = {
   // What the character is: it decides the skills. Characters made before there was a choice are mages.
@@ -198,10 +210,14 @@ export const choices = {
   skin: ['#f3e6d4','#f0c4a0','#cc8b6a','#b99a6a','#975c46','#57353c','#b7c4ae','#d8cbe4','#f0d3da','#cdd8e4'],
   hair: ['#e9e3fa','#202038','#075c71','#903838','#e2ad58','#684796','#374cb0','#159c66','#ac5831'],
   tunic: ['#126963','#566227','#344691','#793d87','#95354a','#84572b','#29303c','#ece1c3'],
+  // Which folk the figure is of. Elves have the long ears; humans have the same body with small round ones. So
+  // far robbers and some tavern folk are human. It comes last, so every
+  // look that was kept before it existed is an elf.
+  folk: ['Elf','Human'],
 } as const;
 export type Look = Record<keyof typeof choices,number>;
 export function cleanLook(raw: unknown): Look {
-  const look = {calling:0,body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,beard:0,skin:0,hair:0,tunic:0};
+  const look = {calling:0,body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,beard:0,skin:0,hair:0,tunic:0,folk:0};
   for(const key of Object.keys(look) as (keyof Look)[]) {
     const n = (raw as Partial<Look> | null)?.[key];
     if(typeof n==='number' && Number.isInteger(n) && n>=0 && n<choices[key].length) look[key]=n;

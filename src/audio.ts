@@ -1,4 +1,5 @@
 import { lang } from './lang.ts';
+import type { Voice } from './beasts.ts';
 
 /**
  * The glade's sound: its own score (public/audio/dusk-village.mp3, composed for Glowmere) on a loop,
@@ -9,6 +10,8 @@ const midi = (note: number): number => 440 * 2 ** ((note - 69) / 12);
 const MUSIC_VOLUME = 0.7;
 const FIGHT_VOLUME = 0.6;
 const VOLUME_KEY = 'glimmerholt.volume';
+/** Where the three wingbeats lie in public/audio/flap.mp3: start and length in seconds. */
+const FLAPS: [from: number, long: number][] = [[0.06, 0.3], [0.86, 0.36], [1.85, 0.34]];
 const EFFECTS_KEY = 'glimmerholt.effects';
 const saved = (key: string, fallback: number): number => Math.min(Math.max(Number(localStorage.getItem(key) ?? fallback) || 0, 0), 1);
 /** How long a fight has to be over before the village music returns, in milliseconds. */
@@ -20,11 +23,18 @@ const VOICED = ['maren', 'tavik', 'odra', 'pell'];
 export class GladeAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
+  private inInn = false;
+  private villageGain: GainNode | null = null;
+  private innGain: GainNode | null = null;
+  private innLoading = false;
   private musicGain: GainNode | null = null;
   private hush: GainNode | null = null;
   private saidAt = 0;
   private fightGain: GainNode | null = null;
   private fightLoop: AudioBuffer | null = null;
+  private bossLoop: AudioBuffer | null = null;
+  /** Whether the loop that is playing is the one for a strong creature. */
+  private fightIsBoss = false;
   private fightSource: AudioBufferSourceNode | null = null;
   private calmTimer = 0;
   private musicLevel = saved(VOLUME_KEY, 0.6);
@@ -47,7 +57,8 @@ export class GladeAudio {
     musicGain.gain.value = MUSIC_VOLUME * this.musicLevel;
     // The village music runs through one more gain, which closes while a success tune plays.
     const hush = ctx.createGain();
-    ctx.createMediaElementSource(music).connect(musicGain).connect(hush).connect(ctx.destination);
+    this.villageGain = ctx.createGain();
+    ctx.createMediaElementSource(music).connect(this.villageGain).connect(musicGain).connect(hush).connect(ctx.destination);
     this.hush = hush;
     // A game that came back by itself after a reload had no click yet: the sound then starts with the first one.
     void music.play().catch(() => {
@@ -59,6 +70,7 @@ export class GladeAudio {
       window.addEventListener('keydown', wake, { once: true });
     });
     this.musicGain = musicGain;
+    if (this.inInn) this.tavern(true);
 
     // The fight music is a short loop (public/audio/fight-loop.wav); a decoded buffer loops without a gap.
     const fightGain = ctx.createGain();
@@ -69,10 +81,45 @@ export class GladeAudio {
       .then((response) => response.arrayBuffer())
       .then((bytes) => ctx.decodeAudioData(bytes))
       .then((buffer) => (this.fightLoop = buffer));
+    // A fight with a strong creature has music of its own (public/audio/fight-boss.mp3). While that file is not
+    // there, such a fight is played to the ordinary fight loop.
+    void fetch(`${import.meta.env.BASE_URL}audio/fight-boss.mp3`)
+      .then((response) => (response.ok && (response.headers.get('content-type') ?? '').startsWith('audio') ? response.arrayBuffer() : Promise.reject(new Error('no boss music'))))
+      .then((bytes) => ctx.decodeAudioData(bytes))
+      .then((buffer) => (this.bossLoop = buffer))
+      .catch(() => {});
+  }
+
+  /** Crossfade before the common music fader, so combat and success cues still take priority. */
+  tavern(inside: boolean): void {
+    this.inInn = inside;
+    const ctx = this.ctx;
+    const music = this.musicGain;
+    if (!ctx || !music || !this.villageGain) return;
+    if (inside && !this.innGain && !this.innLoading) {
+      this.innLoading = true;
+      void fetch(`${import.meta.env.BASE_URL}audio/kettle-loop.mp3`)
+        .then(response => response.arrayBuffer())
+        .then(bytes => ctx.decodeAudioData(bytes))
+        .then(buffer => {
+          const loop = ctx.createBufferSource();
+          loop.buffer = buffer;
+          loop.loop = true;
+          this.innGain = ctx.createGain();
+          this.innGain.gain.value = 0;
+          loop.connect(this.innGain).connect(music);
+          loop.start();
+          this.tavern(this.inInn);
+        })
+        .catch(() => { this.innLoading = false; });
+    }
+    if (!this.innGain) return;
+    this.villageGain.gain.setTargetAtTime(inside ? 0 : 1, ctx.currentTime, 0.42);
+    this.innGain.gain.setTargetAtTime(inside ? 0.87 : 0, ctx.currentTime, 0.42);
   }
 
   /** Switches between the village score and the fight loop. Leaving a fight waits a moment, so a short lull does not flip the music. */
-  setFighting(fighting: boolean): void {
+  setFighting(fighting: boolean, boss = false): void {
     const ctx = this.ctx;
     if (!ctx || !this.musicGain || !this.fightGain || !this.fightLoop) return;
     const now = ctx.currentTime;
@@ -80,9 +127,16 @@ export class GladeAudio {
       // A fight that flares up again cancels the return to the village score.
       window.clearTimeout(this.calmTimer);
       this.calmTimer = 0;
+      const grand = boss && !!this.bossLoop;
+      // A strong creature joins the fight, or the last one falls: the other loop takes over.
+      if (this.fightSource && grand !== this.fightIsBoss) {
+        this.fightSource.stop(now + 0.4);
+        this.fightSource = null;
+      }
       if (this.fightSource) return;
+      this.fightIsBoss = grand;
       const source = ctx.createBufferSource();
-      source.buffer = this.fightLoop;
+      source.buffer = grand && this.bossLoop ? this.bossLoop : this.fightLoop;
       source.loop = true;
       source.connect(this.fightGain);
       source.start();
@@ -148,14 +202,17 @@ export class GladeAudio {
   /** Plays one of the short recorded sounds in public/audio. */
   private playing: HTMLAudioElement | null = null;
 
-  private clip(name: string, share = 1): void {
+  private clip(name: string, share = 1, rate = 1): void {
     if (!this.ctx) return;
     const clip = new Audio(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
     clip.volume = this.effectsLevel * share;
+    // Played slower or faster, a clip sinks or rises in pitch with it: a bigger animal, a voice that is never quite the same twice.
+    clip.preservesPitch = rate === 1;
+    clip.playbackRate = rate;
     void clip.play();
   }
 
-  /** One step of a quest done: something picked up, lit or driven off. */
+  /** One step of a quest done: something picked up, lit or slain. */
   questStep(): void {
     this.clip('quest-step', 0.7);
   }
@@ -193,19 +250,126 @@ export class GladeAudio {
     this.clip('whack', share);
   }
 
+  /**
+   * One beat of a bird's wings (public/audio/flap.mp3 holds three, of which one is played), `share` loud: fainter the
+   * further off the bird is. The recording is decoded once, so a beat costs next to nothing.
+   */
+  private flaps: AudioBuffer | null = null;
+  private flapsLoading = false;
+
+  flap(share: number): void {
+    const ctx = this.ctx;
+    if (!ctx || share <= 0) return;
+    if (!this.flaps) {
+      if (this.flapsLoading) return;
+      this.flapsLoading = true;
+      void fetch(`${import.meta.env.BASE_URL}audio/flap.mp3`)
+        .then((response) => response.arrayBuffer())
+        .then((bytes) => ctx.decodeAudioData(bytes))
+        .then((buffer) => (this.flaps = buffer))
+        .catch(() => {
+          this.flapsLoading = false;
+        });
+      return;
+    }
+    const [from, long] = FLAPS[Math.floor(Math.random() * FLAPS.length)];
+    const beat = ctx.createBufferSource();
+    beat.buffer = this.flaps;
+    beat.playbackRate.value = 0.92 + Math.random() * 0.16;
+    const loud = ctx.createGain();
+    loud.gain.value = 0.35 * this.effectsLevel * Math.min(share, 1);
+    beat.connect(loud).connect(ctx.destination);
+    beat.start(0, from, long);
+  }
+
+  /**
+   * The player's own voice with a blow, a shot or a thrown spell: a man's short grunt (public/audio/attack-m.mp3),
+   * never twice at quite the same pitch. A woman strikes without a sound of her own: with a blow every second it
+   * was one long grunting (Antonia, 2026-12-28).
+   */
+  attack(male: boolean): void {
+    if (male) this.clip('attack-m', 0.55, 0.95 + Math.random() * 0.1);
+  }
+
   /** The player's own voice when a bite lands: one grunt for a man, one of six pain noises for a woman. */
   hurt(male: boolean): void {
     this.clip(male ? 'hurt' : `hurt-f-${1 + Math.floor(Math.random() * 6)}`, 0.8);
   }
 
+  /** Running water, made here from hushed noise: the fountain of Amberford, louder the nearer the listener stands (0 to 1). */
+  private waterGain: GainNode | null = null;
+
+  water(share: number): void {
+    const ctx = this.ctx;
+    if (!ctx || (!this.waterGain && share <= 0)) return;
+    if (!this.waterGain) {
+      const hiss = ctx.createBuffer(1, ctx.sampleRate * 3, ctx.sampleRate);
+      const samples = hiss.getChannelData(0);
+      for (let i = 0; i < samples.length; i++) samples[i] = Math.random() * 2 - 1;
+      const source = ctx.createBufferSource();
+      source.buffer = hiss;
+      source.loop = true;
+      const band = ctx.createBiquadFilter();
+      band.type = 'bandpass';
+      band.frequency.value = 1500;
+      band.Q.value = 0.55;
+      const low = ctx.createBiquadFilter();
+      low.type = 'highpass';
+      low.frequency.value = 450;
+      this.waterGain = ctx.createGain();
+      this.waterGain.gain.value = 0;
+      source.connect(band).connect(low).connect(this.waterGain).connect(ctx.destination);
+      source.start();
+    }
+    this.waterGain.gain.setTargetAtTime(0.08 * this.effectsLevel * Math.min(Math.max(share, 0), 1), ctx.currentTime, 0.4);
+  }
+
+  /** A door opened, going into a house or out of it (public/audio/door.mp3). */
+  door(): void {
+    this.clip('door', 0.8);
+  }
+
+  /**
+   * A fire crackling (public/audio/kindle.mp3), louder the nearer the listener stands to one (0 to 1): a hearth in
+   * the inn, a camp fire, a forge. It is decoded first, so that it goes round without a gap.
+   */
+  private hearthGain: GainNode | null = null;
+  private hearthLoading = false;
+
+  hearth(share: number): void {
+    const ctx = this.ctx;
+    if (!ctx || (!this.hearthGain && share <= 0)) return;
+    if (!this.hearthGain) {
+      if (this.hearthLoading) return;
+      this.hearthLoading = true;
+      void fetch(`${import.meta.env.BASE_URL}audio/kindle.mp3`)
+        .then((response) => response.arrayBuffer())
+        .then((bytes) => ctx.decodeAudioData(bytes))
+        .then((buffer) => {
+          const loop = ctx.createBufferSource();
+          loop.buffer = buffer;
+          loop.loop = true;
+          this.hearthGain = ctx.createGain();
+          this.hearthGain.gain.value = 0;
+          loop.connect(this.hearthGain).connect(ctx.destination);
+          loop.start();
+        })
+        .catch(() => {
+          this.hearthLoading = false;
+        });
+      return;
+    }
+    this.hearthGain.gain.setTargetAtTime(0.5 * this.effectsLevel * Math.min(Math.max(share, 0), 1), ctx.currentTime, 0.3);
+  }
+
   /** A burst of fire, for the flare. */
-  fire(): void {
-    this.clip('fire', 0.9);
+  fire(share = 1): void {
+    this.clip('fire', 0.9 * share);
   }
 
   /** An arrow leaving the bow. */
-  arrow(): void {
-    this.clip('arrow', 0.9);
+  arrow(share = 1): void {
+    this.clip('arrow', 0.9 * share);
   }
 
   /** A blow that goes wide: the swoosh of a miss. */
@@ -219,20 +383,31 @@ export class GladeAudio {
   }
 
   /** The rustle of hands busy with something on the ground, for as long as the work lasts (public/audio/rustle.mp3). */
-  private rustling: HTMLAudioElement | null = null;
-
   rustle(on: boolean): void {
+    this.loop('rustle', on, 0.6);
+  }
+
+  /** Fire crackling while the Dusk Flare is gathered (public/audio/kindle.mp3). */
+  kindle(on: boolean): void {
+    this.loop('kindle', on, 0.7);
+  }
+
+  /** The sounds that go round for as long as something lasts, by file name. */
+  private loops = new Map<string, HTMLAudioElement>();
+
+  private loop(name: string, on: boolean, share: number): void {
+    const running = this.loops.get(name);
     if (!on) {
-      this.rustling?.pause();
-      this.rustling = null;
+      running?.pause();
+      this.loops.delete(name);
       return;
     }
-    if (!this.ctx || this.rustling) return;
-    const clip = new Audio(`${import.meta.env.BASE_URL}audio/rustle.mp3`);
+    if (!this.ctx || running) return;
+    const clip = new Audio(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
     clip.loop = true;
-    clip.volume = this.effectsLevel * 0.6;
+    clip.volume = this.effectsLevel * share;
     void clip.play();
-    this.rustling = clip;
+    this.loops.set(name, clip);
   }
 
   /** A long tune for a big moment. Only one plays at a time; the next one cuts the last one short. */
@@ -253,14 +428,19 @@ export class GladeAudio {
     void tune.play().catch(back);
   }
 
-  /** A quest handed in: the victory fanfare. */
+  /** A quest handed in: the short fanfare (public/audio/fanfare.mp3). */
   questDone(): void {
-    this.tune('quest-won', 0.7);
+    this.tune('fanfare', 0.7);
   }
 
-  /** A new level: the last, held note of the orchestral win (level-up.mp3 is the whole of it, with its build-up). */
+  /** Stepping into the world: the same fanfare, a little softer. */
+  entered(): void {
+    this.tune('fanfare', 0.55);
+  }
+
+  /** A new level: a bright rising chime (level-up.mp3). */
   levelUp(): void {
-    this.tune('level-up-end', 0.75);
+    this.tune('level-up', 0.75);
   }
 
   /**
@@ -316,15 +496,21 @@ export class GladeAudio {
 
   private speaking: HTMLAudioElement | null = null;
 
-  /** A villager's spoken greeting: public/voice/<who>-<line>.mp3. A new one cuts off the one before. */
-  greet(who: string, line: number): void {
+  /**
+   * A villager's spoken greeting. The four of the glade have voices of their own (public/voice/<who>-<line>.mp3).
+   * Everyone else says the elvish greeting that is shown, in a woman's or a man's voice
+   * (public/voice/hail-<f|m>-<hail>.mp3); only where that cannot be played is there the small chime. A new greeting
+   * cuts off the one before.
+   */
+  greet(who: string, line: number, hail: number, male: boolean): void {
     if (!this.ctx) return;
     this.speaking?.pause();
-    // Only the four of the glade have recorded voices so far; everyone else greets with the small chime.
-    if (!VOICED.includes(who)) return this.greetingChime();
-    const clip = new Audio(`${import.meta.env.BASE_URL}voice/${lang === 'de' ? 'de/' : ''}${who}-${line}.mp3`);
+    const own = VOICED.includes(who);
+    const clip = new Audio(`${import.meta.env.BASE_URL}voice/${own ? `${lang === 'de' ? 'de/' : ''}${who}-${line}` : `hail-${male ? 'm' : 'f'}-${hail}`}.mp3`);
     clip.volume = this.effectsLevel;
-    void clip.play();
+    clip.play().catch(() => {
+      if (!own) this.greetingChime();
+    });
     this.speaking = clip;
   }
 
@@ -353,16 +539,132 @@ export class GladeAudio {
     voice.stop(now + seconds + 0.05);
   }
 
+  /**
+   * A crow's caw, made here: a rough, nasal cry that falls a little, twice in a row. A harsh tone is torn by a fast
+   * rattle and squeezed through the narrow band a beak gives it.
+   */
+  private caw(): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master) return;
+    for (const [at, long, pitch] of [[0, 0.22, 1], [0.27, 0.3, 0.94]]) {
+      const now = ctx.currentTime + at;
+      const voice = ctx.createOscillator();
+      voice.type = 'sawtooth';
+      voice.frequency.setValueAtTime(640 * pitch, now);
+      voice.frequency.exponentialRampToValueAtTime(430 * pitch, now + long);
+      const rattle = ctx.createOscillator();
+      rattle.type = 'square';
+      rattle.frequency.value = 68;
+      const depth = ctx.createGain();
+      depth.gain.value = 0.5;
+      const torn = ctx.createGain();
+      torn.gain.value = 0.5;
+      rattle.connect(depth).connect(torn.gain);
+      const beak = ctx.createBiquadFilter();
+      beak.type = 'bandpass';
+      beak.frequency.value = 1700;
+      beak.Q.value = 1.4;
+      const loud = ctx.createGain();
+      loud.gain.setValueAtTime(0.0001, now);
+      loud.gain.exponentialRampToValueAtTime(0.3, now + 0.02);
+      loud.gain.setValueAtTime(0.3, now + long * 0.6);
+      loud.gain.exponentialRampToValueAtTime(0.001, now + long);
+      voice.connect(torn).connect(beak).connect(loud).connect(this.master);
+      for (const part of [voice, rattle]) {
+        part.start(now);
+        part.stop(now + long + 0.05);
+      }
+    }
+  }
+
   /** The small sounds of fights and trades that have no recording: each is a tone or two, shaped to suggest the thing. */
-  cue(kind: 'growl' | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost' | 'clink' | 'splash'): void {
+  cue(kind: 'growl' | Voice | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost' | 'mend' | 'clink' | 'splash'): void {
     if (kind === 'growl') this.glide('sawtooth', 95, 52, 0.32, 0.1);
+    else if (kind === 'caw') this.caw();
+    // A great cat's snarl: one of three takes of the same animal (public/audio/snarl-1.mp3 to snarl-3.mp3), so two bites in a row differ.
+    else if (kind === 'snarl') this.clip(`snarl-${1 + Math.floor(Math.random() * 3)}`, 0.5);
+    // A spider's attack (public/audio/spider.mp3); its queen makes the same sound, far deeper.
+    else if (kind === 'spider') this.clip('spider', 0.9, 0.96 + Math.random() * 0.08);
+    else if (kind === 'spider-queen') this.clip('spider', 1, 0.7);
+    // A wolf's bite: a short hoarse bark that drops into a growl.
+    else if (kind === 'bark') {
+      this.glide('sawtooth', 250, 130, 0.14, 0.12);
+      this.glide('square', 125, 80, 0.14, 0.05);
+      this.glide('sawtooth', 105, 58, 0.36, 0.08, 0.1);
+    }
+    // A boar's charge: a deep grunt with a squeal on top of it.
+    else if (kind === 'grunt') {
+      this.glide('sawtooth', 150, 72, 0.3, 0.13);
+      this.glide('square', 75, 48, 0.3, 0.06);
+      this.glide('triangle', 780, 1250, 0.16, 0.05, 0.05);
+    }
+    // A bat's screech: three thin cries, each falling.
+    else if (kind === 'screech') [0, 0.07, 0.14].forEach((at, i) => this.glide('triangle', 4300 - i * 250, 2700, 0.06, 0.05, at));
+    // A brute's bellow: long, low and rough.
+    else if (kind === 'bellow') {
+      this.glide('sawtooth', 135, 58, 0.6, 0.16);
+      this.glide('square', 68, 36, 0.6, 0.08);
+      this.glide('sawtooth', 205, 90, 0.35, 0.05, 0.05);
+    }
+    // A wisp's wail: a thin voice that rises, wavers and sinks away.
+    else if (kind === 'wail') {
+      this.glide('sine', 520, 1050, 0.35, 0.07);
+      this.glide('sine', 1050, 430, 0.55, 0.06, 0.3);
+      this.glide('triangle', 1570, 640, 0.5, 0.025, 0.32);
+    }
+    // A sludge falling on its prey: a wet slap, and a bubble that bursts after it.
+    else if (kind === 'squelch') {
+      this.glide('sine', 230, 52, 0.22, 0.17);
+      this.glide('triangle', 430, 110, 0.13, 0.07, 0.04);
+      this.glide('sine', 160, 330, 0.07, 0.06, 0.22);
+    }
+    // A rat's squeak (public/audio/rat.mp3: one short squeak), twice in quick succession and never quite at the same pitch; the
+    // Matron, who is far bigger, squeaks an octave lower.
+    else if (kind === 'rat' || kind === 'matron') {
+      const deep = kind === 'matron' ? 0.5 : 1;
+      this.clip('rat', 0.8, deep * (0.94 + Math.random() * 0.12));
+      setTimeout(() => this.clip('rat', 0.6, deep * (1.05 + Math.random() * 0.12)), 150 / deep);
+    }
+    // A bear's roar: long and from deep in the chest, with a rattle on top.
+    else if (kind === 'bear') {
+      this.glide('sawtooth', 150, 58, 0.75, 0.17);
+      this.glide('square', 76, 36, 0.75, 0.08);
+      this.glide('sawtooth', 230, 110, 0.35, 0.05, 0.05);
+    }
+    // A bowstring let go, and the arrow's hiss after it.
+    else if (kind === 'twang') {
+      this.glide('triangle', 330, 170, 0.14, 0.12);
+      this.glide('sine', 1500, 520, 0.22, 0.05, 0.04);
+    }
+    // Jaws that snap shut in a burst of water.
+    else if (kind === 'snap') {
+      this.glide('sine', 560, 120, 0.3, 0.12);
+      this.glide('square', 260, 90, 0.07, 0.1, 0.1);
+    }
+    // A harpy's shriek as she stoops: high, rasping, rising and then falling away, with a second voice a little off it.
+    else if (kind === 'shriek') {
+      this.glide('sawtooth', 980, 1900, 0.16, 0.1);
+      this.glide('sawtooth', 1900, 760, 0.42, 0.1, 0.16);
+      this.glide('square', 1030, 1760, 0.16, 0.04);
+      this.glide('square', 1760, 690, 0.42, 0.04, 0.16);
+    }
+    // A troll's roar as its club comes down: long, very low, and cracking at the top.
+    else if (kind === 'troll') {
+      this.glide('sawtooth', 115, 42, 0.8, 0.18);
+      this.glide('square', 58, 28, 0.8, 0.09);
+      this.glide('sawtooth', 190, 80, 0.45, 0.06, 0.08);
+    }
+    // A hare's squeal as it boxes: two quick rising chirps.
+    else if (kind === 'squeak') [0, 0.11].forEach((at, i) => this.glide('triangle', 1500 + i * 220, 2350 + i * 150, 0.09, 0.07, at));
     else if (kind === 'roar') {
       this.glide('sawtooth', 170, 70, 0.55, 0.16);
       this.glide('square', 85, 40, 0.55, 0.07);
     } else if (kind === 'shimmer') [660, 880, 1320].forEach((note, i) => this.glide('sine', note, note * 1.5, 0.5, 0.07, i * 0.09));
     else if (kind === 'whoosh') this.glide('sine', 900, 160, 0.45, 0.06);
     else if (kind === 'thud') this.glide('sine', 130, 38, 0.3, 0.2);
-    else if (kind === 'frost') [2100, 1700].forEach((note, i) => this.glide('triangle', note, note * 0.4, 0.3, 0.06, i * 0.06));
+    else if (kind === 'frost') this.clip('frost', 0.8);
+    // A spell of mending, on oneself or on another (public/audio/mend.mp3).
+    else if (kind === 'mend') this.clip('mend', 0.8);
     else if (kind === 'clink') [1900, 2500].forEach((note, i) => this.glide('triangle', note, note * 0.9, 0.09, 0.1, i * 0.12));
     else this.glide('sine', 520, 110, 0.28, 0.12);
   }

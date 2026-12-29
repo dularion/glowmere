@@ -275,6 +275,18 @@ kbd {
   font-style: italic;
 }
 
+/* A rule the player has to know before deciding: set apart from what the villager says. */
+.talk-warning {
+  margin: 0;
+  padding: 0.5rem 0.8rem;
+  border-left: 4px solid #7a2a1c;
+  border-radius: 0.3rem;
+  background: rgba(122, 42, 28, 0.1);
+  font-size: 1.25rem;
+  font-weight: 600;
+  color: #7a2a1c;
+}
+
 /* The word in the elves' tongue that opens a talk. */
 .talk-tongue {
   margin: 0 0 0.3rem;
@@ -663,7 +675,8 @@ button.talk-reward {
   grid-template-columns: 1fr auto auto;
   padding: 0.3rem 0.3rem 0.3rem 0.8rem;
   border-radius: 0.8rem 2.2rem 2.2rem 0.8rem;
-  color: #ff8a78;
+  /* Red: attacks whoever comes into range. Yellow (`target-tame`): leaves a walker alone until struck. */
+  color: #ff6a55;
 }
 
 .target-card .party-name {
@@ -698,10 +711,6 @@ button.talk-reward {
 
 .target-card.target-tame {
   color: #ffe27a;
-}
-
-.target-card.target-elite {
-  color: #ffc94a;
 }
 
 .target-card.target-friend {
@@ -754,15 +763,17 @@ button.talk-reward {
   background: #6fd47a;
 }
 
+/* What is being cast, or worked at: a bar in the middle of the screen, always just above the action bar it belongs to, with the name under it. */
 .cast {
-  position: fixed;
+  position: absolute;
   left: 50%;
-  bottom: 7.6rem;
+  bottom: calc(100% + 2rem);
   translate: -50% 0;
   display: grid;
-  gap: 0.2rem;
+  gap: 0.15rem;
   justify-items: center;
-  width: 16rem;
+  width: min(22rem, 80vw);
+  pointer-events: none;
 }
 
 .cast-name {
@@ -773,16 +784,17 @@ button.talk-reward {
 
 .cast-bar {
   width: 100%;
-  height: 0.7rem;
-  border: 1px solid var(--edge);
+  height: 1.05rem;
+  border: 1px solid var(--amber);
+  box-shadow: 0 0 14px rgba(0, 0, 0, 0.6);
 }
 
 .cast-bar::-webkit-progress-value {
-  background: var(--glow);
+  background: linear-gradient(180deg, #ffe3a3, var(--amber));
 }
 
 .cast-bar::-moz-progress-bar {
-  background: var(--glow);
+  background: linear-gradient(180deg, #ffe3a3, var(--amber));
 }
 
 /* The bar along the bottom: level on top, skills left, menu in the middle, bag right. */
@@ -1240,6 +1252,7 @@ button.tile:focus-visible {
 }
 
 .slot {
+  position: relative;
   display: grid;
   place-items: center;
   width: 3.6rem;
@@ -1256,6 +1269,18 @@ button.tile:focus-visible {
   border-color: #8fd46a;
   box-shadow: 0 0 8px rgba(143, 212, 106, 0.45);
   cursor: pointer;
+}
+
+/* The rune set on a place of the gear: a small picture in its corner. */
+.slot-rune {
+  position: absolute;
+  right: 0.1rem;
+  bottom: 0.1rem;
+  width: 1.35rem;
+  height: 1.35rem;
+  border-radius: 0.25rem;
+  box-shadow: 0 0 5px rgba(140, 200, 255, 0.8);
+  pointer-events: none;
 }
 
 .slot-label {
@@ -1389,6 +1414,38 @@ body {
 /* A small gear over a thing that can be worked on: gathered, lit, opened. */
 [data-over='work'] {
   cursor: url('/cursors/work.svg') 16 16, pointer;
+}
+
+/* A door over the way into or out of an inside: an inn, a cave, a cellar. */
+[data-over='door'] {
+  cursor: url('/cursors/door.svg') 16 16, pointer;
+}
+
+/*
+ * A word beside the pointer says what a click would do there (Sit, Trade, Talk): gold with a dark rim, like the
+ * pointer's own pictures. main.ts puts it at the pointer; in look mode it stands beside the mark in the middle.
+ */
+.over-word {
+  position: fixed;
+  z-index: 3;
+  color: #f2c06b;
+  font-size: 1.1rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.02em;
+  white-space: nowrap;
+  text-shadow: 1px 0 0 #1a1208, -1px 0 0 #1a1208, 0 1px 0 #1a1208, 0 -1px 0 #1a1208, 0 0 0.35rem #1a1208;
+  transform: translate(1.35rem, -50%);
+  pointer-events: none;
+}
+
+.over-word-left {
+  transform: translate(calc(-100% - 1.35rem), -50%);
+}
+
+.over-word-middle {
+  top: 50%;
+  left: 50%;
 }
 
 /* A reaching hand over a fallen creature that still carries something, and over each thing it carries. */
@@ -1709,9 +1766,67 @@ body {
   right: 0;
 }
 
+/* The merchant's window always opens in the same place and at the same size, whoever the merchant is: just left
+   of the middle of the screen, as tall as the bag, which stands beside it just right of the middle. */
 .bar .panel-shop {
-  right: 18.2rem;
-  width: auto;
+  right: calc(50% + 0.35rem);
+  box-sizing: border-box;
+  width: 32rem;
+  max-width: calc(50vw - 1rem);
+  height: 29.2rem;
+}
+
+.bar .panel-shop:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+}
+
+.bar:has(.panel-shop:not([hidden])) .panel-gear {
+  right: auto;
+  left: calc(50% + 0.35rem);
+}
+
+/* Six rows of fields fill the window; a merchant with more wares than fields lets them scroll. */
+.panel-shop .wares {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: repeat(6, minmax(0, 1fr));
+  grid-auto-rows: 3.1rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.panel-shop .wares::-webkit-scrollbar {
+  width: 0.4rem;
+}
+
+.panel-shop .wares::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--edge);
+}
+
+.panel-shop .ware {
+  min-width: 0;
+  padding: 0.1rem 0.5rem 0.1rem 0.2rem;
+}
+
+.panel-shop .ware .tile-icon {
+  width: 2.7rem;
+  height: 2.7rem;
+}
+
+.panel-shop .ware-name {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.ware-empty,
+.ware-empty:hover {
+  border-color: rgba(240, 205, 140, 0.14);
+  background: rgba(0, 0, 0, 0.16);
+  cursor: default;
 }
 
 /* Settings sit to the left of where the bag opens, so the two never cover each other. */
@@ -2017,8 +2132,44 @@ body.touch.in-game .touch-jump {
   outline: none;
 }
 
+/* The menu's first button keeps its dark face when pointed at: the bright one of other main buttons would swallow its pale words. */
+.menu-button.gate-enter:hover {
+  background: rgba(22, 36, 40, 0.94);
+}
+
 .menu-button[hidden] {
   display: none;
+}
+
+/* "Continue playing": the face of the character played last, the words, and a line about when and with whom. */
+.menu-continue {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.5rem 1.6rem 0.5rem 0.6rem;
+  text-align: left;
+}
+
+.menu-continue-face {
+  width: 3.4rem;
+  height: 3.4rem;
+  border-radius: 50%;
+  border: 1px solid var(--edge);
+  object-fit: cover;
+}
+
+.menu-continue-text {
+  display: grid;
+  gap: 0.1rem;
+}
+
+.menu-continue-note {
+  font-size: 0.95rem;
+  font-weight: 400;
+  opacity: 0.8;
+  white-space: pre-line;
+  line-height: 1.25;
 }
 
 .front-admin {
@@ -2250,6 +2401,116 @@ body.touch.in-game .touch-jump {
   height: auto;
 }
 
+/* The question whether to play with a controller that was just found. */
+.pad-ask {
+  position: fixed;
+  left: 50%;
+  bottom: 9.5rem;
+  translate: -50% 0;
+  z-index: 6;
+  display: grid;
+  gap: 0.7rem;
+  padding: 0.9rem 1.2rem 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: rgba(10, 20, 24, 0.94);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+  text-align: center;
+}
+
+.pad-ask-text {
+  margin: 0;
+  font-size: 1.2rem;
+  color: var(--amber);
+}
+
+.pad-ask-answers {
+  display: flex;
+  justify-content: center;
+  gap: 0.7rem;
+}
+
+.pad-ask-button {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.35rem 0.9rem 0.35rem 0.4rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 1.05rem;
+  cursor: pointer;
+}
+
+.pad-ask-yes {
+  border-color: var(--amber);
+}
+
+.pad-ask-key {
+  display: grid;
+  place-items: center;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 50%;
+  background: var(--amber);
+  color: #10181c;
+  font-weight: 700;
+  font-size: 0.9rem;
+}
+
+/* The small keyboard a controller writes a name or a PIN with. */
+.pad-keys {
+  position: fixed;
+  left: 50%;
+  bottom: 1.5rem;
+  translate: -50% 0;
+  z-index: 8;
+  display: grid;
+  gap: 0.3rem;
+  padding: 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: rgba(10, 20, 24, 0.96);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.55);
+}
+
+.pad-keys-row {
+  display: flex;
+  justify-content: center;
+  gap: 0.3rem;
+}
+
+.pad-key {
+  min-width: 2.3rem;
+  height: 2.3rem;
+  padding: 0 0.5rem;
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 0.4rem;
+  background: rgba(255, 255, 255, 0.06);
+  color: inherit;
+  font: inherit;
+  font-size: 1.15rem;
+  cursor: pointer;
+}
+
+.pad-key-wide {
+  min-width: 4.6rem;
+}
+
+/* With a controller: the skill that X or the right trigger uses, and the button that A presses in a window. */
+.with-pad .skill-chosen {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+  box-shadow: 0 0 12px rgba(242, 192, 107, 0.7);
+}
+
+.with-pad .pad-choice {
+  outline: 2px solid var(--amber);
+  outline-offset: 2px;
+}
+
 /* A skill that was just learned glows on the bar for a while. */
 .skill-slot .skill-new {
   border-color: var(--amber);
@@ -2381,6 +2642,37 @@ body.touch.in-game .touch-jump {
   filter: grayscale(1) brightness(0.55);
 }
 
+/* Rearranging the bar: the skill that is being carried follows the pointer, its own place is dimmed and the place
+   it would be set down on is marked. */
+.skill-ghost {
+  position: fixed;
+  left: -1.6rem;
+  top: -1.6rem;
+  z-index: 60;
+  width: 3.2rem;
+  height: 3.2rem;
+  border-radius: 0.5rem;
+  opacity: 0.9;
+  pointer-events: none;
+  box-shadow: 0 0.3rem 0.9rem rgba(0, 0, 0, 0.6);
+}
+
+.skill-slot .skill-lifted {
+  opacity: 0.35;
+}
+
+.skill-slot.skill-drop {
+  outline: 2px solid #ffd27a;
+  outline-offset: 1px;
+  border-radius: 0.6rem;
+}
+
+/* The plain attack while it goes on by itself: a golden rim that glows. */
+.skill-slot .skill-on {
+  border-color: #ffd27a;
+  box-shadow: 0 0 0 1px rgba(255, 210, 122, 0.9), 0 0 0.75rem rgba(255, 196, 92, 0.6);
+}
+
 /* The loading screen: the logo over the dark, and a bar that fills as the world is built. */
 .loading {
   position: fixed;
@@ -2393,12 +2685,32 @@ body.touch.in-game .touch-jump {
   background: radial-gradient(circle at 50% 40%, #12313a, #050d10 70%);
 }
 
+/* On the way into a land its picture fills the screen behind the logo, a little darkened so logo and bar stay clear. */
+.loading-scene {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.loading[data-scene]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: radial-gradient(ellipse at 50% 46%, rgba(5, 13, 16, 0.62), rgba(5, 13, 16, 0.18) 58%, rgba(5, 13, 16, 0.66));
+}
+
 .loading-logo {
+  position: relative;
+  z-index: 1;
   width: min(34rem, 80vw);
   height: auto;
 }
 
 .loading-bar {
+  position: relative;
+  z-index: 1;
   appearance: none;
   width: min(22rem, 70vw);
   height: 0.6rem;
@@ -2451,6 +2763,20 @@ body.touch.in-game .touch-jump {
 .minimap-button:focus-visible {
   border-color: #ffe3a3;
   outline: none;
+}
+
+.minimap-button:disabled {
+  opacity: 0.4;
+  cursor: default;
+}
+
+/* The big map's own two buttons, in its lower right corner: in to the land the player is in, out to the whole realm. */
+.bigmap-zoom {
+  position: absolute;
+  right: 1.4rem;
+  bottom: 1.4rem;
+  display: grid;
+  gap: 0.25rem;
 }
 
 /* The spellbook: the same parchment as a quest page, in the middle of the screen. */
@@ -2544,25 +2870,34 @@ body.touch.in-game .touch-jump {
   left: 50%;
   translate: -50% 0;
   z-index: 20;
+  /* A slim card: the name on top, the choices in a column below it, each as wide as the card. */
   display: grid;
-  gap: 0.8rem;
-  justify-items: center;
-  padding: 1rem 1.6rem 1.1rem;
+  gap: 0.55rem;
+  width: max-content;
+  min-width: 11rem;
+  max-width: min(17rem, calc(100vw - 2rem));
+  padding: 0.7rem 0.8rem 0.8rem;
   border: 1px solid var(--amber);
-  border-radius: 1rem;
+  border-radius: 0.8rem;
   background: rgba(16, 24, 28, 0.94);
   box-shadow: 0 10px 40px rgba(0, 0, 0, 0.6);
+  text-align: center;
 }
 
 .ask-text {
   margin: 0;
-  font-size: 1.4rem;
+  font-size: 1.2rem;
   color: #ffe3a3;
 }
 
 .ask-actions {
-  display: flex;
-  gap: 0.6rem;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.ask-actions .talk-button {
+  padding: 0.25rem 0.9rem;
+  font-size: 1.05rem;
 }
 
 /* The bag as the mark of trading in a villager's list, and the coin that stands for the word glimmer in a text. */
@@ -2627,4 +2962,26 @@ body.touch.in-game .touch-jump {
 .talk-pick:disabled {
   opacity: 0.45;
   cursor: default;
+}
+
+/* Look mode: the middle of the view, where a click lands while the picture holds the pointer. */
+.cross {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 3;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin: -0.25rem 0 0 -0.25rem;
+  border: 2px solid rgb(255 255 255 / 70%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
+  pointer-events: none;
+}
+
+.cross[data-over] {
+  width: 0.9rem;
+  height: 0.9rem;
+  margin: -0.45rem 0 0 -0.45rem;
+  border-color: #ffd76a;
 }
