@@ -11,7 +11,7 @@ import type { Carried } from './bag.ts';
 import { LEGS, seated, type Perch } from './seats.ts';
 import { longbow, quiver, saber, shield as roundShield, sword as leafSword } from './arms.ts';
 import { spellOrb } from './sparks.ts';
-import { circlet, cloak, eyePatch, fingerRing, fullHelm, helm, lantern, pauldron, sling, tricorn, type Trappings } from './attire.ts';
+import { bandana, circlet, cloak, eyePatch, fingerRing, fullHelm, helm, lantern, pauldron, sling, tricorn, type Trappings } from './attire.ts';
 
 /** `startAt` is where in its 14-second idle routine the figure begins; figures that stand together get different ones. */
 /**
@@ -390,7 +390,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       if(crown)drop(crown);
       // A head piece is a full helm, a hat, the open helm or a circlet; one that is only an eye patch is none of them.
       crown=!next.circlet?undefined:typeof next.helm==='string'?fullHelm(next.circlet,next.helm,{colour:eyeColour,glow:!human})
-        :next.hat?tricorn(next.circlet):next.helm?helm(next.circlet):next.patch?undefined:circlet(next.circlet);
+        :next.hat==='bandana'?bandana(next.circlet,hair.mesh.geometry):next.hat?tricorn(next.circlet):next.helm?helm(next.circlet):next.patch?undefined:circlet(next.circlet);
       if(crown)head.add(crown);
       if(patch)drop(patch);
       patch=next.patch?eyePatch():undefined;

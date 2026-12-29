@@ -3,6 +3,8 @@ import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Beast } from './beasts.ts';
 import { Gait, type Beat } from './gait.ts';
 import { plant, skinOver, type Joint, type Paint } from './loft.ts';
+import { saber } from './arms.ts';
+import { tricorn } from './attire.ts';
 
 export interface TrollLook {
   /** The skin: brown, going to green. */
@@ -11,6 +13,12 @@ export interface TrollLook {
   moss: string;
   eyes: string;
   size?: number;
+  /**
+   * A troll of a pirate crew (Antonia, 2026-12-29: "pirates should be humans and trolls mostly"): a three-cornered
+   * hat of this colour on its head, a sash of that colour round its hips in place of the hide, a cutlass as long
+   * as a man in its fist in place of the club, and, if it has one, a patch over one eye.
+   */
+  pirate?: { hat: string; sash: string; patch?: boolean };
 }
 
 /**
@@ -25,7 +33,7 @@ export function troll(look: TrollLook): Beast {
   const skin = new THREE.Color(look.hide);
   const moss = new THREE.Color(look.moss);
   const pale = skin.clone().lerp(new THREE.Color('#b8a070'), 0.3);
-  const leather = new THREE.Color('#5a4030');
+  const leather = new THREE.Color(look.pirate?.sash ?? '#5a4030');
   const ivory = new THREE.Color('#efe6c8');
   const shade = new THREE.Color();
   // A warty hide: every point is a touch lighter or darker than its neighbours.
@@ -103,6 +111,29 @@ export function troll(look: TrollLook): Beast {
       return knot;
     }),
   );
+  if (look.pirate) {
+    // The cutlass takes the club's place and is swung as the club is: its blade runs up out of the fist.
+    club.clear();
+    const cutlass = new THREE.Group();
+    cutlass.add(...saber());
+    cutlass.rotation.set(Math.PI, Math.PI / 2, 0);
+    cutlass.scale.setScalar(1.75);
+    cutlass.position.y = 0.16;
+    club.add(cutlass);
+    // The hat sits on the low skull, tipped a little forward with the head; the patch lies over the left eye, on a strap.
+    const hat = tricorn(look.pirate.hat);
+    hat.scale.setScalar(1.85);
+    hat.position.set(0, 0.07, 0.02);
+    hat.rotation.x = 0.12;
+    bones[HEAD].add(hat);
+    if (look.pirate.patch) {
+      const black = new THREE.MeshStandardMaterial({ color: '#17130f', roughness: 0.85 });
+      bones[HEAD].add(
+        new THREE.Mesh(new THREE.SphereGeometry(1, 8, 5).scale(0.062, 0.05, 0.016).translate(0.105, 0.02, 0.262), black),
+        new THREE.Mesh(new THREE.TorusGeometry(0.262, 0.011, 4, 24).rotateX(Math.PI / 2).rotateZ(-0.3).translate(0, 0.07, 0.02), black),
+      );
+    }
+  }
   club.position.set(0, -0.2, 0.04);
   bones[arms[0].hand].add(club);
   const group = new THREE.Group();

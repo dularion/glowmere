@@ -3,7 +3,7 @@ import { createVillager } from './villagers.ts';
 import { blobShadow, nameplate } from './character.ts';
 import { NPCS, QUESTS, type NpcId, type QuestLog, type Ware } from './quests.ts';
 import { sparkle, twinkle } from './sparks.ts';
-import { level } from './graphics.ts';
+import { level, sightOf } from './graphics.ts';
 import { shown } from './still.ts';
 import { tr } from './lang.ts';
 import { zoneAt, zoneDisc } from '../shared/protocol.ts';
@@ -358,7 +358,7 @@ export interface Village {
 
 export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: string) => boolean): Village {
   const targets: Target[] = [];
-  const folk: { id: NpcId; elf: ReturnType<typeof createVillager>; facing:number; marker: THREE.Sprite; /** Name, trade and shadow: shown with the figure. */ signs: THREE.Object3D[]; /** What stays when the figure is not drawn: the quest mark and the column a click lands on. */ keeps: THREE.Object3D[]; drawn: boolean }[] = [];
+  const folk: { id: NpcId; elf: ReturnType<typeof createVillager>; facing:number; /** What keeps a walker from standing in them. */ block: { x: number; z: number; r: number } | null; marker: THREE.Sprite; /** Name, trade and shadow: shown with the figure. */ signs: THREE.Object3D[]; /** What stays when the figure is not drawn: the quest mark and the column a click lands on. */ keeps: THREE.Object3D[]; drawn: boolean }[] = [];
   /** A layer no camera looks at: a figure that is not drawn has its parts put there, which leaves alone whatever the figure itself shows and hides. */
   const UNSEEN = 5;
   /**
@@ -424,9 +424,66 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     const girth = elf.group.scale.x / elf.group.scale.y;
     if (Math.abs(girth - 1) > 0.001) for (const plate of [...plates, marker]) if (plate instanceof THREE.Sprite) plate.scale.x /= girth;
     scene.add(elf.group);
-    folk.push({ id, elf, facing, marker, signs: plates, keeps: [reach, marker], drawn: true });
+    const block = id !== 'maren' ? { x, z, r: 0.7 } : null;
+    if (block) OBSTACLES.push(block);
+    folk.push({ id, elf, facing, block, marker, signs: plates, keeps: [reach, marker], drawn: true });
     targets.push({ id, npc:id, object:elf.group, x,z, range:2.6, live:true });
-    if (id !== 'maren') OBSTACLES.push({ x,z, r:0.7 });
+  };
+  /**
+   * People exist only near the player (Antonia, 2026-12-30: "things that are pretty far away still render,
+   * especially people ... they only render as I approach them ... there might be worlds that are crazy full of NPCs
+   * and mobs"). A villager is built within `PEOPLE_BUILT` metres, drawn within `PEOPLE_SEEN` (less with the view drawn
+   * in, and never past the haze), and taken out of memory again beyond `PEOPLE_GONE` or when the player leaves the
+   * land. Whoever has something for the player keeps a mark standing at their place while they are not built.
+   */
+  const [PEOPLE_SEEN, PEOPLE_BUILT, PEOPLE_GONE] = [60, 78, 112];
+  /** A built villager is given up: out of the scene and out of memory, and back among those still to be built. */
+  const release = (person: (typeof folk)[number]): void => {
+    const { group } = person.elf;
+    scene.remove(group);
+    group.traverse((part) => {
+      if (part === person.marker) return;
+      if (part instanceof THREE.SkinnedMesh) part.skeleton.dispose();
+      if (part instanceof THREE.Sprite) {
+        part.material.map?.dispose();
+        part.material.dispose();
+      }
+      if (!(part instanceof THREE.Mesh)) return;
+      part.geometry.dispose();
+      for (const material of [part.material].flat() as THREE.MeshStandardMaterial[]) {
+        material.map?.dispose();
+        material.dispose();
+      }
+    });
+    folk.splice(folk.indexOf(person), 1);
+    const target = targets.findIndex((one) => one.npc === person.id);
+    if (target >= 0) targets.splice(target, 1);
+    if (person.block) OBSTACLES.splice(OBSTACLES.indexOf(person.block), 1);
+    const zone = zoneAt(locations[person.id].x);
+    unsettled.set(zone, [...(unsettled.get(zone) ?? []), person.id]);
+  };
+  /** The marks of those who have something for the player but are not built: each stands alone at its owner's place. */
+  const beacons = new Map<NpcId, THREE.Sprite>();
+  let land: string | null = null;
+  const mark = (): void => {
+    const waiting = land ? (unsettled.get(land) ?? []) : [];
+    for (const [id, beacon] of beacons) if (!waiting.includes(id) || !log.marker(id)) {
+      scene.remove(beacon);
+      beacons.delete(id);
+    }
+    for (const id of waiting) {
+      const state = log.marker(id);
+      if (!state) continue;
+      let beacon = beacons.get(id);
+      if (!beacon) {
+        beacon = new THREE.Sprite(signs[state]);
+        beacon.scale.setScalar(1.5);
+        beacon.position.set(locations[id].x, groundHeight(locations[id].x, locations[id].z) + 3.4, locations[id].z);
+        scene.add(beacon);
+        beacons.set(id, beacon);
+      }
+      beacon.material = signs[state];
+    }
   };
   const unsettled = new Map<string, NpcId[]>();
   /** How a land's people are built once the player is there: how many at once at the door and how near they must stand for that, how much nearer someone with a quest counts, and how long the pause between two is while the player walks or stands (milliseconds). */
@@ -639,6 +696,7 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   const village: Village = {
     targets,
     refresh() {
+      mark();
       for (const person of folk) {
         const state = log.marker(person.id);
         person.marker.visible = state !== null;
@@ -701,22 +759,35 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         Object.assign(stood, { x: listener.x, z: listener.z });
         const first = greeted !== here;
         if (first || now - builtAt > (stirred ? SETTLE_WALKING : SETTLE_STANDING)) {
-          const away = (id: NpcId): number => Math.hypot(locations[id].x - listener.x, locations[id].z - listener.z) - (log.marker(id) ? SETTLE_WANTED : 0);
+          const far = (id: NpcId): number => Math.hypot(locations[id].x - listener.x, locations[id].z - listener.z);
+          const away = (id: NpcId): number => far(id) - (log.marker(id) ? SETTLE_WANTED : 0);
           arriving.sort((a, b) => away(a) - away(b));
-          // At the door: everyone close enough to be seen at once, but no more than a handful.
-          const count = first ? Math.max(1, Math.min(arriving.filter((id) => away(id) < SETTLE_NEAR).length, SETTLE_AT_ONCE)) : 1;
-          arriving.splice(0, count).forEach(settle);
+          // Only who is near enough to come into view is built at all. At the door: everyone close enough to be seen
+          // at once, but no more than a handful.
+          const near = arriving.filter((id) => far(id) < PEOPLE_BUILT);
+          const count = first ? Math.min(near.filter((id) => far(id) < SETTLE_NEAR).length, SETTLE_AT_ONCE) : Math.min(near.length, 1);
+          for (const id of near.slice(0, count)) {
+            arriving.splice(arriving.indexOf(id), 1);
+            settle(id);
+          }
           if (!arriving.length) unsettled.delete(here);
           greeted = here;
           builtAt = performance.now();
-          village.refresh();
+          if (count) village.refresh();
         }
       }
       // Who of this land's people is drawn is settled a few times a second: the nearest, whoever is spoken with first.
       if (time - crowdAt > 0.3 || crowdIn !== here) {
         crowdAt = time;
         crowdIn = here;
-        const reach = ((scene.fog as THREE.Fog | null)?.far ?? 100) * 0.92;
+        // Whoever stands in a land the player has left, or has been left far behind, is given up.
+        const gone = folk.filter((person) => person.id !== speaker && person.id !== attending && (zoneAt(locations[person.id].x) !== here || Math.hypot(locations[person.id].x - listener.x, locations[person.id].z - listener.z) > PEOPLE_GONE));
+        gone.forEach(release);
+        if (gone.length || land !== here) {
+          land = here;
+          mark();
+        }
+        const reach = Math.min(((scene.fog as THREE.Fog | null)?.far ?? 100) * 0.92, sightOf(PEOPLE_SEEN));
         const near = folk
           .filter((person) => zoneAt(person.elf.group.position.x) === here)
           .map((person) => ({ person, away: person.id === speaker || person.id === attending ? -1 : Math.hypot(person.elf.group.position.x - listener.x, person.elf.group.position.z - listener.z) }))

@@ -74,6 +74,9 @@ export interface Item {
   cut?: Cut;
   /** Leggings with stripes of this colour down them. */
   stripe?: string;
+  /** For a coat or a vest: the colour of the shirt under it (cream without). For any shirt, worn or under something: hoops of this colour round it. */
+  under?: string;
+  hoops?: string;
   /** A staff that looks its own: the colour of its wood and of the light in its stone. Without it a staff is plain grey-brown with a green stone. */
   make?: [wood: string, stone: string];
 }
@@ -181,6 +184,14 @@ export const ITEMS: Record<string, Item> = {
   'buccaneer-coat': { name: 'Buccaneer Coat', kind: 'gear', slot: 'tunic', health: 28, worth: 20, colour: '#27364e', cut: 'coat', art: 'cloth-robe' },
   'captain-coat': { name: "Captain's Coat", kind: 'gear', slot: 'tunic', health: 40, might: 0.03, worth: 34, colour: '#7a2230', cut: 'coat', art: 'cloth-robe' },
   'striped-breeches': { name: 'Striped Breeches', kind: 'gear', slot: 'leggings', health: 18, worth: 12, colour: '#e6dfcc', stripe: '#a8382c', art: 'moss-leggings' },
+  // Two more pirates' outfits (Antonia, 2026-12-29: "we should have two different ones. One maybe a little bit darker as well: darker pants, darker shirt"):
+  // a deckhand's, with a hooped shirt and a head cloth, and the dark one of the Blackwater crews, a black vest over a dark shirt.
+  'deckhand-shirt': { name: "Deckhand's Shirt", kind: 'gear', slot: 'tunic', health: 16, worth: 10, colour: '#e6dfcc', cut: 'shirt', hoops: '#2f4a7a', art: 'silkweave-tunic' },
+  'deckhand-breeches': { name: "Deckhand's Breeches", kind: 'gear', slot: 'leggings', health: 14, worth: 9, colour: '#8a7650', art: 'moss-leggings' },
+  'deckhand-bandana': { name: "Deckhand's Bandana", kind: 'gear', slot: 'circlet', health: 10, worth: 7, colour: '#a8281f', hat: 'bandana', art: 'linen-hood' },
+  'blackwater-vest': { name: 'Blackwater Vest', kind: 'gear', slot: 'tunic', health: 34, might: 0.03, worth: 26, colour: '#2a2523', cut: 'vest', under: '#3d3e45', art: 'leather-jerkin' },
+  'blackwater-breeches': { name: 'Blackwater Breeches', kind: 'gear', slot: 'leggings', health: 20, worth: 13, colour: '#26262c', stripe: '#3d2730', art: 'moss-leggings' },
+  'blackwater-bandana': { name: 'Blackwater Bandana', kind: 'gear', slot: 'circlet', health: 12, might: 0.02, worth: 10, colour: '#1f1d1e', hat: 'bandana', art: 'linen-hood' },
   'boarding-saber': { name: 'Boarding Saber', kind: 'gear', slot: 'weapon', might: 0.3, worth: 80, carried: 'saber', art: 'iron-sword' },
   'duskwatch-helm': { name: 'Duskwatch Helm', kind: 'gear', slot: 'circlet', health: 46, worth: 38, colour: '#4c4a6c', helm: 'barbute', art: 'iron-helm' },
   'hooded-cloak': { name: 'Hooded Cloak', kind: 'gear', slot: 'mantle', health: 25, worth: 16, colour: '#55632f' },
@@ -536,7 +547,7 @@ export function attireOf(worn: Readonly<Partial<Record<Slot, string>>>): Attire 
   // How the chest piece is cut, and whether the leggings are armour (a shirt or a gown is no make of leggings).
   const cut = item('tunic')?.cut, legs = item('leggings')?.cut;
   return {
-    garb: { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps'), sash: colour('sash'), gloves: colour('gloves'), leggings: colour('leggings'), cut, legs: legs === 'shirt' || legs === 'gown' || legs === 'coat' ? undefined : legs, stripe: item('leggings')?.stripe },
+    garb: { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps'), sash: colour('sash'), gloves: colour('gloves'), leggings: colour('leggings'), cut, legs: legs === 'leather' || legs === 'mail' || legs === 'plate' ? legs : undefined, stripe: item('leggings')?.stripe, under: item('tunic')?.under, hoops: item('tunic')?.hoops },
     charm: colour('charm'),
     carried: carried === 'shield' || carried === 'lantern' ? null : carried,
     shield: offhand === 'shield',
@@ -800,25 +811,32 @@ export class Bag {
     return found;
   }
 
+  /**
+   * What comes in takes its own place where it has one, however it was come by: found, given, made, handed over or
+   * bought (Antonia, 2026-12-29, and of buying on 2026-12-30: "gathering something that I haven't yet equipped
+   * should auto-equip"). A bag goes into a free field beside the backpack; a piece of gear is put on, and shows on
+   * the figure, while nothing is worn in its place. What is worn already stays on: changing it is the player's own
+   * choice. False when the thing has to lie in the backpack.
+   */
+  private placed(id: string): boolean {
+    if (this.stow(id)) return true;
+    const slot = ITEMS[id]?.kind === 'gear' ? ITEMS[id].slot : undefined;
+    if (!slot || this.saved.worn[slot]) return false;
+    this.saved.worn[slot] = id;
+    return true;
+  }
+
   /** False when the bag is full. Coins always arrive. */
   add(id: string, coins = 0): boolean {
-    // Gear for a place where nothing is worn yet is put on at once, and shows on the figure (Antonia, 2026-12-29).
-    // What is worn already stays on: changing it is the player's own choice.
-    // A bag goes into a free field beside the backpack by itself, however it was come by (Antonia, 2026-12-29).
-    const slot = ITEMS[id]?.kind === 'gear' ? ITEMS[id].slot : undefined;
-    if (this.stow(id) || (slot && !this.saved.worn[slot])) {
-      if (slot) this.saved.worn[slot] = id;
-      this.saved.coins += coins;
-      if (coins > 0) this.onCoins();
-      this.changed();
-      return true;
+    let taken = this.placed(id);
+    if (!taken && this.fits(id)) {
+      this.saved.items.push(id);
+      taken = true;
     }
-    const fits = this.fits(id);
-    if (fits) this.saved.items.push(id);
     this.saved.coins += coins;
     if (coins > 0) this.onCoins();
     this.changed();
-    return fits;
+    return taken;
   }
 
   earn(coins: number): void {
@@ -900,8 +918,8 @@ export class Bag {
   /** False when the coins or the room in the bag do not suffice. */
   buy(id: string): boolean {
     if (this.saved.coins < buyPrice(id)) return false;
-    // A bought bag goes straight into a free field; anything else needs room in the backpack.
-    if (!this.stow(id)) {
+    // What has a place of its own goes straight there; anything else needs room in the backpack.
+    if (!this.placed(id)) {
       if (!this.fits(id)) return false;
       this.saved.items.push(id);
     }

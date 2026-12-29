@@ -55,6 +55,7 @@ Der Grund für den neuen Namen (Antonia: „soll in Zukunft mehr als Elfen sein�
 - **Der Abschluss dieses Kontinents ist die Quest der eigenen Berufung** (die Priesterlinie `vigil-*` gibt es, Magier, Krieger und Schurke fehlen noch). Ziel: wer sie abschließt, ist Stufe 18.
 - **Danach geht es mit einem Schiff auf den nächsten Kontinent.** Dafür braucht es einen Hafen (Amberfords Fluss und See bieten sich an), ein Schiff und die Überfahrt als Übergang zwischen zwei Ländern.
 - **Dort liegt eine Piratenstadt**, und das Land darum hat dasselbe Thema: Palmen, Strand, Piraten, Vögel, Affen und weitere Gegner, die dazu passen. Viele Quests mit Piratenthema.
+- **Eigene Musik für Pirate Cove: zurückgestellt** (Antonia, 30.12.2026, nach der Preisauskunft: „leave it“). Ein Instrumentalstück von zwei Minuten kostet bei Artlist mit Lyria 3 Pro 300 Credits, 30 Sekunden mit Lyria 3 kosten 150; vorhanden waren 38. Nichts erzeugt, nichts im Spiel geändert: Pirate Cove und die Überfahrt spielen weiter die Dorfmusik.
 - Offen, bevor gebaut wird: ob der neue Kontinent ein Land oder mehrere wird, und welche Stufen er abdeckt (ab 18). Alles dort bleibt eigene Erfindung, wie überall in Glowmere: keine Namen, Figuren oder Orte aus fremden Piratengeschichten.
 
 ## 3b. Die Welt (Antonia, 29.12.2026)

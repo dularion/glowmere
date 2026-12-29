@@ -3,7 +3,7 @@ import { mudling } from './mudling.ts';
 import { undead } from './undead.ts';
 import * as THREE from 'three';
 import { MOVE_SPEED, cleanLook, type Look } from '../shared/protocol.ts';
-import type { Carried } from './bag.ts';
+import { attireOf, type Carried, type Slot } from './bag.ts';
 import { cat } from './sabercat.ts';
 import { crow } from './crow.ts';
 import { hare } from './hare.ts';
@@ -79,11 +79,12 @@ function limb(length: number, thick: number, material: THREE.Material, x: number
  */
 let humanoidBuilt = 0;
 let humanoids = 0;
-function humanoid(looks: Partial<Look>[], weapon: Carried, build: { size: number; wide: number } = { size: 1, wide: 1 }, shoots = false): Beast {
+function humanoid(looks: Partial<Look>[], weapon: Carried, build: { size: number; wide: number } = { size: 1, wide: 1 }, shoots = false, outfits?: Partial<Record<Slot, string>>[]): Beast {
   const group = new THREE.Group();
   group.scale.set(build.size * build.wide, build.size, build.size);
-  // Each one of a camp takes the next look of the list, so a band is not six times the same face.
-  const look = cleanLook(looks[humanoids++ % looks.length]);
+  // Each one of a camp takes the next look of the list, so a band is not six times the same face; and with the
+  // look goes what that one wears (`outfits`: items of src/bag.ts by slot), where the band has clothes of its own.
+  const nth = humanoids++, look = cleanLook(looks[nth % looks.length]), worn = outfits?.[nth % outfits.length];
   let figure: ReturnType<typeof ranger> | null = null;
   let last = 0;
   let attacking = false;
@@ -99,6 +100,13 @@ function humanoid(looks: Partial<Look>[], weapon: Carried, build: { size: number
         humanoidBuilt = performance.now();
         figure = ranger(look);
         figure.wield(weapon);
+        if (worn) {
+          // What it wears shows as on a player; its weapon stays the one its kind fights with.
+          const attire = attireOf(worn);
+          figure.charm(attire.charm);
+          figure.dress(attire.garb);
+          figure.adorn(attire.trappings);
+        }
         group.add(figure.group);
         last = time;
       }
@@ -195,6 +203,21 @@ const BRUTES: Partial<Look>[] = [
   { folk: 1, body: 1, calling: 1, skin: 3, hair: 8, style: 6, beard: 3, tunic: 5 },
 ];
 
+/**
+ * What the Redtide crew wears, one outfit to each of its looks (Antonia, 2026-12-29: the pirates' outfits; "pirates
+ * should be humans and trolls mostly"): the captain in his coat and hat, the others in the Blackwater vest, as
+ * deckhands, in the buccaneer's coat. Their two bosuns are trolls (`pirate` in src/troll.ts).
+ */
+const REDTIDE_WEARS: Partial<Record<Slot, string>>[] = [
+  { tunic: 'captain-coat', circlet: 'corsair-hat', leggings: 'striped-breeches', sash: 'corsair-sash', boots: 'leather-boots' },
+  { tunic: 'blackwater-vest', circlet: 'blackwater-bandana', leggings: 'blackwater-breeches', boots: 'leather-boots' },
+  { tunic: 'deckhand-shirt', circlet: 'deckhand-bandana', leggings: 'deckhand-breeches', sash: 'corsair-sash' },
+  { tunic: 'buccaneer-coat', circlet: 'tricorn-hat', leggings: 'striped-breeches', boots: 'leather-boots' },
+  { tunic: 'blackwater-vest', circlet: 'eye-patch', leggings: 'blackwater-breeches', boots: 'leather-boots' },
+  { tunic: 'deckhand-shirt', circlet: 'deckhand-bandana', leggings: 'striped-breeches', sash: 'corsair-sash' },
+];
+/** The two bosuns, Hob and Nail, turn about: one under a red hat with a patch over his eye, the other under a black one. */
+let bosuns = 0;
 /** The Redtide crew: sea-burnt, in red and black. The first of them is their captain. */
 const REDTIDE: Partial<Look>[] = [
   { folk: 1, body: 1, calling: 1, skin: 3, hair: 1, style: 7, beard: 3, tunic: 4 },
@@ -256,10 +279,10 @@ export const BEASTS: Record<string, KindOf> = {
   // Pirate Cove's island and the Drowned Stair under it. (Its crab and its monkey have shapes of their own, at the end.)
   parrot: { name: 'Scarlet Parrot', health: 120, hit: [6, 9], speed: 6, xp: 30, spoils: 'parrot-feather', tame: true, tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#c8382c', sheen: '#2f6fc8', beak: '#e8c070', eyes: '#1a1a1a' }) },
   gull: { name: 'Harbour Gull', health: 110, hit: [5, 8], speed: 6, xp: 26, spoils: 'parrot-feather', tame: true, tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#e8e8ee', sheen: '#9aa0b0', beak: '#e8b040', eyes: '#1a1a1a' }) },
-  cutthroat: { name: 'Redtide Cutthroat', health: 380, hit: [24, 32], speed: 4.6, xp: 96, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(REDTIDE, 'sword') },
-  marksman: { name: 'Redtide Marksman', health: 300, hit: [22, 30], speed: 4.4, xp: 92, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'cutthroat', voice: 'twang', make: () => humanoid(REDTIDE, 'bow', undefined, true) },
-  bosun: { name: 'Redtide Bosun', health: 1100, hit: [34, 44], speed: 3.9, xp: 240, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.8, shadow: 0.9, elite: true, voice: 'bellow', make: () => humanoid(REDTIDE, 'mace', { size: 1.28, wide: 1.2 }) },
-  saltscar: { name: 'Captain Mordane Saltscar', health: 3000, hit: [40, 54], speed: 4.2, xp: 900, spoils: 'redtide-coin', wakes: true, elite: true, tall: 2.6, shadow: 0.9, make: () => humanoid(REDTIDE.slice(0, 1), 'sword', { size: 1.18, wide: 1.1 }) },
+  cutthroat: { name: 'Redtide Cutthroat', health: 380, hit: [24, 32], speed: 4.6, xp: 96, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(REDTIDE, 'saber', undefined, false, REDTIDE_WEARS) },
+  marksman: { name: 'Redtide Marksman', health: 300, hit: [22, 30], speed: 4.4, xp: 92, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'cutthroat', voice: 'twang', make: () => humanoid(REDTIDE, 'bow', undefined, true, REDTIDE_WEARS) },
+  bosun: { name: 'Redtide Bosun', health: 1100, hit: [34, 44], speed: 3.9, xp: 240, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 3.0, shadow: 1.1, elite: true, voice: 'bellow', make: () => troll({ hide: '#6f7f5e', moss: '#3f6352', eyes: '#ffd27a', size: 1.0, pirate: bosuns++ % 2 ? { hat: '#221f1f', sash: '#3d2a55' } : { hat: '#4a1f1e', sash: '#a8281f', patch: true } }) },
+  saltscar: { name: 'Captain Mordane Saltscar', health: 3000, hit: [40, 54], speed: 4.2, xp: 900, spoils: 'redtide-coin', wakes: true, elite: true, tall: 2.6, shadow: 0.9, make: () => humanoid(REDTIDE.slice(0, 1), 'saber', { size: 1.18, wide: 1.1 }, false, REDTIDE_WEARS.slice(0, 1)) },
   panther: { name: 'Shade Panther', health: 400, hit: [26, 34], speed: 6.2, xp: 100, spoils: 'saber-fang', pelt: 'heavy-hide', tall: 1.6, shadow: 0.85, voice: 'snarl', make: () => cat({ coat: '#2c2a36', belly: '#4a4658', eyes: '#9fe8a0' }) },
   tidelurker: { name: 'Tide Lurker', health: 420, hit: [26, 34], speed: 4.8, xp: 104, spoils: 'lurker-scale', swims: true, tall: 1.0, shadow: 0.5, voice: 'snap', make: () => lurker({ back: '#3f6a6a', belly: '#d8e0c0', eyes: '#ffd24a' }) },
   drowned: { name: 'Drowned Deckhand', health: 460, hit: [28, 36], speed: 3.6, xp: 112, spoils: 'drowned-locket', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => undead({ skin: '#9fc8c0', cloth: '#2c4a50', eyes: '#7fe8d8' }) },

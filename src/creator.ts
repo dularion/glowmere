@@ -48,14 +48,14 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
       if(o instanceof T.Mesh){o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose();}
     });
   }
-  const labels={folk:'People',calling:'Calling',body:'Body',face:'Face',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',beard:'Beard',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
+  const labels={calling:'Calling',body:'Body',face:'Face',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',beard:'Beard',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
   type Key=keyof typeof labels;
   // What an option is called. A man's clothes have their own names.
   // A face is called by what it is for this people and body: an elf woman's eight are not a human man's.
   const named=(key:Key,i:number)=>key==='outfit'&&look.body?['Vest','Trunks'][i]:key==='gaze'&&look.folk===1?['Brown','Blue','Green'][i]:key==='face'?faceNames(look)[i]:choices[key][i];
   // The calling and the body are picked directly, each from its few buttons. Everything else is stepped through
   // with a button to either side of what is chosen now: its name, or a patch of its colour.
-  const direct=(key:Key)=>key==='calling'||key==='body'||key==='folk';
+  const direct=(key:Key)=>key==='calling'||key==='body';
   // The swept crest and the short, bristly cuts after it are men's. Humans come in the colours people have (Antonia, 2026-12-29: "no face tattoo
   // and no weird skin or hair colors"): skin from pale to deep brown, hair from black over the browns and blond to
   // copper, grey and white. The soft fantasy tones of skin and the dyed-looking hair colours are the elves' own,
@@ -74,43 +74,23 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
   };
   const shown=new Map<Key,()=>void>();
   let touched=false;
-  // Whether the calling was picked by hand. Until then it follows the people: an elf begins as a mage, a human as
-  // a warrior (Antonia, 2026-12-29: "default class for them should be warrior").
-  let called=false;
   function choose(key:Key,i:number){
     touched=true;
-    if(key!=='folk')showHair=key==='style'||key==='hair';
+    showHair=key==='style'||key==='hair';
     look[key]=i;
     if(key==='calling'){
-      called=true;
       // A calling comes in its own colours; the colour can still be changed afterwards.
       look.tunic=CALLING_KIT[i].tunic;
     }
-    if(key==='folk'){
-      // Whoever changes people keeps a skin and a hair colour that people has, and a human wears no tattoo.
-      if(!offered('skin',look.skin))look.skin=1;
-      if(!offered('hair',look.hair))look.hair=i===1?10:1;
-      if(i===1)look.mark=0;
-      if(!called){
-        look.calling=i===1?1:0;
-        look.tunic=CALLING_KIT[look.calling].tunic;
-      }
-      place(i);
-    }
-    if(key==='outfit'||key==='body'||key==='tunic'){
-      closeUp=false;portrait.textContent=tr('Face');portrait.setAttribute('aria-pressed','false');
-    }
+    // What is chosen for the whole figure is looked at from afar, what is chosen for the head from near.
+    if(key==='outfit'||key==='body'||key==='tunic')near=0;
     if(key==='body'){
       // Beards are for the men: the row comes and goes with them, and a woman never keeps one.
       if(!i)look.beard=0;
       if(!offered('style',look.style))look.style=0;
     }
     rows();
-    if(key==='mark'||key==='gaze'||key==='dye'||key==='style'||key==='beard'||key==='hair'||key==='face'){
-      closeUp=true;
-      portrait.textContent=tr('Full body');
-      portrait.setAttribute('aria-pressed','true');
-    }
+    if(key==='mark'||key==='gaze'||key==='dye'||key==='style'||key==='beard'||key==='hair'||key==='face')near=1;
     for(const show of shown.values())show();
     if(key==='outfit'){
       model.setOutfit(i);
@@ -133,7 +113,6 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
         const b=document.createElement('button');
         b.type='button';
         b.textContent=tr(value);
-        if(key==='folk') b.title=tr(['Elves of the Dawnglade. They set out in their forest glade, under the lamps.','Humans of the Sheaflands. They set out in the village of Wheelbrook, at harvest.'][i]);
         if(key==='calling') b.title=tr(['Thorn, light, fire and ice from afar, and a little mending.','Close blows, a thick hide, and a taunt that draws every creature to you.','A little wrath and a great deal of mending, for you and your party.','Quick blades, best from behind, and a way of not being seen.'][i]);
         b.onclick=()=>choose(key,i);
         row.append(b);
@@ -169,36 +148,63 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
       });
     }
     shown.get(key)!();
-    document.querySelector('#options')!.append(row);
+    // The calling stands under the figure, everything else in the panel beside it (Antonia, 2026-12-30: "the
+    // calling: maybe put that below the character").
+    document.querySelector(key==='calling'?'#gate-calling':'#options')!.append(row);
   }
   rows();
-  document.getElementById('turn')!.onclick=()=>angle+=Math.PI/4;
-  const portrait=document.getElementById('portrait')!;
-  let closeUp=false, zoom=0, running=false,wire=false,showHair=false,extra=0;
-  const stride=document.getElementById('stride')!;
-  const mesh=document.getElementById('wire')!;
-  stride.onclick=()=>{
-    running=!running;
-    stride.setAttribute('aria-pressed',String(running));
-    stride.textContent=tr(running?'Idle':'Run');
-    if(closeUp)portrait.click();
-  };
-  mesh.onclick=()=>{
-    wire=!wire;
-    mesh.setAttribute('aria-pressed',String(wire));
-    if(closeUp)portrait.click();
-  };
-  portrait.onclick=()=>{
-    showHair=false;
-    closeUp=!closeUp;
-    portrait.textContent=tr(closeUp?'Full body':'Face');
-    portrait.setAttribute('aria-pressed',String(closeUp));
-    if(closeUp) angle=0;
-  };
+  // How near the picture is to the face: nought shows the whole figure, one the head. The wheel, or two fingers
+  // drawn apart, goes nearer and back (Antonia, 2026-12-30: "allow me to scroll in and out of the details of the
+  // character towards the face"); a choice for the head or for the whole figure goes there by itself.
+  let near=0, zoom=0, showHair=false, extra=0;
+  const nearer=(by:number)=>{near=Math.min(1,Math.max(0,near+by));};
   const canvas=document.querySelector('canvas')!;
-  canvas.addEventListener('pointermove',e=>{
-    if(!panel.hidden && e.buttons) angle+=e.movementX*.012;
+  canvas.addEventListener('wheel',e=>{
+    if(panel.hidden)return;
+    e.preventDefault();
+    nearer(-e.deltaY*.0016);
+  },{passive:false});
+  const fingers=new Map<number,{x:number;y:number}>();
+  let spread=0;
+  const lifted=(e:PointerEvent)=>{fingers.delete(e.pointerId);spread=0;};
+  canvas.addEventListener('pointerdown',e=>{
+    if(e.pointerType==='touch')fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    spread=0;
   });
+  canvas.addEventListener('pointerup',lifted);
+  canvas.addEventListener('pointercancel',lifted);
+  canvas.addEventListener('pointermove',e=>{
+    if(panel.hidden)return;
+    if(fingers.has(e.pointerId))fingers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+    if(fingers.size===2){
+      const [a,b]=[...fingers.values()], apart=Math.hypot(a.x-b.x,a.y-b.y);
+      if(spread)nearer((apart-spread)*.005);
+      spread=apart;
+      return;
+    }
+    // Dragging turns the figure.
+    if(e.buttons) angle+=e.movementX*.012;
+  });
+  /** Any of the options a row offers this people and body. */
+  const anyOf=(key:Key):number=>{
+    const open=choices[key].map((_,i)=>i).filter(i=>offered(key,i)&&(key!=='face'||i<faceNames(look).length));
+    return open[Math.floor(Math.random()*open.length)];
+  };
+  /**
+   * Gives the figure a look by chance (Antonia, 2026-12-30: "every time I start a new character, please randomize
+   * their look and allow me to also have a randomize button"): face, eyes, hair, skin and what else the head
+   * carries. People, calling and body stay as they are, and the tunic keeps its calling's colour.
+   */
+  function randomize(){
+    for(const key of ['face','gaze','style','skin','hair'] as const)look[key]=anyOf(key);
+    look.beard=look.body?anyOf('beard'):0;
+    look.mark=look.folk===1?0:anyOf('mark');
+    if(look.mark)look.dye=anyOf('dye');
+    redraw();
+  }
+  const random=Object.assign(document.createElement('button'),{type:'button' as const,className:'gate-random',textContent:tr('Randomize')});
+  random.onclick=()=>{touched=true;near=0;randomize();};
+  document.querySelector('#options')!.prepend(random);
   /** Rebuilds the figure and the rows from the look as it stands now. */
   function redraw(){
     rows();
@@ -210,7 +216,9 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
   }
   return {look,show(on:boolean){stage.visible=on;},
   /** Puts another look into the creator: a draft that is taken up again, or a fresh elf. */
-  load(next:Look){Object.assign(look,next);touched=false;called=false;closeUp=false;place(look.folk);redraw();},
+  load(next:Look){Object.assign(look,next);touched=false;near=0;place(look.folk);redraw();},
+  /** A look by chance for the figure as it stands, for a character that is just begun: it does not count as a choice. */
+  randomize,
   /** The land the figure stands in while the creator is open, and where in it. */
   land:()=>at.land,
   spot:()=>stage.position,
@@ -230,12 +238,12 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
     const w=innerWidth,h=innerHeight, stacked=w<720 && h>w;
     camera.setViewOffset(w,h,stacked?0:-panel.offsetWidth/2,stacked?panel.offsetHeight/2:0,w,h);
     const step=1-Math.exp(-dt*8);
-    zoom+=(Number(closeUp)-zoom)*step;
+    zoom+=(near-zoom)*step;
     // Let the player see the clasp while choosing long hair, even after turning around.
     const style=choices.style[look.style];
     const length=style==='Side braid'||style==='High braid'?.42:
       style==='Twins'||style==='Knot and braids'||style==='Ponytail'?.32:style==='War braids'?.24:0;
-    extra+=((showHair&&closeUp?length:0)-extra)*step;
+    extra+=((showHair?length*near:0)-extra)*step;
     const fit=(height:number,breadth:number)=>Math.max(height*h/(stacked?h-panel.offsetHeight:h),breadth*h/(stacked?w:w-panel.offsetWidth));
     // A longer portrait lens avoids enlarging the near ear, nose and hands.
     // The heights the camera looks at were found on an elf; a human's middle and face lie lower by their build.
@@ -247,7 +255,6 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
     camera.position.set(stage.position.x,lift+target+.1*(1-zoom),stage.position.z+camera.zoom*T.MathUtils.lerp(fit(2.42,1.88),fit(.44+extra,.62),zoom));
     camera.lookAt(stage.position.x,lift+target,stage.position.z);
     model.group.rotation.y=angle;
-    model.bodyMesh.material.wireframe=wire;
-    model.update(dt,running);
+    model.update(dt,false);
   }};
 }

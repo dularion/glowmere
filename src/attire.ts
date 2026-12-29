@@ -38,8 +38,8 @@ export interface Trappings {
   patch?: boolean;
 }
 
-/** The hats there are: so far the pirates' three-cornered one. */
-export type Hat = 'tricorn';
+/** The hats there are: the pirates' three-cornered one, and a cloth tied round the head. */
+export type Hat = 'tricorn' | 'bandana';
 
 const COLS = 9, ROWS = 12;
 /** How long the cloak hangs from the shoulders, and how far behind the spine its top lies, in metres. */
@@ -412,6 +412,40 @@ export function tricorn(colour: string): T.Group {
   const plume = new T.Mesh(new T.ConeGeometry(0.03, 0.24, 6).scale(1, 1, 0.4).rotateZ(1.15).rotateY(-1.2).translate(-0.13, foot + 0.1, -0.06),
     new T.MeshStandardMaterial({ color: '#a8281f', roughness: 0.9, flatShading: true, side: T.DoubleSide }));
   return new T.Group().add(hat, plume);
+}
+
+/** The head cloth at its smallest: half as wide, as high and as long as this, and how far down from its top it reaches (an angle). */
+const BANDANA = { wide: 0.182, high: 0.213, long: 0.192, down: 1.3 };
+/** How much larger than that the cloth has to be for each point of the hair that lies under it (1 for none). */
+function* overCloth(hair: T.BufferGeometry, lean: number): Generator<number> {
+  yield 1;
+  const at = hair.attributes.position, rim = BANDANA.high * Math.cos(BANDANA.down), cos = Math.cos(lean), sin = Math.sin(lean);
+  for (let i = 0; i < at.count; i++) {
+    // The point as the cloth sees it before it is leant back.
+    const x = at.getX(i), y = at.getY(i) * cos + at.getZ(i) * sin, z = -at.getY(i) * sin + at.getZ(i) * cos;
+    if (y > rim) yield 1.03 * Math.hypot(x / BANDANA.wide, y / BANDANA.high, z / BANDANA.long);
+  }
+}
+
+/**
+ * A cloth tied round the head, a sailor's: it lies over the crown from high on the brow to low behind, with a
+ * darker fold along its edge, and is knotted at the back, where its two ends hang. In the head's own space; the
+ * hair below it stays.
+ */
+export function bandana(colour: string, hair?: T.BufferGeometry): T.Mesh {
+  // Large enough to lie over short hair, and made larger for the hair that is there: smaller, and the hair comes
+  // through the cloth. A knot or a tail that stands far out of the head is left to come through.
+  const lean = -0.22, fit = hair ? Math.min(Math.max(...overCloth(hair, lean)), 1.3) : 1;
+  const wide = BANDANA.wide * fit, high = BANDANA.high * fit, long = BANDANA.long * fit;
+  const down = BANDANA.down, cloth = new T.SphereGeometry(1, 16, 7, 0, Math.PI * 2, 0, down).scale(wide, high, long);
+  // The fold along the edge follows the cloth's rim, a ring at the height where the cloth ends.
+  const rim = Math.sin(down), edge = new T.TorusGeometry(1, 0.05, 5, 24).rotateX(Math.PI / 2).scale(wide * rim, 0.16, long * rim).translate(0, high * Math.cos(down), 0);
+  const knot = new T.SphereGeometry(0.024, 6, 5).translate(0.05, high * Math.cos(down) - 0.004, -long * rim - 0.012);
+  const ends = [-0.35, 0.45].map((turn) => new T.ConeGeometry(0.022, 0.15, 4).scale(1, 1, 0.3).translate(0, -0.075, 0).rotateZ(turn).rotateX(-0.35).translate(0.05, high * Math.cos(down) - 0.01, -long * rim - 0.016));
+  const made = new T.Mesh(mergeGeometries([tinted(cloth, 1), tinted(edge, 0.62), tinted(knot, 0.7), ...ends.map((end) => tinted(end, 0.85))]).rotateX(lean),
+    new T.MeshStandardMaterial({ color: colour, roughness: 0.95, vertexColors: true, side: T.DoubleSide }));
+  made.castShadow = true;
+  return made;
 }
 
 /** A patch of black leather over the left eye, on a strap that runs slantwise round the head. In the head's own space. */

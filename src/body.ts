@@ -3,6 +3,7 @@ import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js';
 import {choices,type Look} from '../shared/protocol.ts';
 import {facePixels,joinHead,shapeHead} from './portrait.ts';
 import {applyDabs,DABS} from './dabs.ts';
+import { steady } from './steady.ts';
 
 /** How high the shoulder joint lies: in the middle of the shoulder ball. */
 export const SHOULDER=.36;
@@ -262,17 +263,23 @@ export interface Garb{tunic?:string;boots?:string;wraps?:string;
   /** Leg armour of that make, in the leggings' colour; without it the legs are plain cloth. */
   legs?:Armour;
   /** Stripes of this colour down the leggings. */
-  stripe?:string}
+  stripe?:string;
+  /** The colour of the shirt that shows under a coat or a vest; cream without it. */
+  under?:string;
+  /** Hoops of this colour round the shirt: the one that is worn, or the one under a vest or a coat. */
+  hoops?:string}
 /**
  * How a piece worn on the chest is cut (Antonia, 2026-12-29: "we need also long sleeved dresses and shirts and
  * armor"). All of them have sleeves down to the wrist. A `shirt` is worn over trousers; a `gown` has the long
  * skirt, whoever wears it: a dress on a woman, a robe on a man. A `coat` is a captain's: open down the front over a
- * white shirt, with gold buttons, deep cuffs and skirts over the hips. The other three are armour over trousers:
+ * white shirt, with gold buttons, deep cuffs and skirts over the hips. A `vest` is a sleeveless leather one, open in
+ * front, over a shirt whose sleeves and tails show (`Garb.under` is that shirt's colour, `Garb.hoops` rings it as
+ * a sailor's). The other three are armour over trousers:
  * `leather` stitched and strapped, `mail` of rings, `plate` with a breastplate, lames on the hips and plates down
  * the arms.
  */
 export type Armour='leather'|'mail'|'plate';
-export type Cut='shirt'|'gown'|'coat'|Armour;
+export type Cut='shirt'|'gown'|'coat'|'vest'|Armour;
 /** Who goes in trousers instead of a long robe: those who fight up close, warriors and rogues. Mages and priests wear the robe, men and women alike. */
 export const inTrousers=(l:Look)=>l.calling===1||l.calling===3;
 /** Whether the figure shows its legs in what it wears: a cut says so itself, else its calling does. */
@@ -348,7 +355,14 @@ export function bodyMap(l:Look,garb:Garb={}){
     const steel=(light:number,of:T.ColorRepresentation=fabric)=>(metal=2,c.set(of).multiplyScalar(light));
     // Leather laid over whatever the piece is made of: a binding, a belt, a glove's cuff.
     const leather=(of:T.ColorRepresentation,light:number)=>(metal=0,c.set(of).multiplyScalar(light));
-    const stuff=(kind:Cut)=>kind==='leather'?hide():kind==='mail'?rings():kind==='plate'?steel(.9):weave();
+    // A shirt's linen, ringed with hoops where it is a sailor's. Under a coat or a vest the shirt has a colour of
+    // its own (cream unless the piece names one).
+    const linen=(of:T.ColorRepresentation=garb.under??'#e8e0cc')=>{
+      weave(of);
+      if(garb.hoops&&Math.cos(y*126)>.1)c.set(garb.hoops).multiplyScalar(.86+.12*Math.cos(64*x-6*y));
+      return c;
+    };
+    const stuff=(kind:Cut)=>kind==='leather'?hide():kind==='mail'?rings():kind==='plate'?steel(.9):kind==='shirt'?linen(fabric):kind==='vest'?linen():weave();
     // A seam's thread shows as short stitches.
     const stitched=Math.cos((x+y)*820)>-.2;
     // A worn sash or belt takes the place of a piece's own: broader, in its own colour with a weave across it and
@@ -375,13 +389,13 @@ export function bodyMap(l:Look,garb:Garb={}){
     // A sleeve of the cut, from the armpit to the wrist.
     const sleeved=(kind:Cut)=>{
       stuff(kind);
-      if(kind==='shirt'||kind==='gown'||kind==='coat'){
+      if(kind==='shirt'||kind==='gown'||kind==='coat'||kind==='vest'){
         // Cloth lies in soft folds in the crook of the elbow. A gown's cuff is deep and edged in gold, a shirt's plain;
         // a coat's is turned back a hand's breadth, edged in gold and set with two buttons.
         c.multiplyScalar(1-.1*Math.exp(-(((y-.075)/.03)**2))*(.5+.5*Math.cos(x*190+y*40)));
         const deep=kind==='gown'?.042:kind==='coat'?.064:.022;
         if(cuff<deep)c.multiplyScalar(kind==='gown'?.34:kind==='coat'?.5:.6);
-        if(kind!=='shirt'&&(cuff<.004||Math.abs(cuff-deep+.005)<.0025))c.copy(gold);
+        if(kind!=='shirt'&&kind!=='vest'&&(cuff<.004||Math.abs(cuff-deep+.005)<.0025))c.copy(gold);
         if(kind==='coat'&&(Math.hypot(across,cuff-.02)<.0065||Math.hypot(across,cuff-.042)<.0065))c.copy(gold);
       }else if(kind==='leather'){
         // A patch on the elbow behind, a strap round the upper arm with a stud, and a laced bracer down the forearm.
@@ -419,7 +433,7 @@ export function bodyMap(l:Look,garb:Garb={}){
     };
     // The trunk in the cut, from the belt up to the neck, with the shoulders.
     const bodice=(kind:Cut)=>{
-      const coat=kind==='coat', shirt=kind==='shirt'||coat, gown=kind==='gown';
+      const coat=kind==='coat', vest=kind==='vest', shirt=kind==='shirt'||coat||vest, gown=kind==='gown';
       // How high it is closed in front: a gown has a neckline, a shirt a slit at the throat, armour a collar close
       // under the neck. Behind, all of them are closed up high.
       const throat=l.body?.41:.4;
@@ -435,7 +449,7 @@ export function bodyMap(l:Look,garb:Garb={}){
         // a darker cloth, piped in gold and set with a row of gold buttons. Behind, a seam and two buttons at the waist.
         const open=back?-1:.026+.05*smooth(y,.06,.36), edge=x-open;
         if(edge<0){
-          weave('#e8e0cc');
+          linen();
           if(piping<.014)c.multiplyScalar(.7);
           if(x<.011&&y>throat-.08){
             if(x<.006)c.multiplyScalar(.5);
@@ -449,6 +463,24 @@ export function bodyMap(l:Look,garb:Garb={}){
         }else{
           if(edge<.024||piping<.02)c.multiplyScalar(.55);
           if(edge<.004||(y>.055&&y<.37&&Math.hypot(edge-.013,((y-.055)/.048%1)*.048-.024)<.0066))c.copy(gold);
+        }
+      }else if(vest){
+        // A leather vest over the shirt: open in front, cut away at the arms (a man's along the bow his own vest's
+        // armhole follows), faced darker along the opening and set with pewter buttons. Shoulders and throat are shirt.
+        const open=back?-1:.03+.045*smooth(y,.06,.36), edge=x-open, arm=y>(l.body?.19:.29)?(l.body?armhole:.168-x):1;
+        if(edge<0||arm<0){
+          if(piping<.014)c.multiplyScalar(.7);
+          if(!back&&x<.011&&y>throat-.08){
+            if(x<.006)c.multiplyScalar(.5);
+            const zig=Math.abs(((y*30)%1+1)%1-.5)*2;
+            if(y<throat-.012&&Math.abs(x-.009*zig)<.0028)c.set('#c9b98f');
+          }
+        }else{
+          hide();
+          if((!back&&edge<.02)||piping<.018)c.multiplyScalar(.55);
+          if(arm<.016)c.multiplyScalar(.5+.5*arm/.016);
+          if(!back&&y>.07&&y<.34&&Math.hypot(edge-.011,((y-.07)/.066%1)*.066-.033)<.006)c.set('#9a9ca4');
+          if(back&&x<.003&&y>.04)c.multiplyScalar(.6);
         }
       }else if(gown){
         if(belt<.027||piping<.025)c.multiplyScalar(.34);
@@ -531,10 +563,12 @@ export function bodyMap(l:Look,garb:Garb={}){
       }
       // A shirt's hem hangs a little unevenly, mail ends in points, leather in rounded flaps.
       const scallop=Math.abs((x/.07)%1-.5)*2, point=Math.abs((x/.03)%1-.5)*2;
-      const hem=kind==='shirt'?.116+.005*Math.cos(x*70):kind==='mail'?.122-.014*point:.122-.022*scallop**3;
+      // Under a vest it is the shirt's tails that hang over the hips.
+      const tails=kind==='shirt'||kind==='vest';
+      const hem=tails?.116+.005*Math.cos(x*70):kind==='mail'?.122-.014*point:.122-.022*scallop**3;
       if(down>hem)return false;
       stuff(kind);
-      if(kind==='shirt'){if(hem-down<.007)c.multiplyScalar(.6);}
+      if(tails){if(hem-down<.007)c.multiplyScalar(.6);}
       else if(kind==='leather'){
         if(hem-down<.006||scallop>.93)c.multiplyScalar(.5);
         if(Math.hypot((scallop)*.035,down-.095)<.006)c.set('#c9a24e');
@@ -771,6 +805,7 @@ export function rigBody(chest:T.Group,joints:T.Group[],look:Look){
   chest.add(mesh);
   chest.parent!.updateWorldMatrix(true,true);
   mesh.bind(new T.Skeleton(bones));
+  steady(mesh);
   mesh.castShadow=true;
   // The skin moves with its bones, so its own measure says nothing. A ball round the chest that holds the whole
   // figure in any pose tells when it is out of sight and need not be drawn.

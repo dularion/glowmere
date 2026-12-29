@@ -11,7 +11,30 @@
     <meta name="apple-mobile-web-app-status-bar-style" content="black" />
     <meta name="apple-mobile-web-app-title" content="Glowmere" />
     <meta name="theme-color" content="#10181c" />
-    <title>The Dawnglade – Glowmere</title>
+    <title>Glowmere – a fantasy role-playing game to play together</title>
+    <!--
+      What a link to the game shows where it is shared (a chat, a feed): a wide picture, the name and a line about
+      it. Those who read these tags want whole addresses, so they are the hosted game's. The picture is
+      public/share.jpg (1200 by 630, kept under 300 KB, or some chats show no picture at all).
+    -->
+    <meta name="description" content="A fantasy role-playing game to play together in your browser. Choose your people and calling, take quests and learn a trade." />
+    <link rel="canonical" href="https://tools.systaro.de/glowmere/" />
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Glowmere" />
+    <meta property="og:title" content="Glowmere" />
+    <meta property="og:description" content="A fantasy role-playing game to play together in your browser. Choose your people and calling, take quests and learn a trade." />
+    <meta property="og:url" content="https://tools.systaro.de/glowmere/" />
+    <meta property="og:image" content="https://tools.systaro.de/glowmere/share.jpg" />
+    <meta property="og:image:type" content="image/jpeg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="The name Glowmere over a forest glade at night, lit by lanterns" />
+    <meta property="og:locale" content="en_GB" />
+    <meta property="og:locale:alternate" content="de_DE" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="Glowmere" />
+    <meta name="twitter:description" content="A fantasy role-playing game to play together in your browser. Choose your people and calling, take quests and learn a trade." />
+    <meta name="twitter:image" content="https://tools.systaro.de/glowmere/share.jpg" />
     <!-- Linked here and not loaded by the script: the page is never painted before its styles are there. -->
     <link rel="stylesheet" href="/src/style.css" />
   </head>
@@ -128,7 +151,7 @@
       <button id="gate-back" class="talk-button gate-back" type="button" data-tr>Back to your characters</button>
       <button id="gate-discard" class="talk-button gate-back" type="button" hidden data-tr>Discard this draft</button>
       <p id="gate-note" class="gate-note" hidden></p>
-      <div id="view-controls"><button id="turn" type="button">↻ Rotate</button><button id="portrait" type="button" aria-pressed="false">Face</button><button id="stride" type="button" aria-pressed="false">Run</button><button id="wire" type="button" aria-pressed="false">Wireframe</button></div>
+      <div id="gate-calling" class="gate-calling"></div>
     </section>
 
     <!-- The opening: black bars above and below the picture, the storyteller's line in the lower one. -->
@@ -299,8 +322,7 @@
         <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
         <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
         <button id="settings-keep" class="talk-button" type="button" hidden data-tr>Keep your character safe</button>
-        <button id="settings-admin" class="talk-button" type="button" hidden data-tr>Workshop</button>
-        <button id="settings-opening" class="talk-button" type="button" hidden data-tr>Watch the opening</button>
+        <button id="settings-admin" class="talk-button" type="button" hidden data-tr>Admin workshop</button>
       </div>
     </section>
 
@@ -314,8 +336,8 @@
       </div>
     </section>
 
-    <section id="admin" class="panel panel-admin" hidden aria-label="Workshop">
-      <header class="panel-head"><h2 class="panel-title" data-tr>Workshop</h2><button id="admin-close" class="panel-close" type="button" aria-label="Close">×</button></header>
+    <section id="admin" class="panel panel-admin" hidden aria-label="Admin workshop">
+      <header class="panel-head"><h2 class="panel-title" data-tr>Admin workshop</h2><button id="admin-close" class="panel-close" type="button" aria-label="Close">×</button></header>
       <div id="admin-body"></div>
     </section>
 

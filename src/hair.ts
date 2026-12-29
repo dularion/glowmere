@@ -263,10 +263,14 @@ function shapeOf(style:number,broad:boolean,full=false){
   return shape;
 }
 
-/** Whether a style's hair is let down at the sides far enough to lie over the ears. */
+/**
+ * Whether a style's hair is let down at the sides and lies over the ears: every style whose hair hangs from the
+ * crown, the short tousled one too (Antonia, 2026-12-30: "dont show the ears through": seen from behind, a
+ * human's ear came out through the Windswept hair, whose sides are short but flare).
+ */
 export const coversEars=(style:number):boolean=>{
   const fall=(STYLES[style]??STYLES[0]).fall;
-  return !!fall&&fall.from<1.5&&fall.side>=.15;
+  return !!fall&&fall.from<1.5;
 };
 
 /** Attach a hairstyle, its matching fastenings and an optional beard to the same head joint. */
@@ -326,7 +330,8 @@ export function hairstyle(head:T.Group,l:Look,body:T.BufferGeometry){
     trim.castShadow=true;
     head.add(trim);
   }
-  return {stream(amount:number){
+  // `mesh` is the hair itself, for whatever has to fit over it (a head cloth: `bandana` in src/attire.ts).
+  return {mesh,stream(amount:number){
     pulled=amount;
     if(metal){
       turn.makeRotationFromQuaternion(head.quaternion).transpose().scale(head.scale).premultiply(inverseScale);

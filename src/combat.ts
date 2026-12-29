@@ -221,6 +221,12 @@ const floorAt = (kind: KindOf, x: number, z: number): number => (kind.swims && w
 /** An arrow's shaft, lying along the way it flies: the players' and the archers'. */
 const shaftShape = (): THREE.BufferGeometry => new THREE.CylinderGeometry(0.02, 0.02, 0.95, 5).rotateX(Math.PI / 2);
 const SIGHT = 6.5, SIGHT_ELITE = 8, PACK = 2;
+/**
+ * How many seconds a creature that has just come back stands where it came back before it notices anybody
+ * (Antonia, 2026-12-30: "let them stand for a moment, and only then start attacking"): whoever is still standing
+ * on that spot has time to step away. One that is struck in that moment fights back at once.
+ */
+const BACK_STILL = 4;
 /** Under ground, how many creatures that attack on sight may live in one chamber (Antonia, 2026-12-29). Tame ones do not count. */
 const DEN_MOST = 3;
 /** How far from home a creature follows whoever it is after: one that saw a walker, and one that was struck. */
@@ -317,6 +323,8 @@ export interface Foe {
   mood: 'calm' | 'angry' | 'homing' | 'gone';
   /** Seconds until the next bite, the next stroll or the return to life, depending on the mood. */
   wait: number;
+  /** Seconds left of the moment it stands still after coming back (`BACK_STILL`): it notices nobody yet. */
+  fresh: number;
   stroll: { x: number; z: number } | null;
   /** Where a calm walk goes on to after `stroll`: under ground a walk leads through the middle of a chamber, so it never cuts through rock. */
   /** How far from home it was while it was last calm: a fight that starts out in a tunnel is not broken off for being far from home. */
@@ -344,6 +352,8 @@ export interface Foe {
   tz: number;
   /** The moving shape of a creature that has one, its own offset in time, and how fresh the last blow it took is (1 to 0). */
   beast?: Beast;
+  /** Its shape, while a player is near enough to see it: the beast's own, or the gloomcap's, hung into `body`. */
+  flesh: THREE.Object3D | null;
   phase: number;
   flinch: number;
   /** Whether the leading game has spoken about it yet. */
@@ -389,6 +399,26 @@ function paintBar(bar: THREE.Sprite, share: number): void {
 }
 
 /** A sullen toadstool that hops: a dark cap with pale glowing spots over a stubby stalk. */
+/** How far beyond the distance it is drawn from a creature keeps its shape, and how many shapes are made in one frame. */
+const [FLESH_FAR, FLESH_A_FRAME] = [45, 2];
+/** A creature's shape is given up: out of its body and out of memory. It is made anew when somebody comes near again. */
+function shed(foe: Foe): void {
+  const flesh = foe.flesh;
+  if (!flesh) return;
+  foe.body.remove(flesh);
+  flesh.traverse((part) => {
+    if (part instanceof THREE.SkinnedMesh) part.skeleton.dispose();
+    if (!(part instanceof THREE.Mesh)) return;
+    part.geometry.dispose();
+    for (const material of [part.material].flat() as THREE.MeshStandardMaterial[]) {
+      material.map?.dispose();
+      material.dispose();
+    }
+  });
+  foe.flesh = null;
+  foe.beast = undefined;
+}
+
 /**
  * One creature of a kind as it stands when calm, hanging nowhere: for a picture of it. Nothing while its shape
  * cannot be made just now (people among the creatures are built one at a time): ask again a little later.
@@ -661,12 +691,9 @@ export function buildCombat(host: CombatHost): Combat {
       }
       rooms.push(room);
       if (warren && !own.tame) for (const den of dens(warren, home)) denned.set(`${zone}:${den.id}`, (denned.get(`${zone}:${den.id}`) ?? 0) + 1);
-      const beast = KINDS[camp.kind].make?.();
-      // Every kind but the gloomcap has a shape that moves by itself.
-      const body = beast ? beast.group : gloomcap();
-      body.traverse((part) => {
-        if (part instanceof THREE.Mesh) part.castShadow = true;
-      });
+      // Its shape is not made here: a creature is only given one when a player comes near it (`FLESH_FAR`), so that
+      // a world full of creatures does not sit in memory. Until then its body is an empty place that is moved about.
+      const body = new THREE.Group();
       // Yellow name: it leaves a walker alone. Red: it attacks.
       const plate = nameplate(`${KINDS[camp.kind].elite ? '★ ' : ''}${tr(KINDS[camp.kind].name)}`, KINDS[camp.kind].tame ? NAME_CALM : NAME_HOSTILE);
       plate.position.y = KINDS[camp.kind].tall;
@@ -685,7 +712,7 @@ export function buildCombat(host: CombatHost): Combat {
       const shell = new THREE.Group();
       shell.add(body);
       scene.add(shell);
-      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, shell, plate, health: KINDS[camp.kind].health, ...home, home, inside: !!camp.inside, roam: KINDS[camp.kind].swims ? STROLL.water : camp.inside ? STROLL.ground : camp.close ? STROLL.close : STROLL.wood, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: born, tx: home.x, tz: home.z, beast, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false });
+      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, shell, plate, health: KINDS[camp.kind].health, ...home, home, inside: !!camp.inside, roam: KINDS[camp.kind].swims ? STROLL.water : camp.inside ? STROLL.ground : camp.close ? STROLL.close : STROLL.wood, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: born, tx: home.x, tz: home.z, flesh: null, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false, fresh: 0 });
       // What only wakes for a quest starts out away.
       if (KINDS[camp.kind].wakes) {
         const sleeper = foes[foes.length - 1];
@@ -1148,7 +1175,7 @@ export function buildCombat(host: CombatHost): Combat {
 
   /** Back on its feet at home. */
   function revive(foe: Foe): void {
-    Object.assign(foe, { ...foe.home, tx: foe.home.x, tz: foe.home.z, health: KINDS[foe.kind].health, mood: 'calm', provoked: false, wait: 3, loot: null, dying: 0, fading: 0, prey: 0, stroll: null });
+    Object.assign(foe, { ...foe.home, tx: foe.home.x, tz: foe.home.z, health: KINDS[foe.kind].health, mood: 'calm', provoked: false, wait: BACK_STILL, fresh: BACK_STILL, loot: null, dying: 0, fading: 0, prey: 0, stroll: null });
     foe.body.rotation.z = 0;
     foe.body.scale.setScalar(1);
     foe.glint.visible = false;
@@ -1865,17 +1892,32 @@ export function buildCombat(host: CombatHost): Combat {
       // How many are already after each walker.
       const packs = new Map<number, number>();
       for (const foe of foes) if (foe.mood === 'angry' && foe.dying <= 0 && foe.prey) packs.set(foe.prey, (packs.get(foe.prey) ?? 0) + 1);
+      /** How many shapes were made in this frame: a camp coming into view is made over a few frames, not in one. */
+      let made = 0;
       for (const [place, foe] of foes.entries()) {
         // A land nobody is in stands still, and nothing of it is drawn or even looked through for drawing.
         if (!peopled.has(zoneAt(foe.home.x))) {
           shown(foe.shell, false);
+          if (foe.flesh) shed(foe);
           continue;
         }
         const kind = KINDS[foe.kind];
         // From afar a creature is not drawn at all, and its name only shows from close by.
         const away = Math.hypot(foe.x - seen.x, foe.z - seen.z);
         shown(foe.shell, away < seenFrom());
+        // Its shape exists only while somebody is near (Antonia, 2026-12-30: "they only render as I approach them.
+        // Same goes for animals"): made as it comes into view, given up once it is left well behind.
+        if (!foe.flesh && away < seenFrom() && made < FLESH_A_FRAME) {
+          made++;
+          foe.beast = kind.make?.();
+          foe.flesh = foe.beast ? foe.beast.group : gloomcap();
+          foe.flesh.traverse((part) => {
+            if (part instanceof THREE.Mesh) part.castShadow = true;
+          });
+          foe.body.add(foe.flesh);
+        } else if (foe.flesh && away > seenFrom() + FLESH_FAR) shed(foe);
         foe.wait -= dt;
+        foe.fresh = Math.max(foe.fresh - dt, 0);
         foe.flinch = Math.max(foe.flinch - dt * 2.2, 0);
         if (foe.taunt && (foe.taunt.left -= dt) <= 0) foe.taunt = null;
         foe.stun = Math.max(foe.stun - dt, 0);
@@ -1940,7 +1982,7 @@ export function buildCombat(host: CombatHost): Combat {
             foe.strayed = fromHome;
             // Whoever comes too close is hunted, unless enough are after them already.
             const near = people.filter((p) => !kind.tame && p.hp > 0 && !veiled.has(p.id) && !refuge(p.x, p.z) && (!kind.swims || depthAt(p.x, p.z) > SWIM.wading) && (packs.get(p.id) ?? 0) < PACK && Math.hypot(p.x - foe.x, p.z - foe.z) < (kind.elite ? SIGHT_ELITE : SIGHT)).sort((a, b) => Math.hypot(a.x - foe.x, a.z - foe.z) - Math.hypot(b.x - foe.x, b.z - foe.z))[0];
-            if (near) {
+            if (near && foe.fresh <= 0) {
               foe.mood = 'angry';
               foe.prey = near.id;
               packs.set(near.id, (packs.get(near.id) ?? 0) + 1);

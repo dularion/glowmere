@@ -477,7 +477,7 @@ kbd {
 .gate-naming[hidden],#options[hidden],.gate-enter[hidden],.gate-back[hidden] {display:none}
 #options fieldset {border:none;border-top:1px solid #deb67155;margin:0;padding:8px 0 12px;display:flex;justify-content:center;gap:6px;min-width:0}
 #options legend {padding:0 10px;color:var(--ink-soft);font-size:17px}
-#options button,#view-controls button {
+#options button,#gate-calling button {
   background:#10232b;color:var(--ink);border:1px solid #af956955;
   border-radius:5px;font-weight:600;font-family:inherit;font-size:16px;
   padding:6px 3px;cursor:pointer;flex:1;
@@ -491,16 +491,21 @@ kbd {
   color:#ffdf9e;font-weight:600;font-size:16px;text-align:center;
 }
 #options .step-now.step-colour {border-color:#ffd78c88}
-#options button[aria-pressed=true],#options button:hover {outline:1px solid #ffd78c;outline-offset:2px;color:#ffdf9e;background:#413728}
-#view-controls {display:flex;gap:6px;white-space:nowrap;position:fixed;bottom:3%;left:calc(50% + min(195px,23vw));transform:translateX(-50%);padding:7px 18px;border-radius:20px}
+#options button[aria-pressed=true],#options button:hover,#gate-calling button[aria-pressed=true],#gate-calling button:hover {outline:1px solid #ffd78c;outline-offset:2px;color:#ffdf9e;background:#413728}
+/* The calling stands under the figure, in the middle of the picture beside the panel. */
+#gate-calling {position:fixed;bottom:3%;left:calc(50% + min(195px,23vw));transform:translateX(-50%);padding:0.2rem 0.9rem 0.5rem;border:1px solid var(--edge);border-radius:0.9rem;background:rgba(10,20,24,.86)}
+#gate-calling fieldset {display:flex;gap:0.4rem;min-width:0;margin:0;padding:0;border:none}
+#gate-calling legend {margin:0 auto;padding:0 0.6rem;color:var(--ink-soft);font-size:1.05rem}
+#gate-calling button {flex:none;min-width:5.6rem;padding:0.4rem 0.8rem}
+/* A look by chance: the first thing in the panel. */
+#options .gate-random {display:block;width:100%;margin:0 0 0.7rem;padding:0.45rem 0.6rem;color:#ffdf9e}
 @media(max-width:719px) and (orientation:portrait){
   .gate {top:auto;width:100%;height:50%;padding:12px 6%;border-top:1px solid var(--edge)}
-  #view-controls {bottom:51%;left:50%}
+  #gate-calling {bottom:51%;left:50%}
   .gate-title {font-size:32px}
   #options fieldset {padding:4px 0}
 }
 
-#view-controls button {padding:7px 15px;border-radius:20px}
 #options fieldset[hidden]{display:none}
 
 /* Scroll areas inside dark panels. */
@@ -2056,8 +2061,6 @@ button.tile:focus-visible {
 body [hidden] {
   display: none;
 }
-#view-controls button[aria-pressed=true]{color:#ffe1a0;border-color:var(--amber)}
-#view-controls button{padding:6px 9px}
 
 /* Dragging to look around must not mark the labels of the interface. On a tablet a long press must not call up the
    browser's own menu either, a tap shows no grey flash, and a double tap does not zoom the page. Pinching the page

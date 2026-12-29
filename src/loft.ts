@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { steady } from './steady.ts';
 
 /** One ring of a lofted skin: its middle, its two half widths, and the bones that carry it (bone, second bone, the second one's share). */
 export type Ring = [x: number, y: number, z: number, a: number, b: number, bone: number, other?: number, share?: number];
@@ -96,6 +97,7 @@ export function skinOver(joints: Joint[]) {
         (parent < 0 ? body : bones[parent]).add(bones[at]);
       });
       body.bind(new THREE.Skeleton(bones));
+      steady(body);
       // The skin moves with its bones, so its resting bounds say nothing about where it is.
       body.frustumCulled = false;
       return { body, bones };

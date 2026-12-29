@@ -121,7 +121,8 @@ tested in the browser yet.
   to other devices. The server refuses a save whose `rev` is older than its own (`stale`). The hosted container
   needs a volume for `data/`. `glimmerholt.playing` names the character in the game, for the automatic re-entry
   after a reload.
-- **Workshop** (`src/admin.ts`): a debug and admin panel in the Esc menu, shown to accounts with admin rights
+- **Admin workshop** (`src/admin.ts`; called "Workshop" until 2026-12-30, when Antonia asked for the name to
+  say whose it is): a debug and admin panel in the Esc menu, shown to accounts with admin rights
   (`accounts.admin`, given with `bun run admin <user>`, or `GAME_DB=data/glowmere-5198.sqlite bun run admin <user>`
   for the dev copy, or by naming accounts in `GAME_ADMINS`). Its tools change the character saved on the device;
   its list of all players comes from the server (`keep` op `overview`), which checks the rights itself.
@@ -202,6 +203,18 @@ tested in the browser yet.
   left at the door is the land itself and the first frame (about 1.5 to 2 s): not looked into yet. Anything new
   that asks for a villager must not expect them all to be there at the first frame; `whereIs` knows where
   everyone stands from the start.
+- **People and creatures exist only near the player** (Antonia, 2026-12-30: "things that are pretty far away
+  still render, especially people ... they only render as I approach them. Same goes for animals ... there
+  might be worlds that are crazy full of NPCs and mobs"). A villager is built within `PEOPLE_BUILT` (78 m),
+  drawn within `PEOPLE_SEEN` (60 m, less with the view drawn in, never past the haze) and given up again
+  beyond `PEOPLE_GONE` (112 m) or when the player leaves the land (`release` in `src/village.ts`: out of the
+  scene, the targets and the obstacles, its shapes and pictures disposed, its id back among the unsettled).
+  Whoever has something for the player keeps a lone mark standing at their place while they are not built
+  (`beacons`, `mark`). A creature's body is an empty place that is moved about; its shape (`flesh` of a `Foe`
+  in `src/combat.ts`) is made when it comes within the distance it is drawn from, two a frame at most, and
+  shed 45 m beyond that or when nobody is in its land. Measured on the dev copy: 10 to 23 of Amberford's 51
+  people built at a time, 13 to 15 of the world's 547 creatures shaped. Their names' plates, health bars and
+  the whole simulation are still there for every creature; only the shapes come and go.
 - **Lights and far lands**: only the `LAMPS_LIT` nearest point lights are visible (`lightNearest` in `src/main.ts`),
   and the village draws only the folk of the player's area. Every new `PointLight` is picked up by itself.
 - **The inn is a land**: zone `inn` (`INN` in `src/lands.ts`, a small warren with `tidy: true`), entered through
@@ -258,8 +271,8 @@ tested in the browser yet.
   spoken by `bun _automatic_testing/opening-voice.ts` (OpenAI's speech model, voice "fable"), because Artlist's
   storyteller voice costs 136 credits a language and 78 were left. It plays once (`glimmerholt.opening.<name>`
   on the device, and only for a character with no experience and no quests), holds walking and the keys, hides
-  the game's bars (`body.opening`), ends on Escape, Enter, Space or the Skip button, and can be watched again
-  from the Esc menu while standing in that people's land. A new people needs an entry in `OPENINGS`, its German,
+  the game's bars (`body.opening`), ends on Escape, Enter, Space or the Skip button. It could be watched again
+  from the Esc menu until 2026-12-30; that button is gone, so it plays once. A new people needs an entry in `OPENINGS`, its German,
   and its recordings.
 - **The opening shows the land without house names and with its creatures** (Antonia, 2026-12-29, of two shots of
   the humans' opening: "leave out this title", "no thieves"). Every name that floats over a house is made by
@@ -296,7 +309,8 @@ tested in the browser yet.
   words were "alliance (good folk)" and "horde (evil side)", which are another game's names, so the screen
   uses the frame story's own two leagues, still proposals). A face is sepia until the pointer rests on its
   card, the chosen people's too ("should all be sapia until hover"): that one is known by its golden frame.
-  Only a people named in `choices.folk` can be chosen; the others say "Not yet playable". "Continue" (or a double
+  Only a people named in `choices.folk` can be chosen; on the others' pictures "Not yet playable" is written
+  faintly along the foot (`.people-waits`; "put the 'not playable yet' in a faint font in the image instead"). "Continue" (or a double
   click) opens the look as a woman of that people; woman or man is chosen there, not here.
   Behind the cards the camera rests on the glade's ring. The faces are `public/peoples/<people>.webp`, painted
   by OpenAI's gpt-image-2 in two passes: `bun _automatic_testing/peoples/make.ts paint elf` paints the first
@@ -566,6 +580,11 @@ tested in the browser yet.
   Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (15 now: 13 on 2026-12-29
   when Pirate Cove's lagoon was reshaped, 14 and 15 the same night for the shared gathering places) and restart the servers.
   A kind added later gets its camp at the very end of `CAMPS` (the troll and the harpies of the Willow Road).
+- **A creature that has just come back stands still first** (Antonia, 2026-12-30: "When an animal or an enemy
+  responds, let them stand for a moment, and only then start attacking"; read as "respawns", the message was
+  dictated): for `BACK_STILL` seconds (4) after `revive` it neither strolls nor notices anybody (`fresh` on a
+  `Foe`, `src/combat.ts`), so whoever stands on its spot can step away. Struck in that moment, it fights back at
+  once. Not built: a pause before a creature that has merely noticed a walker goes for them.
 - **Painted maps**: a land in `PAINTED` (`src/maps.ts`) shows `public/maps/<zone>.webp` instead of the drawn map, as
   long as the land's plan still has the mark the painting was made from (`planMark` in `src/lands.ts`; the draft page
   shows it as `window.mark`). The sketch of unwalked land is made from the painting by the same code. Every land's map
@@ -641,6 +660,22 @@ tested in the browser yet.
   (`--xp-light`, `--xp`, `--xp-deep` on `.xp-far-N`), so a new look for the fill is written once. Its height is
   `--level-high` on `.bar`, which the bar's upper row is lifted by. Pointing at it shows the numbers
   (`describe(el('level-row'), …)`). Browser check: `_automatic_testing/bar/level.js`.
+- **Skins are steadied far from the world's middle** (`src/steady.ts`; Antonia, 2026-12-30: "the human model
+  jitters"): a skin's corners are moved on the graphics card by its bones' places in the world, in numbers of
+  seven digits, and a land ten thousand metres out (land N at N * 1000) leaves a millimetre of slack: a face seen
+  from near trembled. `steady(mesh)` works the bones out against the skin's own place first and hands over small
+  numbers; `bindMatrixInverse` is nothing while the skin is drawn and is put back after. Every skinned mesh goes
+  through it once after `bind` (`rigBody` in `src/body.ts`, `skinOver` in `src/loft.ts`): a new one must too.
+- **The creator's look step** (Antonia, 2026-12-30): no people row (the people is chosen in the step before);
+  the calling's four buttons stand under the figure (`#gate-calling`); the buttons Rotate, Face, Run and
+  Wireframe are gone: dragging turns the figure, and the wheel or two fingers drawn apart go nearer to the face
+  and back (`near` in `src/creator.ts`; a choice for the head goes near by itself, one for the whole figure goes
+  back). A character that is just begun is a woman or a man by chance with a look by chance (`fresh` in
+  `showCreator`, `randomize` in `src/creator.ts`: face, eyes, tattoo, hair, beard, skin; people, calling and body
+  stay, the tunic keeps its calling's colour), and "Randomize" at the top of the panel throws again. A draft
+  opens as it was left.
+- **A human's ears lie under every hairstyle that hangs from the crown** (`coversEars` in `src/hair.ts`): the
+  short tousled Windswept too, through which an ear showed from behind.
 - **The map can be searched** (Antonia, 2026-12-29: "add a big search capability that lets you search for people
   or skills or trades or professions or whatever and you find it, and it highlights on the map in a special way
   until you turn it off again"; `src/finder.ts`, the search block at the end of `buildMaps` in `src/maps.ts`,
@@ -742,7 +777,10 @@ tested in the browser yet.
   a circlet or a helm, the forked sling; a staff item may name its own wood and light (`make`). An item's look
   is its `colour` (and `helm`, `make`, `carried`) in `ITEMS`; a worn piece without a colour shows in the plain
   one of its slot (`PLAIN`). The figure holds its weapon in its left hand: `limbs[1]`, at +x. New gear for a
-  slot where nothing is worn is put on at once (`Bag.add`). Test page: `_automatic_testing/gear.html?body=0&calling=2&worn=hooded-cloak,cord-sash,…&run=14`.
+  slot where nothing is worn is put on at once, however it was come by: found, given, made, handed over, and
+  since 2026-12-30 also bought (Antonia: "gathering something that I haven't yet equipped should auto-equip";
+  `placed` in `src/bag.ts`, the one rule `add` and `buy` both go by, also for bags; a full backpack does not
+  keep such a piece out). What is worn already stays on. Test page: `_automatic_testing/gear.html?body=0&calling=2&worn=hooded-cloak,cord-sash,…&run=14`.
 - **A chest piece has a cut** (Antonia, 2026-12-29: "we need also long sleeved dresses and shirts and armor"; `Cut`
   in `src/body.ts`, `cut` on an item in `src/bag.ts`). Without one it is the short tunic (a man's laced vest) over
   bare arms, as before. `shirt` and `gown` are cloth with sleeves to the wrist: a shirt over trousers, a gown with
@@ -779,10 +817,40 @@ tested in the browser yet.
   `fullHelm` its eye colour and whether its eyes shine), a dull glint for a human. Brass on a helm is worked out
   from the helm's own colour (`BRASS` in `fullHelm`), so it stays brass on any steel.
   `bun _automatic_testing/garb/head-bounds.ts` says how far the head reaches in the space a helm is built in.
+- **The pirates' outfit** (Antonia, 2026-12-29: "add pirate outfits - with hat and eye patch and a bigger saber
+  sword"). A head piece can be a hat (`hat: 'tricorn'` on an item, `tricorn` in `src/attire.ts`: a three-cornered
+  hat in the item's colour with a gold edge and a red plume; the hair stays under it) and can carry a patch over
+  the left eye (`patch: true`, `eyePatch`); an item with `patch` alone is the patch and nothing else. The cut
+  `coat` (`src/body.ts`) is a captain's coat: open down the front over a white shirt, faced and piped, with gold
+  buttons, deep cuffs and skirts over the hips. Leggings may have stripes (`stripe` on the item, `Garb.stripe`):
+  only down the front and back of the leg, because the picture is stretched round its sides. `saber` in
+  `src/arms.ts` is a longer, broader, curved blade with a shell and a knuckle bow (`carried: 'saber'`; it stands
+  and fights like a sword: `stanceOf` in `src/ranger.ts`). Items: Tricorn Hat, Eye Patch, Corsair's Hat (hat and
+  patch), Buccaneer Coat, Captain's Coat, Striped Breeches, Boarding Saber, all sold by Brisa Knott in Pirate
+  Cove; the Heron Cutlass is a saber now. Three of the town's people wear it (`worn` on `ondra`, `dorro`, `rook`
+  in `src/villagers.ts`). They show other items' icons.
+  Two more outfits (the same day: "we should have two different ones. One maybe a little bit darker as well:
+  darker pants, darker shirt, but the blue and the red look great"): the deckhand's (Deckhand's Shirt, a shirt
+  with `hoops`, that is rings of a second colour round body and sleeves; Deckhand's Breeches; Deckhand's Bandana)
+  and the dark Blackwater one (Blackwater Vest, the cut `vest`: a black leather vest with pewter buttons, cut
+  away at the arms along the same bow as a man's own vest, over a shirt whose colour is the item's `under`;
+  Blackwater Breeches; Blackwater Bandana). `under` also colours the shirt under a coat. The head cloth is
+  `hat: 'bandana'` (`bandana` in `src/attire.ts`): it is made as large as the hair under it needs (`overCloth`;
+  the hairstyle hands back its `mesh` for that), up to 1.3 times, so only a knot or a tail comes through.
+  Brisa Knott sells these six as well; `sibbet` and `tam` wear them.
+- **Pirates are humans and trolls** (Antonia, 2026-12-29: "pirates should be humans and trolls mostly"). Pirate
+  Cove's townsfolk and the Redtide crew were humans already. The crew now wears the pirates' outfits
+  (`REDTIDE_WEARS` in `src/beasts.ts`, one outfit to each look; `humanoid` takes `outfits` and puts them on like
+  a player's gear, the weapon stays the kind's own, now a saber) and its two bosuns, Hob and Nail, are trolls:
+  the Moss Troll's own shape with `pirate` in its look (`src/troll.ts`: a three-cornered hat on the head bone, a
+  sash in place of the hide, a cutlass in place of the club, for one of them a patch over the eye). Kinds and
+  camps are the same as before, so no creature's number changed and `PROTOCOL` stayed. Not done: trolls among
+  the townsfolk (there is no troll that can be a villager: villagers are the players' figure), further troll
+  kinds in the crew (new kinds and camps mean a new `PROTOCOL` and restarted servers).
 - **Whether a helm is drawn is the player's choice** (Antonia, 2026-12-29: "whether or not a player wants to render
   a helmet should be a setting in game settings"): "Show helmet" on the Menu's Gameplay page (`#settings-helm`),
   kept on the device as `glimmerholt.helm` (`helmShown`, `showHelm` in `src/bag.ts`). Switched off, `shownOf`
-  leaves the helm (any head piece with `helm`, open or full; a circlet stays) out of what the player shows:
+  leaves the helm or hat (any head piece with `helm` or `hat`; a circlet and a patch alone stay) out of what the player shows:
   `showGear` in `src/main.ts` uses it for the figure, the character sheet and the line the other players are told,
   the characters' screen for its preview. The helm is still worn and still counts. The Gameplay page is now
   there on touch and before the game too; only look mode's row and hint (`.setting-look`) are left out there.
@@ -924,7 +992,7 @@ tested in the browser yet.
   should auto-equip them in the bag row"; `src/bag.ts`): an item of kind `bag` gives the backpack `room` more
   places while it lies in a field (`BAG_FIELDS`, kept as `bags` in the bag's saved state; `bag.size` is the
   backpack's `BAG_SIZE` of 24 plus the bags'). However a bag is come by (`add`: found, given, handed over; `buy`),
-  `stow` lays it into the first free field; with all four taken it lies in the backpack, where a click puts it
+  `stow` (through `placed`) lays it into the first free field; with all four taken it lies in the backpack, where a click puts it
   in place of the smallest bag if that one holds less (`carry`). A click on a field takes its bag out (`unpack`),
   only while the places left still hold everything. The fields are drawn by `drawBags` in `src/panels.ts`
   (`#bar-bags`, `.bag-slot-full`); the bag window is four fields wide and grows a column for every six places
@@ -1143,7 +1211,8 @@ tested in the browser yet.
   pad: override `navigator.getGamepads` and set `glimmerholt.pad` to `on`.
 - **The Menu has three pages** (`.setting-tab` and `.setting-page` in `index.html`, `showTab` in `src/main.ts`): Sound
   and language, Graphics, Gameplay (look mode; left out on touch and before the game). Under them only what ends or
-  secures a game: Leave party, Leave game, Keep your character safe, and for admins Workshop and Watch the opening.
+  secures a game: Leave party, Leave game, Keep your character safe, and for admins the Admin workshop. "Watch the opening" stood there too until
+  2026-12-30; she had it taken out ("You can leave that out, actually").
   A new setting goes on one of the pages as a `.setting` row; an on/off one is a `.setting-switch`. New characters
   are only made from the characters screen before the game (Antonia, 2026-12-29).
 - **Graphics settings** (`src/graphics.ts`, kept on the device as `glimmerholt.graphics`, on the Menu's Graphics page):

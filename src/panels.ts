@@ -297,7 +297,11 @@ export function buildPanels(host: PanelsHost): Panels {
         row.append(icon(id, 'tile-icon'), span('ware-name', ITEMS[id].name), price);
         describe(row, ITEMS[id].name, () => [...itemFacts(id), ...(why ? [why] : []), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id), true);
         row.addEventListener('click', () => {
+          // Gear for a place where nothing is worn is put on as it is bought: that is heard like putting it on by hand.
+          const slot = ITEMS[id].kind === 'gear' ? ITEMS[id].slot : undefined;
+          const bare = !!slot && !bag.worn[slot];
           if (!bag.buy(id)) host.toast(bag.coins < buyPrice(id) ? 'Not enough glimmer' : 'Your bag is full');
+          else if (bare) host.rustle('equip');
         });
         return row;
       }),

@@ -18,8 +18,9 @@ function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None
   return look;
 }
 
-// Three of Pirate Cove's people go in the pirates' outfit (`worn`: items of src/bag.ts by slot): the harbourmaster in
-// the captain's coat and hat, the gunner with a patch over his eye and a saber, the lookout in the hat that has both.
+// Five of Pirate Cove's people go in the pirates' outfits (`worn`: items of src/bag.ts by slot): the harbourmaster in
+// the captain's coat and hat, the gunner with a patch over his eye and a saber, the lookout in the hat that has both,
+// the cook as a deckhand in a hooped shirt and head cloth, the beachcomber in the dark Blackwater vest.
 export const villagers = {
   nell: { height: 0.97, offset: 1.2, look: preset({body:'Female', style:'High knot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human') },
   orren: { height: 1.07, offset: 3.8, look: preset({body:'Male', style:'Windswept', hair:'#e9e3fa', skin:'#975c46', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full', 'Human') },
@@ -38,8 +39,8 @@ export const villagers = {
   kett: { height: 1.04, offset: 1.4, look: { ...preset({body:'Female', style:'War braids', hair:'#202038', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human'), calling: 1 } },
   ondra: { height: 1.02, offset: 3.3, look: preset({body:'Female', style:'High knot', hair:'#e9e3fa', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human'), worn: { tunic: 'captain-coat', circlet: 'tricorn-hat', sash: 'corsair-sash', boots: 'tidewalker-boots' } },
   grizel: { height: 1.08, offset: 6.2, look: preset({body:'Female', style:'Mane', hair:'#903838', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human') },
-  sibbet: { height: 1.03, offset: 0.8, look: { ...preset({body:'Male', style:'Topknot', hair:'#202038', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Short', 'Human'), calling: 1 } },
-  tam: { height: 0.84, offset: 4.9, look: { ...preset({body:'Female', style:'Bob', hair:'#e2ad58', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human'), calling: 3 } },
+  sibbet: { height: 1.03, offset: 0.8, look: { ...preset({body:'Male', style:'Topknot', hair:'#202038', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Short', 'Human'), calling: 1 }, worn: { tunic: 'deckhand-shirt', circlet: 'deckhand-bandana', leggings: 'deckhand-breeches', sash: 'corsair-sash' } },
+  tam: { height: 0.84, offset: 4.9, look: { ...preset({body:'Female', style:'Bob', hair:'#e2ad58', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human'), calling: 3 }, worn: { tunic: 'blackwater-vest', circlet: 'blackwater-bandana', leggings: 'blackwater-breeches' } },
   ansel: { height: 1.05, offset: 2.7, look: preset({body:'Male', style:'Windswept', hair:'#e9e3fa', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'Long', 'Human') },
   liss: { height: 1.0, offset: 5.3, look: preset({body:'Female', style:'Ponytail', hair:'#ac5831', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
   maro: { height: 1.01, offset: 3.9, look: preset({body:'Male', style:'Mane', hair:'#e9e3fa', skin:'#975c46', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#793d87'}, 'Full', 'Human') },

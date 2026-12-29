@@ -8,7 +8,7 @@ import { FOLK, STORY } from './story.ts';
 
 export const WORDS: Record<string, string> = {
   // Start screen and creator
-  'The Dawnglade – Glowmere': 'Die Dämmerlichtung – Glowmere',
+  'Glowmere – a fantasy role-playing game to play together': 'Glowmere – ein Fantasy-Rollenspiel zum gemeinsamen Spielen',
   'A village at dusk, and lamps to light': 'Ein Dorf in der Dämmerung, und Lampen zum Anzünden',
   'Enter game': 'Spiel starten',
   'Click to open it in the quest book.': 'Klicken, um es im Questbuch zu öffnen.',
@@ -17,11 +17,12 @@ export const WORDS: Record<string, string> = {
   'Fountain Isle': 'Brunneninsel', "Makers' Bank": 'Werkufer', 'Market Bank': 'Marktufer', "Fishers' Shore": 'Fischerufer', 'Gate Side': 'Torseite',
   'Click the door or press E to go through': 'Klick auf die Tür oder drück E, um hindurchzugehen', 'The current is too strong here.': 'Die Strömung ist hier zu stark.',
   'Enter the world': 'Welt betreten', Casting: 'Zauber wird gewirkt', 'Last played just now': 'Gerade eben gespielt', 'Last played a minute ago': 'Zuletzt vor einer Minute gespielt', 'Last played an hour ago': 'Zuletzt vor einer Stunde gespielt', 'Last played yesterday': 'Zuletzt gestern gespielt', Options: 'Optionen', 'Admin area': 'Adminbereich', 'Signed in as': 'Angemeldet als', 'Main menu': 'Hauptmenü',
-  'Body sculpting tool': 'Körper formen', 'The Workshop for your own character opens inside the game, in the menu.': 'Die Werkstatt für den eigenen Charakter öffnet sich im Spiel, im Menü.',
+  'Body sculpting tool': 'Körper formen', 'The admin workshop for your own character opens inside the game, in the menu.': 'Die Admin-Werkstatt für den eigenen Charakter öffnet sich im Spiel, im Menü.',
   'Not learned': 'Nicht gelernt', 'What it makes': 'Was er herstellt', 'What it gathers': 'Was er sammelt', Tasks: 'Aufgaben', 'in your bag': 'in deiner Tasche', 'Not taken yet': 'Noch nicht angenommen', Running: 'Läuft',
   'Drag a picture onto your bar to make it from there.': 'Zieh ein Bild auf deine Leiste, um es von dort aus herzustellen.', 'Opens its page in the Trades window.': 'Öffnet seine Seite im Berufe-Fenster.',
   'Search the map: a name, a trade, a ware': 'Karte durchsuchen: ein Name, ein Beruf, eine Ware', 'Search the map': 'Karte durchsuchen', 'Shown on the maps': 'Auf den Karten gezeigt', 'Click to stop showing it.': 'Klick, um es nicht mehr zu zeigen.',
   'Your search shows this. Switch it off at the map.': 'Deine Suche zeigt das. An der Karte schaltest du sie aus.', Person: 'Person', Teacher: 'Lehrer', Workplace: 'Werkplatz', 'Sold by': 'Verkauft von', Gathered: 'Zum Sammeln', Made: 'Zum Herstellen', Place: 'Ort', Profession: 'Beruf',
+  Randomize: 'Zufälliges Aussehen',
   'Choose your people': 'Wähle dein Volk', 'Not yet playable': 'Noch nicht spielbar', 'The Dawnward Accord': 'Der Morgenbund', 'The Duskbound Pact': 'Der Abendpakt',
   Gnome: 'Gnom', Dwarf: 'Zwerg', Undead: 'Untote', Troll: 'Troll', Orc: 'Ork', Goblin: 'Goblin',
   'Your characters': 'Deine Charaktere', Play: 'Spielen', 'You have no character yet.': 'Du hast noch keinen Charakter.', 'Not played on this device yet': 'Auf diesem Gerät noch nicht gespielt',
@@ -65,12 +66,9 @@ export const WORDS: Record<string, string> = {
   Ponytail: 'Pferdeschwanz',
   Trunks: 'Badehose',
   Vest: 'Weste',
-  '↻ Rotate': '↻ Drehen',
   Face: 'Gesicht',
-  'Full body': 'Ganzer Körper',
   Run: 'Laufen',
   Idle: 'Stehen',
-  Wireframe: 'Drahtgitter',
 
   // Bar, panels, settings
   Map: 'Karte',
@@ -114,7 +112,7 @@ export const WORDS: Record<string, string> = {
   'The Golden Kettle': 'Zum Goldenen Kessel', Homestone: 'Heimstein', 'Stand still for 3 seconds to return home: to your inn, or to the stone ring of the Dawnglade until an innkeeper has given you one.': 'Bleib 3 Sekunden stehen, um nach Hause zurückzukehren: in dein Gasthaus, oder zum Steinring der Dämmerlichtung, solange dir noch keine Wirtin eins gegeben hat.', 'Return home (3 second cast).': 'Zurück nach Hause (3 Sekunden Zauberzeit).',
   'Make this inn your home': 'Dieses Gasthaus zu meinem Zuhause machen', 'The Golden Kettle is your home now. Your homestone brings you back here.': 'Der Goldene Kessel ist jetzt dein Zuhause. Dein Heimstein bringt dich hierher zurück.',
   'Not in the middle of a fight.': 'Nicht mitten im Kampf.',
-  Workshop: 'Werkstatt', Password: 'Passwort', Unlock: 'Öffnen', 'Wrong password': 'Falsches Passwort', 'Set level': 'Stufe setzen', Travel: 'Reisen', Go: 'Hin', 'Pick on the map': 'Auf der Karte wählen', 'Click where you want to go.': 'Klicke dorthin, wo du hinwillst.',
+  'Admin workshop': 'Admin-Werkstatt', Password: 'Passwort', Unlock: 'Öffnen', 'Wrong password': 'Falsches Passwort', 'Set level': 'Stufe setzen', Travel: 'Reisen', Go: 'Hin', 'Pick on the map': 'Auf der Karte wählen', 'Click where you want to go.': 'Klicke dorthin, wo du hinwillst.',
   'Click a land to open its map, then click where you want to go.': 'Klicke ein Gebiet an, um seine Karte zu öffnen, und dann dorthin, wo du hinwillst.',
   'Start quest': 'Quest starten', 'Ready to hand in': 'Fertig zum Abgeben', 'Go to quest giver': 'Zum Questgeber', 'Go to hand-in': 'Zur Abgabe', Item: 'Gegenstand', Give: 'Geben',
   '+100 glimmer': '+100 Glimmer', Poses: 'Posen', Sounds: 'Töne', Swing: 'Schlag', Throw: 'Wurf', 'Loose arrow': 'Pfeil lösen', Flinch: 'Zucken', Jump: 'Sprung', Cast: 'Zaubern',
@@ -359,8 +357,6 @@ export const WORDS: Record<string, string> = {
   'Not yet': 'Noch nicht',
   // The opening (src/opening.ts).
   Skip: 'Überspringen',
-  'Watch the opening': 'Vorgeschichte ansehen',
-  'The opening can only be watched in the land your people come from': 'Die Vorgeschichte kannst du nur in dem Land ansehen, aus dem dein Volk kommt',
   // The humans' opening.
   'For as long as anyone has kept a tally, the people of the Sheaflands have asked little of the world: rain in spring, sun at harvest, and a fair price for their corn in Amberford.': 'Solange hier jemand Buch führt, haben die Menschen der Garbenlande wenig von der Welt verlangt: Regen im Frühjahr, Sonne zur Ernte und einen gerechten Preis für ihr Korn in Amberford.',
   'The great leagues, the Dawnward Accord and the Duskbound Pact, kept their quarrel far away. Here there was a mill to feed, and a bell that rang for supper.': 'Die großen Bünde, der Morgenbund und der Abendpakt, trugen ihren Streit weit fort aus. Hier gab es eine Mühle, die Korn brauchte, und eine Glocke, die zum Abendessen rief.',

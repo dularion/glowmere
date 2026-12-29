@@ -1341,7 +1341,7 @@ let creating = false;
 let draft: string | undefined;
 /** The creator has two steps: first the look, then the name. */
 function showStep(step: 'look' | 'name'): void {
-  el('options').hidden = el('gate-next').hidden = step === 'name';
+  el('options').hidden = el('gate-next').hidden = el('gate-calling').hidden = step === 'name';
   el('gate-naming').hidden = step === 'look';
   gateNote.hidden = true;
   if (step === 'name') el<HTMLInputElement>('gate-name').focus();
@@ -1360,11 +1360,12 @@ function beginLook(folk: number, body: number): Look {
  * body is chosen there. A character that was begun before opens at its look.
  */
 const peoples = choosingPeople({
-  next: (folk) => showCreator({ look: beginLook(folk, 0) }),
+  // A character that is just begun is a woman or a man by chance, with a look by chance (Antonia, 2026-12-30).
+  next: (folk) => showCreator({ look: beginLook(folk, Math.random() < 0.5 ? 0 : 1), fresh: true }),
   spot: stageOf(0),
 });
 /** Opens the creator: for a new character at the choice of its people, with a look (a draft's, or the one the people's choice gave) at the look itself. */
-function showCreator(from?: { id?: string; look: Look }): void {
+function showCreator(from?: { id?: string; look: Look; fresh?: boolean }): void {
   front.hidden = true;
   if (!from) {
     gate.hidden = true;
@@ -1376,6 +1377,7 @@ function showCreator(from?: { id?: string; look: Look }): void {
   creating = true;
   draft = from.id;
   editor.load(from.look);
+  if (from.fresh) editor.randomize();
   el('gate-discard').hidden = !from.id;
   el<HTMLInputElement>('gate-name').value = '';
   showStep('look');
@@ -1449,7 +1451,7 @@ el('menu-admin').addEventListener('click', () => {
   const { players, list } = playerList();
   const note = document.createElement('p');
   note.className = 'panel-hint';
-  note.textContent = tr('The Workshop for your own character opens inside the game, in the menu.');
+  note.textContent = tr('The admin workshop for your own character opens inside the game, in the menu.');
   const tools: HTMLElement[] = [players, guestTools(visit), note];
   if (import.meta.env.DEV) {
     const sculpt = document.createElement('a');
@@ -1676,7 +1678,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
         nodes = buildNodes({ targets: () => village?.targets ?? [], ask: (node) => (net?.open ? (net.send({ t: 'pick', node }), true) : false), mine: () => myId, room: (item) => bag.room(item), take: (node) => held.gathered(node), toast: showToast, key: `glimmerholt.found.${who}` });
         nodes.empty(emptyOnEntry);
-        el('settings-admin').hidden = el('settings-opening').hidden = !account()?.admin;
+        el('settings-admin').hidden = !account()?.admin;
         if (account()?.admin) {
           const male = (): boolean => editor.look.body === 1;
           const mine = (): Figure['elf'] | undefined => figures.get(myId)?.elf;
@@ -2535,10 +2537,6 @@ function beginOpening(): boolean {
   });
   return true;
 }
-el('settings-opening').addEventListener('click', () => {
-  el('settings').hidden = true;
-  if (!beginOpening()) showToast('The opening can only be watched in the land your people come from');
-});
 
 function steer(dt: number): void {
   // Beaten and lying down: no walking until the player wakes. Nor on the way through a door, nor while the opening plays.
