@@ -97,7 +97,7 @@ export function guestTools(go: (zone: ZoneId, level: number, calling: number) =>
   const lands = landSelect();
   const calling = select(choices.calling.map((name, index) => [String(index), tr(name)]));
   const level = levelField(20);
-  return part('Visit a land as a guest', row(lands, calling, level, button('Go', () => go(lands.value as ZoneId, levelOf(level), Number(calling.value)))), node('p', 'panel-hint', 'The guest is not one of your elves: no quest of theirs is touched, and nothing of it is saved on the server.'));
+  return part('Visit a land as a guest', row(lands, calling, level, button('Go', () => go(lands.value as ZoneId, levelOf(level), Number(calling.value)))), node('p', 'panel-hint', 'The guest is not one of your characters: no quest of theirs is touched, and nothing of it is saved on the server.'));
 }
 
 /** Everyone who plays here, as a table: asked from the server each time `list` is called. Admins only. */

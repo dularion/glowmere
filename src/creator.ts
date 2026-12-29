@@ -30,15 +30,17 @@ export function creator(scene:T.Scene){
       if(o instanceof T.Mesh){o.geometry.dispose(); o.material.map?.dispose(); o.material.dispose();}
     });
   }
-  const labels={calling:'Calling',body:'Elf',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',beard:'Beard',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
+  const labels={folk:'People',calling:'Calling',body:'Body',gaze:'Eyes',mark:'Face tattoo',dye:'Tattoo colour',style:'Hairstyle',beard:'Beard',skin:'Skin tone',hair:'Hair colour',tunic:'Tunic colour',outfit:'Clothing'};
   type Key=keyof typeof labels;
   // What an option is called. A man's clothes have their own names.
   const named=(key:Key,i:number)=>key==='outfit'&&look.body?['Vest','Trunks'][i]:choices[key][i];
   // The calling and the body are picked directly, each from its few buttons. Everything else is stepped through
   // with a button to either side of what is chosen now: its name, or a patch of its colour.
-  const direct=(key:Key)=>key==='calling'||key==='body';
-  // The swept crest is a man's cut.
-  const offered=(key:Key,i:number)=>!(key==='style'&&i===10&&!look.body);
+  const direct=(key:Key)=>key==='calling'||key==='body'||key==='folk';
+  // The swept crest is a man's cut. Humans come in the colours people have: the soft fantasy tones of skin and the
+  // dyed-looking hair colours are the elves' own.
+  const HUMAN_HAIR=[0,1,3,4,8];
+  const offered=(key:Key,i:number)=>!(key==='style'&&i===10&&!look.body)&&!(look.folk===1&&((key==='skin'&&i>5)||(key==='hair'&&!HUMAN_HAIR.includes(i))));
   const shown=new Map<Key,()=>void>();
   let touched=false;
   function choose(key:Key,i:number){
@@ -47,6 +49,11 @@ export function creator(scene:T.Scene){
     if(key==='calling'){
       // A calling comes in its own colours; the colour can still be changed afterwards.
       look.tunic=CALLING_KIT[i].tunic;
+    }
+    if(key==='folk'){
+      // Whoever turns human keeps a skin and a hair colour humans have.
+      if(!offered('skin',look.skin))look.skin=1;
+      if(!offered('hair',look.hair))look.hair=1;
     }
     if(key==='outfit'||key==='body'||key==='tunic'){
       closeUp=false;portrait.textContent=tr('Face');portrait.setAttribute('aria-pressed','false');
@@ -87,6 +94,7 @@ export function creator(scene:T.Scene){
         const b=document.createElement('button');
         b.type='button';
         b.textContent=tr(value);
+        if(key==='folk') b.title=tr(['Elves of the Dawnglade. They set out in their forest glade, under the lamps.','Humans of the Sheaflands. They set out in the village of Wheelbrook, at harvest.'][i]);
         if(key==='calling') b.title=tr(['Thorn, light, fire and ice from afar, and a little mending.','Close blows, a thick hide, and a taunt that draws every creature to you.','A little wrath and a great deal of mending, for you and your party.','Quick blades, best from behind, and a way of not being seen.'][i]);
         b.onclick=()=>choose(key,i);
         row.append(b);

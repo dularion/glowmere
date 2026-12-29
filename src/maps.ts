@@ -1,11 +1,14 @@
+import { FIELDS } from './fieldplan.ts';
 import { innRooms, innScale } from './tavern.ts';
 import { WORLD_RADIUS, ZONE_IDS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
 import { DOORS, LANDS, landChart, planMark } from './lands.ts';
 import { ISLE, ISLETS, LAKE, QUARTERS, RUNS, isleRim, lakeRim, riverBank } from './townplan.ts';
-import { isleShore } from './isleplan.ts';
+import { MAINLAND, NECK, NECK_WAY, isleShore, mainlandShore } from './isleplan.ts';
 import { tr } from './lang.ts';
 import { hideTip, showTipAt } from './tip.ts';
-import { CAMPS } from './combat.ts';
+import { buildAtlas, oddsLook, sheetId, type View } from './worldmap.ts';
+import { METRES, areaOf, world, type Area } from './worldplan.ts';
+import { CAMPS, levelsIn } from './combat.ts';
 import { NPCS } from './quests.ts';
 import type { Target } from './village.ts';
 import { grassTexture, stoneTexture } from './textures.ts';
@@ -18,9 +21,18 @@ import { CAVE, ELDERS, HALLS, POND, WAYS, pondRim } from './world.ts';
  */
 
 const EXTENT = WORLD_RADIUS + 6;
-/** The realm's name, and how many metres of no man's land lie between two lands' gates on its map. */
-const REALM = 'Glowmere';
+/** How many metres of no man's land lie between two lands' gates on a region's sheet. */
 const REALM_GAP = 14;
+/** How each land looks on the realm's sheet: the tint of its ground, and what stands on it in ink. A land not listed is woodland. */
+const REALM_LOOKS: Partial<Record<ZoneId, { tint: string; sign: 'trees' | 'willows' | 'town' | 'palms' }>> = {
+  glade: { tint: '#8fa672', sign: 'trees' },
+  road: { tint: '#b9a85e', sign: 'willows' },
+  town: { tint: '#c4936a', sign: 'town' },
+  isle: { tint: '#dcc070', sign: 'palms' },
+  fields: { tint: '#d2b55c', sign: 'trees' },
+};
+/** How each crop of the Sheaflands is inked on that land's map. */
+const CROP_INK = { corn: '#b9a23e', wheat: '#d9bd62', stubble: '#c2a878', blight: '#5a4c60' } as const;
 const CELLS = 96;
 const SIGHT = 24;
 
@@ -52,6 +64,8 @@ const DISCOVERY_XP = 15;
  * (`planMark` in lands.ts). A land whose plan has changed since shows its drawn map until it is painted again.
  */
 const PAINTED: Partial<Record<ZoneId, string>> = { town: 'gkb180' };
+/** The ground of an open land on its drawn map: deep meadow. */
+const MEADOW = '#2f6a4a';
 /** What lies under ground and has not been found yet: drawn in, but only as a breath of pale ink. */
 const SKETCH_INK = 'rgba(190, 172, 132, 0.17)';
 
@@ -61,6 +75,8 @@ export interface MapsHost {
   targets: Target[];
   /** The area the player is in: each has a map of its own. */
   zone(): ZoneId;
+  /** The player's level: the maps hold every place's levels against it. */
+  level(): number;
   /** The other players, each with the hue of their party frame. */
   others(): { x: number; z: number; hue: number; friend: boolean; name: string; level: number }[];
   /** Where the running quests want the player to go: the quest's number in the list, a spot, and whether it is ready to hand in. */
@@ -80,6 +96,7 @@ export interface Maps {
 
 export function buildMaps(host: MapsHost): Maps {
   const mini = document.getElementById('minimap') as HTMLCanvasElement;
+  const here = document.getElementById('minimap-name');
   const big = document.getElementById('bigmap-canvas') as HTMLCanvasElement;
   const panel = document.getElementById('bigmap') as HTMLElement;
   const key = `glimmerholt.map.${host.name}`;
@@ -189,7 +206,11 @@ export function buildMaps(host: MapsHost): Maps {
       pen.fill();
     }
   }
-  /** Brinehook's sea: everything round the island's coast, the bay included. The lagoon is one of its plan's waters. */
+  /**
+   * Pirate Cove's sea: everything round the island's coast, the bay included (the lagoon is one of its plan's
+   * waters). And what lies in it to the east and south: the mainland's coast across the channel, the Neck that
+   * leads over to it, and the Landward Gate across the Neck.
+   */
   function isleSea(pen: CanvasRenderingContext2D, cx: number, zone: ZoneId): void {
     pen.save();
     outline(pen, zone);
@@ -206,6 +227,34 @@ export function buildMaps(host: MapsHost): Maps {
     }
     pen.closePath();
     pen.fill('evenodd');
+    // The mainland: from its coast outwards, as far as this land's map reaches.
+    pen.fillStyle = MEADOW;
+    pen.beginPath();
+    const [first, last] = [MAINLAND.from - MAINLAND.fade, MAINLAND.to + MAINLAND.fade];
+    for (let bearing = first; bearing <= last; bearing += 2) {
+      const [sx, sz] = [Math.sin((bearing * Math.PI) / 180), -Math.cos((bearing * Math.PI) / 180)];
+      let out = 100;
+      while (out < 420 && mainlandShore(sx * out, sz * out) < 0) out += 1;
+      pen[bearing === first ? 'moveTo' : 'lineTo'](cx + sx * out, sz * out);
+    }
+    for (let bearing = last; bearing >= first; bearing -= 8) pen.lineTo(cx + Math.sin((bearing * Math.PI) / 180) * 420, -Math.cos((bearing * Math.PI) / 180) * 420);
+    pen.closePath();
+    pen.fill();
+    // The Neck is a bar of sand, and the gate a dark stroke across it.
+    pen.lineCap = 'round';
+    pen.strokeStyle = '#c9b48a';
+    pen.lineWidth = NECK.half * 1.7;
+    pen.beginPath();
+    pen.moveTo(cx + NECK.from[0], NECK.from[1]);
+    pen.lineTo(cx + NECK.to[0], NECK.to[1]);
+    pen.stroke();
+    const [gx, gz] = [NECK.from[0] + NECK_WAY[0] * NECK.gate, NECK.from[1] + NECK_WAY[1] * NECK.gate];
+    pen.strokeStyle = '#3a2a1a';
+    pen.lineWidth = 2.4;
+    pen.beginPath();
+    pen.moveTo(cx + gx + NECK_WAY[1] * 9, gz - NECK_WAY[0] * 9);
+    pen.lineTo(cx + gx - NECK_WAY[1] * 9, gz + NECK_WAY[0] * 9);
+    pen.stroke();
     pen.restore();
   }
   /** Amberford's water: the lake with its islands, the river along the south, the channel and the stream. */
@@ -249,8 +298,28 @@ export function buildMaps(host: MapsHost): Maps {
     if (!chart) return;
     const disc = zoneDisc(zone);
     outline(pen, zone);
-    pen.fillStyle = '#2f6a4a';
+    // Farm country is pale pasture where the other lands are deep meadow, and its fields lie on it as tilted patches.
+    pen.fillStyle = zone === 'fields' ? '#7f9552' : MEADOW;
     pen.fill();
+    if (zone === 'fields') {
+      for (const field of FIELDS) {
+        pen.save();
+        pen.translate(disc.x + field.x, field.z);
+        pen.rotate(field.turn);
+        pen.fillStyle = CROP_INK[field.crop];
+        pen.fillRect(-field.w / 2, -field.d / 2, field.w, field.d);
+        // Furrows across the patch.
+        pen.strokeStyle = 'rgba(40, 28, 12, 0.28)';
+        pen.lineWidth = 0.5;
+        for (let v = -field.d / 2 + 2; v < field.d / 2; v += 3) {
+          pen.beginPath();
+          pen.moveTo(-field.w / 2, v);
+          pen.lineTo(field.w / 2, v);
+          pen.stroke();
+        }
+        pen.restore();
+      }
+    }
     for (const water of chart.waters) {
       pen.beginPath();
       pen.arc(water.x, water.z, water.r, 0, Math.PI * 2);
@@ -594,10 +663,10 @@ export function buildMaps(host: MapsHost): Maps {
       const view = realmView(big.width);
       return insides().flatMap((inside) => {
         const at = view.spot(inside.zone, inside.x, inside.z);
-        return at ? [{ x: at.x, y: at.y, r: 9, card: () => ({ title: inside.name, lines: [`In ${LANDS[inside.zone].name}`] }) }] : [];
+        return at ? [{ x: at.x, y: at.y, r: 9, card: () => ({ title: inside.name, lines: [known(inside.to), 'Click to see its map'] }) }] : [];
       });
     }
-    const zone = host.zone();
+    const zone = small ? host.zone() : shown();
     const me = host.me;
     // From a place in the world to a place on the canvas. On the small map what lies beyond the rim is left out,
     // or with `rim` set on the rim in its direction, the way it is drawn.
@@ -649,17 +718,33 @@ export function buildMaps(host: MapsHost): Maps {
       const [x, y] = [(event.clientX - box.left) * k, (event.clientY - box.top) * k];
       const hit = spots(small).find((spot) => Math.hypot(spot.x - x, spot.y - y) <= spot.r + 2);
       const card = hit ? hit.card() : null;
-      canvas.classList.toggle('map-pointing', !!card);
+      // On the realm's sheet the lands themselves are pointed at: the one under the pointer lights up and says how much of it is known.
+      const land = !small && realm ? landAt(x, y, canvas.width) : null;
+      if (!small && realm && (card ? null : land) !== pointed) {
+        pointed = card ? null : land;
+        drawBig();
+      }
+      canvas.classList.toggle('map-opening', !small && realm && (!!card || !!land));
+      canvas.classList.toggle('map-pointing', !!card && !(!small && realm));
+      if (!card && land) {
+        // A land says what levels live in it, in the colour of how they stand to the player's own.
+        const levels = levelsIn(land);
+        return showTipAt(new DOMRect(event.clientX - 7, event.clientY - 7, 14, 14), LANDS[land].name, [...(levels ? oddsLook(levels, host.level()).lines : []), known(land), 'Click to see its map']);
+      }
       if (!hit || !card) return hideTip();
       showTipAt(new DOMRect(box.left + (hit.x - hit.r) / k, box.top + (hit.y - hit.r) / k, (2 * hit.r) / k, (2 * hit.r) / k), card.title, card.lines);
     });
     canvas.addEventListener('pointerleave', () => {
-      canvas.classList.remove('map-pointing');
+      canvas.classList.remove('map-pointing', 'map-opening');
       hideTip();
+      if (!small && pointed) {
+        pointed = null;
+        drawBig();
+      }
     });
   }
 
-  function marks(pen: CanvasRenderingContext2D, unit: number, reach: number): void {
+  function marks(pen: CanvasRenderingContext2D, unit: number, reach: number, here: ZoneId = host.zone()): void {
     const dot = (x: number, z: number, r: number, fill: string): void => {
       pen.beginPath();
       pen.arc(x, z, r, 0, Math.PI * 2);
@@ -685,7 +770,6 @@ export function buildMaps(host: MapsHost): Maps {
       pen.fillText(glyph, 0, 0);
       pen.restore();
     };
-    const here = host.zone();
     for (const target of host.targets) {
       if (target.npc && zoneAt(target.x) === here) {
         if (target.marked) sign(target.x, target.z, target.marked === 'turnIn' ? '!' : '?', target.marked === 'waiting');
@@ -957,17 +1041,39 @@ export function buildMaps(host: MapsHost): Maps {
    * their own; they are marked where their door is.
    */
   let realm = false;
-  let placed: Map<ZoneId, { x: number; z: number }> | null = null;
-  function realmPlaces(): Map<ZoneId, { x: number; z: number }> {
-    if (placed) return placed;
-    const at = new Map<ZoneId, { x: number; z: number }>([['glade', { x: 0, z: 0 }]]);
+  /** The land whose map is looked at, when it is another than the one the player stands in. */
+  let looking: ZoneId | null = null;
+  const shown = (): ZoneId => looking ?? host.zone();
+  /** The land of the realm's sheet that the pointer is over. */
+  let pointed: ZoneId | null = null;
+  /** The land whose region's sheet is shown. */
+  let regional: ZoneId | null = null;
+  /** The land the map is about: the one whose region's sheet is shown, or the one whose own map is. */
+  const beheld = (): ZoneId => (realm ? (regional ?? host.zone()) : shown());
+  /**
+   * The area of the world the map is in (src/worldplan.ts): its sheet is what used to be the realm's, with the
+   * game's lands that lie in it set out on the area's own ground (Antonia, 2026-12-29: the Lantern Isle is a
+   * round isle with its lands on it and mountains for the rest; Pirate Cove is a town on a continent's coast and
+   * no island of its own).
+   */
+  const region = (): Area | null => areaOf(beheld());
+  const open = (zone: ZoneId): boolean => !LANDS[zone].warren;
+  /**
+   * Where the open lands of one region lie to each other, in metres from the first of them: each is set against
+   * the gate that leads to it. A land that is only sailed to lies in another region.
+   */
+  const groups = new Map<ZoneId, Map<ZoneId, { x: number; z: number }>>();
+  function groupOf(first: ZoneId): Map<ZoneId, { x: number; z: number }> {
+    const kept = groups.get(first);
+    if (kept) return kept;
+    const at = new Map<ZoneId, { x: number; z: number }>([[first, { x: 0, z: 0 }]]);
     for (let grew = true; grew; ) {
       grew = false;
       for (const door of DOORS) {
         const to = zoneAt(door.to[0]);
         const from = at.get(door.zone);
-        if (!from || at.has(to) || LANDS[door.zone].warren || LANDS[to].warren) continue;
-        const back = DOORS.find((one) => one.zone === to && zoneAt(one.to[0]) === door.zone);
+        if (!from || at.has(to) || door.ship || LANDS[door.zone].warren || LANDS[to].warren) continue;
+        const back = DOORS.find((one) => one.zone === to && !one.ship && zoneAt(one.to[0]) === door.zone);
         if (!back) continue;
         const [here, there] = [zoneDisc(door.zone), zoneDisc(to)];
         // The two gates face each other over a few steps of no man's land, the way the first one looks out.
@@ -976,31 +1082,59 @@ export function buildMaps(host: MapsHost): Maps {
         grew = true;
       }
     }
-    placed = at;
+    groups.set(first, at);
     return at;
   }
-  /** From a spot in a land to a spot on the sheet of the realm. */
-  function realmView(size: number): { scale: number; spot(zone: ZoneId, x: number, z: number): { x: number; y: number } | null } {
-    const places = realmPlaces();
-    let [west, east, north, south] = [Infinity, -Infinity, Infinity, -Infinity];
-    for (const [zone, at] of places) {
-      const reach = sheetOf(zone).wide;
-      [west, east, north, south] = [Math.min(west, at.x - reach), Math.max(east, at.x + reach), Math.min(north, at.z - reach), Math.max(south, at.z + reach)];
-    }
-    // The foot of the sheet is kept for the ribbon.
-    const scale = (size * 0.86) / Math.max(east - west, south - north);
+  /** The open lands on the region's sheet that is shown, each with its place among them. */
+  function realmPlaces(area: Area | null = region()): Map<ZoneId, { x: number; z: number }> {
+    const lands = area?.lands;
+    const first = lands?.find(open);
+    return new Map(first ? [...groupOf(first)].filter(([zone]) => lands?.includes(zone)) : []);
+  }
+  /**
+   * Where the middle of an open land lies on the world's sheet: the first land of its region at the region's
+   * heart, the others from there by their gates. This one place is what every map of the land, of its region
+   * and of the world is drawn from.
+   */
+  function unitOf(zone: ZoneId): [number, number] | null {
+    const area = areaOf(zone);
+    const first = area?.lands?.find(open);
+    const place = first ? groupOf(first).get(zone) : undefined;
+    return area?.heart && place ? [area.heart[0] + place.x / METRES, area.heart[1] + place.z / METRES] : null;
+  }
+  /** A spot of an open land on the world's sheet. */
+  function unitAt(zone: ZoneId, x: number, z: number): [number, number] | null {
+    const [unit, disc] = [unitOf(zone), zoneDisc(zone)];
+    return unit ? [unit[0] + (x - disc.x) / METRES, unit[1] + (z - disc.z) / METRES] : null;
+  }
+  /** Every way by ship of the game, from pier to pier. */
+  const sailings = (): { from: (typeof DOORS)[number]; to: (typeof DOORS)[number] }[] => {
+    const piers = DOORS.filter((door) => door.ship && unitOf(door.zone));
+    return piers.flatMap((from, i) => piers.slice(i + 1).filter((to) => zoneAt(to.to[0]) === zoneAt(from.to[0])).map((to) => ({ from, to })));
+  };
+  /** The crossings by ship that leave from a land of the sheet that is shown: its pier, and the pier that is sailed to. */
+  function crossings(): { from: (typeof DOORS)[number]; to: (typeof DOORS)[number] }[] {
+    const here = realmPlaces();
+    return sailings().flatMap(({ from, to }) => (here.has(from.zone) ? [{ from, to }] : here.has(to.zone) ? [{ from: to, to: from }] : []));
+  }
+  /**
+   * From a spot in a land to a spot on the region's sheet. Every open land has its place in the world, so a land
+   * of another region comes to lie beyond the sheet's rim.
+   */
+  function realmView(size: number, area: Area | null = region()): { scale: number; frame: View; spot(zone: ZoneId, x: number, z: number): { x: number; y: number } | null } {
+    const frame = area ? atlas.frame(area, size) : { k: 1, ox: 0, oy: 0 };
     return {
-      scale,
+      scale: frame.k / METRES,
+      frame,
       spot(zone, x, z) {
-        const at = places.get(zone);
-        const disc = zoneDisc(zone);
-        return at ? { x: size / 2 + (at.x + x - disc.x - (west + east) / 2) * scale, y: size * 0.465 + (at.z + z - disc.z - (north + south) / 2) * scale } : null;
+        const unit = unitAt(zone, x, z);
+        return unit ? { x: frame.ox + unit[0] * frame.k, y: frame.oy + unit[1] * frame.k } : null;
       },
     };
   }
-  /** The doors from an open land into an inside, with that inside's name: what the realm marks besides its lands. */
-  const insides = (): { zone: ZoneId; x: number; z: number; name: string }[] =>
-    DOORS.filter((door) => !LANDS[door.zone].warren && LANDS[zoneAt(door.to[0])].warren).map((door) => ({ zone: door.zone, x: door.x, z: door.z, name: LANDS[zoneAt(door.to[0])].name }));
+  /** The doors from an open land into an inside, with that inside and its name: what the realm marks besides its lands. */
+  const insides = (): { zone: ZoneId; to: ZoneId; x: number; z: number; name: string }[] =>
+    DOORS.filter((door) => !LANDS[door.zone].warren && LANDS[zoneAt(door.to[0])].warren).map((door) => ({ zone: door.zone, to: zoneAt(door.to[0]), x: door.x, z: door.z, name: LANDS[zoneAt(door.to[0])].name }));
   /** Where the player is, as a spot in an open land: under ground, the door that leads down there. */
   function standing(): { zone: ZoneId; x: number; z: number } {
     let [zone, x, z] = [host.zone(), host.me.x, host.me.z];
@@ -1011,57 +1145,393 @@ export function buildMaps(host: MapsHost): Maps {
     }
     return { zone, x, z };
   }
-  function drawRealm(pen: CanvasRenderingContext2D, size: number): void {
+  /** The gates of a land that lead on over land into a neighbour: where two lands of the realm meet. */
+  const gatesOf = (zone: ZoneId): (typeof DOORS)[number][] => DOORS.filter((door) => door.zone === zone && !door.ship && !LANDS[zoneAt(door.to[0])].warren);
+  /** Keeps what is drawn next on a land's own side of its gates, so that a neighbour's fringe does not lie over it. */
+  function ownSide(pen: CanvasRenderingContext2D, view: ReturnType<typeof realmView>, zone: ZoneId, size: number): void {
+    const disc = zoneDisc(zone);
+    for (const door of gatesOf(zone)) {
+      const gate = view.spot(zone, door.x, door.z);
+      const out = Math.hypot(door.x - disc.x, door.z - disc.z) || 1;
+      const [nx, ny] = [(door.x - disc.x) / out, (door.z - disc.z) / out];
+      if (!gate) continue;
+      const [ex, ey, far] = [gate.x + nx * (REALM_GAP / 2) * view.scale, gate.y + ny * (REALM_GAP / 2) * view.scale, size * 3];
+      pen.beginPath();
+      pen.moveTo(ex - ny * far, ey + nx * far);
+      pen.lineTo(ex + ny * far, ey - nx * far);
+      pen.lineTo(ex + ny * far - nx * far, ey - nx * far - ny * far);
+      pen.lineTo(ex - ny * far - nx * far, ey + nx * far - ny * far);
+      pen.closePath();
+      pen.clip();
+    }
+  }
+  /** Draws something of a land in the land's own metres, at its place on the realm's sheet; with `own`, only on its side of its gates. */
+  function inLandSpace(pen: CanvasRenderingContext2D, view: ReturnType<typeof realmView>, zone: ZoneId, size: number, own: boolean, draw: () => void): void {
+    const disc = zoneDisc(zone);
+    const middle = view.spot(zone, disc.x, disc.z);
+    if (!middle) return;
+    pen.save();
+    if (own) ownSide(pen, view, zone, size);
+    pen.translate(middle.x, middle.y);
+    pen.scale(view.scale, view.scale);
+    pen.translate(-disc.x, -disc.z);
+    draw();
+    pen.restore();
+  }
+  /** The land of the realm that lies under a spot of its sheet. */
+  function landAt(x: number, y: number, size: number): ZoneId | null {
     const view = realmView(size);
-    const title = panel.querySelector('.panel-title');
-    if (title) title.textContent = tr(REALM);
-    pen.setTransform(1, 0, 0, 1, 0, 0);
-    pen.fillStyle = '#0a1a20';
-    pen.fillRect(0, 0, size, size);
     for (const [zone] of realmPlaces()) {
       const disc = zoneDisc(zone);
       const middle = view.spot(zone, disc.x, disc.z);
       if (!middle) continue;
-      pen.save();
-      // Each land keeps to its own side of its gates, so that a neighbour's unwalked fringe does not lie over it.
-      for (const door of DOORS) {
-        if (door.zone !== zone || LANDS[zoneAt(door.to[0])].warren) continue;
-        const gate = view.spot(zone, door.x, door.z);
+      const [dx, dz] = [(x - middle.x) / view.scale, (y - middle.y) / view.scale];
+      if (Math.hypot(dx, dz) > disc.r * coast(zone, Math.atan2(dx, dz))) continue;
+      // Beyond one of its gates the ground is the neighbour's.
+      const beyond = gatesOf(zone).some((door) => {
         const out = Math.hypot(door.x - disc.x, door.z - disc.z) || 1;
-        const [nx, ny] = [(door.x - disc.x) / out, (door.z - disc.z) / out];
-        if (!gate) continue;
-        const [ex, ey, far] = [gate.x + nx * (REALM_GAP / 2) * view.scale, gate.y + ny * (REALM_GAP / 2) * view.scale, size * 3];
-        pen.beginPath();
-        pen.moveTo(ex - ny * far, ey + nx * far);
-        pen.lineTo(ex + ny * far, ey - nx * far);
-        pen.lineTo(ex + ny * far - nx * far, ey - nx * far - ny * far);
-        pen.lineTo(ex - ny * far - nx * far, ey + nx * far - ny * far);
+        const [nx, nz] = [(door.x - disc.x) / out, (door.z - disc.z) / out];
+        return (dx - (door.x - disc.x) - nx * (REALM_GAP / 2)) * nx + (dz - (door.z - disc.z) - nz * (REALM_GAP / 2)) * nz > 0;
+      });
+      if (!beyond) return zone;
+    }
+    return null;
+  }
+  /**
+   * How much of a land the player has seen so far, from 0 to 1: of an open land the ground within its rim, of an
+   * inside its chambers.
+   */
+  function walked(zone: ZoneId): number {
+    const warren = LANDS[zone].warren;
+    if (warren) return roomsOf(zone).size / Math.max(warren.rooms.length, 1);
+    const [grid, sheet, disc] = [seenOf(zone), sheetOf(zone), zoneDisc(zone)];
+    let [all, got] = [0, 0];
+    for (let i = 0; i < CELLS * CELLS; i++) {
+      const [cx, cz] = [(((i % CELLS) + 0.5) / CELLS) * 2 - 1, ((Math.floor(i / CELLS) + 0.5) / CELLS) * 2 - 1];
+      if (Math.hypot(cx, cz) * sheet.half > disc.r - 8) continue;
+      all++;
+      got += grid[i];
+    }
+    return all ? got / all : 0;
+  }
+  /** What a card says about how much of a land is known. */
+  const known = (zone: ZoneId): string => (walked(zone) > 0 ? `Discovered ${Math.max(Math.round(walked(zone) * 100), 1)} %` : 'Not yet discovered');
+  /** Numbers from a seed, the same every time: what is drawn on the realm's sheet does not jump about. */
+  const seeded = (seed: number): (() => number) => () => ((seed = (seed * 16807) % 2147483647) % 100000) / 100000;
+  /** A small sign in ink, standing on a spot: a tree, a willow, a palm, a house or a tower. `s` is how tall it is. */
+  function sign(pen: CanvasRenderingContext2D, kind: 'trees' | 'willows' | 'palms' | 'house' | 'tower', x: number, z: number, s: number): void {
+    pen.beginPath();
+    if (kind === 'trees') {
+      // A fir: two tiers over a short trunk.
+      for (const [foot, top, wide] of [[0, 0.62, 0.36], [0.34, 1, 0.26]]) {
+        pen.moveTo(x - wide * s, z - foot * s);
+        pen.lineTo(x, z - top * s);
+        pen.lineTo(x + wide * s, z - foot * s);
         pen.closePath();
-        pen.clip();
       }
-      pen.translate(middle.x, middle.y);
-      pen.scale(view.scale, view.scale);
-      pen.translate(-disc.x, -disc.z);
-      landOf(pen, zone);
+      pen.moveTo(x, z);
+      pen.lineTo(x, z + 0.16 * s);
+    } else if (kind === 'willows') {
+      // A round crown with strands hanging from it.
+      pen.arc(x, z - 0.62 * s, 0.4 * s, Math.PI, 0);
+      for (const out of [-0.4, -0.2, 0.2, 0.4]) {
+        pen.moveTo(x + out * s, z - 0.6 * s);
+        pen.lineTo(x + out * 1.1 * s, z - (0.18 + Math.abs(out) * 0.3) * s);
+      }
+      pen.moveTo(x, z - 0.62 * s);
+      pen.lineTo(x, z + 0.1 * s);
+    } else if (kind === 'palms') {
+      // A leaning trunk and five fronds.
+      pen.moveTo(x, z);
+      pen.quadraticCurveTo(x + 0.04 * s, z - 0.5 * s, x + 0.22 * s, z - 0.95 * s);
+      for (const [out, down] of [[-0.5, 0.12], [-0.34, -0.18], [0.02, -0.3], [0.38, -0.14], [0.5, 0.16]]) {
+        pen.moveTo(x + 0.22 * s, z - 0.95 * s);
+        pen.quadraticCurveTo(x + (0.22 + out * 0.6) * s, z - (1.1 - down * 0.2) * s, x + (0.22 + out) * s, z - (0.95 - down) * s);
+      }
+    } else {
+      // A house under a pointed roof; a tower is the same, taller and slimmer.
+      const [wide, tall] = kind === 'tower' ? [0.2, 0.9] : [0.3, 0.4];
+      pen.rect(x - wide * s, z - tall * s, wide * 2 * s, tall * s);
+      pen.moveTo(x - (wide + 0.08) * s, z - tall * s);
+      pen.lineTo(x, z - (tall + (kind === 'tower' ? 0.5 : 0.36)) * s);
+      pen.lineTo(x + (wide + 0.08) * s, z - tall * s);
+    }
+    pen.fill();
+    pen.stroke();
+  }
+  /** A name written across the realm's sheet in brown ink, in capitals: on one line, or on two where it is too long for its room. */
+  function lettered(pen: CanvasRenderingContext2D, name: string, x: number, y: number, tall: number, room: number, faint = false): void {
+    const text = tr(name).toUpperCase();
+    pen.save();
+    pen.font = `600 ${Math.round(tall)}px 'Cormorant Garamond', Georgia, serif`;
+    pen.textAlign = 'center';
+    pen.textBaseline = 'middle';
+    pen.letterSpacing = `${Math.round(tall * 0.14)}px`;
+    let lines = [text];
+    // A name a little too long is written smaller; one far too long goes on two lines.
+    const fits = room / pen.measureText(text).width;
+    if (fits < 0.55 && text.includes(' ')) {
+      const words = text.split(' ');
+      let cut = 1;
+      for (let at = 1; at < words.length; at++) if (Math.abs(words.slice(0, at).join(' ').length - text.length / 2) < Math.abs(words.slice(0, cut).join(' ').length - text.length / 2)) cut = at;
+      lines = [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+    } else if (fits < 1) {
+      tall *= fits;
+      pen.font = `600 ${Math.round(tall)}px 'Cormorant Garamond', Georgia, serif`;
+      pen.letterSpacing = `${Math.round(tall * 0.14)}px`;
+    }
+    pen.lineJoin = 'round';
+    pen.lineWidth = tall * 0.2;
+    pen.strokeStyle = `rgba(246, 230, 188, ${faint ? 0.5 : 0.74})`;
+    pen.fillStyle = `rgba(52, 30, 10, ${faint ? 0.64 : 0.94})`;
+    lines.forEach((line, i) => {
+      const at = y + (i - (lines.length - 1) / 2) * tall * 1.02;
+      pen.strokeText(line, x, at);
+      pen.fillText(line, x, at);
+    });
+    pen.restore();
+  }
+  /**
+   * The realm's sheet: old paper with the sea hatched in, the lands as plain tinted grounds inside a pale band of
+   * shallows, a few signs in ink on each (trees, willows, a town, palms), the ways between their gates, the
+   * crossings by ship, and every name written across its land. A land nobody has set foot in yet is left the
+   * colour of the paper. It is painted once and kept until something on it changes.
+   */
+  let sheet: { key: string; canvas: HTMLCanvasElement } | null = null;
+  /** The mark of a region's sheet: of the world as its frame shows it, and of where the region's lands lie on it. */
+  const regionMark = (size: number, area: Area | null): string =>
+    atlas.markOf(size, realmView(size, area).frame, JSON.stringify([area?.heart, [...realmPlaces(area)].map(([zone, at]) => [zone, Math.round(at.x), Math.round(at.z), zoneDisc(zone).r])]));
+  /**
+   * A region's sheet has two layers, like the world's (src/worldmap.ts): its ground is the painting made of it,
+   * if there is one for the plan as it is, or else the concept drawn here; over either lie the names, the ways in
+   * to what is under ground, and the ships. `bare` is the concept alone with nothing written on it, of any
+   * region and all in full colour: what an image model paints from.
+   */
+  function realmSheet(size: number, area: Area | null = region(), bare = false): HTMLCanvasElement {
+    const lands = [...realmPlaces(area).keys()];
+    const picture = bare || !area ? null : atlas.painting(sheetId(area), regionMark(size, area));
+    const key = `${size} ${area?.id} ${lands.map((zone) => (walked(zone) > 0 ? 1 : 0)).join('')} ${document.fonts.check("600 20px 'Cormorant Garamond'") ? 1 : 0} ${tr(area?.name ?? '')} ${picture ? 'painted' : 'drawn'}`;
+    if (!bare && sheet?.key === key) return sheet.canvas;
+    const canvas = Object.assign(document.createElement('canvas'), { width: size, height: size });
+    if (!bare) sheet = { key, canvas };
+    const pen = canvas.getContext('2d');
+    if (!pen) return canvas;
+    const view = realmView(size, area);
+    const stain = (x: number, y: number, r: number, colour: string): void => {
+      const blot = pen.createRadialGradient(x, y, 0, x, y, r);
+      blot.addColorStop(0, colour);
+      blot.addColorStop(1, 'rgba(0, 0, 0, 0)');
+      pen.fillStyle = blot;
+      pen.fillRect(x - r, y - r, r * 2, r * 2);
+    };
+    // Under the lands lies the world as it is there: the sea, the region's own coast, its neighbours, and what is
+    // wild between the lands.
+    const rounds = lands.flatMap((zone) => {
+      const disc = zoneDisc(zone);
+      const at = view.spot(zone, disc.x, disc.z);
+      return at ? [{ x: at.x, y: at.y, r: disc.r * view.scale * 1.12 }] : [];
+    });
+    if (picture) {
+      pen.drawImage(picture, 0, 0, size, size);
+      atlas.lettering(pen, size, view.frame, area);
+    } else pen.drawImage(atlas.ground(size, view.frame, { key: bare ? 'draft' : 'region', focus: area, clear: rounds, names: true, bare }), 0, 0);
+    // The concept's lands: each a soft patch of its own ground on the region's, with its ways and a few signs. No
+    // line is drawn round a land (Antonia, 2026-12-29: no circles round every land); a painting has them in it.
+    for (const zone of picture ? [] : lands) {
+      const walkedIn = bare || walked(zone) > 0;
+      const look = REALM_LOOKS[zone] ?? { tint: '#a9a070', sign: 'trees' as const };
+      const disc = zoneDisc(zone);
+      const ink = `rgba(58, 38, 14, ${walkedIn ? 0.66 : 0.3})`;
+      inLandSpace(pen, view, zone, size, true, () => {
+        outline(pen, zone);
+        pen.fillStyle = pen.strokeStyle = walkedIn ? look.tint : '#cfbd8e';
+        pen.globalAlpha = 0.86;
+        pen.fill();
+        // Its edge is no line: the ground thins out into the region's over a stretch of some twenty metres.
+        pen.lineJoin = 'round';
+        pen.globalAlpha = 0.15;
+        for (let wide = 6; wide <= 42; wide += 6) {
+          pen.lineWidth = wide;
+          pen.stroke();
+        }
+        pen.globalAlpha = 1;
+        pen.save();
+        pen.clip();
+        // The ground is not one flat colour: lighter and darker patches lie on it.
+        const dab = seeded(ZONE_IDS.indexOf(zone) * 977 + 31);
+        for (let k = 0; k < 26; k++) {
+          const [a, far, r] = [dab() * Math.PI * 2, Math.sqrt(dab()) * disc.r * 1.1, disc.r * (0.12 + dab() * 0.22)];
+          stain(disc.x + Math.sin(a) * far, disc.z + Math.cos(a) * far, r, dab() < 0.5 ? 'rgba(70, 48, 20, 0.15)' : 'rgba(250, 236, 190, 0.17)');
+        }
+        // The ways: from each gate and each pier to the middle of the land, in dashes.
+        pen.strokeStyle = ink;
+        pen.lineWidth = 2.2;
+        pen.lineCap = 'round';
+        pen.setLineDash([7, 6]);
+        for (const door of DOORS) {
+          if (door.zone !== zone || LANDS[zoneAt(door.to[0])].warren) continue;
+          pen.beginPath();
+          pen.moveTo(door.x, door.z);
+          pen.quadraticCurveTo(disc.x + (door.x - disc.x) * 0.5 + (door.z - disc.z) * 0.12, disc.z + (door.z - disc.z) * 0.5 - (door.x - disc.x) * 0.12, disc.x, disc.z);
+          pen.stroke();
+        }
+        pen.setLineDash([]);
+        // A land's signs: sprinkled over it, clear of each other and of the band its name is written on.
+        pen.fillStyle = walkedIn ? 'rgba(250, 238, 200, 0.5)' : 'rgba(250, 238, 200, 0.25)';
+        pen.lineWidth = 1.6;
+        pen.lineJoin = 'round';
+        const put = seeded(ZONE_IDS.indexOf(zone) * 3571 + 7);
+        const stood: [number, number][] = [];
+        if (look.sign === 'town') {
+          // A town is a huddle of roofs round a tower, above its name.
+          const [tx, tz, s] = [disc.x, disc.z - disc.r * 0.36, disc.r * 0.2];
+          for (const [dx, dz, kind] of [[-1.15, 0.05, 'house'], [-0.55, -0.12, 'house'], [0.62, -0.08, 'house'], [1.2, 0.08, 'house'], [-0.85, 0.42, 'house'], [0.9, 0.44, 'house'], [0, 0.1, 'tower'], [0.3, 0.5, 'house'], [-0.3, 0.52, 'house']] as const) sign(pen, kind, tx + dx * s, tz + dz * s, s);
+          stood.push([tx, tz]);
+        }
+        for (let tries = 0; tries < 300 && stood.length < 17; tries++) {
+          const [a, far] = [put() * Math.PI * 2, Math.sqrt(put()) * disc.r * 0.9];
+          const [x, z] = [disc.x + Math.sin(a) * far, disc.z + Math.cos(a) * far];
+          if (Math.abs(z - disc.z) < disc.r * 0.2 && Math.abs(x - disc.x) < disc.r * 0.9) continue;
+          if (stood.some(([sx, sz], at) => Math.hypot(sx - x, sz - z) < disc.r * (look.sign === 'town' && at === 0 ? 0.5 : 0.21))) continue;
+          sign(pen, look.sign === 'town' ? 'trees' : look.sign, x, z, disc.r * 0.14 * (0.8 + put() * 0.45));
+          stood.push([x, z]);
+        }
+        pen.restore();
+      });
+      // Where two lands meet, a dashed line runs across between them.
+      inLandSpace(pen, view, zone, size, false, () => {
+        pen.save();
+        outline(pen, zone);
+        pen.clip();
+        pen.strokeStyle = 'rgba(62, 40, 16, 0.6)';
+        pen.lineWidth = 2;
+        pen.setLineDash([9, 7]);
+        for (const door of gatesOf(zone)) {
+          const out = Math.hypot(door.x - disc.x, door.z - disc.z) || 1;
+          const [nx, nz] = [(door.x - disc.x) / out, (door.z - disc.z) / out];
+          const [ex, ez] = [door.x + nx * (REALM_GAP / 2), door.z + nz * (REALM_GAP / 2)];
+          pen.beginPath();
+          pen.moveTo(ex - nz * disc.r * 2, ez + nx * disc.r * 2);
+          pen.lineTo(ex + nz * disc.r * 2, ez - nx * disc.r * 2);
+          pen.stroke();
+        }
+        pen.restore();
+      });
+    }
+    if (bare) return canvas;
+    // From here on, what the game writes over the ground, whichever of the two it is.
+    // The crossings: from the pier a dashed line runs out to sea towards the harbour that is sailed to, which lies
+    // in another region and beyond this sheet; a ship is on the way, and under her the name of where she is bound.
+    for (const crossing of crossings()) {
+      const [from, to] = [view.spot(crossing.from.zone, crossing.from.x, crossing.from.z), view.spot(crossing.to.zone, crossing.to.x, crossing.to.z)];
+      if (!from || !to) continue;
+      const far = Math.hypot(to.x - from.x, to.y - from.y) || 1;
+      const out = Math.min(far * 0.5, size * 0.16);
+      const [sx, sy, s] = [from.x + ((to.x - from.x) / far) * out, from.y + ((to.y - from.y) / far) * out, size * 0.02];
+      pen.strokeStyle = 'rgba(58, 38, 14, 0.7)';
+      pen.lineWidth = Math.max(size * 0.002, 1.2);
+      pen.setLineDash([size * 0.008, size * 0.007]);
+      pen.beginPath();
+      pen.moveTo(from.x, from.y);
+      pen.lineTo(to.x, to.y);
+      pen.stroke();
+      pen.setLineDash([]);
+      pen.fillStyle = '#dccb9e';
+      pen.beginPath();
+      pen.arc(sx, sy - s * 0.2, s * 1.05, 0, Math.PI * 2);
+      pen.fill();
+      pen.fillStyle = 'rgba(58, 38, 14, 0.78)';
+      pen.beginPath();
+      // The hull, the mast and one sail.
+      pen.moveTo(sx - s * 0.75, sy);
+      pen.quadraticCurveTo(sx, sy + s * 0.55, sx + s * 0.8, sy);
+      pen.closePath();
+      pen.moveTo(sx - s * 0.02, sy - s * 0.08);
+      pen.lineTo(sx - s * 0.02, sy - s * 1.05);
+      pen.lineTo(sx + s * 0.6, sy - s * 0.2);
+      pen.closePath();
+      pen.fill();
+      pen.save();
+      pen.font = `italic 600 ${Math.round(size * 0.02)}px 'Cormorant Garamond', Georgia, serif`;
+      pen.textAlign = 'center';
+      pen.lineJoin = 'round';
+      pen.lineWidth = size * 0.005;
+      pen.strokeStyle = 'rgba(246, 230, 188, 0.8)';
+      pen.fillStyle = 'rgba(52, 30, 10, 0.9)';
+      pen.strokeText(tr(`To ${LANDS[crossing.to.zone].name}`), sx, sy + s * 1.5);
+      pen.fillText(tr(`To ${LANDS[crossing.to.zone].name}`), sx, sy + s * 1.5);
       pen.restore();
     }
-    // What lies under ground or behind a door: a dark dot with a golden rim where the way in is.
+    // What lies under ground or behind a door: a dark dot with a pale rim where the way in is.
     for (const inside of insides()) {
       const at = view.spot(inside.zone, inside.x, inside.z);
       if (!at) continue;
       pen.beginPath();
-      pen.arc(at.x, at.y, size * 0.008, 0, Math.PI * 2);
-      pen.fillStyle = '#1a1410';
-      pen.strokeStyle = '#ffd27a';
-      pen.lineWidth = size * 0.003;
+      pen.arc(at.x, at.y, size * 0.007, 0, Math.PI * 2);
+      pen.fillStyle = 'rgba(46, 28, 10, 0.92)';
+      pen.strokeStyle = '#f2e2b4';
+      pen.lineWidth = size * 0.0026;
       pen.fill();
       pen.stroke();
     }
-    // Each land's name on a small ribbon of its own, the realm's on the large one at the foot.
-    for (const [zone] of realmPlaces()) {
+    // Each land's name across its middle, and the realm's in large letters at the foot.
+    // On a painting a name stands on forest, roofs and fields: it is written in full ink, with pale light behind it.
+    pen.save();
+    if (picture) [pen.shadowColor, pen.shadowBlur] = ['rgba(252, 240, 204, 0.95)', size * 0.014];
+    for (const zone of lands) {
       const disc = zoneDisc(zone);
-      const at = view.spot(zone, disc.x, disc.z + disc.r * 0.62);
-      if (at) ribbon(pen, size, LANDS[zone].name, { x: at.x, y: at.y, tall: size * 0.03 });
+      const at = view.spot(zone, disc.x, disc.z);
+      if (!at) continue;
+      for (let coat = picture ? 2 : 1; coat > 0; coat--) lettered(pen, LANDS[zone].name, at.x, at.y, Math.min(size * 0.036, disc.r * view.scale * 0.27), disc.r * view.scale * 1.8, !picture && walked(zone) <= 0);
+    }
+    pen.restore();
+    if (area) lettered(pen, area.name, size / 2, size * 0.925, size * 0.064, size * 0.94);
+    // The compass and the darkened rim belong to the concept's paper; a painting brings its own.
+    if (picture) return canvas;
+    // A compass in the corner: four long points, four short, and north named.
+    const [cx, cy, c] = [size * 0.895, size * 0.115, size * 0.05];
+    pen.fillStyle = 'rgba(58, 38, 14, 0.6)';
+    pen.strokeStyle = 'rgba(58, 38, 14, 0.6)';
+    pen.lineWidth = Math.max(size * 0.0012, 1);
+    for (let k = 0; k < 8; k++) {
+      const [a, long] = [(k / 8) * Math.PI * 2, k % 2 ? c * 0.5 : c];
+      pen.beginPath();
+      pen.moveTo(cx + Math.sin(a) * long, cy - Math.cos(a) * long);
+      pen.lineTo(cx + Math.sin(a + 1.57) * c * 0.11, cy - Math.cos(a + 1.57) * c * 0.11);
+      pen.lineTo(cx + Math.sin(a - 1.57) * c * 0.11, cy - Math.cos(a - 1.57) * c * 0.11);
+      pen.closePath();
+      k % 2 ? pen.stroke() : pen.fill();
+    }
+    pen.beginPath();
+    pen.arc(cx, cy, c * 0.62, 0, Math.PI * 2);
+    pen.stroke();
+    lettered(pen, 'N', cx, cy - c * 1.32, size * 0.026, size);
+    // The sheet's rim is darker, as old paper is.
+    const rim = pen.createRadialGradient(size / 2, size / 2, size * 0.42, size / 2, size / 2, size * 0.76);
+    rim.addColorStop(0, 'rgba(60, 36, 12, 0)');
+    rim.addColorStop(1, 'rgba(60, 36, 12, 0.5)');
+    pen.fillStyle = rim;
+    pen.fillRect(0, 0, size, size);
+    return canvas;
+  }
+  function drawRealm(pen: CanvasRenderingContext2D, size: number): void {
+    const view = realmView(size);
+    crumbs();
+    pen.setTransform(1, 0, 0, 1, 0, 0);
+    pen.drawImage(realmSheet(size), 0, 0);
+    // The land under the pointer lights up: a click opens its own map.
+    const lit = pointed;
+    if (lit) {
+      const levels = levelsIn(lit);
+      inLandSpace(pen, view, lit, size, true, () => {
+        outline(pen, lit);
+        // In the colour of how its creatures' levels stand to the player's own; where nothing lives, plain light.
+        pen.fillStyle = levels ? oddsLook(levels, host.level()).wash : 'rgba(255, 246, 206, 0.3)';
+        pen.strokeStyle = '#fff3c4';
+        pen.lineWidth = 4;
+        pen.fill();
+        pen.stroke();
+      });
     }
     const me = standing();
     const here = view.spot(me.zone, me.x, me.z);
@@ -1084,36 +1554,139 @@ export function buildMaps(host: MapsHost): Maps {
       pen.stroke();
       pen.restore();
     }
-    ribbon(pen, size, REALM);
   }
-  const setRealm = (now: boolean): void => {
+  const setRealm = (now: boolean, of?: ZoneId): void => {
+    // The region shown is the one of the land that was looked at, unless another is asked for.
+    if (now) regional = of ?? shown();
     realm = now;
-    (document.getElementById('bigmap-in') as HTMLButtonElement | null)?.toggleAttribute('disabled', !now);
-    (document.getElementById('bigmap-out') as HTMLButtonElement | null)?.toggleAttribute('disabled', now);
+    if (now) looking = null;
+    pointed = null;
+    big.classList.remove('map-opening');
     hideTip();
     drawBig();
   };
-  document.getElementById('bigmap-in')?.addEventListener('click', () => setRealm(false));
-  document.getElementById('bigmap-out')?.addEventListener('click', () => setRealm(true));
+  /** Opens a land's own map from the realm's sheet: what was found there, and what is still only a sketch. */
+  const lookAt = (zone: ZoneId): void => {
+    looking = zone === host.zone() ? null : zone;
+    setRealm(false);
+  };
+  /** The sheets above the realm's: the world with its continents, and each continent with its areas (src/worldmap.ts). */
+  const atlas = buildAtlas({
+    big,
+    inks: { seeded, sign, lettered, walked, tr },
+    level: () => host.level(),
+    where: () => {
+      const me = standing();
+      return unitAt(me.zone, me.x, me.z);
+    },
+    beheld,
+    region: () => realm,
+    showRegion: (zone) => setRealm(true, zone),
+    routes: () => sailings().flatMap(({ from, to }) => {
+      const [a, b] = [unitAt(from.zone, from.x, from.z), unitAt(to.zone, to.x, to.z)];
+      return a && b ? [{ from: a, to: b }] : [];
+    }),
+    redraw: () => drawBig(),
+  });
+  /** From a pointer on the big map to a spot on its canvas. */
+  const onBig = (event: MouseEvent): { x: number; y: number } => {
+    const box = big.getBoundingClientRect();
+    return { x: ((event.clientX - box.left) * big.width) / box.width, y: ((event.clientY - box.top) * big.height) / box.height };
+  };
+  /** What a click on the realm's sheet would open: the inside whose door is under the pointer, or else the land. */
+  const opens = (x: number, y: number): ZoneId | null => {
+    const view = realmView(big.width);
+    const door = insides().find((inside) => {
+      const at = view.spot(inside.zone, inside.x, inside.z);
+      return at && Math.hypot(at.x - x, at.y - y) <= 11;
+    });
+    return door?.to ?? landAt(x, y, big.width);
+  };
+  /** The land an inside is entered from; nothing for a land under the open sky. */
+  const above = (zone: ZoneId): ZoneId | null => (LANDS[zone].warren ? (DOORS.find((door) => zoneAt(door.to[0]) === zone && door.zone !== zone)?.zone ?? null) : null);
+  /** One step back on the map: from an inside to the land it lies in, from a land to the realm. */
+  const up = (): void => {
+    if (realm) return;
+    const over = above(shown());
+    if (over) lookAt(over);
+    else if (region()) setRealm(true);
+    // A land that lies in no region (the open sea) has the world itself above it.
+    else atlas.above(shown()).at(-1)?.go();
+  };
+  /**
+   * The way to where the map is looking, in the panel's head: the realm, the land, and the inside if it is one. Every
+   * step before the last is a button that leads back to it, so the map needs no zoom buttons (Antonia, 2026-12-29:
+   * plus and minus said nothing about where they led). A right click on the map goes back one step as well.
+   */
+  let path = '';
+  function crumbs(): void {
+    const head = panel.querySelector('.panel-title');
+    const here = region();
+    const steps: { name: string; go?: () => void }[] = here ? [{ name: here.name, go: realm ? undefined : () => setRealm(true) }] : [];
+    if (!realm) {
+      const lands: ZoneId[] = [shown()];
+      for (let over = above(lands[0]); over && lands.length < 4; over = above(over)) lands.unshift(over);
+      for (const [at, zone] of lands.entries()) steps.push({ name: LANDS[zone].name, go: at < lands.length - 1 ? () => lookAt(zone) : undefined });
+    }
+    // Above the realm lies the world: while its sheet or a continent's is shown, the way in the head is theirs.
+    if (atlas.shown()) steps.splice(0, steps.length, ...atlas.steps());
+    else steps.unshift(...atlas.above(beheld()));
+    const key = steps.map((step) => step.name).join(' > ');
+    if (!head || key === path) return;
+    path = key;
+    head.replaceChildren(...steps.flatMap((step, at) => {
+      const gap = Object.assign(document.createElement('span'), { className: 'map-crumb-gap', textContent: '›' });
+      gap.setAttribute('aria-hidden', 'true');
+      const part = Object.assign(document.createElement(step.go ? 'button' : 'span'), { className: step.go ? 'map-crumb' : 'map-crumb-here', textContent: tr(step.name) });
+      if (part instanceof HTMLButtonElement) {
+        part.type = 'button';
+        part.addEventListener('click', () => step.go?.());
+      }
+      return at ? [gap, part] : [part];
+    }));
+  }
+  big.addEventListener('contextmenu', (event) => {
+    event.preventDefault();
+    up();
+  });
+  big.addEventListener('click', (event) => {
+    if (!realm) return;
+    const { x, y } = onBig(event);
+    const zone = opens(x, y);
+    if (zone) lookAt(zone);
+  });
   big.addEventListener('wheel', (event) => {
     event.preventDefault();
-    if (event.deltaY > 0 !== realm) setRealm(event.deltaY > 0);
+    if (event.deltaY > 0) up();
+    else if (realm) {
+      const { x, y } = onBig(event);
+      lookAt(opens(x, y) ?? host.zone());
+    }
   }, { passive: false });
 
   function drawBig(): void {
     const pen = big.getContext('2d');
     if (!pen) return;
     const size = big.width;
+    if (atlas.shown()) {
+      crumbs();
+      return atlas.draw(pen, size);
+    }
     if (realm) return drawRealm(pen, size);
-    const zone = host.zone();
+    const zone = shown();
     const disc = zoneDisc(zone);
     const inside = zone !== 'glade';
     const scale = size / (spanOf(zone) * 2);
-    const title = panel.querySelector('.panel-title');
-    if (title) title.textContent = tr(LANDS[zone].name);
+    crumbs();
     pen.setTransform(1, 0, 0, 1, 0, 0);
     pen.fillStyle = LANDS[zone].ink?.[2] ?? '#0a1a20';
     pen.fillRect(0, 0, size, size);
+    // An open land lies in the world: round it its map shows what is there, the sea or more of the land.
+    const unit = unitOf(zone);
+    if (unit) {
+      const k = scale * METRES;
+      pen.drawImage(atlas.ground(size, { k, ox: size / 2 - unit[0] * k, oy: size / 2 - unit[1] * k }, { key: 'land', focus: areaOf(zone), clear: [{ x: size / 2, y: size / 2, r: disc.r * scale * 1.1 }], names: false }), 0, 0);
+    }
     pen.save();
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
@@ -1121,12 +1694,13 @@ export function buildMaps(host: MapsHost): Maps {
       // Every other area has a map of its own, centred on its middle.
       pen.translate(-disc.x, -disc.z);
       landOf(pen, zone);
-      marks(pen, 1 / scale, Infinity);
+      marks(pen, 1 / scale, Infinity, zone);
       pen.restore();
       const onPaper = paintingOf(zone) !== null;
       // Amberford's quarters are written in where they lie.
       if (zone === 'town') for (const quarter of Object.values(QUARTERS)) inked(pen, size, quarter.name, size / 2 + (quarter.z + 4) * scale, size / 2 + quarter.x * scale, 0.026, onPaper);
       ribbon(pen, size, LANDS[zone].name);
+      tally(pen, size, zone);
       return;
     }
     landOf(pen, 'glade');
@@ -1134,18 +1708,57 @@ export function buildMaps(host: MapsHost): Maps {
     pen.save();
     pen.translate(size / 2, size / 2);
     pen.scale(scale, scale);
-    marks(pen, 1 / scale, Infinity);
+    marks(pen, 1 / scale, Infinity, zone);
     pen.restore();
     ribbon(pen, size, LANDS[zone].name);
+    tally(pen, size, zone);
+  }
+  /** In the corner of a land's own map: how much of it has been seen so far. */
+  function tally(pen: CanvasRenderingContext2D, size: number, zone: ZoneId): void {
+    pen.save();
+    pen.font = `italic 600 ${Math.round(size * 0.026)}px 'Cormorant Garamond', Georgia, serif`;
+    pen.textAlign = 'left';
+    pen.lineJoin = 'round';
+    pen.lineWidth = size * 0.007;
+    pen.strokeStyle = 'rgba(8, 16, 20, 0.72)';
+    pen.fillStyle = '#f0e2b6';
+    pen.strokeText(tr(known(zone)), size * 0.035, size * 0.058);
+    pen.fillText(tr(known(zone)), size * 0.035, size * 0.058);
+    pen.restore();
+  }
+
+  if (import.meta.env.DEV) {
+    // For painting the maps: every sheet's concept without lettering, with the name its painting is kept under and
+    // the mark it then carries (`PAINTED_SHEETS` in src/worldmap.ts). With `save`, the browser keeps each as a file.
+    Object.assign(window, {
+      glowmereMapDrafts: (size = 1536, save = false): { id: string; mark: string; url: string }[] => {
+        const regions = world().areas.filter((area) => area.heart && area.lands?.some(open));
+        const drafts = [
+          ...atlas.drafts(size).map((draft) => ({ id: draft.id, mark: draft.mark, url: draft.canvas.toDataURL('image/png') })),
+          ...regions.map((area) => ({ id: sheetId(area), mark: regionMark(size, area), url: realmSheet(size, area, true).toDataURL('image/png') })),
+        ];
+        if (save) for (const draft of drafts) Object.assign(document.createElement('a'), { href: draft.url, download: `${draft.id}.png` }).click();
+        return drafts;
+      },
+    });
   }
 
   mini.hidden = false;
   const zoomButtons = document.getElementById('minimap-zoom');
   if (zoomButtons) zoomButtons.hidden = false;
+  // The tag on the minimap's rim names the land the player is in, in the language the game is shown in.
+  const nameLand = (): void => {
+    if (!here) return;
+    const name = tr(LANDS[host.zone()].name);
+    if (here.textContent !== name) here.textContent = name;
+    here.hidden = false;
+  };
+  nameLand();
   explore();
   let frame = 0;
   return {
     update() {
+      nameLand();
       const changed = explore();
       // The minimap follows the player; a few redraws a second are enough.
       if (frame++ % 6 === 0 || changed) drawMini();
@@ -1153,7 +1766,11 @@ export function buildMaps(host: MapsHost): Maps {
     },
     toggleBig() {
       panel.hidden = !panel.hidden;
-      if (!panel.hidden) drawBig();
+      // Opened, the map always shows the land the player stands in.
+      if (!panel.hidden) {
+        looking = null;
+        setRealm(false);
+      }
     },
     closeBig() {
       const open = !panel.hidden;

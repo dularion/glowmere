@@ -1044,15 +1044,15 @@ export const DE_QUESTS: Record<string, { title: string; offer: string; waiting: 
   // isle
   'isle-passage': {
     title: 'Eine Koje auf der Brine Lark',
-    offer: 'Du bist zweimal um diesen See gelaufen, ich habe mitgezählt. Einundsechzig Lampen, und du hast dir jede angesehen. So schaut, wem das Wasser ausgegangen ist.\n\nDer See ist nicht das Ende davon. An den Anlegestegen am Fischerufer liegt ein Schiff, die Brine Lark, breit wie eine Scheune und noch weniger in Eile als ich. Sie fährt nach Brinehook, draußen auf dem Salzwasser. Sag Bootsfrau Kett, dass ich dich schicke, und trag deinen Beutel innen.',
+    offer: 'Du bist zweimal um diesen See gelaufen, ich habe mitgezählt. Einundsechzig Lampen, und du hast dir jede angesehen. So schaut, wem das Wasser ausgegangen ist.\n\nDer See ist nicht das Ende davon. An den Anlegestegen am Fischerufer liegt ein Schiff, die Brine Lark, breit wie eine Scheune und noch weniger in Eile als ich. Sie fährt nach Pirate Cove, draußen auf dem Salzwasser. Sag Bootsfrau Kett, dass ich dich schicke, und trag deinen Beutel innen.',
     waiting: 'Die Brine Lark liegt an den Anlegestegen am Fischerufer im Süden von Amberford. Geh an Bord und sprich während der Überfahrt mit Bootsfrau Kett Marrow am Ruder.',
     check: 'Tilda Reed schickt dich? Dann lass die Reling los. Die läuft nicht weg, und du auch nicht.',
-    thanks: 'Du läufst wie ein Tisch mit einem zu kurzen Bein. Ist keine Schande. Der See bringt den Leuten bei, dass Wasser stillhält, und dann begegnen sie dem echten.\n\nKnie weich. Augen aufs Wasser weit draußen, nicht auf die Stiefel. Na, siehst du? Das vergeht, so sicher wie die Ebbe. Tilda schickt mir nur die, denen ihr See zu klein geworden ist. Bleib beim Ruder. Ich erzähle dir von Brinehook, bevor Brinehook das selbst übernimmt.',
+    thanks: 'Du läufst wie ein Tisch mit einem zu kurzen Bein. Ist keine Schande. Der See bringt den Leuten bei, dass Wasser stillhält, und dann begegnen sie dem echten.\n\nKnie weich. Augen aufs Wasser weit draußen, nicht auf die Stiefel. Na, siehst du? Das vergeht, so sicher wie die Ebbe. Tilda schickt mir nur die, denen ihr See zu klein geworden ist. Bleib beim Ruder. Ich erzähle dir von Pirate Cove, bevor Pirate Cove das selbst übernimmt.',
   },
   'isle-landing': {
-    title: 'Brinehook fragt nicht',
-    offer: 'Siehst du den Fleck da? Gib ihm eine Stunde, dann stehen Palmen drauf. Das ist Brinehook. Die eine Hälfte waren früher Piraten. Die andere ist es noch, aber sie haben sich angewöhnt, für alles zu bezahlen.\n\nEine Regel, und die hat zwei Enden. Niemand fragt, woher du kommst. Alle zahlen ihre Zeche. Brichst du die erste, redet niemand mehr mit dir. Brichst du die zweite, fängt Grizel damit an. Wenn wir festgemacht haben, geh zum Kopf der Pier und nenn Hafenmeisterin Ondra Vane deinen Namen. Nur den Namen.',
-    waiting: 'Sobald die Brine Lark in Brinehook festgemacht hat, geh zum Kopf der Pier. Dort steht Hafenmeisterin Ondra Vane mit dem Hafenbuch: Nenn ihr deinen Namen.',
+    title: 'Pirate Cove fragt nicht',
+    offer: 'Siehst du den Fleck da? Gib ihm eine Stunde, dann stehen Palmen drauf. Das ist Pirate Cove. Die eine Hälfte waren früher Piraten. Die andere ist es noch, aber sie haben sich angewöhnt, für alles zu bezahlen.\n\nEine Regel, und die hat zwei Enden. Niemand fragt, woher du kommst. Alle zahlen ihre Zeche. Brichst du die erste, redet niemand mehr mit dir. Brichst du die zweite, fängt Grizel damit an. Wenn wir festgemacht haben, geh zum Kopf der Pier und nenn Hafenmeisterin Ondra Vane deinen Namen. Nur den Namen.',
+    waiting: 'Sobald die Brine Lark in Pirate Cove festgemacht hat, geh zum Kopf der Pier. Dort steht Hafenmeisterin Ondra Vane mit dem Hafenbuch: Nenn ihr deinen Namen.',
     check: 'Name. Nur der Name. Woher du kommst, ist in diesem Buch keine Spalte.',
     thanks: 'So. „Noch jemand, ungeklärt.“ Das ist mein häufigster Eintrag. Der Koch ist ungeklärt, die halbe Werft ist ungeklärt, und ich selbst war sechs Jahre lang ungeklärt. Gestorben ist daran niemand.\n\nDu stehst jetzt im Buch, also ernährt dich der Hafen, und du zahlst deine Zeche in der Seepocke und Glocke. Falls du dich nützlich machen willst: Koch Sibbet an seinem Topf vor der Taverne hat seine Vorräte verloren, und Grizel gehen die Limetten aus.',
   },
@@ -1161,7 +1161,7 @@ export const DE_QUESTS: Record<string, { title: string; offer: string; waiting: 
   },
   'isle-bells': {
     title: 'Drei Glocken für einen Sturm',
-    offer: 'Das Wetterglas ist seit Mittag um zwei Striche gefallen, und elf Boote sind draußen hinter dem Riff. Ich habe ihre Namen hier. Heute Abend möchte ich hinter jeden einen Haken setzen.\n\nBrinehook ruft seine Boote mit drei Sturmglocken heim, geläutet von Ost nach West. Zuerst die Glocke am Leuchtfeuer. Dann die Glocke auf der Pier. Zuletzt die Glocke an der Batterie. In dieser Reihenfolge und in keiner anderen. In falscher Reihenfolge heißen sie „bleibt draußen“, und ich schreibe keine elf Zeilen, bloß weil jemand nicht bis drei zählen konnte.',
+    offer: 'Das Wetterglas ist seit Mittag um zwei Striche gefallen, und elf Boote sind draußen hinter dem Riff. Ich habe ihre Namen hier. Heute Abend möchte ich hinter jeden einen Haken setzen.\n\nPirate Cove ruft seine Boote mit drei Sturmglocken heim, geläutet von Ost nach West. Zuerst die Glocke am Leuchtfeuer. Dann die Glocke auf der Pier. Zuletzt die Glocke an der Batterie. In dieser Reihenfolge und in keiner anderen. In falscher Reihenfolge heißen sie „bleibt draußen“, und ich schreibe keine elf Zeilen, bloß weil jemand nicht bis drei zählen konnte.',
     waiting: 'Läute die drei Sturmglocken in dieser Reihenfolge: zuerst die Glocke am Leuchtfeuer am Osthorn, dann die Glocke auf der Pier und zuletzt die Glocke an der Batterie am Westhorn. Melde dich danach bei Hafenmeisterin Ondra Vane am Kopf der Pier.',
     check: 'Ost, Mitte, West. Ich habe zugehört. Elf Boote auch.',
     thanks: 'Leuchtfeuer, Pier, Batterie. Richtig, und rechtzeitig. Schau hinter das Riff: Sie wenden. Neun Laternen. Zehn. Da kommt die elfte, zu spät wie immer. Das sind die Hake-Schwestern.\n\nElf Haken. Eine volle Spalte freut mich mehr, als ich anständigerweise zugeben kann. Der Sturm darf jetzt tun, was er will: Er findet eine volle Bucht und eine leere See. Danke. Auch das steht im Buch.',
@@ -1196,7 +1196,7 @@ export const DE_QUESTS: Record<string, { title: string; offer: string; waiting: 
     offer: 'Seine Boote liegen auf dem Grund der Bucht. Hob und Nail sind gefallen. Also sitzt er am Feuer in der Senke, allein. Er saß immer allein, wenn er verloren hatte.\n\nIch komme nicht mit. Ich würde zögern. Er hat mich aus dem Wasser gezogen, als ich fünfzehn war, und ich habe neun Jahre lang diese Zeche bezahlt, mit dem Blut anderer Leute. Du schuldest ihm nichts. Darum musst du es sein. Bring es zu Ende. Und wenn es getan ist, komm nicht zu mir. Geh zur Hafenmeisterin. Sie hat eine Seite, die schon zu lange offen ist.',
     waiting: 'Such Kapitän Mordane Saltscar am Feuer in der Totmannssenke im Südwesten der Insel und bring es zu Ende. Geh danach zu Hafenmeisterin Ondra Vane am Kopf der Pier und sag es ihr.',
     check: 'Du kommst aus der Senke. Gibt es etwas, das ich aufschreiben sollte?',
-    thanks: 'Dann habe ich eine Seite zu erledigen. Die erste Seite dieses Buchs, aus der Zeit, bevor der Hafen ehrlich wurde. Darauf steht jeder Kapitän, der sich je aus Brinehook genommen hat, was ihm gefiel. Alle gestrichen: ertrunken, gehängt, an Altersschwäche gestorben. Alle bis auf einen.\n\nMordane Saltscar. So. Diesen Strich wollte ich seit zwanzig Jahren ziehen, und meine Hand ist ganz ruhig. Ich bin einmal unter ihm gefahren. Das steht nicht im Buch. Nimm das hier: Der Hafen zahlt seine Zeche. Und sag Rook, dass es vorbei ist.',
+    thanks: 'Dann habe ich eine Seite zu erledigen. Die erste Seite dieses Buchs, aus der Zeit, bevor der Hafen ehrlich wurde. Darauf steht jeder Kapitän, der sich je aus Pirate Cove genommen hat, was ihm gefiel. Alle gestrichen: ertrunken, gehängt, an Altersschwäche gestorben. Alle bis auf einen.\n\nMordane Saltscar. So. Diesen Strich wollte ich seit zwanzig Jahren ziehen, und meine Hand ist ganz ruhig. Ich bin einmal unter ihm gefahren. Das steht nicht im Buch. Nimm das hier: Der Hafen zahlt seine Zeche. Und sag Rook, dass es vorbei ist.',
     label: 'Kapitän Saltscar besiegt',
   },
   'isle-pearls': {
@@ -1233,10 +1233,10 @@ export const DE_QUESTS: Record<string, { title: string; offer: string; waiting: 
   },
   'isle-friend': {
     title: 'Dein Name im Hafenbuch',
-    offer: 'Bleib da stehen. Ich habe etwas zu berichtigen, und ich berichtige nichts. Frag, wen du willst. Eine gestrichene Zeile ist eine unordentliche Zeile, und ich halte dieses Buch seit zwanzig Jahren in Ordnung.\n\nHier stehst du. „Noch jemand, ungeklärt.“ Das letzte Wort streiche ich. Und ich schreibe dahinter, mit Tinte, damit es bleibt: „aus Brinehook“. So. Bedank dich nicht, es ist bloß richtig. Jetzt geh zur Seepocke und Glocke. Grizel hebt dort etwas für dich auf, und im Aufheben ist sie sehr schlecht. Geh, bevor sie platzt.',
-    waiting: 'Geh zur Seepocke und Glocke, der Taverne an der Hafenbucht von Brinehook. Dort wartet Grizel Two-Thumbs auf dich.',
+    offer: 'Bleib da stehen. Ich habe etwas zu berichtigen, und ich berichtige nichts. Frag, wen du willst. Eine gestrichene Zeile ist eine unordentliche Zeile, und ich halte dieses Buch seit zwanzig Jahren in Ordnung.\n\nHier stehst du. „Noch jemand, ungeklärt.“ Das letzte Wort streiche ich. Und ich schreibe dahinter, mit Tinte, damit es bleibt: „aus Pirate Cove“. So. Bedank dich nicht, es ist bloß richtig. Jetzt geh zur Seepocke und Glocke. Grizel hebt dort etwas für dich auf, und im Aufheben ist sie sehr schlecht. Geh, bevor sie platzt.',
+    waiting: 'Geh zur Seepocke und Glocke, der Taverne an der Hafenbucht von Pirate Cove. Dort wartet Grizel Two-Thumbs auf dich.',
     check: 'Da bist du ja! Bleib einen Moment in der Tür stehen, Herzchen. Sollen dich alle mal anschauen.',
-    thanks: 'Ha! Glotz nicht so, die sind alle deinetwegen da. Sibbet hat seine Krabben gemacht und beinahe gelächelt. Dorro bringt einen Löffel Pulver als Glücksbringer, zweimal gezählt. Liss hat eine Karte aufgehängt, mit deinem Namen an einer Bucht. Tam verkauft gerade den Platz neben dir. Rook sitzt auf der Bank bei der Tür, aus Gewohnheit. Und Ansel hat eine Lampe für deinen Tisch heruntergeschickt: Der lässt sein Leuchtfeuer heute Nacht nicht allein, und ich frage bestimmt nicht, warum.\n\nJetzt halt still. Eine Perle, eine weiße, von der ehrlichen Sorte. Nem hat sie heraufgeholt, Brisa hat sie aufgefädelt, und ich habe sie seit einer Woche unter dem Tresen und platze fast. Und schau auf die Tafel: deine eigene Zeile. In Brinehook schuldet mir jeder etwas. Du jetzt auch. Willkommen daheim.',
+    thanks: 'Ha! Glotz nicht so, die sind alle deinetwegen da. Sibbet hat seine Krabben gemacht und beinahe gelächelt. Dorro bringt einen Löffel Pulver als Glücksbringer, zweimal gezählt. Liss hat eine Karte aufgehängt, mit deinem Namen an einer Bucht. Tam verkauft gerade den Platz neben dir. Rook sitzt auf der Bank bei der Tür, aus Gewohnheit. Und Ansel hat eine Lampe für deinen Tisch heruntergeschickt: Der lässt sein Leuchtfeuer heute Nacht nicht allein, und ich frage bestimmt nicht, warum.\n\nJetzt halt still. Eine Perle, eine weiße, von der ehrlichen Sorte. Nem hat sie heraufgeholt, Brisa hat sie aufgefädelt, und ich habe sie seit einer Woche unter dem Tresen und platze fast. Und schau auf die Tafel: deine eigene Zeile. In Pirate Cove schuldet mir jeder etwas. Du jetzt auch. Willkommen daheim.',
   },
   'isle-combing': {
     title: 'Strandgut',
@@ -1627,7 +1627,7 @@ export const DE_NAMES: Record<string, string> = {
   'Parrot Feather': 'Papageienfeder',
   'Redtide Coin': 'Rotflut-Münze',
   'Drowned Locket': 'Medaillon der Ertrunkenen',
-  'The Brine Lark casts off for Brinehook.': 'Die Brine Lark legt nach Brinehook ab.',
+  'The Brine Lark casts off for Pirate Cove.': 'Die Brine Lark legt nach Pirate Cove ab.',
   'The Brine Lark casts off for Amberford.': 'Die Brine Lark legt nach Amberford ab.',
   'Land ho!': 'Land in Sicht!',
   'The bosun shakes her head: not yet. Come back when you have seen more of the world.': 'Die Bootsfrau schüttelt den Kopf: noch nicht. Komm wieder, wenn du mehr von der Welt gesehen hast.',
@@ -1644,7 +1644,7 @@ export const DE_NAMES: Record<string, string> = {
   'Shell Shrine': 'Muschelschrein',
   'Deadman\'s Hollow': 'Totmannssenke',
   'Gallows Rock': 'Galgenfels',
-  // Brinehook's small texts.
+  // Pirate Cove's small texts.
   'For the three beacon lamps on the headland by the Light.': 'Für die drei Feuerlampen auf der Landzunge am Leuchtfeuer.',
   'Lent by Liss Farwater, with threats. For the three lookouts.': 'Von Liss Farwater geliehen, unter Drohungen. Für die drei Ausgucke.',
   'For the three crosses on the chart.': 'Für die drei Kreuze auf der Karte.',

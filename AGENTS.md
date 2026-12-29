@@ -44,6 +44,8 @@ Antonia approved these in Amberford on 2026-12-28. Apply them to every town and 
 
 ## Maps are painted
 
+- Every map has two layers (Antonia, 2026-12-29). Its ground is a concept drawn by code from the plan, or in its place a painting made from that concept; the concept is the fallback whenever there is no painting or the plan has changed. Names, levels, borders, cities, ships and the player are written over either by the game, so a painting never carries lettering. This holds for lands (`PAINTED` in src/maps.ts) and for the world's sheet, the continents' and the regions' (`PAINTED_SHEETS` in src/worldmap.ts; how to in CLAUDE.md).
+- In a concept, do not draw a line round a land or a ring round a place: let its ground thin out into what lies round it.
 - Every land's map is a painting in the old ink-and-wash style on parchment (public/maps/<zone>.webp), made by image generation from the land's exact plan. The drawn map is only the stand-in until the painting exists. How it is made is in CLAUDE.md under "Painted maps".
 - Paint a land's map only once its plan is relatively final: its water, ways and buildings no longer move. Each painting costs a generation, and a painting of a plan that has since changed shows a land that is not there.
 - A painting is tied to the plan it was painted from (`PAINTED` in src/maps.ts holds the plan's mark, `planMark` in src/lands.ts). Change the plan and the game falls back to the drawn map by itself; do not switch it by hand. When the plan has settled again, paint it again and enter the new mark.

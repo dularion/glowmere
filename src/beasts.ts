@@ -20,6 +20,7 @@ import { ranger } from './ranger.ts';
 import { rat } from './rat.ts';
 import { crab } from './crab.ts';
 import { monkey } from './monkey.ts';
+import { strawHollow, weevil } from './fieldfolk.ts';
 
 /**
  * The creatures beyond the glade. Each is built from a few plain shapes and moves by itself: it breathes and looks
@@ -142,7 +143,7 @@ function crawler(): Beast {
 }
 
 /** The attack sounds that kinds of creatures have of their own; `cue` in src/audio.ts plays them. */
-export type Voice = 'caw' | 'snarl' | 'spider' | 'spider-queen' | 'squeak' | 'bark' | 'grunt' | 'screech' | 'bellow' | 'wail' | 'squelch' | 'rat' | 'matron' | 'troll' | 'shriek' | 'bear' | 'twang' | 'snap';
+export type Voice = 'caw' | 'snarl' | 'spider' | 'spider-queen' | 'squeak' | 'bark' | 'grunt' | 'screech' | 'bellow' | 'wail' | 'squelch' | 'rat' | 'matron' | 'troll' | 'shriek' | 'bear' | 'twang' | 'snap' | 'chitter' | 'rustle';
 
 export interface KindOf {
   name: string;
@@ -180,6 +181,14 @@ export interface KindOf {
 
 /** Every creature beyond the glade and its cave. The older ones are listed in combat.ts with their own shapes. */
 /** The robbers of the road: humans in dark, worn clothes, men and women, no two alike. */
+/** The Magpies of the Sheaflands: thieves in black and white, as the bird they are named for. */
+const MAGPIES: Partial<Look>[] = [
+  { folk: 1, body: 1, calling: 3, skin: 1, hair: 1, style: 6, beard: 1, tunic: 6 },
+  { folk: 1, body: 0, calling: 3, skin: 2, hair: 8, style: 5, tunic: 7 },
+  { folk: 1, body: 1, calling: 3, skin: 3, hair: 3, style: 2, tunic: 6 },
+  { folk: 1, body: 0, calling: 1, skin: 0, hair: 1, style: 8, tunic: 6 },
+  { folk: 1, body: 1, calling: 1, skin: 2, hair: 5, style: 7, beard: 2, tunic: 7 },
+];
 /** The brutes of the cellars: heavy bearded men, as broad as two. */
 const BRUTES: Partial<Look>[] = [
   { folk: 1, body: 1, calling: 1, skin: 6, hair: 1, style: 8, beard: 2, tunic: 6 },
@@ -244,7 +253,7 @@ export const BEASTS: Record<string, KindOf> = {
   champion: { name: 'Hadrik Two-Shields', health: 1100, hit: [24, 32], speed: 4.2, xp: 320, spoils: 'linen-scrap', wakes: true, tall: 2.3, shadow: 0.7, make: () => humanoid(DUELLISTS.slice(0, 1), 'sword', { size: 1.1, wide: 1.12 }) },
   oathbreaker: { name: 'The Oathbreaker', health: 1700, hit: [32, 42], speed: 3.8, xp: 520, spoils: 'warden-seal', wakes: true, elite: true, tall: 3.2, shadow: 0.9, make: () => undead({ skin: '#c8c0b0', cloth: '#3a4660', eyes: '#ffb347', size: 1.5 }) },
   factor: { name: 'The Grey Factor', health: 1000, hit: [24, 34], speed: 5, xp: 320, spoils: 'stolen-coin-purse', wakes: true, tall: 2.1, shadow: 0.6, make: () => humanoid(DUELLISTS.slice(1), 'dagger') },
-  // Brinehook's island and the Drowned Stair under it. (Its crab and its monkey have shapes of their own, at the end.)
+  // Pirate Cove's island and the Drowned Stair under it. (Its crab and its monkey have shapes of their own, at the end.)
   parrot: { name: 'Scarlet Parrot', health: 120, hit: [6, 9], speed: 6, xp: 30, spoils: 'parrot-feather', tame: true, tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#c8382c', sheen: '#2f6fc8', beak: '#e8c070', eyes: '#1a1a1a' }) },
   gull: { name: 'Harbour Gull', health: 110, hit: [5, 8], speed: 6, xp: 26, spoils: 'parrot-feather', tame: true, tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#e8e8ee', sheen: '#9aa0b0', beak: '#e8b040', eyes: '#1a1a1a' }) },
   cutthroat: { name: 'Redtide Cutthroat', health: 380, hit: [24, 32], speed: 4.6, xp: 96, spoils: 'redtide-coin', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(REDTIDE, 'sword') },
@@ -263,4 +272,18 @@ export const BEASTS: Record<string, KindOf> = {
   king: { name: 'The Hollow King', health: 2600, hit: [38, 52], speed: 3.4, xp: 800, spoils: 'hollow-crown', tall: 4.2, shadow: 1.4, elite: true, make: () => undead({ skin: '#d8d0e8', cloth: '#2a1838', eyes: '#ff5ad8', crown: true, size: 2.0 }) },
   crab: { name: 'Reef Crab', health: 360, hit: [22, 30], speed: 3.8, xp: 84, spoils: 'crab-claw', tall: 0.9, shadow: 0.8, make: () => crab({ shell: '#b5532f', belly: '#e9c9a0', claw: '#d9693a', eyes: '#1a1a1a' }) },
   monkey: { name: 'Palm Monkey', health: 300, hit: [20, 27], speed: 6, xp: 80, spoils: 'monkey-charm', tall: 1.1, shadow: 0.5, make: () => monkey({ coat: '#7a5a3a', face: '#d9b48a', belly: '#c9a070', eyes: '#2a1a0a' }) },
+  // The Sheaflands, where the humans set out: what eats the corn, what the Dimming has woken in the bad field, and
+  // the thieves who call themselves the Magpies, above ground and in the cellars under the old granary.
+  weevil: { name: 'Corn Weevil', health: 62, hit: [7, 11], speed: 3.8, xp: 24, spoils: 'weevil-shell', tame: true, tall: 0.95, shadow: 0.5, voice: 'chitter', make: () => weevil({ shell: '#7a5a2c', mark: '#d9c27a', legs: '#3a2a1a', eyes: '#ffd24a', size: 1.25 }) },
+  fieldcrow: { name: 'Stubble Crow', health: 58, hit: [6, 10], speed: 5.6, xp: 22, spoils: 'crow-feather', tall: 2.0, shadow: 0.35, voice: 'caw', make: () => crow({ coat: '#2b2a30', sheen: '#6a6470', beak: '#c9a23a', eyes: '#ffe27a', size: 0.85 }) },
+  hog: { name: 'Root Hog', health: 105, hit: [10, 15], speed: 4.4, xp: 34, spoils: 'boar-meat', pelt: 'light-hide', tame: true, tall: 1.2, shadow: 0.8, voice: 'grunt', make: () => boar({ coat: '#a8745c', belly: '#d2a58c', eyes: '#3a2410', size: 0.85 }) },
+  strawman: { name: 'Straw Hollow', health: 125, hit: [13, 19], speed: 3.3, xp: 40, spoils: 'blighted-straw', tall: 2.4, shadow: 0.6, voice: 'rustle', make: () => strawHollow({ straw: '#b89a4e', coat: '#5a3a44', sack: '#a8997a', hat: '#3a2c24', eyes: '#b98cff' }) },
+  cutpurse: { name: 'Magpie Cutpurse', health: 112, hit: [12, 17], speed: 4.4, xp: 38, spoils: 'magpie-feather-token', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(MAGPIES, 'dagger') },
+  lookout: { name: 'Magpie Lookout', health: 95, hit: [11, 16], speed: 4.4, xp: 38, spoils: 'magpie-feather-token', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'cutpurse', voice: 'twang', make: () => humanoid(MAGPIES, 'bow', undefined, true) },
+  mastiff: { name: 'Yard Mastiff', health: 120, hit: [13, 18], speed: 5.2, xp: 40, spoils: 'chewed-collar', pelt: 'light-hide', tall: 1.4, shadow: 0.8, voice: 'bark', make: () => wolf({ coat: '#5a4030', belly: '#a88a68', eyes: '#ffb04a', size: 0.92 }) },
+  grainrat: { name: 'Grain Rat', health: 80, hit: [8, 12], speed: 5.2, xp: 26, tame: true, spoils: 'rat-tail', tall: 0.8, shadow: 0.45, voice: 'rat', make: () => rat({ coat: '#8a7450', belly: '#c9b48a', skin: '#c49a8c', eyes: '#2a1a10', girth: 1.3, size: 0.72 }) },
+  bruiser: { name: 'Magpie Bruiser', health: 210, hit: [16, 23], speed: 3.9, xp: 62, spoils: 'magpie-feather-token', cloth: 'linen-scrap', tall: 2.4, shadow: 0.75, as: 'cutpurse', make: () => humanoid(MAGPIES.slice(2), 'mace', { size: 1.14, wide: 1.12 }) },
+  // The field's own horror wakes for whoever comes to burn it, and the Magpies' queen holds court in the last cellar.
+  harrowed: { name: 'The Harrowed One', health: 390, hit: [17, 24], speed: 3.5, xp: 150, spoils: 'blighted-straw', wakes: true, tall: 3.4, shadow: 0.9, voice: 'rustle', make: () => strawHollow({ straw: '#8d7f5a', coat: '#2e2238', sack: '#8a8498', hat: '#1c1620', eyes: '#d9a8ff', size: 1.45 }) },
+  mothermagpie: { name: 'Mother Magpie', health: 540, hit: [20, 28], speed: 4.3, xp: 200, spoils: 'magpie-ring', cloth: 'linen-scrap', tall: 2.5, shadow: 0.8, elite: true, make: () => humanoid([{ folk: 1, body: 0, calling: 3, skin: 1, hair: 7, style: 4, tunic: 6 }], 'dagger', { size: 1.12, wide: 1.02 }) },
 };

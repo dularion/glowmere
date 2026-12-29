@@ -1,4 +1,5 @@
 import { BAG_SIZE, ITEMS, SLOTS, buyPrice, icon, itemFacts, type Bag, type Slot } from './bag.ts';
+import { TRADES, type TradeId } from './trades.ts';
 import { tr } from './lang.ts';
 import { describe, hideTip, type Compared } from './tip.ts';
 
@@ -26,6 +27,10 @@ export interface PanelsHost {
   title(): { name: string; rank: string };
   /** The numbers on the character sheet: the figure's own, and what each learned skill does. */
   numbers(): { base: [string, string][]; skills: [string, string][] };
+  /** Whether the character has learned a trade. */
+  learned(trade: TradeId): boolean;
+  /** The ring of a hammer on an anvil: gear has been repaired. */
+  clink(): void;
 }
 
 export interface Panels {
@@ -66,6 +71,8 @@ const GHOSTS: Record<Slot, string> = { circlet: 'reed-circlet', charm: 'dewglass
 
 /** What is worn in each place right now; set when the panels are built. */
 let wornNow: (slot: Slot) => string | undefined = () => undefined;
+/** The line a card shows about how sound a piece of gear is; nothing while it is as new. Set once the bag is known. */
+let soundness: (id: string) => string[] = () => [];
 
 /** For a piece of gear: what is worn in its place at the moment, as a card to compare with. */
 function worn(id: string): Compared | null {
@@ -83,16 +90,29 @@ function tile(id: string | undefined, count: number, action: string, act?: () =>
     made.type = 'button';
     made.setAttribute('aria-label', `${ITEMS[id].name}. ${action}`);
   }
+  // The card first, so that on a touch screen a first tap shows it before the tile's own click is asked.
+  describe(made, ITEMS[id].name, () => [...itemFacts(id), ...soundness(id), action], () => worn(id), !!act);
   if (act) made.addEventListener('click', act);
   made.append(icon(id, 'tile-icon'));
   if (count > 1) made.append(span('tile-count', String(count)));
-  describe(made, ITEMS[id].name, () => [...itemFacts(id), action], () => worn(id));
   return made;
 }
 
 export function buildPanels(host: PanelsHost): Panels {
   const { bag } = host;
   wornNow = (slot) => bag.worn[slot];
+  soundness = (id) => (ITEMS[id].kind !== 'gear' || bag.condition(id) >= 0.995 ? [] : [bag.condition(id) <= 0 ? 'Broken: it gives nothing until a merchant repairs it.' : `Condition ${Math.max(Math.round(bag.condition(id) * 100), 1)} %`]);
+  /**
+   * Why the character cannot use a thing, or nothing when they can: a tool of a trade they have not learned, a rune
+   * for a place where they wear nothing. A merchant shows such wares in red.
+   */
+  const unfit = (id: string): string | null => {
+    const item = ITEMS[id];
+    const trade = item.kind === 'tool' ? (Object.keys(TRADES) as TradeId[]).find((one) => TRADES[one].tool === id) : undefined;
+    if (trade && !host.learned(trade)) return `You have not learned ${TRADES[trade].name}`;
+    if (item.kind === 'rune' && item.fits && !bag.worn[item.fits]) return 'You wear nothing it could be set on';
+    return null;
+  };
   const gear = byId('gear');
   const shop = byId('shop');
   const sheet = byId('sheet');
@@ -111,11 +131,19 @@ export function buildPanels(host: PanelsHost): Panels {
       made.type = 'button';
       made.setAttribute('aria-label', `${label}: ${ITEMS[id].name}. Take off.`);
       made.append(icon(id, 'slot-icon'));
+      // How sound the piece is: a thin bar along its foot once it has worn, amber when it is nearly gone. A broken piece
+      // is grey and carries a small anvil: it wants repairing. It is not red, which at a merchant's means "not for you".
+      const sound = bag.condition(id);
+      if (sound < 0.995) {
+        made.classList.add(sound <= 0 ? 'slot-broken' : sound <= 0.2 ? 'slot-frail' : 'slot-scuffed');
+        made.append(Object.assign(document.createElement('progress'), { className: 'slot-wear', max: 100, value: Math.round(sound * 100) }));
+        if (sound <= 0) made.append(icon('anvil', 'slot-repair'));
+      }
       // A rune set on this place shows as a small mark in the corner and is named with what it gives.
       const rune = bag.runes[which];
       if (rune) made.append(icon(rune, 'slot-rune'));
       const runed = rune ? [`Rune: ${ITEMS[rune].name}`, ITEMS[rune].health ? `+${ITEMS[rune].health} health` : '', ITEMS[rune].might ? `+${Math.round((ITEMS[rune].might ?? 0) * 100)}% damage and mending` : ''].filter(Boolean) : [];
-      describe(made, ITEMS[id].name, () => [...itemFacts(id), ...runed, 'Click to take it off.']);
+      describe(made, ITEMS[id].name, () => [...itemFacts(id), ...soundness(id), ...runed, 'Click to take it off.'], () => null, true);
       made.addEventListener('click', () => {
         host.rustle('equip');
         bag.takeOff(which);
@@ -219,20 +247,37 @@ export function buildPanels(host: PanelsHost): Panels {
       ...wares.map((id) => {
         const row = document.createElement('button');
         row.type = 'button';
-        row.className = bag.coins < buyPrice(id) ? 'ware ware-dear' : 'ware';
+        // What the character cannot use is red all over; what only costs too much has a red price.
+        const why = unfit(id);
+        row.className = `ware${bag.coins < buyPrice(id) ? ' ware-dear' : ''}${why ? ' ware-unfit' : ''}`;
         const price = span('ware-price', String(buyPrice(id)));
         price.prepend(icon('coin', 'ware-coin'));
         row.append(icon(id, 'tile-icon'), span('ware-name', ITEMS[id].name), price);
+        describe(row, ITEMS[id].name, () => [...itemFacts(id), ...(why ? [why] : []), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id), true);
         row.addEventListener('click', () => {
           if (!bag.buy(id)) host.toast(bag.coins < buyPrice(id) ? 'Not enough glimmer' : 'Your bag is full');
         });
-        describe(row, ITEMS[id].name, () => [...itemFacts(id), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id));
         return row;
       }),
       ...Array.from({ length: Math.max(WARE_FIELDS - wares.length, wares.length % 2) }, () => Object.assign(document.createElement('div'), { className: 'ware ware-empty' })),
     );
+    // Every merchant repairs gear: the button says what all of it costs, and is dimmed while nothing is worn down.
+    const cost = bag.repairCost;
+    const repair = byId<HTMLButtonElement>('shop-repair');
+    repair.disabled = cost <= 0;
+    repair.className = cost > bag.coins ? 'shop-repair shop-repair-dear' : 'shop-repair';
+    const price = span('ware-price', String(cost));
+    price.prepend(icon('coin', 'ware-coin'));
+    repair.replaceChildren(icon('anvil', 'shop-repair-icon'), span('shop-repair-word', tr(cost > 0 ? 'Repair gear' : 'Nothing to repair')), ...(cost > 0 ? [price] : []));
   }
 
+  byId('shop-repair').addEventListener('click', () => {
+    if (bag.repair()) {
+      host.clink();
+      host.toast('Your gear is repaired');
+    } else if (bag.repairCost > 0) host.toast('Not enough glimmer');
+  });
+  describe(byId('shop-repair'), 'Repair gear', () => (bag.repairCost > 0 ? [`Repairs everything you own for ${bag.repairCost} glimmer.`, 'Gear wears with every blow, every bite taken and every fall. What is broken gives nothing.'] : ['Nothing you own is worn down.']));
   byId('gear-close').addEventListener('click', () => {
     gear.hidden = true;
     giving = null;

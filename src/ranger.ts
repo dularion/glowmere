@@ -198,6 +198,28 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   let afloat=0, floating=0;
   let channelKind:Channel|null=null, lastKind:Channel='spell', chan=0, gathered=0;
   let strikeKind:Exclude<Strike,'flinch'>|null=null, strikeLeft=0;
+  // The fight stance (Antonia, 2026-12-29: "players should have an active fight pose ... the legs need to be
+  // forward backward like that, shoulders square"): held for as long as a fight is on and the figure stands. The
+  // legs and the body are the same for everyone: the left foot set forward with a bent knee, the right behind it,
+  // turned out, on the ball of the foot, the body a little lowered and leaning in, the shoulders square to what is
+  // fought. The arms go by what is in the hands (`GUARD`): fists raised, a dagger held forward and low with the
+  // free hand up, a shield before the body with the blade ready beside it, a blade alone held out with the free
+  // hand at the chest, a staff in both hands across the body. Each arm is: the upper arm forward (x), out from
+  // the side (z), the elbow bent (x) and turned (z), and for the weapon hand how far the grip is turned.
+  const GUARD={
+    fists:[[-1.02,.1,-1.5,.0,0],[-.66,.2,-2.0,.0,0]],
+    dagger:[[-.82,.06,-1.75,.0,0],[-.72,.2,-.95,.0,.25]],
+    shield:[[-.8,-.16,-1.3,.25,0],[-.32,.36,-1.42,.0,0]],
+    blade:[[-.62,.12,-2.05,.0,0],[-1.12,.1,-.42,.0,.55]],
+    staff:[[-.95,-.02,-.72,.0,0],[-.2,.24,-1.18,.0,0]],
+  };
+  let guarding=false, ready=0, clenched=false, stDrawn=0;
+  let wielded:Carried|null=null, shielded=false, handPose:HandPose='rest';
+  /** Which arms the stance takes, by what is carried. */
+  const stanceOf=():keyof typeof GUARD=>staff?'staff':wielded==='dagger'?'dagger':wielded==='sword'||wielded==='axe'||wielded==='mace'?(shielded?'shield':'blade'):'fists';
+  /** Lays the hands as they were last asked for; a hand that holds something, or is a fist in the stance, stays closed while it is not casting. */
+  const layHands=()=>palms.forEach((palm,i)=>palm.setPose(handPose==='rest'&&((gripping&&i===1)||(lamp&&i===0)||(clenched&&(i===1||stanceOf()==='fists'||stanceOf()==='staff')))?'grip':handPose));
+  const along=new T.Vector3(), heldAt=new T.Vector3(), otherHand=new T.Vector3();
   // Sitting: the seat, whether the figure is on it or getting up, and how far down it is (0 standing, 1 seated).
   const SIT_DOWN=.6;
   let perch:Perch={top:.54,edge:.25}, sitting=false, sat=0, satDrawn=0;
@@ -337,8 +359,12 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       strikeLeft=STRIKE;
     },
     hands(pose:HandPose){
-      // The hand that holds a weapon stays closed around it when it is not casting.
-      palms.forEach((palm,i)=>palm.setPose(pose==='rest'&&((gripping&&i===1)||(lamp&&i===0))?'grip':pose));
+      handPose=pose;
+      layHands();
+    },
+    /** Takes up the fight stance, or lets it go: told for as long as a fight is on. */
+    guard(on:boolean){
+      guarding=on;
     },
     /** Shows what is worn in the hands: a staff of any make (plain, a forest stick or branch, the priest's crosier, the mage's arcane staff) planted beside the figure, a bow on the back, anything else in the right hand; a shield on the left arm. */
     wield(kind:Carried|null,shield=false){
@@ -530,8 +556,12 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       for(const [name,shape] of Object.entries(carried.hand)) shape.visible=name===kind;
       carried.guard.visible=shield;
       gripping=!!kind&&kind in carried.hand;
-      palms[1].setPose(gripping?'grip':'rest');
+      wielded=kind;
+      shielded=shield;
+      // A staff that is put away stands upright again the next time it is taken up.
+      if(staff)staff.quaternion.identity();
       staff=kind?carried.poles[kind]:undefined;
+      layHands();
     },
     holdStaff(prop:T.Group){
       staff=prop;
@@ -635,6 +665,25 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       chest.rotation.x+=.32*onTheWay-.03*sit;
       head.rotation.x-=.2*onTheWay;
     }
+    // The fight stance gives way to every other thing the body does: walking, swimming, sitting, kneeling, sneaking.
+    ready+=((guarding?1:0)-ready)*(1-Math.exp(-dt*7));
+    const st=ready*(1-run)*(1-afloat)*(1-sit)*(1-stoop)*(1-sneak)*(1-aloft);
+    // Under a long robe the legs only move a little, here as in every other pose.
+    const under=drape?.mesh.visible?.22:1;
+    const guard=GUARD[stanceOf()];
+    if(st>.001){
+      // Lowered onto bent knees and never quite still: the weight shifts from foot to foot.
+      hips.position.y-=st*(.068*under+.006*Math.sin(time*4.4));
+      chest.rotation.x+=st*(.13+.012*Math.sin(time*4.4));
+      chest.rotation.z+=st*.02*Math.sin(time*2.2);
+      head.rotation.x-=st*.1;
+    }
+    if(clenched!==ready>.5){
+      clenched=ready>.5;
+      layHands();
+    }
+    // The weapon is turned in the hand so that it points at what is fought.
+    grip.rotation.x=st*guard[1][4];
     hair.stream(.38*run+.03*Math.sin(time*2)+.05*run*Math.sin(phase*2));
     for(const {s,arm,elbow,leg,knee,foot,eye} of limbs){
       eye.scale.y=Math.min(1,Math.abs(time%4.7-3)*13+.05);
@@ -652,6 +701,13 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       }else if(staff){
         elbow.rotation.x-=1.08*(1-run);
         arm.rotation.z+=.16;
+      }
+      if(st>.001){
+        const [forward,out,bend,turn]=guard[s<0?0:1];
+        arm.rotation.x=mix(arm.rotation.x,forward+.025*Math.sin(time*3.3+s),st);
+        arm.rotation.z=mix(arm.rotation.z,s*out,st);
+        elbow.rotation.x=mix(elbow.rotation.x,bend+.03*Math.sin(time*3.3+s+1),st);
+        elbow.rotation.z=mix(elbow.rotation.z,s*turn,st);
       }
       if(gather>.001){
         // The hands come together in front of the turned chest, trembling a little with the gathered light.
@@ -696,6 +752,13 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       knee.rotation.x=run*(.283+.87*Math.max(0,s*Math.cos(phase)))+.66*sneak;
       foot.rotation.x=-.42*run*(.283+.87*Math.max(0,s*Math.cos(phase)))-.3*sneak;
       foot.rotation.y=s*.105*(1-run);
+      if(st>.001){
+        // One foot before the other: the left leads on a bent knee, the right stands behind it on the ball of the foot.
+        leg.rotation.x=mix(leg.rotation.x,(s<0?-.5:.35)*under,st);
+        knee.rotation.x=mix(knee.rotation.x,(s<0?.6:.12)*under,st);
+        foot.rotation.x=mix(foot.rotation.x,(s<0?-.1:-.3)*under,st);
+        foot.rotation.y=mix(foot.rotation.y,s<0?-.04:.55,st);
+      }
       // A long robe does not follow a leg: under one, the legs only move a little, so they stay inside it.
       const stride=drape?.mesh.visible?.22:1;
       if(aloft>.001){
@@ -740,7 +803,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         leg.rotation.z=mix(leg.rotation.z,s>0?0:.12*stride,thrust);
         knee.rotation.x=mix(knee.rotation.x,(s>0?.3:.38)*stride,thrust);
         foot.rotation.x=mix(foot.rotation.x,(s>0?.08:.2)*stride,thrust);
-      }else leg.rotation.z=0;
+      }else leg.rotation.z=s*.07*st*under;
       if(sit>.001){
         // The thighs lie on the seat and the shins hang from the knees, one foot a little before the other. The
         // feet stand flat, or point down where the seat is too high for them to reach the floor.
@@ -782,10 +845,12 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       orb.scale.setScalar(drawn*(.03+.035*Math.min(gathered/1.5,1))*(1+.1*Math.sin(time*9)));
     }
     // The skirt is laid anew while the figure sits down or gets up, and follows the bent legs for as long as it sits.
-    if(drape?.mesh.visible)drape.update(time,run,phase,stoop>.001||sneak>.01||sit!==satDrawn,sit>0?{
+    // The same while the fight stance is taken up or let go: the legs under the skirt change their places.
+    if(drape?.mesh.visible)drape.update(time,run,phase,stoop>.001||sneak>.01||sit!==satDrawn||Math.abs(st-stDrawn)>.002,sit>0?{
       sat:sit,thigh:pose.thigh,shin:pose.shin,knee:LEGS.thigh*lower.scale.y,flat:lower.scale.z/lower.scale.y,
       seat:perch.top-hips.position.y,edge:perch.edge-full.back-hips.position.z,floor:-hips.position.y}:undefined);
     satDrawn=sit;
+    stDrawn=st;
     if(cape){
       // The cloak hangs by its own weight however the chest leans, streams out behind a runner and lifts in a fall.
       // In the water it lies along the back.
@@ -802,10 +867,20 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     if(staff){
       // Nobody swims with a staff in the hand: it is out of sight while the water carries its owner.
       staff.visible=afloat<.5;
-      // Keep the shaft upright and planted as the hand breathes.
-      grip.getWorldPosition(staff.position);
-      group.worldToLocal(staff.position);
-      staff.position.y=0;
+      // Keep the shaft upright and planted as the hand breathes. In the fight stance it leaves the ground and lies
+      // in both hands: it runs from the right hand through the left, held a good way up from its foot.
+      grip.getWorldPosition(heldAt);
+      group.worldToLocal(heldAt);
+      if(st>.001){
+        palms[0].group.localToWorld(otherHand.set(0,-.075,0));
+        group.worldToLocal(otherHand);
+        along.copy(otherHand).sub(heldAt).normalize().multiplyScalar(st).add(direction.set(0,1-st,0)).normalize();
+        staff.quaternion.setFromUnitVectors(direction.set(0,1,0),along);
+        staff.position.copy(heldAt).addScaledVector(along,-mix(heldAt.y,.62,st));
+      }else{
+        staff.quaternion.identity();
+        staff.position.set(heldAt.x,0,heldAt.z);
+      }
       // The light in a priest's ring pulses; the shards round a mage's crystal only circle.
       const spin=staff.userData.spin as T.Object3D|undefined;
       if(spin){

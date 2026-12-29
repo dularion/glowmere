@@ -5,7 +5,7 @@ export const MAX_PLAYERS = 16;
 export const PARTY_SIZE = 4;
 export const WORLD_RADIUS = 130;
 /** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
-export const PROTOCOL = 11;
+export const PROTOCOL = 12;
 export const MOVE_SPEED = 6.5;
 export const SNAPSHOT_HZ = 12;
 export const NAME_MAX = 16;
@@ -143,7 +143,7 @@ export type KeepReply =
   | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad' | 'denied'; rev?: number };
 
 /** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */
-export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', 'bar', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto'].map((zone) => `rooms.${zone}`)];
+export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', 'bar', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary'].map((zone) => `rooms.${zone}`)];
 const SAVED_MOST = 300_000;
 
 export function isPin(raw: unknown): raw is string {
@@ -177,7 +177,7 @@ export function cleanName(raw: unknown): string {
  */
 /** The areas of the world lie far apart on the east-west line: one every `ZONE_SPAN` metres, each a disc. */
 export const ZONE_SPAN = 1000;
-export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto'] as const;
+export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary'] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 const zoneIndex = (x: number): number => Math.min(Math.max(Math.round(x / ZONE_SPAN), 0), ZONE_IDS.length - 1);
 /** The area a spot lies in. */

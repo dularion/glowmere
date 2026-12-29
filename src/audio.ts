@@ -506,12 +506,36 @@ export class GladeAudio {
     if (!this.ctx) return;
     this.speaking?.pause();
     const own = VOICED.includes(who);
+    // Someone who has no voice of their own and does not greet in the elves' tongue (`hail` below nought) is only chimed in.
+    if (!own && hail < 0) return this.greetingChime();
     const clip = new Audio(`${import.meta.env.BASE_URL}voice/${own ? `${lang === 'de' ? 'de/' : ''}${who}-${line}` : `hail-${male ? 'm' : 'f'}-${hail}`}.mp3`);
     clip.volume = this.effectsLevel;
     clip.play().catch(() => {
       if (!own) this.greetingChime();
     });
     this.speaking = clip;
+  }
+
+  /**
+   * One line of the storyteller's voice over an opening (public/voice/<de/>opening/<name>.mp3). Tells how long the
+   * line is, in seconds, or null where it cannot be played: then the line is only read. A new line cuts off the
+   * one before, as a greeting does.
+   */
+  narrate(name: string): Promise<number | null> {
+    this.speaking?.pause();
+    const clip = new Audio(`${import.meta.env.BASE_URL}voice/${lang === 'de' ? 'de/' : ''}opening/${name}.mp3`);
+    clip.volume = this.effectsLevel;
+    this.speaking = clip;
+    return new Promise((resolve) => {
+      clip.addEventListener('loadedmetadata', () => resolve(Number.isFinite(clip.duration) ? clip.duration : null), { once: true });
+      clip.addEventListener('error', () => resolve(null), { once: true });
+      clip.play().catch(() => resolve(null));
+    });
+  }
+
+  /** Stops whoever is speaking: a greeting, or the storyteller. */
+  silence(): void {
+    this.speaking?.pause();
   }
 
   /** The player's own figure says that something is too far away, in a woman's or a man's voice. Not more than once a second. */
@@ -653,6 +677,13 @@ export class GladeAudio {
       this.glide('sawtooth', 115, 42, 0.8, 0.18);
       this.glide('square', 58, 28, 0.8, 0.09);
       this.glide('sawtooth', 190, 80, 0.45, 0.06, 0.08);
+    }
+    // A weevil's chitter as its snout stabs: five dry clicks, quick and uneven.
+    else if (kind === 'chitter') [0, 0.045, 0.085, 0.14, 0.18].forEach((at, i) => this.glide('square', 2100 - i * 160, 1500 - i * 90, 0.022, 0.035, at));
+    // Dry straw thrown about as a scarecrow strikes: a rasp that falls, with a low knock of wood under it.
+    else if (kind === 'rustle') {
+      [0, 0.05, 0.11, 0.16].forEach((at, i) => this.glide('sawtooth', 3200 - i * 350, 900, 0.07, 0.022, at));
+      this.glide('triangle', 150, 70, 0.16, 0.12, 0.05);
     }
     // A hare's squeal as it boxes: two quick rising chirps.
     else if (kind === 'squeak') [0, 0.11].forEach((at, i) => this.glide('triangle', 1500 + i * 220, 2350 + i * 150, 0.09, 0.07, at));

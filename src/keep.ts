@@ -98,7 +98,7 @@ function reason(reply: KeepReply | null, what: 'user' | 'elf' = 'user'): string 
     pin: 'Wrong PIN.',
     unknown: 'There is no account of this name. Create it first.',
     wait: 'Too many wrong PINs. Wait five minutes.',
-    stale: 'A game of this elf that has come further is on the server. Saving has stopped: reload the page to fetch it.',
+    stale: 'A game of this character that has come further is on the server. Saving has stopped: reload the page to fetch it.',
     bad: 'Enter a user name and a PIN of 4 to 8 digits.',
     denied: 'This account has no admin rights.',
   }[reply.why];
@@ -242,8 +242,8 @@ export function buildKeepDialog(): KeepDialog {
 
   return {
     offerUpload(name, look, done) {
-      byId('keep-title').textContent = tr('Keep your elf safe');
-      byId('keep-text').textContent = tr('So far this elf is only saved on this device. Upload it to your account? Then you get back to your game on any device.');
+      byId('keep-title').textContent = tr('Keep your character safe');
+      byId('keep-text').textContent = tr('So far this character is only saved on this device. Upload it to your account? Then you get back to your game on any device.');
       ok.textContent = tr('Upload');
       note.textContent = '';
       confirm = async () => {

@@ -6,6 +6,7 @@
       "name": "glimmerholt",
       "dependencies": {
         "@fontsource/cormorant-garamond": "^6.0.0",
+        "@fontsource/uncial-antiqua": "^6.0.0",
         "three": "^0.188.0",
       },
       "devDependencies": {
@@ -21,6 +22,8 @@
     "@dimforge/rapier3d-compat": ["@dimforge/rapier3d-compat@0.21.0", "", {}, "sha512-tCl1HPGwOhn5aCQbgqWbOH+Nx/5fnr3IPAnzQuR7zIhC/raqi2yxC6LhvZqjdI2El5hQgY5RDAwDrAjAi2FdPA=="],
 
     "@fontsource/cormorant-garamond": ["@fontsource/cormorant-garamond@6.0.0", "", {}, "sha512-QP43gztMWdw9m3bNlbarp7CtWWlxvouDrgbllJzhAJcdYcOPLmouwfDQqMuB9barHXmXBXWvXedTz1dKzoviqQ=="],
+
+    "@fontsource/uncial-antiqua": ["@fontsource/uncial-antiqua@6.0.0", "", {}, "sha512-1ZDEQooeNSHENvgX6Ww3xlk4fBgSA/RM4nt3IO6iM2FGhFKiouT5V8KaQJRMTpBENUKRPscuLkqYXlz88o/pSA=="],
 
     "@oxc-project/types": ["@oxc-project/types@0.164.0", "", {}, "sha512-1JjEcP70HexWwqyVcprAljkmeuPuX455ayiUrqnbXEt3NeN/N0+qxCkln3Gywccyd625TfmrqY3nwoLyKO6r6g=="],
 

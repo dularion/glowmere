@@ -64,9 +64,10 @@ export const VERGE = 1.8;
 /**
  * Where a land is paved, as a picture to fade its paving by (an `alphaMap`): solid along the middle of each way,
  * gone a little beyond its edge, and the edge between wanders, as no way keeps to a ruled line. With the cobbles'
- * own picture (`cobbleTexture` in `textures.ts`) that makes an edge of single stones thinning out.
+ * own picture (`cobbleTexture` in `textures.ts`) that makes an edge of single stones thinning out. `soft` is how
+ * far the edge fades, in points of the picture (2048 across the land): less for a narrow way.
  */
-export function vergeOver(size: number): Verge {
+export function vergeOver(size: number, soft = 8): Verge {
   const pen = penOver(size, 2048);
   pen.strokeStyle = pen.fillStyle = '#ffffff';
   pen.lineCap = pen.lineJoin = 'round';
@@ -104,7 +105,7 @@ export function vergeOver(size: number): Verge {
       pen.fill();
     },
     texture(channel = 0) {
-      made ??= new THREE.CanvasTexture(softened(pen.canvas, '#000000', 8));
+      made ??= new THREE.CanvasTexture(softened(pen.canvas, '#000000', soft));
       if (!channel) return made;
       const other = made.clone();
       other.channel = channel;

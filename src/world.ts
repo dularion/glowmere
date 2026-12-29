@@ -8,8 +8,10 @@ import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
 import { DOORS, LANDS, roadHeight, roadWater, buildLands, raise, tickLand, whenEntered } from './lands.ts';
 import { seat } from './seats.ts';
+import { stoneWays } from './paving.ts';
 import { WATER_LEVEL, townHeight, shore } from './townplan.ts';
 import { SEA, deckHeight, isleHeight, isleWater } from './isleplan.ts';
+import { fieldsHeight, fieldsWater } from './fieldplan.ts';
 import { rim } from './rim.ts';
 import type { ZoneId } from '../shared/protocol.ts';
 import { grainTexture, grassTexture, scaleTexture, softDot, stoneRelief, stoneTexture } from './textures.ts';
@@ -119,6 +121,8 @@ export const WAYS: [number, number, number, number][] = [
   [-5, 5, -11.5, 9],
   [-11.5, 9, -46, 26],
 ];
+/** The floor of the stone ring is paved like the ways, out to under its stones, where the ways begin (Antonia, 2026-12-29). */
+const RING_FLOOR = 7.3;
 
 /** Big things that can get between the camera and the player. Whatever does, turns see-through for as long as it is in the way. */
 const OCCLUDERS: { x: number; z: number; r: number; materials: THREE.Material[] }[] = [];
@@ -143,7 +147,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
 
 const townCentre = zoneDisc('town').x, innCentre = zoneDisc('inn').x;
 const roadCentre = zoneDisc('road').x;
-const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x;
+const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x;
 /** Where the glade's rim stays level: the gate in the south, where the way leaves for the Willow Road. */
 const GLADE_GATES = [{ x: 0, z: 126, r: 7 }];
 
@@ -152,7 +156,7 @@ const GLADE_GATES = [{ x: 0, z: 126, r: 7 }];
  * It levels out around the pond, which lies in a dip.
  */
 export function groundHeight(x: number, z: number, afloat = false): number {
-  // Brinehook's island, and the deck of the ship that sails there.
+  // Pirate Cove's island, and the deck of the ship that sails there.
   if (Math.abs(x - isleCentre) < 500) return isleHeight(x - isleCentre, z, afloat);
   if (Math.abs(x - seaCentre) < 500) return deckHeight(x - seaCentre, z);
   // Amberford: its bridges, its terrace, the bed of its water, and the steps up to the inn's porch. Someone who is
@@ -163,6 +167,7 @@ export function groundHeight(x: number, z: number, afloat = false): number {
   }
   if (Math.abs(x - innCentre) < 500) return innHeight(x - innCentre, z);
   if (Math.abs(x - roadCentre) < 500) return roadHeight(x - roadCentre, z);
+  if (Math.abs(x - fieldsCentre) < 500) return fieldsHeight(x - fieldsCentre, z);
   if (x > 500) return 0;
   const d = Math.hypot(x, z);
   const fromPond = pondAway(x, z);
@@ -195,6 +200,7 @@ export function waterLevel(x: number, z: number): number {
   // goes: someone on the stairs down to a cellar is below the lake's level and still has dry feet.
   if (Math.abs(x - townCentre) < 500) return shore(x - townCentre, z) > 0.3 ? -Infinity : WATER_LEVEL;
   if (Math.abs(x - roadCentre) < 500) return roadWater(x - roadCentre, z);
+  if (Math.abs(x - fieldsCentre) < 500) return fieldsWater(x - fieldsCentre, z);
   if (Math.abs(x - isleCentre) < 500) return isleWater(x - isleCentre, z);
   if (Math.abs(x - seaCentre) < 500) return SEA;
   return Math.abs(x) < 500 && pondAway(x, z) < POND.r * 1.3 ? pondLevel() : -Infinity;
@@ -241,9 +247,28 @@ function stars(rand: () => number): THREE.Points {
   );
 }
 
+/** The glade's ground as it is drawn: a square of so many metres, in so many squares a side. */
+const GROUND = { size: (WORLD_RADIUS + 40) * 2, cells: 230 };
+/** Half the width of a way of the glade. */
+const WAY_HALF = 1.3;
+
+/**
+ * The height of the ground where it is drawn, not where a walker stands: between the corners of the ground's
+ * squares the picture is flat, and whatever is laid on it has to follow that or it dips under. (Each square is two
+ * triangles, split from its corner at low x and high z to the one at high x and low z, as `PlaneGeometry` does.)
+ */
+function drawnHeight(x: number, z: number): number {
+  const cell = GROUND.size / GROUND.cells;
+  const [i, k] = [Math.floor((x + GROUND.size / 2) / cell), Math.floor((z + GROUND.size / 2) / cell)];
+  const [x0, z0] = [i * cell - GROUND.size / 2, k * cell - GROUND.size / 2];
+  const [u, v] = [(x - x0) / cell, (z - z0) / cell];
+  const [near, far, across, beyond] = [groundHeight(x0, z0), groundHeight(x0, z0 + cell), groundHeight(x0 + cell, z0), groundHeight(x0 + cell, z0 + cell)];
+  return u + v <= 1 ? near + u * (across - near) + v * (far - near) : beyond + (1 - u) * (far - beyond) + (1 - v) * (across - beyond);
+}
+
 function ground(): THREE.Mesh {
-  const size = (WORLD_RADIUS + 40) * 2;
-  const geometry = new THREE.PlaneGeometry(size, size, 230, 230);
+  const size = GROUND.size;
+  const geometry = new THREE.PlaneGeometry(size, size, GROUND.cells, GROUND.cells);
   geometry.rotateX(-Math.PI / 2);
   const position = geometry.attributes.position as THREE.BufferAttribute;
   const colors = new Float32Array(position.count * 3);
@@ -260,6 +285,8 @@ function ground(): THREE.Mesh {
     const patch = 0.5 + 0.5 * Math.sin(x * 0.21 + Math.sin(z * 0.17) * 2);
     tint.copy(meadow).lerp(moss, patch * 0.7);
     tint.lerp(earth, 1 - smooth(5.5, 9, Math.hypot(x, z)));
+    // Trodden earth under the ways and a step to either side of them: it shows between the stones at their edge.
+    tint.lerp(earth, 0.8 * (1 - smooth(WAY_HALF * 0.6, WAY_HALF + 1.7, wayAway(x, z))));
     tint.lerp(shore, 1 - smooth(POND.r, POND.r + 3, pondAway(x, z)));
     tint.lerp(slate, smooth(10, 18, position.getY(i)));
     colors.set([tint.r, tint.g, tint.b], i * 3);
@@ -285,14 +312,17 @@ function free(x: number, z: number): boolean {
   );
 }
 
-/** Whether a spot keeps this distance from every cobbled way. */
-function offWays(x: number, z: number, gap: number): boolean {
-  return WAYS.every(([ax, az, bx, bz]) => {
+/** How far a spot is from the middle line of the nearest cobbled way. */
+function wayAway(x: number, z: number): number {
+  return Math.min(...WAYS.map(([ax, az, bx, bz]) => {
     const length = Math.hypot(bx - ax, bz - az);
     const t = Math.min(Math.max(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / (length * length), 0), 1);
-    return Math.hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t)) > gap;
-  });
+    return Math.hypot(x - (ax + (bx - ax) * t), z - (az + (bz - az) * t));
+  }));
 }
+
+/** Whether a spot keeps this distance from every cobbled way. */
+const offWays = (x: number, z: number, gap: number): boolean => wayAway(x, z) > gap;
 
 /** Whether something small may grow here: off the ways, the ring, the halls and the water. */
 function open(x: number, z: number): boolean {
@@ -417,37 +447,16 @@ function pond(): THREE.Mesh {
   return water;
 }
 
-function cobbles(rand: () => number, texture: THREE.Texture): THREE.InstancedMesh {
-  const spots: [number, number][] = [];
-  for (const [ax, az, bx, bz] of WAYS) {
-    const length = Math.hypot(bx - ax, bz - az);
-    const nx = -(bz - az) / length;
-    const nz = (bx - ax) / length;
-    for (let d = 0; d <= length; d += 0.62) {
-      for (const lane of [-1, 0, 1]) {
-        const off = lane * 0.72 + (rand() - 0.5) * 0.3;
-        const along = d + (rand() - 0.5) * 0.3;
-        spots.push([ax + ((bx - ax) * along) / length + nx * off, az + ((bz - az) * along) / length + nz * off]);
-      }
-    }
-  }
-  const mesh = new THREE.InstancedMesh(
-    new THREE.CylinderGeometry(0.36, 0.4, 0.12, 6),
-    new THREE.MeshStandardMaterial({ map: texture, roughness: 0.95 }),
-    spots.length,
-  );
-  const shades = ['#b3ada2', '#99948c', '#c4bcae', '#8b9094'].map((c) => new THREE.Color(c));
-  const dummy = new THREE.Object3D();
-  spots.forEach(([x, z], i) => {
-    dummy.position.set(x, groundHeight(x, z) + 0.02, z);
-    dummy.rotation.set(0, rand() * 6, 0);
-    dummy.scale.set(0.8 + rand() * 0.5, 1, 0.8 + rand() * 0.5);
-    dummy.updateMatrix();
-    mesh.setMatrixAt(i, dummy.matrix);
-    mesh.setColorAt(i, shades[Math.floor(rand() * shades.length)]);
-  });
-  mesh.receiveShadow = true;
-  return mesh;
+/**
+ * The ways' stones: a picture laid on the ground (src/paving.ts). They used to be single shapes, three abreast,
+ * each placed by the dice. The dice are still thrown as often as those stones took, so that every plant sown
+ * after them stands where it stood.
+ */
+function cobbles(rand: () => number): THREE.Mesh {
+  let stones = 0;
+  for (const [ax, az, bx, bz] of WAYS) for (let d = 0; d <= Math.hypot(bx - ax, bz - az); d += 0.62) stones += 3;
+  for (let thrown = stones * 6; thrown > 0; thrown--) rand();
+  return stoneWays(WAYS, WAY_HALF, GROUND.size, (x, z) => drawnHeight(x, z) + 0.03, [[0, 0, RING_FLOOR]]);
 }
 
 interface LampLooks {
@@ -678,7 +687,7 @@ export function buildWorld(scene: THREE.Scene): World {
   const floor = ground();
   const ring = stoneRing(rand, stone);
   const lamps = lights(rand, stone);
-  scene.add(floor, ring.group, pond(), cobbles(rand, stoneMap), lamps.group, benches(benchWood));
+  scene.add(floor, ring.group, pond(), cobbles(rand), lamps.group, benches(benchWood));
   for (const plan of HALLS) {
     const built = budHall(plan, groundHeight(plan.x, plan.z), hall);
     occluder(built, plan.x, plan.z, plan.r * 1.9);

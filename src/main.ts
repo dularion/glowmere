@@ -2,6 +2,7 @@ import '@fontsource/cormorant-garamond/400.css';
 import { lang, setLang, tr, translatePage, type Lang } from './lang.ts';
 import '@fontsource/cormorant-garamond/400-italic.css';
 import '@fontsource/cormorant-garamond/600.css';
+import '@fontsource/uncial-antiqua/latin-400.css';
 import * as THREE from 'three';
 import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
@@ -9,6 +10,7 @@ import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js'
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { choices, MOVE_SPEED, SAVED_KINDS, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, zoneAt, zoneDisc, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
 import { GladeAudio } from './audio.ts';
+import { OPENINGS, playOpening, type Playing } from './opening.ts';
 import { ranger, type Channel } from "./ranger.ts";
 import { creator } from "./creator.ts";
 import { blobShadow, nameplate } from './character.ts';
@@ -26,7 +28,8 @@ import { describe } from './tip.ts';
 import { NPCS, QUESTS, QuestLog, giftOf, type NpcId } from './quests.ts';
 import { villagerLook } from './villagers.ts';
 import { amend } from './amends.ts';
-import { BESIDE } from './story.ts';
+import { BESIDE, FOLK } from './story.ts';
+import { FIELD_START } from './fieldplan.ts';
 
 /**
  * The quest at the end of each calling's own line, and what its owner is called from then on: the line under their
@@ -45,13 +48,15 @@ import { SEATS, perchOn, placeOn, seatAt, seatUnder, type Perch, type Place, typ
 import { FISHING, TRADE_LEVEL, buildTrades, type TradeId, type Trades } from './trades.ts';
 import { buildAdmin, guestTools, playerList, type Admin } from './admin.ts';
 import { buildTouch } from './touch.ts';
+import { clothRibbon } from './ribbon.ts';
 import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
 const canvas = el<HTMLCanvasElement>('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+// A tablet's screen has four dots to each of the page's, and a far weaker chip to fill them than a computer: there the picture is drawn a little coarser.
+renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;
 
@@ -65,9 +70,13 @@ async function loading(share: number): Promise<void> {
   if (share < 1) await new Promise<void>((done) => requestAnimationFrame(() => requestAnimationFrame(() => done())));
 }
 
-/** The pictures a loading screen can show: open country, the town, anything under ground, the inside of an inn, the open sea, Brinehook's island. */
-const SCENES = ['forest', 'city', 'cave', 'tavern', 'sea', 'isle'] as const;
+/** The pictures a loading screen can show: open country, the town, anything under ground, the inside of an inn, the open sea, Pirate Cove's island. */
+const SCENES = ['forest', 'city', 'cave', 'tavern', 'sea', 'isle', 'fields'] as const;
 const sceneFile = (scene: (typeof SCENES)[number]): string => `${import.meta.env.BASE_URL}loading/${scene}.webp`;
+/** A picture that shows one town and no other carries that town's name on a ribbon in its corner; the rest stand for a kind of land. */
+const SCENE_TOWNS: Partial<Record<(typeof SCENES)[number], ZoneId>> = { city: 'town', isle: 'isle' };
+/** The ribbon's lettering as the style sheet names it, for the browser's font loader. */
+const ribbonFont = (): string => `1em ${getComputedStyle(el('loading-name')).fontFamily}`;
 /**
  * Puts up the loading screen with the picture of the land the way leads to, and only comes back once that picture
  * is really on the screen. Building a land keeps the browser busy for a moment: whoever clicked a door sees where
@@ -81,8 +90,15 @@ async function curtain(scene: (typeof SCENES)[number]): Promise<void> {
   }
   picture.hidden = false;
   el('loading').dataset.scene = scene;
-  // A picture that cannot be had (not loaded yet, no network) must not hold the way up: the plain screen does.
-  await Promise.race([picture.decode().catch(() => undefined), new Promise((done) => window.setTimeout(done, 700))]);
+  const town = SCENE_TOWNS[scene];
+  el('loading-name').hidden = !town;
+  // The ribbon is cut to the name's width, and cut again once the lettering itself has arrived.
+  const letter = town ? (): void => clothRibbon(document.querySelector<SVGSVGElement>('#loading-ribbon')!, tr(LANDS[town].name)) : undefined;
+  letter?.();
+  const lettering = letter ? document.fonts.load(ribbonFont()).then(letter, () => undefined) : undefined;
+  // A picture or a lettering that cannot be had (not loaded yet, no network) must not hold the way up: the plain
+  // screen does, and the name stands in the page's own font.
+  await Promise.race([Promise.all([picture.decode().catch(() => undefined), lettering]), new Promise((done) => window.setTimeout(done, 700))]);
   await loading(0.5);
 }
 
@@ -110,6 +126,12 @@ function resize(): void {
 window.addEventListener('resize', resize);
 resize();
 
+/** When the others were last told that this player stands in a fight (0: they know it is over). */
+let guardTold = 0;
+/** The storyteller's opening while it plays (src/opening.ts), and the new character it is still owed to. */
+let prologue: Playing | null = null;
+let prologueDue: string | null = null;
+
 interface Figure {
   elf: ReturnType<typeof ranger>;
   target: PlayerState;
@@ -121,6 +143,8 @@ interface Figure {
   channel: Channel | null;
   /** What another player's figure sits on, as their game tells it. */
   seat?: Perch;
+  /** Until when another player's figure holds the fight stance: their game says so again every few seconds while they fight. */
+  guardUntil?: number;
   /** What the figure was last dressed in, as the others' games tell it. */
   gear?: string;
   /** The level the figure was last seen at: when it rises, sparks fly. */
@@ -258,8 +282,13 @@ function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
  * loading screen and puts the player into the other area.
  */
 let zone: ZoneId = 'glade';
+/** The page's title names who is playing and the land they stand in: it follows the player through every door. */
+let titled = '';
+const retitle = (): void => {
+  if (titled) document.title = `${titled} – ${tr(LANDS[zone].name)} – Glowmere`;
+};
 /** Which picture stands for a land. */
-const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'sea' || land === 'isle' ? land : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
+const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'sea' || land === 'isle' || land === 'fields' ? land : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
 /** On the way through a door or home: the picture is going up, and nobody walks or goes through a second door meanwhile. */
 let travelling = false;
 function travel([x, z]: [number, number], ry: number): void {
@@ -280,6 +309,7 @@ function doors(): void {
   if (now !== zone) {
     const from = zone;
     zone = now;
+    retitle();
     world.enter(zone);
     audio.tavern(zone === 'inn');
     // On the deck of the Brine Lark the crossing begins: she sails for the shore her passenger did not come from.
@@ -287,7 +317,7 @@ function doors(): void {
     if (zone === 'sea') {
       const home = from !== 'town';
       voyage = { until: performance.now() + (from === 'town' || from === 'isle' ? VOYAGE : 6) * 1000, to: home ? SHIP_TO_TOWN : SHIP_TO_ISLE, ry: home ? Math.PI : 0 };
-      showToast(home ? 'The Brine Lark casts off for Amberford.' : 'The Brine Lark casts off for Brinehook.');
+      showToast(home ? 'The Brine Lark casts off for Amberford.' : 'The Brine Lark casts off for Pirate Cove.');
     } else voyage = null;
   }
   if (travelling) return;
@@ -502,7 +532,8 @@ function onState(players: PlayerState[]): void {
       figure = { elf, target: p, lift: 0, channel: null };
       figures.set(p.id, figure);
       if (p.id === myId) {
-        Object.assign(me, { x: p.x, z: p.z, ry: p.ry });
+        Object.assign(me, { x: p.x, z: p.z, ry: firstFacing ?? p.ry });
+        firstFacing = null;
         showGear();
         // Only now is it known where the player stands. The land there is built behind the loading screen, which
         // goes once it has been drawn: the starting village is never shown on the way to somewhere else.
@@ -1050,7 +1081,7 @@ function drawRoster(): void {
     portrait.className = 'roster-portrait';
     portrait.src = character.portrait;
     portrait.alt = '';
-    const been = places.length === 0 ? 'Has not left the stone ring yet' : `Has been to ${places.slice(-3).reverse().join(', ')}${places.length > 3 ? ` and ${places.length - 3} more` : ''}`;
+    const been = places.length === 0 ? (character.look.folk === 1 ? 'Has only just come to Wheelbrook' : 'Has not left the stone ring yet') : `Has been to ${places.slice(-3).reverse().join(', ')}${places.length > 3 ? ` and ${places.length - 3} more` : ''}`;
     tile.append(portrait, text('roster-name', character.name), text('roster-level', `Level ${level}`), text('roster-places', been));
     tile.addEventListener('click', () => enterAs(character));
     return tile;
@@ -1071,7 +1102,7 @@ function drawRoster(): void {
   const fresh = document.createElement('button');
   fresh.type = 'button';
   fresh.className = 'roster-tile roster-new';
-  fresh.append(text('roster-plus', '+'), text('roster-name', 'Create new elf'));
+  fresh.append(text('roster-plus', '+'), text('roster-name', 'Create new character'));
   fresh.addEventListener('click', () => showCreator());
   el('front-roster').replaceChildren(...tiles, ...drafts, fresh);
 }
@@ -1130,7 +1161,7 @@ el('menu-admin').addEventListener('click', () => {
   const { players, list } = playerList();
   const note = document.createElement('p');
   note.className = 'panel-hint';
-  note.textContent = tr('The Workshop for your own elf opens inside the game, in the menu.');
+  note.textContent = tr('The Workshop for your own character opens inside the game, in the menu.');
   const tools: HTMLElement[] = [players, guestTools(visit), note];
   if (import.meta.env.DEV) {
     const sculpt = document.createElement('a');
@@ -1161,7 +1192,7 @@ function stamp(): void {
 }
 setInterval(stamp, 30000);
 addEventListener('pagehide', stamp);
-// "Start a new elf" in the settings comes back here and goes straight to the creator.
+// "Start a new character" in the settings comes back here and goes straight to the creator.
 const OPEN_CREATOR = 'glimmerholt.open-creator';
 /** The character that is in the game right now. A reload, or a crash, comes straight back into it; leaving the game forgets it. */
 const PLAYING = 'glimmerholt.playing';
@@ -1207,8 +1238,8 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   };
   // A new elf needs a name nobody else has, here and on the server.
   if (creating) {
-    if (!name) return refuse('Give your elf a name.');
-    if (loadRoster().some((one) => one.name.toLowerCase() === name.toLowerCase())) return refuse('You already have an elf of this name.');
+    if (!name) return refuse('Give your character a name.');
+    if (loadRoster().some((one) => one.name.toLowerCase() === name.toLowerCase())) return refuse('You already have a character of this name.');
     const problem = await claimName(name, { ...editor.look });
     if (problem) return refuse(problem);
     // The draft has become a character.
@@ -1225,10 +1256,13 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   } catch {
     stoodAt = 0;
   }
-  void curtain(sceneOf(zoneAt(stoodAt)));
   // A character kept on the server comes back as it was last played, on whichever device that was.
   const kept = (await pull())?.find((one) => one.name === name);
   if (kept) Object.assign(editor.look, kept.look);
+  // Someone who has no place yet stands where their people set out.
+  const hearth = hearthOf(editor.look.folk);
+  const placed = !!localStorage.getItem(`glimmerholt.at.${name || 'wanderer'}`);
+  void curtain(sceneOf(placed ? zoneAt(stoodAt) : hearth.land));
   // The character's token and last place are kept on this device, so a reload brings it back to its party and its spot.
   const who = name || 'wanderer';
   const keyName = `glimmerholt.key.${who}`;
@@ -1270,14 +1304,16 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         return { key, x, z };
       }
     } catch {
-      // unreadable place: start at the ring
+      // unreadable place: start where the character's people set out
     }
-    return { key };
+    // An elf with no place yet is put at the stone ring by the server; a human is sent to Wheelbrook.
+    return editor.look.folk === 1 ? { key, x: hearth.start[0], z: hearth.start[1] } : { key };
   };
   net = new Net({...editor.look},name, resume, {
     onWelcome(id) {
       // The first welcome is stepping into the world; later ones are the line coming back.
-      if (!myId) audio.entered();
+      const stepsIn = !myId;
+      if (stepsIn) audio.entered();
       myId = id;
       if (name) remember(name, editor.look);
       if (name) localStorage.setItem(PLAYING, name);
@@ -1286,7 +1322,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         const saving = (): void => keepSaving(name, () => ({ ...editor.look }), (line) => ask(tr(line), 'Reload now', () => location.reload(), 'Later'));
         const offer = (): void => keep.offerUpload(name, () => ({ ...editor.look }), () => {
           el('settings-keep').hidden = true;
-          showToast('Your elf is kept on the server now.');
+          showToast('Your character is kept on the server now.');
           saving();
         });
         if (isKept(name)) saving();
@@ -1301,20 +1337,25 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       }
       front.hidden = true;
       const { ry, ...looked } = lastLook();
-      Object.assign(view, { yaw: 0, pitch: 0.38, distance: 5.5 }, looked);
+      // A character without a place yet looks the way its people set out, the camera behind it.
+      firstFacing = placed || !stepsIn ? null : hearth.ry;
+      Object.assign(view, { yaw: placed ? 0 : hearth.ry + Math.PI, pitch: 0.38, distance: 5.5 }, looked);
       if (ry !== undefined) me.ry = ry;
       gate.hidden = true;
       editor.close(camera);
       el('hud').hidden = false;
       document.body.classList.add('in-game');
       el('bar').hidden = false;
-      document.title = tr(`${name || 'Wanderer'} in the Dawnglade – Glowmere`);
+      titled = name || tr('Wanderer');
+      retitle();
       if (!log) {
         // Corrections written down for this character are carried out before its log is read.
         amend(name || 'wanderer');
         // When the task that asks for two trades is taken, the trades already chosen count for it at once.
         log = new QuestLog(`glimmerholt.quests.${name || 'wanderer'}`, showProgress, showCount, undefined, (quest) => { if (quest === 'trades-choice') trades?.announce(); });
         log.calling = editor.look.calling;
+        // A character that has never done anything is told where it comes from, once, when the land is on the screen.
+        prologueDue = name && log.xp === 0 && log.taken().length === 0 && !localStorage.getItem(`glimmerholt.opening.${name}`) ? name : null;
         const who = name || 'wanderer';
         const bag = new Bag(`glimmerholt.bag.${who}`, () => {
           panels?.draw();
@@ -1389,9 +1430,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           eat: (heals) => combat?.eat(heals) ?? false,
           home: () => goHome(who),
           fish,
-          title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} elf of the Dawnglade` }),
-          numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false });
-        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail) => audio.greet(npc, line, hail, villagerLook(npc).body === 1), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [] });
+          title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
+          numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false,
+          learned: (trade) => trades?.knows(trade) ?? false, clink: () => audio.cue('clink') });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail) => audio.greet(npc, line, hail, villagerLook(npc).body === 1), elvish: (npc) => !(villagerLook(npc).folk === 1 && FOLK.find((one) => one.id === npc)?.zone === 'fields'), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [] });
         maps = buildMaps({
           name: who,
           me,
@@ -1403,6 +1445,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             return entry ? { title: entry.title, lines: questCard(entry) } : null;
           },
           zone: () => zone,
+          level: () => log?.level ?? 1,
           toast: showToast,
           gain: (xp) => log?.gain(xp),
         });
@@ -1432,6 +1475,12 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       if (kind === 'sit' || kind === 'stand') {
         const seat = kind === 'sit' ? seatAt(figure.target.x, figure.target.z) : undefined;
         figure.seat = seat && perchOn(seat, figure.target, footing);
+        return;
+      }
+      // In a fight, or out of it again: the stance is held a few seconds past the last word of it, so a lost
+      // message cannot leave anyone standing ready for ever.
+      if (kind === 'guard' || kind === 'unguard') {
+        figure.guardUntil = kind === 'guard' ? performance.now() + 5000 : 0;
         return;
       }
       if (kind === 'spell' || kind === 'bow' || kind === 'self' || kind === 'hold' || kind === 'stoop' || kind === 'rest') {
@@ -1541,7 +1590,7 @@ el('settings-new').addEventListener('click', () => {
 });
 describe(el('menu-quests'), 'Quests', () => ['Shows or hides your quest list.']);
 describe(el('menu-map'), 'Map', () => ['Opens the map of the Dawnglade. Key M.']);
-describe(el('menu-gear'), 'Character', () => ['Your elf, the gear you wear and your numbers. Key C.']);
+describe(el('menu-gear'), 'Character', () => ['Your character, the gear you wear and your numbers. Key C.']);
 describe(el('menu-settings'), 'Settings', () => ['Music, sound effects, leaving the game.']);
 describe(el('menu-bag'), 'Bag', () => ['What you carry, and your glimmer. Key B.']);
 el('menu-map').addEventListener('click', () => maps?.toggleBig());
@@ -1797,6 +1846,11 @@ window.addEventListener('keydown', (event) => {
 /** A key of the game, from the keyboard or from a controller's button that stands for it. */
 function pressKey(key: string, repeat = false): void {
   if (!myId) return;
+  // While the opening plays the keys do one thing only: Escape, Enter or Space ends it.
+  if (prologue) {
+    if (!repeat && (key === 'escape' || key === 'enter' || key === ' ')) prologue.skip();
+    return;
+  }
   if (key === ' ') {
     if (!repeat) jump();
     return;
@@ -1866,12 +1920,25 @@ const HOME_CAST = 3;
 let homeLeft = 0;
 /** Where the cast that is running leads: into the inn, or to the stone ring. */
 let homeIsInn = false;
+/** The way a character faces that enters the game for the very first time, until its figure stands. */
+let firstFacing: number | null = null;
+/**
+ * Where a people sets out: where a new character of it first stands and which way it looks, and the place its
+ * homestone leads to and it wakes at until an inn is home. Elves have the stone ring of the Dawnglade, humans the
+ * well of Wheelbrook in the Sheaflands.
+ */
+const hearthOf = (folk: number): { start: [number, number]; ry: number; home: [number, number]; land: ZoneId } =>
+  folk === 1
+    ? { start: [zoneDisc('fields').x + FIELD_START.x, FIELD_START.z], ry: FIELD_START.ry, home: wakeSpot('fields'), land: 'fields' }
+    : { start: [0, 9], ry: Math.PI, home: [0, 9], land: 'glade' };
 /**
  * Where a beaten player wakes. A dungeon has its own way back in: its entrance. The glade's small quest cave has
  * none: from there, as from the glade itself, the homestone decides. That is the inn made home, or the stone ring
  * for whoever has no inn yet.
  */
 function wakeAt(who: string): { at: [number, number]; line: string } {
+  // In the Sheaflands that is the well of Wheelbrook, for everyone who is beaten there.
+  if (zone === 'fields') return { at: wakeSpot('fields'), line: 'You wake at the well of Wheelbrook.' };
   if (zone !== 'glade' && zone !== 'cave') return { at: wakeSpot(zone), line: 'You wake where you came in.' };
   if (zone === 'cave' && localStorage.getItem(`glimmerholt.home.${who}`) === 'inn') return { at: INN.inRoom('taproom', 0, 5), line: 'You wake at your inn.' };
   return { at: [0, 9], line: 'You wake at the stone ring.' };
@@ -1907,8 +1974,9 @@ function keepHome(dt: number): void {
   if (homeLeft > 0) return;
   el('cast').hidden = true;
   homeUsed = Date.now();
-  // Home is the inn an innkeeper has made it, and until then the stone ring where every wanderer sets out.
-  travel(homeIsInn ? INN.inRoom('taproom', 0, 5) : [0, 9], Math.PI);
+  // Home is the inn an innkeeper has made it, and until then the place where the character's people set out:
+  // the stone ring for an elf, the well of Wheelbrook for a human.
+  travel(homeIsInn ? INN.inRoom('taproom', 0, 5) : hearthOf(editor.look.folk).home, Math.PI);
 }
 
 /** A jump, from the space bar, the touch button or the workshop: only from the ground, and not while beaten. */
@@ -1923,7 +1991,7 @@ function jump(): void {
 }
 const aimWay = new THREE.Vector3();
 let aimHeld = false;
-const stick = buildTouch(jump);
+const stick = buildTouch({ jump, target: () => void combat?.key('tab'), use: () => useNearest(false) });
 // A controller: its buttons press the game's keys, its sticks walk and look.
 const pad = buildPad({
   key: (key) => {
@@ -1944,9 +2012,31 @@ const pad = buildPad({
 });
 if (import.meta.env.DEV) Object.assign(window, { glowmerePad: pad });
 
+/**
+ * Starts the opening of the character's people, if it has one and the character stands in the land it shows.
+ * The storyteller's camera has the picture until it ends or is skipped; nothing is steered meanwhile.
+ */
+function beginOpening(): boolean {
+  const story = OPENINGS[editor.look.folk];
+  if (!story || prologue || zone !== story.zone || !myId) return false;
+  dialogue?.close();
+  el('settings').hidden = true;
+  prologue = playOpening(story, focus, {
+    floor: (x, z) => Math.max(groundHeight(x, z), waterLevel(x, z)),
+    speak: (file) => audio.narrate(file),
+    hush: () => audio.silence(),
+    over: () => (prologue = null),
+  });
+  return true;
+}
+el('settings-opening').addEventListener('click', () => {
+  el('settings').hidden = true;
+  if (!beginOpening()) showToast('The opening can only be watched in the land your people come from');
+});
+
 function steer(dt: number): void {
-  // Beaten and lying down: no walking until the player wakes. Nor on the way through a door.
-  if (combat?.fallen || travelling) {
+  // Beaten and lying down: no walking until the player wakes. Nor on the way through a door, nor while the opening plays.
+  if (combat?.fallen || travelling || prologue) {
     autoWalk = false;
     me.moving = false;
     return;
@@ -1995,7 +2085,7 @@ function steer(dt: number): void {
     if (stroke.held && !currentTold) showToast('The current is too strong here.');
     currentTold = stroke.held;
   }
-  // Round Brinehook's island lies open sea: the further out, the less headway, until no stroke leads further.
+  // Round Pirate Cove's island lies open sea: the further out, the less headway, until no stroke leads further.
   if (wet && zone === 'isle') {
     const isle = zoneDisc('isle').x;
     const hold = isleCurrent(me.x - isle, me.z);
@@ -2108,7 +2198,8 @@ renderer.setAnimationLoop(() => {
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.1);
   const time = timer.getElapsed();
-  lightNearest(myId ? me.x : 0, myId ? me.z : 0, time, dt);
+  // The lamps nearest the walker burn; while the opening plays, the ones nearest the storyteller's camera.
+  lightNearest(prologue ? camera.position.x : myId ? me.x : 0, prologue ? camera.position.z : myId ? me.z : 0, time, dt);
   pad.update(dt);
   lendPointer();
   // With a controller the creature in the middle of the view is the target, since there is nothing to click with.
@@ -2189,6 +2280,14 @@ renderer.setAnimationLoop(() => {
     figure.elf.sit(id === myId ? (sitting?.down ? sitting : null) : (figure.seat ?? null));
     body.position.y = stand.y + figure.lift;
     body.rotation.y = turnTowards(body.rotation.y, goal.ry, Math.min(dt * 12, 1));
+    // In a fight a figure stands ready: the player's own for as long as something is after it, another's for as
+    // long as their game says so.
+    const ready = id === myId ? (combat?.fighting ?? false) && !combat?.fallen : (figure.guardUntil ?? 0) > performance.now();
+    figure.elf.guard(ready);
+    if (id === myId && (ready ? performance.now() > guardTold + 2500 : guardTold > 0)) {
+      net?.send({ t: 'act', kind: ready ? 'guard' : 'unguard' });
+      guardTold = ready ? performance.now() : 0;
+    }
     figure.elf.update(id === myId && slowPoses ? dt * 0.25 : dt, goal.moving);
     // A new level, the player's own or another's: sparks fly from the figure and it glows for a moment.
     const level = id === myId ? (log?.level ?? 1) : figure.target.level;
@@ -2255,6 +2354,13 @@ renderer.setAnimationLoop(() => {
     camera.position.y = Math.min(camera.position.y, zone === 'inn' ? 6.45 : roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
   }
   camera.lookAt(focus);
+  if (prologueDue && myId && figures.has(myId) && el('loading').hidden) {
+    localStorage.setItem(`glimmerholt.opening.${prologueDue}`, '1');
+    prologueDue = null;
+    beginOpening();
+  }
+  // The storyteller's camera takes the picture over from the game's own, and gives it back where that one stands.
+  prologue?.frame(dt, camera);
 
   composer.render();
 });
@@ -2265,4 +2371,5 @@ if (!entering) void loading(1);
 // The pictures for the loading screen are fetched once the game runs, so that a door shows its picture at once.
 window.setTimeout(() => {
   for (const scene of SCENES) new Image().src = sceneFile(scene);
+  void document.fonts.load(ribbonFont());
 }, 2500);

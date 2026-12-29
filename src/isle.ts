@@ -3,14 +3,15 @@ import { nameplate } from './character.ts';
 import { tr } from './lang.ts';
 import { grassTexture } from './textures.ts';
 import { ship } from './ship.ts';
-import { CRAG, DECK, ISLE_REACH, LAGOON, MOORING, PIER, SEA, isleHeight, isleShore } from './isleplan.ts';
+import { CRAG, DECK, ISLE_REACH, LAGOON, MAINLAND, MOORING, NECK, NECK_WAY, PIER, SEA, isleHeight, isleShore, mainlandHeight, mainlandShore, neckAt } from './isleplan.ts';
 
 /**
- * Brinehook's island, raised from its plan (isleplan.ts): sand, jungle floor and rock under one sheet of sea,
+ * Pirate Cove's island, raised from its plan (isleplan.ts): sand, jungle floor and rock under one sheet of sea,
  * palms and undergrowth, the pirate town round the bay (plank houses on posts, each with its sign and lantern),
  * the pier with the Brine Lark at its end, the Light, the Battery's wall, the wreck of the Grey Heron, the Shell
  * Shrine, the mouth of the Drowned Stair, and a low sun over the water. Its small things (tents, fires, crates)
- * are props of its plan like any land's.
+ * are props of its plan like any land's. Behind it, to the east and south, the continent it belongs to: a jungle
+ * coast across the channel, the Neck that leads over, and the Landward Gate that shuts it.
  *
  * And the Crossing: the same ship under sail in open water, with what drifts past her.
  */
@@ -154,6 +155,147 @@ function shack(spec: Shack, towards: { x: number; z: number }): THREE.Group {
   return group;
 }
 
+/**
+ * The continent behind the town: its coast across the channel to the east and south, a beach, jungle slopes and
+ * hills that lose themselves in the haze. Nobody walks there; it is what makes Pirate Cove a town on a coast and
+ * no island (Antonia, 2026-12-29). `trunk` and `leaf` are the island's own palm materials.
+ */
+function mainland(rand: () => number, palm: { trunk: THREE.BufferGeometry; crown: THREE.BufferGeometry }, trunk: THREE.Material, leaf: THREE.Material): THREE.Group {
+  const group = new THREE.Group();
+  // A fan of ground from the coast outwards: narrow steps at the beach, wide ones far inland.
+  const [first, last, turns, steps] = [MAINLAND.from - MAINLAND.fade * 0.75, MAINLAND.to + MAINLAND.fade * 0.75, 112, 34];
+  const coastAt = (bearing: number): number => {
+    const [sx, sz] = [Math.sin(bearing), -Math.cos(bearing)];
+    let far = 90;
+    while (mainlandShore(sx * far, sz * far) < 0 && far < 1400) far += 1;
+    return far;
+  };
+  const spots: number[] = [], uvs: number[] = [], colours: number[] = [], index: number[] = [];
+  const [bed, wet, sand, floor, moss, deep] = ['#3a6a6a', '#b89a6a', '#ecd9a6', '#5f8f4a', '#3f7a4a', '#2c6440'].map((hex) => new THREE.Color(hex));
+  const tint = new THREE.Color();
+  for (let i = 0; i <= turns; i++) {
+    const bearing = ((first + ((last - first) * i) / turns) * Math.PI) / 180;
+    const coast = coastAt(bearing);
+    for (let k = 0; k <= steps; k++) {
+      const into = -16 + 476 * (k / steps) ** 1.8;
+      const [x, z] = [Math.sin(bearing) * (coast + into), -Math.cos(bearing) * (coast + into)];
+      spots.push(x, mainlandHeight(x, z), z);
+      uvs.push(x / 4.9, z / 4.9);
+      tint.copy(bed).lerp(wet, smooth(-6, 0.5, into)).lerp(sand, smooth(0.5, 4, into)).lerp(floor, smooth(8, 20, into));
+      tint.lerp(moss, smooth(20, 70, into) * (0.5 + 0.4 * Math.sin(x * 0.11 + Math.sin(z * 0.09) * 2))).lerp(deep, smooth(90, 300, into) * 0.7);
+      colours.push(tint.r, tint.g, tint.b);
+    }
+  }
+  for (let i = 0; i < turns; i++) {
+    for (let k = 0; k < steps; k++) {
+      const a = i * (steps + 1) + k;
+      const b = a + steps + 1;
+      index.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const geometry = new THREE.BufferGeometry();
+  geometry.setAttribute('position', new THREE.Float32BufferAttribute(spots, 3));
+  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geometry.setAttribute('color', new THREE.Float32BufferAttribute(colours, 3));
+  geometry.setIndex(index);
+  geometry.computeVertexNormals();
+  group.add(new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: grassTexture(), vertexColors: true, roughness: 1 })));
+
+  // Its jungle: a canopy of round crowns up the slopes, thinning with the distance, and palms along the beach.
+  const within = (): [number, number, number] => {
+    const bearing = ((MAINLAND.from - 12 + rand() * (MAINLAND.to - MAINLAND.from + 24)) * Math.PI) / 180;
+    return [Math.sin(bearing), -Math.cos(bearing), coastAt(bearing)];
+  };
+  const dummy = new THREE.Object3D();
+  const crowns: [number, number, number][] = [];
+  for (let tries = 0; tries < 3000 && crowns.length < 520; tries++) {
+    const [sx, sz, coast] = within();
+    const into = 9 + rand() ** 1.7 * 330;
+    const [x, z] = [sx * (coast + into), sz * (coast + into)];
+    if (neckAt(x, z) > 0 || rand() > 1 - into / 520) continue;
+    crowns.push([x, z, 2.2 + rand() * 2.4 + into * 0.009]);
+  }
+  const canopy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.72, 1), flat('#ffffff'), crowns.length);
+  const green = new THREE.Color();
+  crowns.forEach(([x, z, big], i) => {
+    dummy.position.set(x, mainlandHeight(x, z) + big * 0.42, z);
+    dummy.rotation.set(0, x * 2.3, 0);
+    dummy.scale.set(big, big * (0.8 + ((i * 7) % 5) * 0.09), big);
+    dummy.updateMatrix();
+    canopy.setMatrixAt(i, dummy.matrix);
+    canopy.setColorAt(i, green.set(i % 3 ? '#3a8442' : '#2f7340').offsetHSL(0, 0, ((i * 13) % 7) * 0.008));
+  });
+  const stood: [number, number, number, number, number][] = [];
+  for (let tries = 0; tries < 900 && stood.length < 90; tries++) {
+    const [sx, sz, coast] = within();
+    const into = 4 + rand() * 62;
+    const [x, z] = [sx * (coast + into), sz * (coast + into)];
+    if (neckAt(x, z) > 0 || stood.some((one) => Math.hypot(one[0] - x, one[1] - z) < 4)) continue;
+    stood.push([x, z, 0.85 + rand() * 0.6, rand() * 6.28, (rand() - 0.5) * 0.24]);
+  }
+  const trunks = new THREE.InstancedMesh(palm.trunk, trunk, stood.length);
+  const fronds = new THREE.InstancedMesh(palm.crown, leaf, stood.length);
+  stood.forEach(([x, z, size, turn, lean], i) => {
+    dummy.position.set(x, mainlandHeight(x, z), z);
+    dummy.rotation.set(lean, turn, lean * 0.6);
+    dummy.scale.setScalar(size);
+    dummy.updateMatrix();
+    trunks.setMatrixAt(i, dummy.matrix);
+    fronds.setMatrixAt(i, dummy.matrix);
+  });
+  group.add(canopy, trunks, fronds);
+  return group;
+}
+
+/**
+ * The Landward Gate: a palisade of sharpened logs right across the Neck, a doorway with its two leaves shut and
+ * barred, and a torch to either side. It is built with the Neck running along its own +z, towards the mainland.
+ */
+function landwardGate(): THREE.Group {
+  const group = new THREE.Group();
+  const [bark, plank, iron] = [flat('#5a4230'), flat('#8a6a44'), flat('#3a3632')];
+  const stakes: [number, number][] = [];
+  for (let x = -9; x <= 9.01; x += 0.62) if (Math.abs(x) > 1.75) stakes.push([x + Math.sin(x * 3.1) * 0.08, 2.9 + Math.sin(x * 5.3) * 0.35]);
+  const logs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.3, 1, 6).translate(0, 0.5, 0), bark, stakes.length);
+  const tips = new THREE.InstancedMesh(new THREE.ConeGeometry(0.26, 0.6, 6).translate(0, 0.3, 0), bark, stakes.length);
+  const dummy = new THREE.Object3D();
+  stakes.forEach(([x, high], i) => {
+    // The outermost logs stand in the water at the Neck's shoulders, so they are sunk deeper.
+    const foot = -1.4 * smooth(4.5, 9, Math.abs(x));
+    dummy.position.set(x, foot, Math.sin(x * 1.7) * 0.12);
+    dummy.rotation.set(Math.sin(x * 2.9) * 0.05, x, Math.cos(x * 4.1) * 0.05);
+    dummy.scale.set(1, high - foot, 1);
+    dummy.updateMatrix();
+    logs.setMatrixAt(i, dummy.matrix);
+    dummy.position.y = high;
+    dummy.scale.set(1, 1, 1);
+    dummy.updateMatrix();
+    tips.setMatrixAt(i, dummy.matrix);
+  });
+  group.add(logs, tips);
+  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
+    const mesh = new THREE.Mesh(geometry, material);
+    mesh.position.set(x, y, z);
+    group.add(mesh);
+    return mesh;
+  };
+  // Two posts and a beam frame the doorway; its leaves are shut, with a bar across both.
+  for (const side of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.34, 0.4, 4.2, 7), bark, side * 1.75, 2.1, 0);
+    add(new THREE.BoxGeometry(1.42, 3.1, 0.14), plank, side * 0.72, 1.6, 0.05);
+    for (const y of [0.7, 2.5]) add(new THREE.BoxGeometry(1.42, 0.16, 0.2), iron, side * 0.72, y, 0.05);
+  }
+  add(new THREE.BoxGeometry(4.4, 0.4, 0.5), bark, 0, 4.2, 0);
+  add(new THREE.BoxGeometry(3.3, 0.22, 0.24), bark, 0, 1.55, -0.14);
+  // The torches: a post, a cage, a flame.
+  const flame = new THREE.MeshBasicMaterial({ color: '#ffb45a' });
+  for (const side of [-1, 1]) {
+    add(new THREE.CylinderGeometry(0.09, 0.11, 2.6, 6), iron, side * 2.9, 1.3, -1.3);
+    add(new THREE.ConeGeometry(0.28, 0.5, 6), flame, side * 2.9, 2.85, -1.3);
+  }
+  return group;
+}
+
 /** Raises the island. `cx` is where its middle lies in the world; obstacles and tall things are handed to `kit`. */
 export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; r: number }[]; occluder(thing: THREE.Object3D, x: number, z: number, r: number): void }): { group: THREE.Group; tick(time: number, dt: number): void } {
   const group = new THREE.Group();
@@ -177,6 +319,9 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     const trodden = Math.max(1 - smooth(30, 52, Math.hypot(x, z + 70)), 1 - smooth(9, 18, Math.hypot(x - SIGHTS.hollow.x, z - SIGHTS.hollow.z)), 1 - smooth(5, 11, Math.hypot(x - SIGHTS.shrine.x, z - SIGHTS.shrine.z)));
     if (edge > 0.5) tint.lerp(sand, 0.85 * trodden);
     tint.lerp(rock, 1 - smooth(CRAG.r * 0.55, CRAG.r + 3, Math.hypot(x - CRAG.x, z - CRAG.z)));
+    // The Neck is a bar of sand, wet where it goes down into the channel.
+    const neck = neckAt(x, z);
+    if (neck > 0 && edge < 6) tint.lerp(wet, smooth(0, 0.4, neck)).lerp(sand, smooth(0.45, 0.8, neck));
     colours.set([tint.r, tint.g, tint.b], i * 3);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
@@ -224,6 +369,9 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     crowns.setMatrixAt(i, dummy.matrix);
   });
   group.add(trunks, crowns);
+  const beyond = mainland(seeded(9241), palm, trunks.material as THREE.Material, crowns.material as THREE.Material);
+  beyond.position.x = cx;
+  group.add(beyond);
 
   // Undergrowth inland and boulders along the coast and on the crag's flanks.
   const bushes: [number, number, number][] = [], stones: [number, number, number][] = [];
@@ -355,6 +503,16 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
   mouth.position.set(cx + SIGHTS.grotto.x - 3.2, isleHeight(SIGHTS.grotto.x, SIGHTS.grotto.z) - 0.2, SIGHTS.grotto.z);
   mouth.rotation.y = Math.PI / 2;
   group.add(mouth);
+
+  // The Landward Gate across the Neck. Its line of logs is a wall to walkers, from the water on one side to the other.
+  const gateAt: [number, number] = [NECK.from[0] + NECK_WAY[0] * NECK.gate, NECK.from[1] + NECK_WAY[1] * NECK.gate];
+  const gate = landwardGate();
+  gate.position.set(cx + gateAt[0], isleHeight(gateAt[0], gateAt[1]) - 0.05, gateAt[1]);
+  gate.rotation.y = Math.atan2(NECK_WAY[0], NECK_WAY[1]);
+  group.add(gate);
+  for (let across = -9; across <= 9.01; across += 1.2) kit.obstacles.push({ x: cx + gateAt[0] + NECK_WAY[1] * across, z: gateAt[1] - NECK_WAY[0] * across, r: 0.9 });
+  kit.occluder(gate, cx + gateAt[0], gateAt[1], 5);
+  for (const side of [-1, 1]) lights.push([gateAt[0] + NECK_WAY[1] * side * 2.9 - NECK_WAY[0] * 1.3, isleHeight(gateAt[0], gateAt[1]) + 2.9, gateAt[1] - NECK_WAY[0] * side * 2.9 - NECK_WAY[1] * 1.3]);
 
   // Warm lamps at the doors and on the pier.
   for (const [x, y, z] of lights) {

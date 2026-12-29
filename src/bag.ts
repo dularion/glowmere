@@ -101,7 +101,7 @@ export const ITEMS: Record<string, Item> = {
   'iron-sword': { name: 'Iron Sword', kind: 'gear', slot: 'weapon', might: 0.14, worth: 24, carried: 'sword' },
   'iron-mace': { name: 'Iron Mace', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'mace' },
   // The last Keeper's staff, for the priest who has walked the whole vigil: pale wood bound in gold, a ring that holds a small light.
-  // Brinehook: what its creatures leave, what its quests hand out for the work, and what they pay.
+  // Pirate Cove: what its creatures leave, what its quests hand out for the work, and what they pay.
   'crab-claw': { name: 'Crab Claw', kind: 'spoils', worth: 6, art: 'fang' },
   'monkey-charm': { name: 'Monkey Charm', kind: 'spoils', worth: 7, art: 'amulet' },
   'parrot-feather': { name: 'Parrot Feather', kind: 'spoils', worth: 4, art: 'feather' },
@@ -200,6 +200,31 @@ export const ITEMS: Record<string, Item> = {
   'stolen-coin-purse': { name: 'Stolen Coin Purse', kind: 'spoils', worth: 9, art: 'coin-purse' },
   'river-clay': { name: 'River Clay', kind: 'spoils', worth: 3, art: 'clay' },
   'rat-tail': { name: 'Rat Tail', kind: 'spoils', worth: 5, art: 'bone' },
+  // What the Sheaflands give and sell: plain things of wool, leather and horn, as farmers make them.
+  'harvest-charm': { name: 'Harvest Charm', kind: 'gear', slot: 'charm', health: 15, worth: 6, colour: '#e0b84a', art: 'amulet' },
+  'millers-band': { name: "Miller's Band", kind: 'gear', slot: 'band', might: 0.05, worth: 6, colour: '#cfc8b4', art: 'moonstone-ring' },
+  'drover-wraps': { name: "Drover's Wraps", kind: 'gear', slot: 'wraps', health: 20, worth: 8, colour: '#8a6a42', art: 'leather' },
+  'hedger-gloves': { name: "Hedger's Gloves", kind: 'gear', slot: 'gloves', health: 12, worth: 8, colour: '#6a5a3c', art: 'leather-gloves' },
+  'watch-band': { name: 'Band of the Field Watch', kind: 'gear', slot: 'band', might: 0.1, worth: 12, colour: '#8a8f9a', art: 'moonstone-ring' },
+  'watch-cloak': { name: 'Watch Cloak', kind: 'gear', slot: 'mantle', health: 15, worth: 8, colour: '#3c4a5c', art: 'dusk-mantle' },
+  'lampkeeper-pendant': { name: "Lamp-keeper's Pendant", kind: 'gear', slot: 'charm', health: 25, might: 0.03, worth: 14, colour: '#b98cff', art: 'ring-shard-pendant' },
+  'harvest-tunic': { name: 'Harvest Tunic', kind: 'gear', slot: 'tunic', health: 35, worth: 24, colour: '#c9a24a', art: 'cloth-robe' },
+  'threshing-staff': { name: 'Threshing Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff', make: ['#8a6a42', '#ffd27a'], art: 'oak-staff' },
+  'reaper-blade': { name: "Reaper's Blade", kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'sword', art: 'iron-sword' },
+  'gleaner-knife': { name: "Gleaner's Knife", kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'dagger', art: 'dagger' },
+  'homespun-tunic': { name: 'Homespun Tunic', kind: 'gear', slot: 'tunic', health: 12, worth: 6, colour: '#a8905a', art: 'cloth-robe' },
+  'field-boots': { name: 'Field Boots', kind: 'gear', slot: 'boots', health: 8, worth: 5, colour: '#6a4a30', art: 'leather-boots' },
+  'plough-belt': { name: 'Plough Belt', kind: 'gear', slot: 'sash', health: 10, worth: 5, colour: '#7a5a3a', art: 'silk-sash' },
+  'drover-leggings': { name: "Drover's Leggings", kind: 'gear', slot: 'leggings', health: 15, worth: 8, colour: '#5a5040', art: 'leather' },
+  'oat-loaf': { name: 'Oat Loaf', kind: 'food', heals: 60, worth: 1, art: 'forest-bread' },
+  'harvest-pie': { name: 'Harvest Pie', kind: 'food', heals: 110, worth: 3, art: 'pie' },
+  'apple-cider': { name: 'Apple Cider', kind: 'tonic', heals: 45, worth: 2, art: 'dew-tonic' },
+  // From the creatures of the Sheaflands.
+  'weevil-shell': { name: 'Weevil Shell', kind: 'spoils', worth: 2, art: 'clay' },
+  'blighted-straw': { name: 'Blighted Straw', kind: 'spoils', worth: 4, art: 'root' },
+  'magpie-feather-token': { name: 'Magpie Token', kind: 'spoils', worth: 5, art: 'feather' },
+  'chewed-collar': { name: 'Chewed Collar', kind: 'spoils', worth: 4, art: 'leather' },
+  'magpie-ring': { name: "Mother Magpie's Signet", kind: 'spoils', worth: 30, art: 'moonstone-ring' },
   'sludge-drop': { name: 'Sludge Drop', kind: 'spoils', worth: 6, art: 'clay' },
   'bat-wing': { name: 'Bat Wing', kind: 'spoils', worth: 5, art: 'feather' },
   'brute-key': { name: 'Rusty Cellar Key', kind: 'spoils', worth: 14, art: 'key' },
@@ -344,7 +369,16 @@ interface Saved {
   places?: (string | null)[];
   /** The rune set on each place of the gear. It belongs to the place, not to the piece worn there. */
   runes?: Partial<Record<Slot, string>>;
+  /** How worn each kind of gear this character owns is, from 0 (as new) to 1 (broken). Pieces of one kind share it. */
+  wear?: Record<string, number>;
 }
+
+/**
+ * How fast gear wears: the weapon with every blow struck, one worn piece with every bite taken, everything worn
+ * with every fall. And what a merchant asks for mending a piece that is quite broken, as a share of what it sells for.
+ */
+const SCUFF = { strike: 0.0015, bite: 0.006, fall: 0.1 };
+const REPAIR = 1.2;
 
 /**
  * How each calling sets out, in the order of `choices.calling`: the colour of its clothes (a place in
@@ -422,6 +456,7 @@ export class Bag {
           chests: Array.isArray(loaded.chests) ? loaded.chests.filter((id) => typeof id === 'string') : [],
           places: Array.isArray(loaded.places) ? loaded.places.map((id) => (typeof id === 'string' ? id : null)) : undefined,
           runes: Object.fromEntries(Object.entries(loaded.runes ?? {}).filter(([slot, id]) => ITEMS[id]?.fits === slot)),
+          wear: Object.fromEntries(Object.entries(loaded.wear ?? {}).filter(([id, worn]) => ITEMS[id]?.kind === 'gear' && typeof worn === 'number' && worn > 0).map(([id, worn]) => [id, Math.min(worn, 1)])),
         };
       }
     } catch {
@@ -503,9 +538,56 @@ export class Bag {
   /** What the worn gear adds up to. */
   get bonus(): { health: number; might: number } {
     // A rune counts while something is worn in its place.
-    const runes = Object.entries(this.saved.runes ?? {}).filter(([slot]) => this.saved.worn[slot as Slot]).map(([, id]) => ITEMS[id]);
-    const worn = [...Object.values(this.saved.worn).map((id) => ITEMS[id]), ...runes];
+    // What is broken gives nothing, and neither does a rune on it, until a merchant has repaired it.
+    const sound = (slot: string): boolean => !!this.saved.worn[slot as Slot] && this.condition(this.saved.worn[slot as Slot] as string) > 0;
+    const runes = Object.entries(this.saved.runes ?? {}).filter(([slot]) => sound(slot)).map(([, id]) => ITEMS[id]);
+    const worn = [...Object.entries(this.saved.worn).filter(([slot]) => sound(slot)).map(([, id]) => ITEMS[id]), ...runes];
     return { health: worn.reduce((sum, item) => sum + (item.health ?? 0), 0), might: worn.reduce((sum, item) => sum + (item.might ?? 0), 0) };
+  }
+
+  /** How sound a piece of gear is, from 1 (as new) down to 0 (broken). */
+  condition(id: string): number {
+    return 1 - (this.saved.wear?.[id] ?? 0);
+  }
+
+  /**
+   * Gear wears: the weapon a little with every blow struck, one worn piece with every bite taken, everything worn a
+   * tenth with every fall. A piece worn down to nothing is broken and gives nothing until a merchant has repaired
+   * it. Gives back what broke just now. The panels are told only when a piece has lost another twentieth or has
+   * broken, not at every blow.
+   */
+  scuff(how: keyof typeof SCUFF): string[] {
+    const worn = Object.entries(this.saved.worn) as [Slot, string][];
+    const armour = worn.filter(([slot]) => slot !== 'weapon');
+    const hit = how === 'fall' ? worn : how === 'strike' ? worn.filter(([slot]) => slot === 'weapon') : armour.length ? [armour[Math.floor(Math.random() * armour.length)]] : [];
+    const broke: string[] = [];
+    let tell = false;
+    for (const [, id] of hit) {
+      const before = this.saved.wear?.[id] ?? 0;
+      if (before >= 1) continue;
+      const after = Math.min(before + SCUFF[how], 1);
+      this.saved.wear = { ...this.saved.wear, [id]: after };
+      if (after >= 1) broke.push(ITEMS[id].name);
+      if (after >= 1 || Math.floor(after * 20) !== Math.floor(before * 20)) tell = true;
+    }
+    if (tell) this.changed();
+    return broke;
+  }
+
+  /** What a merchant asks for repairing everything this character owns, worn or in the bag. Nought when all is sound. */
+  get repairCost(): number {
+    const owned = new Set([...this.saved.items, ...Object.values(this.saved.worn)]);
+    return Object.entries(this.saved.wear ?? {}).reduce((sum, [id, worn]) => sum + (owned.has(id) && worn >= 0.005 ? Math.max(Math.ceil(ITEMS[id].worth * worn * REPAIR), 1) : 0), 0);
+  }
+
+  /** Has a merchant repair everything. False when there is nothing to repair or the glimmer does not reach. */
+  repair(): boolean {
+    const cost = this.repairCost;
+    if (cost <= 0 || this.saved.coins < cost) return false;
+    this.saved.coins -= cost;
+    this.saved.wear = {};
+    this.changed();
+    return true;
   }
 
   /** One thing becomes another where it is, in the bag or worn: for a gift that turned out wrong for its owner. */

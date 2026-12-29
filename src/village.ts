@@ -238,6 +238,27 @@ function thing(shape: Shape): { object: THREE.Group; kindle?: () => void } {
     case 'steel':
       for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.9, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: '#b8c0c8', roughness: 0.35, metalness: 0.7 }), 0, 0.05 + i * 0.07, 0).rotation.y = i * 0.12;
       break;
+    case 'lantern': {
+      // A field lantern on a crook: a post, an arm, and the lantern that hangs dark from it until it is lit.
+      const flame = glowing('#ffc667', 0);
+      const iron = plain('#3a3d44');
+      add(new THREE.CylinderGeometry(0.045, 0.06, 1.9, 5), plain('#5a4030'), 0, 0.95, 0);
+      add(new THREE.BoxGeometry(0.52, 0.06, 0.06), plain('#5a4030'), 0.22, 1.86, 0);
+      add(new THREE.CylinderGeometry(0.012, 0.012, 0.2, 4), iron, 0.42, 1.75, 0);
+      add(new THREE.ConeGeometry(0.16, 0.1, 6), iron, 0.42, 1.66, 0);
+      add(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 6), iron, 0.42, 1.36, 0);
+      for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.01, 0.01, 0.26, 4), iron, 0.42 + Math.sin(i * 1.047) * 0.12, 1.5, Math.cos(i * 1.047) * 0.12);
+      add(new THREE.OctahedronGeometry(0.075, 0), flame, 0.42, 1.5, 0);
+      return { object, kindle: () => (flame.emissiveIntensity = 2.8) };
+    }
+    case 'ears':
+      // A handful of ears on their stalks, grey where they should be gold, with a faint light of their own.
+      for (let i = 0; i < 5; i++) {
+        const [x, z, lean] = [Math.sin(i * 1.26) * 0.12, Math.cos(i * 1.26) * 0.12, (i - 2) * 0.13];
+        add(new THREE.CylinderGeometry(0.012, 0.016, 0.9, 4), plain('#4a4254'), x, 0.45, z).rotation.z = lean;
+        add(new THREE.OctahedronGeometry(0.05, 0), glowing('#b9a8e0', 0.6), x - Math.sin(lean) * 0.5, 0.96, z).scale.set(1, 2.6, 1);
+      }
+      break;
     case 'candle': {
       const flame = glowing('#ffc667', 0);
       add(new THREE.CylinderGeometry(0.16, 0.22, 0.9, 6), plain('#b4b9bb'), 0, 0.45, 0);

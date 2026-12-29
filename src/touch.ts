@@ -1,7 +1,8 @@
 /**
- * Playing by touch, on a tablet: a thumb stick in the lower left corner for walking and a button in the lower
- * right for jumping. Turning the camera and tapping people and things already work through the pointer, and two
- * fingers on the picture zoom. The controls only show on a device that is touched.
+ * Playing by touch, on a tablet: a thumb stick in the lower left corner for walking, and in the lower right a
+ * button for jumping, one that picks the next creature as a target (the Tab key) and one that uses whatever is near
+ * (the E key). Turning the camera and tapping people and things already work through the pointer, and two fingers
+ * on the picture zoom. The controls only show on a device that is touched.
  */
 
 /** Where the thumb holds the stick: -1 to 1 to the right and downwards, both 0 when it is let go. */
@@ -10,7 +11,7 @@ export interface Stick {
   y: number;
 }
 
-export function buildTouch(jump: () => void): Stick {
+export function buildTouch(act: { jump(): void; target(): void; use(): void }): Stick {
   const stick: Stick = { x: 0, y: 0 };
   const base = document.getElementById('stick') as HTMLElement;
   const knob = document.getElementById('stick-knob') as HTMLElement;
@@ -50,9 +51,13 @@ export function buildTouch(jump: () => void): Stick {
   // However the thumb leaves, the stick goes back to the middle: lifted here, lifted elsewhere, or taken away by the browser.
   base.addEventListener('lostpointercapture', release);
   for (const end of ['pointerup', 'pointercancel'] as const) window.addEventListener(end, (event) => event.pointerId === held && release());
-  (document.getElementById('touch-jump') as HTMLElement).addEventListener('pointerdown', (event) => {
-    event.preventDefault();
-    jump();
-  });
+  for (const [id, press] of [['touch-jump', act.jump], ['touch-target', act.target], ['touch-use', act.use]] as const) {
+    (document.getElementById(id) as HTMLElement).addEventListener('pointerdown', (event) => {
+      event.preventDefault();
+      press();
+    });
+  }
+  // Safari zooms the whole page with two fingers whatever the page asks for. The game zooms its own picture, so that is taken away.
+  for (const kind of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(kind, (event) => event.preventDefault(), { passive: false });
   return stick;
 }

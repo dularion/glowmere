@@ -1,6 +1,6 @@
 import { ITEMS, icon, itemLine, type Bag } from './bag.ts';
 import { tr } from './lang.ts';
-import { GREETINGS, elvenFarewell, elvenGreeting } from './tongue.ts';
+import { GREETINGS, elvenFarewell, elvenGreeting, plainFarewell } from './tongue.ts';
 import { FREE, TRADES, TRADES_MOST, type TradeId } from './trades.ts';
 import { TWO_TRADES } from './story.ts';
 import { NPCS, QUESTS, giftOf, type NpcId, type Quest, type QuestLog } from './quests.ts';
@@ -21,6 +21,8 @@ export interface DialogueHost {
   /** Plays one of the villager's spoken greetings; `line` counts through their barks. */
   /** The spoken greeting: the villager's own line of that number where they have a voice, else the elvish greeting `hail`. */
   greet(npc: NpcId, line: number, hail: number): void;
+  /** Whether this villager greets in the elves' tongue. The farm folk of the Sheaflands do not: they are told `hail` -1 and say a plain goodbye. */
+  elvish?(npc: NpcId): boolean;
   /** The sounds for taking a quest and for handing one in. */
   questTaken(): void;
   /** A task is laid before the player. */
@@ -282,13 +284,14 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     const said = node('p', 'talk-line', lines[((voiceTurn.get(npc) ?? 1) - 1) % lines.length]);
     const hail = node('p', 'talk-tongue');
     hail.textContent = hailed;
+    hail.hidden = !hailed;
     show(npc, [hail, said, list], [['Goodbye', () => farewell(npc)]]);
   }
 
   /** Leaving a villager: they send the wanderer off with a word of parting. */
   function farewell(npc: NpcId): void {
     close();
-    host.toast(`${NPCS[npc].name}: ${elvenFarewell()}`);
+    host.toast(`${NPCS[npc].name}: ${(host.elvish?.(npc) ?? true) ? elvenFarewell() : tr(plainFarewell())}`);
   }
 
   return {
@@ -318,8 +321,8 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       const turn = voiceTurn.get(npc) ?? 0;
       voiceTurn.set(npc, turn + 1);
       // What is shown is what is heard: the same greeting in words and in the villager's voice.
-      const hail = elvenGreeting();
-      hailed = GREETINGS[hail];
+      const hail = (host.elvish?.(npc) ?? true) ? elvenGreeting() : -1;
+      hailed = GREETINGS[hail] ?? '';
       host.greet(npc, turn % NPCS[npc].barks.length, hail);
       greet(npc);
     },

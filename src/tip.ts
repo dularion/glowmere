@@ -15,6 +15,9 @@ export interface Compared {
   lines: string[];
 }
 
+/** A line of a card: plain text, or text in a tone of its own (a class `tip-<tone>`), with a small sign before it (the path of a drawing 24 units wide and high). */
+export type TipLine = string | { text: string; tone: string; sign?: string };
+
 let card: HTMLElement | null = null;
 let beside: HTMLElement | null = null;
 
@@ -27,16 +30,31 @@ function make(): HTMLElement {
   return made;
 }
 
-function rows(lines: string[], lastIsAction: boolean): HTMLElement[] {
+function rows(lines: TipLine[], lastIsAction: boolean): HTMLElement[] {
   return lines.map((line, i) => {
     const row = document.createElement('span');
     row.className = lastIsAction && i === lines.length - 1 ? 'tip-line tip-last' : 'tip-line';
-    row.append(...withCoins(tr(line)));
+    if (typeof line === 'string') row.append(...withCoins(tr(line)));
+    else {
+      row.classList.add(`tip-${line.tone}`);
+      if (line.sign) {
+        const sign = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+        sign.setAttribute('viewBox', '0 0 24 24');
+        sign.setAttribute('class', 'tip-sign');
+        sign.setAttribute('aria-hidden', 'true');
+        const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+        path.setAttribute('d', line.sign);
+        path.setAttribute('fill-rule', 'evenodd');
+        sign.append(path);
+        row.append(sign);
+      }
+      row.append(tr(line.text));
+    }
     return row;
   });
 }
 
-function show(anchor: { getBoundingClientRect(): DOMRect }, title: string, lines: string[], other: Compared | null): void {
+function show(anchor: { getBoundingClientRect(): DOMRect }, title: string, lines: TipLine[], other: Compared | null): void {
   card ??= make();
   beside ??= make();
   const head = document.createElement('strong');
@@ -75,14 +93,45 @@ export function hideTip(): void {
 }
 
 /** Shows a card beside a spot on the screen, for things that are drawn and are no elements of their own (marks on a map). */
-export function showTipAt(spot: DOMRect, title: string, lines: string[]): void {
+export function showTipAt(spot: DOMRect, title: string, lines: TipLine[]): void {
   show({ getBoundingClientRect: () => spot }, title, lines, null);
 }
 
-/** Gives an element a card. `lines` is asked each time, so the card is always current; `other` adds a comparison. */
-export function describe(element: HTMLElement, title: string, lines: () => string[], other: () => Compared | null = () => null): void {
+/** The thing whose card a finger has just opened: a second tap on it does what a click does. */
+let armed: HTMLElement | null = null;
+// A tap anywhere else puts the card away again.
+document.addEventListener('pointerdown', (event) => {
+  if (!armed || (event.target instanceof Node && armed.contains(event.target))) return;
+  armed = null;
+  hideTip();
+}, true);
+
+/**
+ * Gives an element a card. `lines` is asked each time, so the card is always current; `other` adds a comparison.
+ * With `twice`, a finger's first tap on the element only shows its card and the second one acts: on a touch screen
+ * nothing can be pointed at without tapping it, and what a bag's tile or a merchant's ware does should be read first.
+ * Call it before the element is given its own click, so that this one is asked first.
+ */
+export function describe(element: HTMLElement, title: string, lines: () => string[], other: () => Compared | null = () => null, twice = false): void {
   const open = (): void => show(element, title, lines(), other());
-  element.addEventListener('pointerenter', open);
+  if (twice) {
+    let finger = false;
+    element.addEventListener('pointerdown', (event) => (finger = event.pointerType === 'touch'), true);
+    element.addEventListener('click', (event) => {
+      if (!finger) return;
+      if (armed === element) {
+        armed = null;
+        return;
+      }
+      armed = element;
+      show(element, title, [...lines(), 'Tap again to do that.'], other());
+      event.stopImmediatePropagation();
+      event.preventDefault();
+    }, true);
+  }
+  element.addEventListener('pointerenter', (event) => {
+    if (!(twice && event.pointerType === 'touch')) open();
+  });
   element.addEventListener('focus', open);
   element.addEventListener('pointerleave', hideTip);
   element.addEventListener('blur', hideTip);

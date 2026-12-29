@@ -9,8 +9,9 @@ import { FOLK } from './story.ts';
 import { CAMP_SPOTS, SPIDER_HALLS, WAYS, groundHeight, pondAway, HALLS, waterLevel } from './world.ts';
 import { sparkle, twinkle } from './sparks.ts';
 import { BEASTS, type Beast, type KindOf, type Voice } from './beasts.ts';
-import { CAMPS_BEYOND, LANDS, landChart } from './lands.ts';
+import { CAMPS_BEYOND, CAMPS_FIELDS, LANDS, landChart } from './lands.ts';
 import { isleShore } from './isleplan.ts';
+import { OUTGROWN } from './worldplan.ts';
 import { WORLD_RADIUS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
 import type { Channel, Strike } from './ranger.ts';
 import type { Room } from './warren.ts';
@@ -134,7 +135,7 @@ const NAME_HOSTILE = '#ff6a55';
 
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
 /** How strong the creatures of each land are: the level a wanderer should have there. The strong ones stand two above it. */
-const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21 };
+const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6 };
 
 const KINDS: Record<Kind, KindOf> = {
   ...BEASTS,
@@ -181,6 +182,8 @@ export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: num
   { name: 'Reed Pool', kind: 'lurker', x: zoneDisc('road').x + 62, z: 48, count: 1, spread: 5 },
   { name: 'Reed Pool', kind: 'lurker', x: zoneDisc('road').x + 78, z: 60, count: 1, spread: 3 },
   { name: "Robbers' Camp", kind: 'archer', x: zoneDisc('road').x - 95, z: -40, count: 2, close: true, spread: 13 },
+  // The Sheaflands and the cellars under their granary: the humans' starting land, added on 2026-12-29.
+  ...(CAMPS_FIELDS as { name: string; kind: Kind; x: number; z: number; count: number; inside?: boolean; close?: boolean; spread?: number }[]),
 ];
 
 /** How many of each kind the quests ask for at most. */
@@ -265,7 +268,7 @@ function roomFor(kind: KindOf, x: number, z: number): boolean {
   if (Math.hypot(x - disc.x, z - disc.z) > (zone === 'glade' ? WORLD_RADIUS : disc.r) - RIM_FOOT - 4) return false;
   const chart = landChart(zone);
   if (zone === 'glade' ? pondAway(x, z) < 2 : chart?.waters.some((water) => Math.hypot(x - water.x, z - water.z) < water.r + 1)) return false;
-  // On Brinehook's island nothing lives in the sea or on the wet sand.
+  // On Pirate Cove's island nothing lives in the sea or on the wet sand.
   if (zone === 'isle' && isleShore(x - disc.x, z) < 4) return false;
   if (kind.tame) return true;
   const ways = zone === 'glade' ? WAYS : (chart?.ways ?? []);
@@ -537,6 +540,15 @@ export interface Combat {
 
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const between = ([low, high]: [number, number]): number => low + Math.random() * (high - low);
+
+/**
+ * The levels of the creatures that live in a land, the lowest and the highest; none where nothing lives. A creature
+ * that only wakes for its own quest is left out: it says nothing about whom the land is for.
+ */
+export function levelsIn(zone: ZoneId): [number, number] | null {
+  const levels = CAMPS.filter((camp) => zoneAt(camp.x) === zone && camp.kind in KINDS && !KINDS[camp.kind].wakes).map((camp) => KINDS[camp.kind].level ?? LAND_LEVEL[zone] + (KINDS[camp.kind].elite ? 2 : 0));
+  return levels.length ? [Math.min(...levels), Math.max(...levels)] : null;
+}
 
 export function buildCombat(host: CombatHost): Combat {
   const { scene, log, bag, me } = host;
@@ -891,8 +903,14 @@ export function buildCombat(host: CombatHost): Combat {
   const levelOfFoe = (foe: Foe): number => KINDS[foe.kind].level ?? LAND_LEVEL[zoneAt(foe.home.x)] + (KINDS[foe.kind].elite ? 2 : 0);
 
   /** A hit on a creature, by this player or (on the leader's side) by someone else. */
+  /** The gear takes its share: of a blow struck, a bite taken or a fall. What breaks of it is said at once. */
+  function scuffed(how: 'strike' | 'bite' | 'fall'): void {
+    for (const name of bag.scuff(how)) host.toast(`${tr(name)}: ${tr('broken. A merchant can repair it.')}`);
+  }
+
   function hurt(foe: Foe, amount: number, by = mine()): void {
     if (foe.mood === 'gone') return;
+    if (by === mine() && amount > 0) scuffed('strike');
     if (by === mine()) float(String(Math.round(amount)), foe.x, floorAt(KINDS[foe.kind], foe.x, foe.z) + 1.8, foe.z, '#ffe9a8');
     if (!leads()) return host.send({ t: 'hit', foe: foes.indexOf(foe), amount });
     foe.health -= amount;
@@ -938,7 +956,7 @@ export function buildCombat(host: CombatHost): Combat {
     // A creature teaches less the further the player has outgrown it: a fifth less for every level above its own,
     // and nothing from five levels above.
     const above = log.level - levelOfFoe(foe);
-    const xp = Math.round(KINDS[foe.kind].xp * Math.min(Math.max(1 - 0.2 * above, 0), 1));
+    const xp = Math.round(KINDS[foe.kind].xp * Math.min(Math.max(1 - above / OUTGROWN, 0), 1));
     const before = log.level;
     if (xp > 0) log.gain(xp);
     if (log.level === before) host.toast(xp > 0 ? `${foe.name} slain  +${xp} XP` : `${foe.name} slain: too weak to learn from`);
@@ -1073,6 +1091,7 @@ export function buildCombat(host: CombatHost): Combat {
     host.hurt();
     host.strike('flinch');
     float(String(Math.round(amount)), me.x, groundHeight(me.x, me.z) + 2.3, me.z, '#ff9a8a');
+    scuffed('bite');
     if (health <= 0) fall();
     drawFrames();
   }
@@ -1309,6 +1328,7 @@ export function buildCombat(host: CombatHost): Combat {
   function fall(): void {
     health = 0;
     down = DOWN;
+    scuffed('fall');
     target = null;
     onward = null;
     next = null;

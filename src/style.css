@@ -659,9 +659,72 @@ button.talk-reward {
   filter: drop-shadow(0 0 9px rgba(0, 0, 0, 0.5));
 }
 
+/* The name of the land the player is in, on a tag that hangs on the round map's lower rim. Its foot stays where it
+   is, just above the quest list, and a long name grows upwards onto the map in two lines; it is no wider than the
+   gap beside the zoom buttons. Clicks and the wheel pass through it to the map. */
+.minimap-name {
+  position: fixed;
+  top: 13.15rem;
+  right: 6.75rem;
+  max-width: 7.4rem;
+  padding: 0.14rem 0.6rem 0.2rem;
+  border: 1px solid #c9a25a;
+  border-radius: 0.5rem;
+  background: #10181c;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+  font-size: 0.84rem;
+  font-weight: 600;
+  line-height: 1.12;
+  letter-spacing: 0.02em;
+  text-align: center;
+  text-wrap: balance;
+  color: #ffe3a3;
+  transform: translate(50%, -100%);
+  pointer-events: none;
+}
+
 /* The pointer is over a quest's mark on a map. */
 .map-pointing {
   cursor: help;
+}
+
+/* The way to where the big map is looking, in its head: the realm, the land, an inside. Every step before the last
+   is a button back to it. */
+.map-path {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.15rem 0.55rem;
+}
+
+.map-crumb {
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-decoration-color: rgba(240, 205, 140, 0.45);
+  text-decoration-thickness: 1px;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
+.map-crumb:hover,
+.map-crumb:focus-visible {
+  color: #fff3c4;
+  text-decoration-color: currentColor;
+  outline: none;
+}
+
+.map-crumb-gap {
+  color: var(--ink-soft);
+  opacity: 0.7;
+}
+
+/* The pointer is over a land of the realm's sheet, or a door on it: a click opens its own map. */
+.map-opening {
+  cursor: pointer;
 }
 
 /* Whoever is chosen, creature or villager, has a frame beside the player's own: the same card, turned round. */
@@ -1101,6 +1164,70 @@ button.talk-reward {
   color: #ff8f7a;
 }
 
+/* A ware the character cannot use (a tool of a trade not learned, a rune with nothing to set it on): red all over,
+   picture and name included, so it is told from the others at a glance. It can still be bought. */
+.ware-unfit {
+  border-color: rgba(255, 110, 96, 0.55);
+  background: rgba(132, 20, 20, 0.42);
+}
+
+.ware-unfit .ware-name {
+  color: #ff9d8f;
+}
+
+.ware-unfit .tile-icon {
+  filter: sepia(1) saturate(5) hue-rotate(-38deg) brightness(0.82);
+}
+
+/* The foot of a merchant's window: the hint on how to sell, and the button that has all gear repaired. */
+.shop-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin-top: 0.5rem;
+}
+
+.shop-foot .panel-hint {
+  margin: 0;
+}
+
+.shop-repair {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.15rem 0.7rem 0.15rem 0.3rem;
+  border: 1px solid rgba(240, 205, 140, 0.45);
+  border-radius: 0.55rem;
+  background: rgba(0, 0, 0, 0.28);
+  font: inherit;
+  font-size: 1.05rem;
+  font-weight: 600;
+  color: #ffe3a3;
+  cursor: pointer;
+}
+
+.shop-repair:hover:not(:disabled),
+.shop-repair:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.shop-repair:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.shop-repair-icon {
+  width: 1.7rem;
+  height: 1.7rem;
+}
+
+.shop-repair-dear .ware-price {
+  color: #ff8f7a;
+}
+
 .tile {
   position: relative;
   display: grid;
@@ -1189,6 +1316,36 @@ button.tile:focus-visible {
   color: var(--glow);
 }
 
+/* How a place's levels stand to the player's own: the same five tones the maps wash a place in when it is pointed at. */
+.tip .tip-line.tip-odds-grey {
+  color: #a9b1b3;
+}
+
+.tip .tip-line.tip-odds-green {
+  color: #84e08c;
+}
+
+.tip .tip-line.tip-odds-yellow {
+  color: #ffd95a;
+}
+
+.tip .tip-line.tip-odds-red {
+  color: #ff8a70;
+}
+
+.tip .tip-line.tip-odds-skull {
+  color: #ff5c4a;
+  font-weight: 600;
+}
+
+.tip-sign {
+  width: 1em;
+  height: 1em;
+  margin-right: 0.3em;
+  vertical-align: -0.14em;
+  fill: currentColor;
+}
+
 /* The character sheet: the figure in the middle, gear around it, numbers below. */
 .panel-sheet {
   left: 1rem;
@@ -1271,6 +1428,73 @@ button.tile:focus-visible {
   cursor: pointer;
 }
 
+/* How sound a worn piece is: a thin bar along its foot once it has worn at all, amber when it is nearly gone. A
+   broken piece is grey and dim in a plain frame, with a small anvil in its corner: it wants repairing, and gives
+   nothing until then. It is not red: red is for what the character cannot use at all. */
+.slot-wear {
+  position: absolute;
+  left: 0.2rem;
+  right: 0.2rem;
+  bottom: 0.15rem;
+  width: auto;
+  height: 0.22rem;
+  border: 0;
+  border-radius: 999px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.65);
+  color: #8fd46a;
+  appearance: none;
+}
+
+.slot-wear::-webkit-progress-bar {
+  background: rgba(0, 0, 0, 0.65);
+}
+
+.slot-wear::-webkit-progress-value {
+  background: #8fd46a;
+}
+
+.slot-wear::-moz-progress-bar {
+  background: #8fd46a;
+}
+
+.slot-frail .slot-wear {
+  color: #ffb84a;
+}
+
+.slot-frail .slot-wear::-webkit-progress-value {
+  background: #ffb84a;
+}
+
+.slot-frail .slot-wear::-moz-progress-bar {
+  background: #ffb84a;
+}
+
+.slot-frail {
+  border-color: #ffb84a;
+  box-shadow: 0 0 8px rgba(255, 184, 74, 0.5);
+}
+
+.slot-broken {
+  border-color: rgba(240, 205, 140, 0.45);
+  border-style: dashed;
+  box-shadow: none;
+}
+
+.slot-broken .slot-icon {
+  filter: grayscale(1) brightness(0.78);
+}
+
+.slot-repair {
+  position: absolute;
+  top: 0.1rem;
+  left: 0.1rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-radius: 0.25rem;
+  box-shadow: 0 0 5px rgba(255, 196, 96, 0.85);
+}
+
 /* The rune set on a place of the gear: a small picture in its corner. */
 .slot-rune {
   position: absolute;
@@ -1330,6 +1554,7 @@ button.tile:focus-visible {
   display: block;
   /* As large as the panel may be tall, less its head and padding: the map never needs to scroll. */
   width: min(calc(100vh - 19rem), 44rem, calc(100vw - 4rem));
+  width: min(calc(100dvh - 19rem), 44rem, calc(100vw - 4rem));
   height: auto;
   margin-top: 0.5rem;
   border-radius: 0.6rem;
@@ -1382,10 +1607,21 @@ body [hidden] {
 #view-controls button[aria-pressed=true]{color:#ffe1a0;border-color:var(--amber)}
 #view-controls button{padding:6px 9px}
 
-/* Dragging to look around must not mark the labels of the interface. */
+/* Dragging to look around must not mark the labels of the interface. On a tablet a long press must not call up the
+   browser's own menu either, a tap shows no grey flash, and two fingers or a double tap do not zoom the page: lists
+   still scroll under a finger. */
 body {
   user-select: none;
   -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: pan-x pan-y;
+}
+
+input,
+textarea {
+  user-select: text;
+  -webkit-user-select: text;
 }
 
 /* The pointer over the world shows what a click would do; `pointsAt` in main.ts names what it is over. */
@@ -1907,13 +2143,94 @@ body {
   font-size: 1.8rem;
 }
 
+/* The two smaller buttons beside the jump: the next creature as a target, and using whatever is near. */
+.touch-button {
+  display: none;
+  position: fixed;
+  z-index: 30;
+  width: 4.1rem;
+  height: 4.1rem;
+  padding: 0.95rem;
+  border: 2px solid rgba(255, 215, 140, 0.55);
+  border-radius: 50%;
+  background: rgba(8, 18, 22, 0.45);
+  color: #ffd78c;
+  touch-action: none;
+}
+
+.touch-button svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.touch-target {
+  right: 8.6rem;
+  bottom: 8.2rem;
+}
+
+.touch-use {
+  right: 6.4rem;
+  bottom: 12.9rem;
+}
+
+.touch-jump:active,
+.touch-button:active {
+  background: rgba(255, 215, 140, 0.3);
+}
+
 body.touch.in-game .stick {
   display: block;
 }
 
-body.touch.in-game .touch-jump {
+body.touch.in-game .touch-jump,
+body.touch.in-game .touch-button {
   display: grid;
   place-items: center;
+}
+
+/* A window that opens over the stick or over the buttons takes their place: under it they could not be seen, and
+   would still take the finger. The character sheet and a merchant's wares stand on the left, the bag on the right. */
+body.touch.in-game:has(#sheet:not([hidden])) .stick,
+body.touch.in-game:has(#shop:not([hidden])) .stick {
+  display: none;
+}
+
+body.touch.in-game:has(#gear:not([hidden])) .touch-jump,
+body.touch.in-game:has(#gear:not([hidden])) .touch-button {
+  display: none;
+}
+
+/* What a mouse hits easily is too small for a finger: the small round buttons and the crosses that close a window grow. */
+body.touch .minimap-zoom {
+  top: 7.6rem;
+  right: 10.9rem;
+}
+
+body.touch .minimap-button {
+  width: 2.5rem;
+  height: 2.5rem;
+  font-size: 1.4rem;
+}
+
+body.touch .panel-close {
+  min-width: 2.6rem;
+  min-height: 2.6rem;
+  font-size: 1.6rem;
+}
+
+/* A tablet held upright, or a small one, is narrower than the bar with its skills, menus and bag is wide (67rem).
+   Everything in the game is measured in rem, so there the whole interface is made smaller in one step until the bar
+   fits; nothing is cut off or pushed about. Only on a touched device: a mouse has no need of it. */
+@media (max-width: 70rem) and (pointer: coarse) {
+  html {
+    font-size: calc(100vw / 70);
+  }
+}
+
+/* Look mode holds the pointer of a mouse or a trackpad: a touch screen has none. */
+body.touch #settings-look {
+  display: none;
 }
 
 /* The workshop: tools for trying things out, on the right so the figure stays in view. */
@@ -2701,6 +3018,53 @@ body.touch.in-game .touch-jump {
   background: radial-gradient(ellipse at 50% 46%, rgba(5, 13, 16, 0.62), rgba(5, 13, 16, 0.18) 58%, rgba(5, 13, 16, 0.66));
 }
 
+/* The picture of a town carries the town's name: a small ribbon of cloth, tucked into the lower left corner and
+   laid on a little askew. Its shapes are drawn by src/ribbon.ts in em, so it grows and shrinks with this font size. */
+.loading-name {
+  position: absolute;
+  left: clamp(0.9rem, 1.6vw, 1.6rem);
+  bottom: clamp(0.8rem, 2.4vh, 1.5rem);
+  z-index: 1;
+  font-family: 'Uncial Antiqua', 'Cormorant Garamond', Georgia, serif;
+  font-size: clamp(1.15rem, 0.85rem + 1.1vw, 1.95rem);
+  filter: drop-shadow(0 0.18em 0.28em rgba(0, 0, 0, 0.6));
+  transform: rotate(-3deg);
+}
+
+.ribbon {
+  display: block;
+  overflow: visible;
+}
+
+/* A stroke in the cloth's own colours rounds every corner off. */
+.ribbon-band,
+.ribbon-tail {
+  stroke-width: 9;
+  stroke-linejoin: round;
+}
+
+.ribbon-fold {
+  fill: #21140a;
+}
+
+.ribbon-stitch {
+  fill: none;
+  stroke: #dcb265;
+  stroke-width: 2.4;
+  stroke-linecap: round;
+  stroke-dasharray: 9 8;
+  opacity: 0.85;
+}
+
+.ribbon-name {
+  fill: #f8e0a2;
+  stroke: #2a1608;
+  stroke-width: 5;
+  stroke-linejoin: round;
+  paint-order: stroke;
+  text-anchor: middle;
+}
+
 .loading-logo {
   position: relative;
   z-index: 1;
@@ -2768,15 +3132,6 @@ body.touch.in-game .touch-jump {
 .minimap-button:disabled {
   opacity: 0.4;
   cursor: default;
-}
-
-/* The big map's own two buttons, in its lower right corner: in to the land the player is in, out to the whole realm. */
-.bigmap-zoom {
-  position: absolute;
-  right: 1.4rem;
-  bottom: 1.4rem;
-  display: grid;
-  gap: 0.25rem;
 }
 
 /* The spellbook: the same parchment as a quest page, in the middle of the screen. */
@@ -2984,4 +3339,101 @@ body.touch.in-game .touch-jump {
   height: 0.9rem;
   margin: -0.45rem 0 0 -0.45rem;
   border-color: #ffd76a;
+}
+
+/* The opening: the storyteller's journey over the land before the game begins. Black bars close in above and below,
+   the picture comes up out of black, and everything else on the screen waits until it is over. */
+.opening {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  pointer-events: auto;
+}
+
+.opening-black {
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: 1;
+  transition: opacity 1.8s ease;
+}
+
+.opening-on .opening-black {
+  opacity: 0;
+}
+
+.opening-bar {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 13vh;
+  background: #000;
+  transition: transform 0.7s ease;
+}
+
+.opening-bar-top {
+  top: 0;
+  transform: translateY(-100%);
+}
+
+.opening-bar-foot {
+  bottom: 0;
+  height: 22vh;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 1.5rem;
+  padding: 0 4vw;
+  background: linear-gradient(to top, #000 62%, rgba(0, 0, 0, 0));
+  transform: translateY(100%);
+}
+
+.opening-on .opening-bar {
+  transform: none;
+}
+
+.opening-line {
+  margin: 0;
+  max-width: 62rem;
+  justify-self: center;
+  font-size: clamp(1.25rem, 2.1vw, 1.9rem);
+  line-height: 1.4;
+  text-align: center;
+  color: var(--ink);
+  text-shadow: 0 2px 6px #000;
+  opacity: 0;
+  transition: opacity 0.5s ease;
+}
+
+.opening-line-in {
+  opacity: 1;
+}
+
+.opening-skip {
+  padding: 0.35rem 1.1rem;
+  border: 1px solid rgba(240, 205, 140, 0.45);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.5);
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.opening-skip:hover,
+.opening-skip:focus-visible {
+  border-color: var(--glow);
+  color: var(--ink);
+}
+
+/* While it plays, the game's own windows and bars are out of the picture. */
+body.opening .hud,
+body.opening .quests,
+body.opening .minimap,
+body.opening .minimap-name,
+body.opening .minimap-zoom,
+body.opening .frames,
+body.opening .bar,
+body.opening .toast {
+  visibility: hidden;
 }

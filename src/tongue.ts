@@ -15,3 +15,7 @@ const pick = (list: string[]): string => list[Math.floor(Math.random() * list.le
 /** One of the greetings, by its place in `GREETINGS`: the same number shows the words and plays the voice. */
 export const elvenGreeting = (): number => Math.floor(Math.random() * GREETINGS.length);
 export const elvenFarewell = (): string => pick(FAREWELLS);
+
+/** What someone says at parting who does not speak the elves' tongue: the farm folk of the Sheaflands. */
+export const PLAIN_FAREWELLS = ['Go well.', 'Mind how you go.', 'A good harvest to you.', 'Keep to the way after dark.'];
+export const plainFarewell = (): string => PLAIN_FAREWELLS[Math.floor(Math.random() * PLAIN_FAREWELLS.length)];

@@ -4,6 +4,13 @@
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <!-- On a tablet the game can be put on the home screen and then opens without the browser's bars. -->
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black" />
+    <meta name="apple-mobile-web-app-title" content="Glowmere" />
+    <meta name="theme-color" content="#10181c" />
     <title>The Dawnglade – Glowmere</title>
     <!-- Linked here and not loaded by the script: the page is never painted before its styles are there. -->
     <link rel="stylesheet" href="/src/style.css" />
@@ -15,6 +22,34 @@
 
     <div id="loading" class="loading" role="status" aria-label="Loading">
       <img id="loading-scene" class="loading-scene" alt="" hidden />
+      <div id="loading-name" class="loading-name" hidden>
+        <svg id="loading-ribbon" class="ribbon" role="img">
+          <defs>
+            <linearGradient id="ribbon-cloth" x1="0" y1="0" x2="1" y2="0">
+              <stop offset="0" stop-color="#553a17" />
+              <stop offset="0.12" stop-color="#7b592a" />
+              <stop offset="0.3" stop-color="#99753c" />
+              <stop offset="0.52" stop-color="#75532a" />
+              <stop offset="0.72" stop-color="#5c401c" />
+              <stop offset="0.9" stop-color="#876530" />
+              <stop offset="1" stop-color="#5f4119" />
+            </linearGradient>
+            <linearGradient id="ribbon-tails" x1="0" y1="0" x2="0" y2="1">
+              <stop offset="0" stop-color="#4f3616" />
+              <stop offset="1" stop-color="#2e1d0a" />
+            </linearGradient>
+            <path data-part="line" id="ribbon-line" />
+          </defs>
+          <path class="ribbon-tail" data-part="tail-left" fill="url(#ribbon-tails)" stroke="url(#ribbon-tails)" />
+          <path class="ribbon-tail" data-part="tail-right" fill="url(#ribbon-tails)" stroke="url(#ribbon-tails)" />
+          <path class="ribbon-fold" data-part="fold-left" />
+          <path class="ribbon-fold" data-part="fold-right" />
+          <path class="ribbon-band" data-part="band" fill="url(#ribbon-cloth)" stroke="url(#ribbon-cloth)" />
+          <path class="ribbon-stitch" data-part="stitch-top" />
+          <path class="ribbon-stitch" data-part="stitch-foot" />
+          <text class="ribbon-name" data-part="name" font-size="100"><textPath data-part="letters" href="#ribbon-line" startOffset="50%"></textPath></text>
+        </svg>
+      </div>
       <img class="loading-logo" src="/logo.png" alt="Glowmere" />
       <progress id="loading-bar" class="loading-bar" max="1" value="0.05"></progress>
     </div>
@@ -62,13 +97,13 @@
 
     <section id="gate" class="gate" hidden>
       <h1 class="gate-title">Glowmere</h1>
-      <p class="gate-sub" data-tr>Create your elf</p>
+      <p class="gate-sub" data-tr>Create your character</p>
       <form id="gate-form" class="gate-form" novalidate>
         <div id="options"></div>
-        <button id="gate-next" class="gate-enter" type="button" data-tr>Name your elf</button>
+        <button id="gate-next" class="gate-enter" type="button" data-tr>Name your character</button>
         <div id="gate-naming" class="gate-naming" hidden>
         <input id="gate-name" class="gate-name" type="text" maxlength="16" autocomplete="off" placeholder="Your name" aria-label="Your name" data-tr-placeholder data-tr-label />
-        <button class="gate-enter" type="submit" data-tr>Enter the glade</button>
+        <button class="gate-enter" type="submit" data-tr>Enter the world</button>
         <button id="gate-look" class="talk-button" type="button" data-tr>Back to the look</button>
         </div>
       </form>
@@ -78,6 +113,15 @@
       <div id="view-controls"><button id="turn" type="button">↻ Rotate</button><button id="portrait" type="button" aria-pressed="false">Face</button><button id="stride" type="button" aria-pressed="false">Run</button><button id="wire" type="button" aria-pressed="false">Wireframe</button></div>
     </section>
 
+    <!-- The opening: black bars above and below the picture, the storyteller's line in the lower one. -->
+    <section id="opening" class="opening" hidden aria-live="polite">
+      <div class="opening-black"></div>
+      <div class="opening-bar opening-bar-top"></div>
+      <div class="opening-bar opening-bar-foot">
+        <p id="opening-line" class="opening-line"></p>
+        <button id="opening-skip" class="opening-skip" type="button" data-tr>Skip</button>
+      </div>
+    </section>
     <aside id="hud" class="hud" hidden>
       <ul id="hud-players" class="hud-players" aria-label="Players in the glade"></ul>
       <p id="party-name" class="party-name-line"></p>
@@ -91,6 +135,7 @@
     </aside>
 
     <canvas id="minimap" class="minimap" width="216" height="216" hidden aria-label="Minimap"></canvas>
+    <div id="minimap-name" class="minimap-name" hidden></div>
     <div id="minimap-zoom" class="minimap-zoom" hidden>
       <button id="minimap-in" class="minimap-button" type="button" aria-label="Zoom in" data-tr-label>+</button>
       <button id="minimap-out" class="minimap-button" type="button" aria-label="Zoom out" data-tr-label>−</button>
@@ -107,6 +152,12 @@
 
     <div id="stick" class="stick" aria-hidden="true"><span id="stick-knob" class="stick-knob"></span></div>
     <button id="touch-jump" class="touch-jump" type="button" aria-label="Jump" data-tr-label>▲</button>
+    <button id="touch-target" class="touch-button touch-target" type="button" aria-label="Next target" data-tr-label>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="6.5" fill="none" stroke="currentColor" stroke-width="2" /><path d="M12 1.5v5.5M12 17v5.5M1.5 12h5.5M17 12h5.5" stroke="currentColor" stroke-width="2" stroke-linecap="round" /></svg>
+    </button>
+    <button id="touch-use" class="touch-button touch-use" type="button" aria-label="Use what is near" data-tr-label>
+      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2l2.6 7.4L22 12l-7.4 2.6L12 22l-2.6-7.4L2 12l7.4-2.6z" fill="currentColor" /></svg>
+    </button>
 
     <nav id="bar" class="bar" hidden aria-label="Action bar">
       <div id="cast" class="cast" hidden>
@@ -139,7 +190,10 @@
         <header class="panel-head"><img id="shop-face" class="panel-face" alt="" /><h2 id="shop-name" class="panel-title"></h2><button id="shop-close" class="panel-close" type="button" aria-label="Close">×</button></header>
         <h3 class="panel-sub" data-tr>For sale</h3>
         <div id="shop-wares" class="wares"></div>
-        <p class="panel-hint" data-tr>Click an item in your bag to sell it.</p>
+        <div class="shop-foot">
+          <p class="panel-hint" data-tr>Click an item in your bag to sell it.</p>
+          <button id="shop-repair" class="shop-repair" type="button"></button>
+        </div>
       </section>
 
       <section id="gear" class="panel panel-gear" hidden aria-label="Bag">
@@ -174,12 +228,8 @@
     </section>
 
     <section id="bigmap" class="panel panel-map" hidden aria-label="Map of the Dawnglade">
-      <header class="panel-head"><h2 class="panel-title" data-tr>The Dawnglade</h2><button id="bigmap-close" class="panel-close" type="button" aria-label="Close the map">×</button></header>
+      <header class="panel-head"><h2 class="panel-title map-path"></h2><button id="bigmap-close" class="panel-close" type="button" aria-label="Close the map">×</button></header>
       <canvas id="bigmap-canvas" class="bigmap-canvas" width="720" height="720"></canvas>
-      <div class="bigmap-zoom">
-        <button id="bigmap-in" class="minimap-button" type="button" aria-label="Zoom in to this land" data-tr-label disabled>+</button>
-        <button id="bigmap-out" class="minimap-button" type="button" aria-label="Zoom out to the whole realm" data-tr-label>−</button>
-      </div>
     </section>
 
     <section id="levelup" class="levelup" hidden role="status">
@@ -196,9 +246,10 @@
       <div class="setting-actions">
         <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
         <button id="settings-look" class="talk-button" type="button" data-tr>Look mode (V)</button>
+        <button id="settings-opening" class="talk-button" type="button" data-tr>Watch the opening</button>
         <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
-        <button id="settings-new" class="talk-button" type="button" data-tr>Start a new elf</button>
-        <button id="settings-keep" class="talk-button" type="button" hidden data-tr>Keep your elf safe</button>
+        <button id="settings-new" class="talk-button" type="button" data-tr>Start a new character</button>
+        <button id="settings-keep" class="talk-button" type="button" hidden data-tr>Keep your character safe</button>
         <button id="settings-admin" class="talk-button" type="button" hidden data-tr>Workshop</button>
       </div>
     </section>

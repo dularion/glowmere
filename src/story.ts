@@ -1,6 +1,7 @@
 import type { ZoneId } from '../shared/protocol.ts';
 import { BARROW, CELLARS, INN, inLand, landChart } from './lands.ts';
 import type { Quest } from './quests.ts';
+import { SHEAF_CHESTS, SHEAF_FOLK, SHEAF_STORY, SHEAF_THINGS } from './sheaflands.ts';
 
 /**
  * The second act: the people of the Willow Road and of Amberford, the things their quests ask for, and the quests
@@ -132,6 +133,9 @@ export const FOLK: Folk[] = [
   { id: 'brisa', name: 'Brisa Knott', role: 'Chandler', ...on('isle', -27.5, -57.5), greeting: 'Rope, biscuit, tonic, lamp wick. Name your price and I\'ll tell you why it\'s wrong.', barks: ['Fair weight, fair price. The arguing is free.', 'That rope will hold a ship. Or your breeches. Same price.'], wares: ['fish-stew', 'roast-meat', 'healing-draught', 'strong-draught', 'forest-bread'] },
 ];
 
+// The humans' starting land keeps its people, things and quests in a file of its own.
+FOLK.push(...SHEAF_FOLK);
+
 // Nobody stands inside a house: whoever was placed within a building's terrace steps out to its edge.
 for (const one of FOLK) {
   for (const place of landChart(one.zone)?.places ?? []) {
@@ -145,7 +149,7 @@ for (const one of FOLK) {
 
 /** What a thing a quest asks for looks like. */
 export type Shape = 'crate' | 'sack' | 'candle' | 'trap' | 'notice' | 'cask' | 'root' | 'rune' | 'apple' | 'cat' | 'steel'
-  | 'brazier' | 'mote' | 'post' | 'straw' | 'pot' | 'banner' | 'quartz' | 'spot' | 'book' | 'barrel' | 'board' | 'spade' | 'bottle' | 'idol' | 'cage' | 'cannon' | 'chart' | 'bell';
+  | 'brazier' | 'mote' | 'post' | 'straw' | 'pot' | 'banner' | 'quartz' | 'spot' | 'book' | 'barrel' | 'board' | 'spade' | 'bottle' | 'idol' | 'cage' | 'cannon' | 'chart' | 'bell' | 'lantern' | 'ears';
 
 /** The things quests ask the player to pick up or use: each kind with its shape and every place one lies. */
 export const THINGS: {
@@ -237,6 +241,8 @@ export const THINGS: {
   { ware: 'isle-pearl', shape: 'quartz', work: 'Gathering a pearl', spots: [[8963, 64], [8971, 59], [9030, 60], [9037, 66], [8966, -17], [8972, -24]] },
   { ware: 'isle-leaf', shape: 'book', work: 'Taking the leaf', spots: [[8995, 47], [8961, 21], [9039, 25], [9028, -25], [9035, -19]] },
   { ware: 'isle-drift', shape: 'sack', work: 'Gathering driftwood', spots: [[60, -76], [93.5, -8], [-60, -78], [-20, 106], [40, 102]].map(([x, z]): [number, number] => inLand('isle', x, z)) },
+  // The Sheaflands.
+  ...SHEAF_THINGS,
 ];
 
 /** Treasure chests beyond the glade. */
@@ -247,6 +253,7 @@ export const CHESTS_BEYOND: { id: string; x: number; z: number; coins: number; i
   { id: 'chest-cellar-bones', x: CELLARS.inRoom('bone-store', -4, -4)[0], z: CELLARS.inRoom('bone-store', -4, -4)[1], coins: 45, item: 'iron-helm' },
   { id: 'chest-barrow-west', x: BARROW.inRoom('west-ward', -3, 0)[0], z: BARROW.inRoom('west-ward', -3, 0)[1], coins: 70, item: 'silver-ring' },
   { id: 'chest-barrow-east', x: BARROW.inRoom('east-ward', 3, 0)[0], z: BARROW.inRoom('east-ward', 3, 0)[1], coins: 70, item: 'amber-amulet' },
+  ...SHEAF_CHESTS,
 ];
 
 /**
@@ -267,7 +274,7 @@ const kill = (ware: string, count: number, label: string): Quest['goal'] => ({ w
 export const STORY: Quest[] = [
   // The long chain, part one: the letter.
   {
-    id: 'letter', title: 'A Letter for Amberford', giver: 'maren', turnIn: 'alda', after: 'feast', xp: 260, coins: 12,
+    id: 'letter', title: 'A Letter for Amberford', giver: 'maren', turnIn: 'alda', after: 'feast', unless: 'sheaf-letter', xp: 260, coins: 12,
     offer: "The ring sings again, but thinly, like a voice through a wall. Something beyond the glade is drinking the glow before it reaches us.\n\nI have written to Magistrate Alda Vey in Amberford. She keeps the old ledgers, and the old ledgers remember things the stones have forgotten.\n\nTake the south way out of the glade and follow the Willow Road. It is a long walk and not a safe one. Help whoever asks on the way, but do not lose the letter.",
     waiting: 'Amberford lies at the end of the Willow Road, south of the glade. The magistrate sits in the Town Hall.',
     check: 'A letter? From the Dawnglade? Give it here.',
@@ -1210,18 +1217,18 @@ export const STORY: Quest[] = [
     check: 'All four, cousin? And all unread?',
     thanks: 'Four drops, and the shore none the wiser. Put them in the basket under the floats, cousin, not that one, the other one.\n\nHalf of this is gossip and half of the rest is wrong. But somewhere in here somebody poorer than us is asking for help, quietly, and now it will reach the right ear. Same again tomorrow? The town never stops writing.',
   },
-  // Brinehook.
+  // Pirate Cove.
   {
     id: 'isle-passage', title: 'A Berth on the Brine Lark', giver: 'tilda', turnIn: 'kett', level: 17, xp: 300,
-    offer: 'You have walked round this lake twice, I counted. Sixty-one lamps, and you have looked at every one. That is the look of someone who has run out of water.\n\nThe lake is not the end of it. There is a ship at the landing stages on the Fishers\' Shore, the Brine Lark, broad as a barn and in less of a hurry than I am. She sails for Brinehook, out on the salt. Tell Bosun Kett I sent you, and keep your purse on the inside.',
+    offer: 'You have walked round this lake twice, I counted. Sixty-one lamps, and you have looked at every one. That is the look of someone who has run out of water.\n\nThe lake is not the end of it. There is a ship at the landing stages on the Fishers\' Shore, the Brine Lark, broad as a barn and in less of a hurry than I am. She sails for Pirate Cove, out on the salt. Tell Bosun Kett I sent you, and keep your purse on the inside.',
     waiting: 'The Brine Lark lies at the landing stages on the Fishers\' Shore, in the south of Amberford. Go aboard, and during the crossing speak to Bosun Kett Marrow at the helm.',
     check: 'Tilda Reed sent you? Then let go of the rail. It isn\'t going anywhere, and neither are you.',
-    thanks: 'You walk like a table with one short leg. No shame in it. The lake teaches people that water lies still, and then they meet the real thing.\n\nKnees soft. Eyes on the far water, not on your boots. There, see? It passes, sure as the ebb. Tilda only sends me the ones her lake has got too small for. Stay by the helm. I\'ll tell you about Brinehook before Brinehook tells you itself.',
+    thanks: 'You walk like a table with one short leg. No shame in it. The lake teaches people that water lies still, and then they meet the real thing.\n\nKnees soft. Eyes on the far water, not on your boots. There, see? It passes, sure as the ebb. Tilda only sends me the ones her lake has got too small for. Stay by the helm. I\'ll tell you about Pirate Cove before Pirate Cove tells you itself.',
   },
   {
-    id: 'isle-landing', title: 'Brinehook Does Not Ask', giver: 'kett', turnIn: 'ondra', after: 'isle-passage', xp: 300,
-    offer: 'See that smudge? Give it an hour and it\'ll have palms on it. That\'s Brinehook. Half of it used to be pirates. The other half still is, but they\'ve taken up paying for things.\n\nOne rule, and it has two ends. Nobody asks where you\'re from. Everybody pays their score. Break the first and they\'ll stop talking to you. Break the second and Grizel will start. When we tie up, go to the head of the pier and give your name to Harbourmaster Ondra Vane. Only the name.',
-    waiting: 'When the Brine Lark has tied up in Brinehook, go to the head of the pier. Harbourmaster Ondra Vane stands there with the harbour book: give her your name.',
+    id: 'isle-landing', title: 'Pirate Cove Does Not Ask', giver: 'kett', turnIn: 'ondra', after: 'isle-passage', xp: 300,
+    offer: 'See that smudge? Give it an hour and it\'ll have palms on it. That\'s Pirate Cove. Half of it used to be pirates. The other half still is, but they\'ve taken up paying for things.\n\nOne rule, and it has two ends. Nobody asks where you\'re from. Everybody pays their score. Break the first and they\'ll stop talking to you. Break the second and Grizel will start. When we tie up, go to the head of the pier and give your name to Harbourmaster Ondra Vane. Only the name.',
+    waiting: 'When the Brine Lark has tied up in Pirate Cove, go to the head of the pier. Harbourmaster Ondra Vane stands there with the harbour book: give her your name.',
     check: 'Name. Only the name. Where you are from is not a column in this book.',
     thanks: 'There. "One more, unexplained." It is the commonest entry I have. The cook is unexplained, half the shipyard is unexplained, and I was unexplained myself for six years. Nobody died of it.\n\nYou are in the book now, so the harbour feeds you, and you pay your score at the Barnacle and Bell. If you wish to be useful: Cook Sibbet, at his pot outside the tavern, has lost his stores, and Grizel is running short of limes.',
   },
@@ -1318,7 +1325,7 @@ export const STORY: Quest[] = [
   },
   {
     id: 'isle-bells', title: 'Three Bells for a Storm', giver: 'ondra', turnIn: 'ondra', after: 'isle-oil', level: 19, xp: 620, goal: { ware: 'isle-bell', count: 3, label: 'storm bells rung in order' },
-    offer: 'The glass has fallen two marks since noon, and eleven boats are out past the reef. I have their names here. I should like to tick every one of them tonight.\n\nBrinehook calls its boats home with three storm bells, rung from east to west. First the bell at the Light. Then the bell on the pier. Last the bell at the Battery. In that order and no other. Rung out of order they mean "stay out", and I will not write eleven lines because somebody could not count to three.',
+    offer: 'The glass has fallen two marks since noon, and eleven boats are out past the reef. I have their names here. I should like to tick every one of them tonight.\n\nPirate Cove calls its boats home with three storm bells, rung from east to west. First the bell at the Light. Then the bell on the pier. Last the bell at the Battery. In that order and no other. Rung out of order they mean "stay out", and I will not write eleven lines because somebody could not count to three.',
     waiting: 'Ring the three storm bells in this order: first the bell at the Light on the east horn, then the bell on the pier, and last the bell at the Battery on the west horn. Then report to Harbourmaster Ondra Vane at the head of the pier.',
     check: 'East, middle, west. I listened. So did eleven boats.',
     thanks: 'Light, pier, Battery. Correct, and in good time. Look out past the reef: they are turning. Nine lanterns. Ten. There is the eleventh, late as ever. That will be the Hake sisters.\n\nEleven ticks. I enjoy a full column more than I can decently say. The storm may now do as it pleases: it will find the bay full and the sea empty. Thank you. That is in the book too.',
@@ -1349,7 +1356,7 @@ export const STORY: Quest[] = [
     offer: 'His boats are on the bottom of the bay. Hob and Nail are down. So he\'ll be sitting at the fire in the Hollow, alone. He always sat alone when he lost.\n\nI won\'t come. I would hesitate. He pulled me out of the water when I was fifteen, and I spent nine years paying that score in other people\'s blood. You owe him nothing. That\'s why it has to be you. End it. And when it\'s done, don\'t come to me. Go to the Harbourmaster. She has a page that\'s been open too long.',
     waiting: 'Find Captain Mordane Saltscar at the fire in Deadman\'s Hollow, in the south-west of the island, and end it. Then go to Harbourmaster Ondra Vane at the head of the pier and tell her.',
     check: 'You have come from the Hollow. Is there something I should write down?',
-    thanks: 'Then I have a page to see to. The first page of this book, from before the harbour was honest. It lists every captain who ever took what he liked from Brinehook. All struck out: drowned, hanged, dead of old age. All but one.\n\nMordane Saltscar. There. I have wanted to rule that line for twenty years, and my hand is quite steady. I sailed under him once. That is not in the book. Take these: the harbour pays its scores. And tell Rook it is finished.',
+    thanks: 'Then I have a page to see to. The first page of this book, from before the harbour was honest. It lists every captain who ever took what he liked from Pirate Cove. All struck out: drowned, hanged, dead of old age. All but one.\n\nMordane Saltscar. There. I have wanted to rule that line for twenty years, and my hand is quite steady. I sailed under him once. That is not in the book. Take these: the harbour pays its scores. And tell Rook it is finished.',
   },
   {
     id: 'isle-pearls', title: 'Black Pearls', giver: 'nem', turnIn: 'nem', after: 'isle-landing', level: 20, xp: 760, goal: { ware: 'isle-pearl', count: 6, label: 'black pearls gathered' },
@@ -1381,10 +1388,10 @@ export const STORY: Quest[] = [
   },
   {
     id: 'isle-friend', title: 'Your Name in the Harbour Book', giver: 'ondra', turnIn: 'grizel', after: 'isle-heron', level: 22, xp: 1200, coins: 150, gift: 'pearl-pendant',
-    offer: 'Stand there. I have something to correct, and I do not correct things. Ask anyone. A struck line is an untidy line, and I have kept this book tidy for twenty years.\n\nHere is yours. "One more, unexplained." I am striking out the last word. And I am writing after it, in ink, so that it stays: "of Brinehook". There. Do not thank me, it is only accurate. Now go to the Barnacle and Bell. Grizel has been keeping something for you, and she is very bad at keeping things. Go, before she bursts.',
-    waiting: 'Go to the Barnacle and Bell, the tavern on the harbour bay of Brinehook. Grizel Two-Thumbs is waiting for you there.',
+    offer: 'Stand there. I have something to correct, and I do not correct things. Ask anyone. A struck line is an untidy line, and I have kept this book tidy for twenty years.\n\nHere is yours. "One more, unexplained." I am striking out the last word. And I am writing after it, in ink, so that it stays: "of Pirate Cove". There. Do not thank me, it is only accurate. Now go to the Barnacle and Bell. Grizel has been keeping something for you, and she is very bad at keeping things. Go, before she bursts.',
+    waiting: 'Go to the Barnacle and Bell, the tavern on the harbour bay of Pirate Cove. Grizel Two-Thumbs is waiting for you there.',
     check: 'There you are! Stop in the door a moment, sweet one. Let them all get a look at you.',
-    thanks: 'Ha! Don\'t gape, they\'re all here for you. Sibbet\'s done his crab and nearly smiled. Dorro brought a spoon of powder for luck, counted twice. Liss has pinned up a chart with your name on a cove. Tam\'s selling the seat next to yours. Rook has the bench by the door, out of habit. And Ansel sent a lamp down for your table: he\'ll not leave his Light tonight, and I\'ll not be the one to ask why.\n\nNow hold still. A pearl, a white one, the honest kind. Nem brought it up, Brisa strung it, and I\'ve had it under the counter a week, near bursting. And look at the slate: your own line. Everybody in Brinehook owes me something. Now you do too. Welcome home.',
+    thanks: 'Ha! Don\'t gape, they\'re all here for you. Sibbet\'s done his crab and nearly smiled. Dorro brought a spoon of powder for luck, counted twice. Liss has pinned up a chart with your name on a cove. Tam\'s selling the seat next to yours. Rook has the bench by the door, out of habit. And Ansel sent a lamp down for your table: he\'ll not leave his Light tonight, and I\'ll not be the one to ask why.\n\nNow hold still. A pearl, a white one, the honest kind. Nem brought it up, Brisa strung it, and I\'ve had it under the counter a week, near bursting. And look at the slate: your own line. Everybody in Pirate Cove owes me something. Now you do too. Welcome home.',
   },
   {
     id: 'isle-combing', title: 'Beachcombing', giver: 'tam', turnIn: 'tam', after: 'isle-bottles', daily: true, xp: 220, goal: { ware: 'isle-drift', count: 5, label: 'driftwood gathered' },
@@ -1393,4 +1400,6 @@ export const STORY: Quest[] = [
     check: 'Is it dry at the heart? Knock on it. Go on, knock.',
     thanks: 'Five, and only one of them rubbish. I\'ll take it anyway. No, that\'s me being generous.\n\nYour pay, as agreed. Sibbet said something cheerful this morning and had to sit down. One of Maro\'s birds knows a new word, and Maro won\'t say which. And there\'s weather coming, or else there isn\'t. Come back tomorrow. The tide will have been, and I\'ll know more.',
   },
+  // The Sheaflands, where the humans set out (src/sheaflands.ts).
+  ...SHEAF_STORY,
 ];

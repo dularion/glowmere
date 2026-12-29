@@ -27,7 +27,7 @@ export const villagers = {
   tamsin: { height: 0.96, offset: 5.1, look: preset({body:'Female', style:'Topknot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'None', 'Human') },
   corin: { height: 1.03, offset: 1.7, look: preset({body:'Male', style:'Swept crest', hair:'#202038', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'Short') },
   maud: { height: 1.0, offset: 4.4, look: preset({body:'Female', style:'High knot', hair:'#e2ad58', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#f2f0ea', outfit:'Robe', tunic:'#ece1c3'}, 'None', 'Human') },
-  // The teachers of the callings' own lines, and the people of Brinehook, who are humans and mostly in trousers (2026-12-29).
+  // The teachers of the callings' own lines, and the people of Pirate Cove, who are humans and mostly in trousers (2026-12-29).
   orrin: { height: 1.06, offset: 2.2, look: preset({body:'Male', style:'Ponytail', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Short') },
   brannoch: { height: 1.1, offset: 4.1, look: { ...preset({body:'Male', style:'War braids', hair:'#ac5831', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full'), calling: 1 } },
   nix: { height: 0.98, offset: 5.9, look: { ...preset({body:'Female', style:'Twins', hair:'#075c71', skin:'#b7c4ae', gaze:'Amber', mark:'Wing', dye:'#184540', outfit:'Robe', tunic:'#29303c'}), calling: 3 } },
@@ -64,6 +64,16 @@ export const villagers = {
     look: preset({body:'Male', style:'Windswept', hair:'#202038', skin:'#b99a6a',
       gaze:'Pearl', mark:'Wing', dye:'#583887', outfit:'Robe', tunic:'#793d87'}),
   },
+  // The people of Wheelbrook in the Sheaflands: humans, in the plain colours of farm country. Maerwen is an elf.
+  hob: { height: 1.03, offset: 0.7, look: preset({body:'Male', style:'Ponytail', hair:'#ac5831', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Short', 'Human') },
+  aldith: { height: 1.0, offset: 2.3, look: preset({body:'Female', style:'High knot', hair:'#e9e3fa', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human') },
+  osmund: { height: 1.09, offset: 3.1, look: preset({body:'Male', style:'Bob', hair:'#e2ad58', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Full', 'Human') },
+  hesper: { height: 0.98, offset: 4.4, look: preset({body:'Female', style:'Twins', hair:'#903838', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human') },
+  merrit: { height: 1.01, offset: 5.2, look: preset({body:'Male', style:'Windswept', hair:'#202038', skin:'#975c46', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Short', 'Human') },
+  edric: { height: 1.06, offset: 1.9, look: preset({body:'Male', style:'Topknot', hair:'#202038', skin:'#b99a6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Braided', 'Human') },
+  wyn: { height: 0.99, offset: 0.2, look: preset({body:'Male', style:'Mane', hair:'#e9e3fa', skin:'#cc8b6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Long', 'Human') },
+  pip: { height: 0.74, offset: 3.6, look: preset({body:'Female', style:'Ponytail', hair:'#e2ad58', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
+  maerwen: { height: 1.02, offset: 2.8, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Pearl', mark:'Ivy', dye:'#f2f0ea', outfit:'Robe', tunic:'#793d87'}) },
 } satisfies Record<string, {height:number; offset:number; look:Look}>;
 
 /** Anyone without a preset gets a look of their own, always the same for the same id. */

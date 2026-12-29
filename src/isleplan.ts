@@ -1,7 +1,12 @@
 /**
- * Brinehook's island as plain numbers: its coast, the bay with the pier, the lagoon, Gallows Rock, and from those
+ * Pirate Cove's island as plain numbers: its coast, the bay with the pier, the lagoon, Gallows Rock, and from those
  * where a walker can go and how high the ground lies. `src/isle.ts` raises the land from this; the world asks it
  * for heights and water. Everything is measured from the island's middle; north is -z, as everywhere.
+ *
+ * The island is no land of its own. It lies off the north-western corner of the Hook Coast (src/worldplan.ts): the
+ * open sea is to its north and west, and to its east and south the continent lies across a channel, with a bar
+ * of sand running over to it (Antonia, 2026-12-29, of the town under its first name: "Brinehook is just a city
+ * inside of the continent").
  *
  * And the deck of the Brine Lark, the one piece of ground in the land called the Crossing.
  */
@@ -13,7 +18,7 @@ const smooth = (from: number, to: number, x: number): number => {
 
 /** The sea's level round the island and under the ship. */
 export const SEA = -0.25;
-/** How far the land called Brinehook reaches: beyond its coast lies open water up to here. */
+/** How far the land called Pirate Cove reaches: beyond its coast lies open water up to here. */
 export const ISLE_REACH = 160;
 
 /** The harbour bay in the north coast, round which the town stands. */
@@ -38,6 +43,45 @@ export function isleShore(x: number, z: number): number {
   return Math.min(edge, Math.hypot(x - BAY.x, z - BAY.z) - BAY.r);
 }
 
+/**
+ * The continent behind Pirate Cove: between which bearings (degrees from north over east) its coast runs along the
+ * island's, how wide the channel between the two is, and over how many degrees the coast swings away at each end.
+ */
+export const MAINLAND = { from: 72, to: 218, channel: 52, fade: 26 };
+const bearingOf = (x: number, z: number): number => ((Math.atan2(x, -z) * 180) / Math.PI + 360) % 360;
+/** How far inside the mainland's coast a spot lies, in metres: above nought on the continent, below in the channel and the open sea. */
+export function mainlandShore(x: number, z: number): number {
+  const bearing = bearingOf(x, z);
+  // Past its two ends the mainland's coast swings out to sea, away from the island, and is gone.
+  const past = Math.max(MAINLAND.from - bearing, bearing - MAINLAND.to, 0) / MAINLAND.fade;
+  return Math.hypot(x, z) - (coast(Math.atan2(x, z)) + MAINLAND.channel + 9 * Math.sin(bearing * 0.11 + 1.7) + 900 * past * past);
+}
+/** The height of the mainland's ground: sea bed off its coast, a beach, then jungle slopes that roll and rise into hills. */
+export function mainlandHeight(x: number, z: number): number {
+  const into = mainlandShore(x, z);
+  if (into < 0) return SEA + Math.max(into * 0.2, -5) - 0.05;
+  const rolling = 5 * Math.sin(x * 0.031 + 1.3) * Math.cos(z * 0.027 - 0.6) + 2.2 * Math.sin((x - z) * 0.07);
+  return SEA + 0.3 + 0.9 * smooth(0, 9, into) + 38 * smooth(12, 230, into) + rolling * smooth(16, 90, into);
+}
+
+/**
+ * The Neck: a bar of sand from the island's south-eastern shore over the channel to the mainland, dry at every
+ * tide. A third of the way over it is shut by the Landward Gate: the way inland is not open yet, and nobody gets
+ * round the gate, because the sea lets no swimmer that far out.
+ */
+export const NECK = { from: [106, 56] as [number, number], to: [177, 94] as [number, number], half: 5.5, gate: 29 };
+const neckLong = Math.hypot(NECK.to[0] - NECK.from[0], NECK.to[1] - NECK.from[1]);
+/** The way the Neck runs, as a step of one metre. */
+export const NECK_WAY: [number, number] = [(NECK.to[0] - NECK.from[0]) / neckLong, (NECK.to[1] - NECK.from[1]) / neckLong];
+/** How much of the Neck a spot is: one on its middle line, less towards its two edges, nought beside it. */
+export function neckAt(x: number, z: number): number {
+  const along = (x - NECK.from[0]) * NECK_WAY[0] + (z - NECK.from[1]) * NECK_WAY[1];
+  if (along < -NECK.half || along > neckLong + NECK.half) return 0;
+  const aside = Math.abs((x - NECK.from[0]) * NECK_WAY[1] - (z - NECK.from[1]) * NECK_WAY[0]);
+  // It is not ruled: a little wider here, a little narrower there.
+  return 1 - smooth(0.45, 1, aside / (NECK.half * (1 + 0.2 * Math.sin(along * 0.23 + 0.8))));
+}
+
 /** Whether a spot lies under the pier's deck. */
 const onPier = (x: number, z: number): boolean => Math.abs(x - PIER.x) < PIER.half && z < PIER.from && z > PIER.to;
 
@@ -58,14 +102,27 @@ export function isleHeight(x: number, z: number, afloat = false): number {
     land -= (1 - smooth(LAGOON.r * 0.35, LAGOON.r + 5, lagoon)) * 2.4;
     land += CRAG.high * (1 - smooth(3, CRAG.r, Math.hypot(x - CRAG.x, z - CRAG.z))) ** 1.4;
   }
+  // The Neck lifts the channel's bed into a bar of sand that stands out of the water along its middle.
+  const neck = neckAt(x, z);
+  if (neck > 0) land = Math.max(land, SEA - 1.3 + 1.85 * neck);
   return !afloat && onPier(x, z) ? Math.max(land, PIER.top) : land;
 }
 
 /** The level of the water over a spot of the island's land, or none: the sea beyond the coast, and the lagoon. */
 export const isleWater = (x: number, z: number): number => (isleShore(x, z) < 1.2 || Math.hypot(x - LAGOON.x, z - LAGOON.z) < LAGOON.r + 4 ? SEA : -Infinity);
 
-/** Whether a walker or a swimmer can be there at all: on the land, on the pier, and in the water near the coast. */
-export const isleWalkable = (x: number, z: number): boolean => isleShore(x, z) > -26 || onPier(x, z);
+/** Whether a spot lies behind the Landward Gate: on the Neck or in the water beside it, on the mainland's side of the palisade. */
+function pastGate(x: number, z: number): boolean {
+  const [dx, dz] = [x - NECK.from[0], z - NECK.from[1]];
+  return dx * NECK_WAY[0] + dz * NECK_WAY[1] > NECK.gate - 0.4 && Math.abs(dx * NECK_WAY[1] - dz * NECK_WAY[0]) < 14;
+}
+
+/**
+ * Whether a walker or a swimmer can be there at all: on the land, on the pier, and in the water near the coast.
+ * Nobody gets behind the Landward Gate: its logs stand across the Neck and out into the water, as far as the sea
+ * lets a swimmer come.
+ */
+export const isleWalkable = (x: number, z: number): boolean => (isleShore(x, z) > -26 || onPier(x, z)) && !pastGate(x, z);
 
 /**
  * How much headway a swimmer makes out to sea: all of it close inshore, less and less further out, none some

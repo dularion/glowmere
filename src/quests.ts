@@ -41,6 +41,10 @@ export interface Quest {
   turnIn: NpcId;
   /** The quest that has to be finished first. */
   after?: string;
+  /** Another road into the same story: it is never offered to someone who has taken or finished that other quest. */
+  unless?: string;
+  /** Handing it in also counts that other quest as done, so whatever follows that one follows this one too. */
+  counts?: string;
   /** The quest that starts by itself the moment this one's work is done, without going back first. */
   then?: string;
   offer: string;
@@ -369,6 +373,7 @@ export class QuestLog {
     if (own) return own;
     if (quest.calling !== undefined && quest.calling !== this.calling) return 'locked';
     if (quest.level && this.level < quest.level) return 'locked';
+    if (quest.unless && this.saved.quests[quest.unless]) return 'locked';
     return quest.after && this.saved.quests[quest.after]?.phase !== 'done' ? 'locked' : 'open';
   }
 
@@ -450,6 +455,7 @@ export class QuestLog {
 
   complete(quest: Quest): void {
     this.saved.quests[quest.id].phase = 'done';
+    if (quest.counts) this.saved.quests[quest.counts] = { phase: 'done', got: [] };
     if (quest.daily) this.saved.quests[quest.id].day = today();
     this.saved.xp += quest.xp;
     this.changed();
