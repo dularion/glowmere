@@ -47,7 +47,7 @@ const APART = 48;
 const LINES_MOST = 5;
 const NAMES_MOST = 3;
 const TRADES_WINDOW = 'Made in the Trades window (K)';
-const NODE_WORDS: Record<Node['shape'], string> = { copper: 'Copper veins', iron: 'Iron veins', silverleaf: 'Herbs', duskbloom: 'Herbs', dig: 'Dig sites', water: 'Any water' };
+const NODE_WORDS: Record<Node['shape'], string> = { copper: 'Copper veins', iron: 'Iron veins', herb: 'Herbs', dig: 'Dig sites', water: 'Any water' };
 
 const middleOf = (spots: Spot[]): Spot => ({ x: spots.reduce((sum, at) => sum + at.x, 0) / spots.length, z: spots.reduce((sum, at) => sum + at.z, 0) / spots.length });
 const inside = (zone: ZoneId): boolean => !!LANDS[zone].warren;
@@ -91,7 +91,7 @@ function placeLine(zone: ZoneId, spots: Spot[], names: string[] = []): Lead {
 }
 
 /** How many doors lie between a land and every other one. */
-function stepsFrom(from: ZoneId): Map<ZoneId, number> {
+export function stepsFrom(from: ZoneId): Map<ZoneId, number> {
   const steps = new Map<ZoneId, number>([[from, 0]]);
   const queue = [from];
   for (let i = 0; i < queue.length; i++) {

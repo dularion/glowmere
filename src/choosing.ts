@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { choices } from '../shared/protocol.ts';
-import { CALLING_KIT, ITEMS, attireOf, type Slot } from './bag.ts';
+import { CALLING_KIT, ITEMS, attireOf, shownOf, type Slot } from './bag.ts';
 import { FLOOR } from './creator.ts';
 import { tr } from './lang.ts';
 import { HUMAN_BUILD, ranger } from './ranger.ts';
@@ -63,7 +63,8 @@ export function choosing(scene: T.Scene, host: ChoosingHost) {
     try {
       const saved = JSON.parse(localStorage.getItem(`glimmerholt.bag.${name}`) ?? 'null') as { worn?: Record<string, unknown> } | null;
       if (!saved?.worn) return null;
-      return Object.fromEntries(Object.entries(saved.worn).filter(([slot, id]) => typeof id === 'string' && id in ITEMS && ITEMS[id].slot === slot)) as Partial<Record<Slot, string>>;
+      // Without the helm, if the player does not want it drawn (the Menu's Gameplay page).
+      return shownOf(Object.fromEntries(Object.entries(saved.worn).filter(([slot, id]) => typeof id === 'string' && id in ITEMS && ITEMS[id].slot === slot)) as Partial<Record<Slot, string>>);
     } catch {
       return null;
     }

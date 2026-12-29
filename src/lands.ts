@@ -21,6 +21,7 @@ import { DEN } from './den.ts';
 import { tr } from './lang.ts';
 import { grassTexture } from './textures.ts';
 import { cave, forest, rooted, type TreeSpot } from './trees.ts';
+import { GROVES } from './treekinds.ts';
 import { buildWarren, makeWarren, type Warren, type WarrenLook } from './warren.ts';
 import { buildTown } from './town.ts';
 import { DECKS, LEVEL, SQUARES as TOWN_SQUARES, TOWN_GATE, WAYS as TOWN_WAYS, townWalkable } from './townplan.ts';
@@ -178,6 +179,16 @@ export const INN = timberHall(makeWarren(zoneDisc('inn').x, 0, 40, [
   [0, 19, 4.5, 'doorway'], [0, 3, 10, 'taproom'], [-15, -3, 5.5, 'hearth'], [15, -3, 5.5, 'kitchen'], [0, -16, 5.5, 'snug'],
 ], [['doorway', 'taproom'], ['taproom', 'hearth'], ['taproom', 'kitchen'], ['taproom', 'snug']]));
 
+/**
+ * The Stag and Lantern of Stagwall from the inside (Antonia, 2026-12-29: "we need a proper inn in stagwall too"):
+ * the same hall of timber as Amberford's inn, with its hearth, kitchen and snug, standing in a land of its own.
+ */
+export const STAG_INN = timberHall(makeWarren(zoneDisc('staginn').x, 0, 40, [
+  [0, 19, 4.5, 'doorway'], [0, 3, 10, 'taproom'], [-15, -3, 5.5, 'hearth'], [15, -3, 5.5, 'kitchen'], [0, -16, 5.5, 'snug'],
+], [['doorway', 'taproom'], ['taproom', 'hearth'], ['taproom', 'kitchen'], ['taproom', 'snug']]));
+/** The inns: houses a walker goes into, each a hall with hearths, benches and an innkeeper who can make it a character's home. */
+export const INNS: Partial<Record<ZoneId, typeof INN>> = { inn: INN, staginn: STAG_INN };
+
 export const LANDS: Record<ZoneId, Land> = {
   glade: { id: 'glade', name: 'The Dawnglade', air: DUSK },
   cave: { id: 'cave', name: 'The Gloom Cave', air: { fog: '#071417', near: 9, far: 60, sky: false, light: 1.5, tint: '#a8e6de', sun: 0 }, warren: DEN, ink: ['#3d4a4d', '#4a595d', '#060c0e'] },
@@ -185,6 +196,7 @@ export const LANDS: Record<ZoneId, Land> = {
   // Amberford lies in a warm haze: amber and rose where the glade is teal.
   town: { id: 'town', name: 'Amberford', air: cityStyles.town === 'elf' ? { ...DUSK, fog: '#23223f', near: 12, far: 124, light: 0.84, tint: '#b6b8ea', sun: 0.3, heaven: ['#070617', '#3a3566'] } : { ...DUSK, fog: '#54404a', near: 12, far: 118, light: 1.1, tint: '#ecd4c2', sun: 0.42, heaven: ['#12101e', '#54404a'] } },
   cellars: { id: 'cellars', name: 'The Sunken Cellars', air: { fog: '#0e0c08', near: 9, far: 58, sky: false, light: 1.45, tint: '#e6cfa0', sun: 0 }, warren: CELLARS, ink: ['#4d4436', '#5d5240', '#0c0a06'] },
+  staginn: { id: 'staginn', name: 'The Stag and Lantern', air: { fog: '#21130d', near: 10, far: 54, sky: false, light: 1.42, tint: '#ffdfb4', sun: 0 }, warren: STAG_INN, ink: ['#6a4f30', '#7c5f3c', '#140c06'], house: true },
   inn: { id: 'inn', name: 'The Golden Kettle', air: { fog: '#21130d', near: 10, far: 54, sky: false, light: 1.42, tint: '#ffdfb4', sun: 0 }, warren: INN, ink: ['#6a4f30', '#7c5f3c', '#140c06'], house: true },
   barrow: { id: 'barrow', name: 'Hollowroot Barrow', air: { fog: '#0c0812', near: 9, far: 58, sky: false, light: 1.4, tint: '#c8b0e8', sun: 0 }, warren: BARROW, ink: ['#42364d', '#52445d', '#08060c'] },
   // Beyond the sea the hour is another: a low sun, warm haze, a sky that runs from deep blue to apricot.
@@ -210,7 +222,8 @@ const WARREN_LOOKS: Partial<Record<ZoneId, WarrenLook>> = {
  * hearths count as its fires. The trades ask this for the places their work is done at.
  */
 export function standing(zone: ZoneId, kinds: readonly string[]): [x: number, z: number][] {
-  if (zone === 'inn') return kinds.includes('fire') ? HEARTHS.map(([x, z]): [number, number] => [INN.x + x * innScale, z * innScale]) : [];
+  const hall = INNS[zone];
+  if (hall) return kinds.includes('fire') ? HEARTHS.map(([x, z]): [number, number] => [hall.x + x * innScale, z * innScale]) : [];
   return (OPEN.find((one) => one.zone === zone)?.props ?? []).filter((item) => kinds.includes(item.kind)).map((item) => inLand(zone, item.x, item.z));
 }
 
@@ -277,6 +290,9 @@ export const DOORS: Door[] = [
   // The door of the Golden Kettle, and the doorway inside that leads back out to the street.
   { zone: 'town', x: inLand('town', 21, -14)[0], z: -14, r: 1.8, to: INN.inRoom('taproom', 0, 9), ry: NORTH },
   { zone: 'inn', x: INN.exit[0], z: INN.exit[1], r: 1.8, to: inLand('town', 21, -9), ry: SOUTH },
+  // The door of the Stag and Lantern on Stagwall's market, and the doorway inside that leads back out.
+  { zone: 'stagwall', x: inLand('stagwall', -12.4, -12.2)[0], z: -12.2, r: 1.8, to: STAG_INN.inRoom('taproom', 0, 9), ry: NORTH },
+  { zone: 'staginn', x: STAG_INN.exit[0], z: STAG_INN.exit[1], r: 1.8, to: inLand('stagwall', -9.4, -9), ry: SOUTH },
   // The Brine Lark: boarded from Amberford's eastern landing stage and from Pirate Cove's pier. From her deck nobody
   // walks off: the crossing ends by itself (`voyage` in main.ts); the two doors in the Crossing are only there so that
   // the way from land to land can be found.
@@ -1005,7 +1021,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   // would stand in it keeps its place in the list (a tree's colour goes by its number) and loses its size.
   for (const tree of saplings) if (plan.props.some((item) => item.late && Math.hypot(tree.x - disc.x - item.x, tree.z - item.z) < 6) || fenced.some((ring) => Math.hypot(tree.x - ring.x, tree.z - ring.z) < ring.r + 2.4)) tree.size = 0;
   // Farm country stands in the colours of harvest: green going to gold and rust.
-  group.add(forest(saplings, giants, kit.bark, human ? { saplings: ['#7c9a3c', '#93ab45', '#c9963f', '#b5702c', '#8a9a3c', '#d6ab48', '#6f8a3a'], giants: ['#7c9a3c', '#b5702c', '#c9963f'] } : undefined).group);
+  group.add(forest(saplings, giants, kit.bark, human ? { saplings: ['#7c9a3c', '#93ab45', '#c9963f', '#b5702c', '#8a9a3c', '#d6ab48', '#6f8a3a'], giants: ['#7c9a3c', '#b5702c', '#c9963f'] } : undefined, human ? GROVES.farmland : GROVES.elven).group);
 
   // Lamps along the ways, on alternating sides. Along a paved way they stand at the edge of the stones and a little
   // closer together, as in the glade; along a cart track they stand back from it.
@@ -1113,10 +1129,11 @@ export function buildLands(kit: LandKit): THREE.Group {
   const gate = prop('gate', kit).group;
   gate.position.set(0, 0, 127);
   group.add(gate);
-  whenEntered('inn', () => {
-    const inn = taproom(INN.x, kit.obstacles);
+  // Each inn is furnished when somebody first goes in.
+  for (const [zone, hall] of Object.entries(INNS) as [ZoneId, typeof INN][]) whenEntered(zone, () => {
+    const inn = taproom(hall.x, kit.obstacles);
     group.add(inn.group);
-    lively.set('inn', inn.tick);
+    lively.set(zone, inn.tick);
   });
   whenEntered('road', () => {
     const [bx, bz] = inLand('road', 128, 30);

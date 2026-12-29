@@ -5,7 +5,8 @@ import { spider } from './spider.ts';
 import * as THREE from 'three';
 import { tr } from './lang.ts';
 import { blobShadow, nameplate } from './character.ts';
-import { COINS, ITEMS, icon, type Bag } from './bag.ts';
+import { CARRIED, COINS, ITEMS, icon, itemFacts, useOf, type Bag, type Deed } from './bag.ts';
+import { describe, hideTip } from './tip.ts';
 import { QUESTS, type QuestLog } from './quests.ts';
 import { FOLK } from './story.ts';
 import { CAMP_SPOTS, SPIDER_HALLS, WAYS, groundHeight, pondAway, HALLS, waterLevel } from './world.ts';
@@ -85,8 +86,15 @@ function factsOf(skill: Skill): string[] {
   return [skill.mends || skill.range === 0 ? 'yourself' : `${skill.range < 5 ? 'close' : `${skill.range} m`}`, skill.cast ? `${skill.cast} s cast` : 'instant', skill.cooldown ? `${skill.cooldown} s wait` : 'no wait'];
 }
 
-/** How many places the skill bar has; the ones without a skill stay empty. */
-const BAR_PLACES = 8;
+/**
+ * How many places the skill bar has, in rows of `BAR_ROW`; the ones without a skill stay empty. The lower row
+ * answers to the number keys, the row above it to the same keys with Shift held (Antonia, 2026-12-29: "maybe we
+ * can introduce a second macro bar or make it wider").
+ */
+const BAR_ROW = 8;
+const BAR_PLACES = BAR_ROW * 2;
+/** What is written on a place: its key. */
+const keyOf = (at: number): string => (at < BAR_ROW ? String(at + 1) : `⇧${at - BAR_ROW + 1}`);
 /** How long a creature takes to topple over, and how long the player lies before waking. */
 const DYING = 0.9;
 /**
@@ -137,7 +145,7 @@ const NAME_HOSTILE = '#ff6a55';
 
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
 /** How strong the creatures of each land are: the level a wanderer should have there. The strong ones stand two above it. */
-const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8 };
+const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8, staginn: 8 };
 
 export const KINDS: Record<Kind, KindOf> = {
   ...BEASTS,
@@ -455,6 +463,10 @@ export interface CombatHost {
    */
   riteSpot(skill: string): { x: number; z: number } | null;
   toast(text: string): void;
+  /** Uses a thing of the bag that stands in a place of the skill bar, as a click on it in the bag does. */
+  useThing(item: string): void;
+  /** What else may stand on the bar: a deed that is no thing of the bag (something a trade makes, a trade's page). */
+  deed(id: string): Deed | null;
   chime(): void;
   /** The small sound for something that did not work. */
   fail(): void;
@@ -731,12 +743,26 @@ export function buildCombat(host: CombatHost): Combat {
   const numbers: { sprite: THREE.Sprite; left: number }[] = [];
 
   // The skill bar: a row of places, numbered like their keys. A learned skill sits in its place;
-  // the others stay empty until something fills them.
+  // the others stay empty until something fills them: a thing of the bag that is used as it is can be dragged
+  // into one (Antonia, 2026-12-29), and is then used from there by a click or the place's key.
   const bar = byId('skills');
   const places = Array.from({ length: BAR_PLACES }, (_, i) => {
     const place = document.createElement('div');
-    place.className = 'skill-slot';
-    place.dataset.key = String(i + 1);
+    place.className = i < BAR_ROW ? 'skill-slot' : 'skill-slot skill-slot-upper';
+    place.dataset.key = keyOf(i);
+    place.addEventListener('dragover', (event) => {
+      if (!event.dataTransfer?.types.includes(CARRIED)) return;
+      event.preventDefault();
+      place.classList.add('skill-drop');
+    });
+    place.addEventListener('dragleave', () => place.classList.remove('skill-drop'));
+    place.addEventListener('drop', (event) => {
+      place.classList.remove('skill-drop');
+      const id = event.dataTransfer?.getData(CARRIED);
+      if (!id || !standsFor(id)) return;
+      event.preventDefault();
+      setThing(i, id);
+    });
     bar.append(place);
     return place;
   });
@@ -752,6 +778,15 @@ export function buildCombat(host: CombatHost): Combat {
    */
   const barKey = `glimmerholt.bar.${host.storeAs}`;
   const slotOf = new Map<string, number>();
+  /** The thing of the bag, or the deed, that stands in each place, where one does. In what is kept it is written `thing:<id>`. */
+  const carried: (string | null)[] = places.map(() => null);
+  const THING = 'thing:';
+  /** What such an id is on the bar: a thing of the bag that is used as it is, or one of the game's deeds; nothing for anything else. */
+  const standsFor = (id: string): Deed | null => {
+    if (!ITEMS[id]) return id ? host.deed(id) : null;
+    const does = useOf(id);
+    return does ? { name: ITEMS[id].name, picture: id, facts: () => [...itemFacts(id), does], count: () => bag.stacks.find((stack) => stack.id === id)?.count ?? 0, use: () => host.useThing(id) } : null;
+  };
   {
     const taken = new Set<number>();
     let kept: unknown = null;
@@ -762,6 +797,8 @@ export function buildCombat(host: CombatHost): Combat {
     }
     if (Array.isArray(kept)) {
       kept.forEach((id, at) => {
+        const thing = typeof id === 'string' && id.startsWith(THING) ? id.slice(THING.length) : '';
+        if (at < BAR_PLACES && standsFor(thing) && !carried.includes(thing)) carried[at] = thing;
         const skill = MINE.find((one) => one.id === id && !one.first);
         if (skill && at < BAR_PLACES && !slotOf.has(skill.id) && !taken.has(at)) {
           slotOf.set(skill.id, at);
@@ -783,10 +820,152 @@ export function buildCombat(host: CombatHost): Combat {
     for (const { skill, button, keyLabel } of buttons) {
       const at = slotOf.get(skill.first ? (BASIC?.id ?? '') : skill.id) ?? 0;
       places[at].append(button);
-      keyLabel.textContent = String(at + 1);
+      keyLabel.textContent = keyOf(at);
     }
+    seatThings();
   }
   const placeOf = (skill: Skill): number => slotOf.get(skill.first ? (BASIC?.id ?? '') : skill.id) ?? 0;
+  /** Whether a skill the character knows stands in a place. */
+  const skilled = (at: number): boolean => MINE.some((skill) => knows(skill) && placeOf(skill) === at);
+  /** What stands in two places changes places: the skills, known or still to come, and the things from the bag. */
+  function swap(a: number, b: number): void {
+    for (const one of MINE) {
+      if (one.first) continue;
+      const was = slotOf.get(one.id);
+      if (was === a) slotOf.set(one.id, b);
+      else if (was === b) slotOf.set(one.id, a);
+    }
+    [carried[a], carried[b]] = [carried[b], carried[a]];
+  }
+  /** Writes the bar down: each place's skill, or the thing from the bag that stands there. */
+  const keepBar = (): void =>
+    localStorage.setItem(barKey, JSON.stringify(places.map((_, i) => (carried[i] ? `${THING}${carried[i]}` : (MINE.find((one) => !one.first && slotOf.get(one.id) === i)?.id ?? null)))));
+  /**
+   * Sets a thing from the bag down on a place. A thing stands on the bar once: set down again, it changes places
+   * with what stands there. Else a skill that stands there moves to the next free place (without one the thing is
+   * not set down), and another thing there leaves the bar.
+   */
+  function setThing(at: number, id: string): void {
+    const from = carried.indexOf(id);
+    if (from === at) return;
+    if (from >= 0) swap(from, at);
+    else {
+      if (skilled(at)) {
+        const free = places.findIndex((_, i) => i !== at && !carried[i] && !skilled(i));
+        if (free < 0) return host.toast('There is no free place on the bar');
+        swap(at, free);
+      }
+      carried[at] = id;
+    }
+    seat();
+    keepBar();
+  }
+  /** The buttons of the things that stand on the bar, by place. */
+  const things: ({ id: string; button: HTMLButtonElement; count: HTMLSpanElement; keyLabel: HTMLSpanElement } | null)[] = places.map(() => null);
+  /**
+   * Keeps the things on the bar in step: a skill that is known comes first, so a thing in its place moves to the
+   * first free one or, without one, leaves the bar; each thing shows how many of it the bag holds, and is greyed
+   * when there is none left.
+   */
+  function seatThings(): void {
+    let moved = false;
+    carried.forEach((id, at) => {
+      if (!id || !skilled(at)) return;
+      const free = places.findIndex((_, i) => !carried[i] && !skilled(i));
+      carried[at] = null;
+      if (free >= 0) carried[free] = id;
+      moved = true;
+    });
+    if (moved) keepBar();
+    places.forEach((place, at) => {
+      const id = carried[at];
+      let thing = things[at];
+      if (thing && thing.id !== id) {
+        thing.button.remove();
+        thing = things[at] = null;
+      }
+      const deed = id ? standsFor(id) : null;
+      if (!id || !deed) return;
+      if (!thing) {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.className = 'skill skill-thing';
+        button.setAttribute('aria-label', tr(deed.name));
+        button.append(Object.assign(icon(deed.picture, 'skill-icon'), { draggable: false }));
+        const span = (className: string): HTMLSpanElement => {
+          const made = document.createElement('span');
+          made.className = className;
+          button.append(made);
+          return made;
+        };
+        thing = things[at] = { id, button, keyLabel: span('skill-key'), count: span('skill-count') };
+        describe(button, deed.name, () => [...deed.facts(), 'Drag it off the bar to take it away.'].filter(Boolean));
+        button.addEventListener('click', () => {
+          if (!setDown) deed.use();
+        });
+        lifts(button, deed.picture, () => carried.indexOf(id), true);
+        place.append(button);
+      }
+      const count = deed.count();
+      thing.keyLabel.textContent = keyOf(at);
+      thing.count.textContent = String(count);
+      thing.button.classList.toggle('skill-spent', count === 0);
+    });
+  }
+  /**
+   * Rearranging: what stands in a place is picked up by pressing on it and moving, and set down on another place;
+   * whatever stood there takes the place it came from. A thing from the bag that is let go away from the bar
+   * leaves it; a skill stays where it was.
+   */
+  function lifts(button: HTMLButtonElement, picture: string, placed: () => number, thing = false): void {
+    button.addEventListener('pointerdown', (event) => {
+      if (event.button !== 0) return;
+      const from = { x: event.clientX, y: event.clientY };
+      const at = placed();
+      let ghost: HTMLImageElement | null = null;
+      let over = -1;
+      let last = from;
+      const move = (to: PointerEvent): void => {
+        if (!ghost) {
+          if (Math.hypot(to.clientX - from.x, to.clientY - from.y) < 8) return;
+          ghost = icon(picture, 'skill-ghost');
+          document.body.append(ghost);
+          button.classList.add('skill-lifted');
+          hideTip();
+        }
+        last = { x: to.clientX, y: to.clientY };
+        ghost.style.translate = `${to.clientX}px ${to.clientY}px`;
+        const under = document.elementFromPoint(to.clientX, to.clientY)?.closest('.skill-slot');
+        over = under ? places.findIndex((place) => place === under) : -1;
+        places.forEach((place, i) => place.classList.toggle('skill-drop', i === over && over !== at));
+      };
+      const drop = (): void => {
+        window.removeEventListener('pointermove', move);
+        window.removeEventListener('pointerup', drop);
+        window.removeEventListener('pointercancel', drop);
+        if (!ghost) return;
+        ghost.remove();
+        button.classList.remove('skill-lifted');
+        places.forEach((place) => place.classList.remove('skill-drop'));
+        setDown = true;
+        window.setTimeout(() => (setDown = false), 0);
+        if (over === at) return;
+        if (over >= 0) swap(at, over);
+        else {
+          // Let go between two places, or just beside the row, nothing happens: only well away from the bar a thing leaves it.
+          const row = bar.getBoundingClientRect();
+          const off = Math.max(row.left - last.x, last.x - row.right, row.top - last.y, last.y - row.bottom);
+          if (!thing || off < row.height / 2) return;
+          carried[at] = null;
+        }
+        seat();
+        keepBar();
+      };
+      window.addEventListener('pointermove', move);
+      window.addEventListener('pointerup', drop);
+      window.addEventListener('pointercancel', drop);
+    });
+  }
   /** True for the moment after a skill was set down: the click that ends a drag is not a use of it. */
   let setDown = false;
   let known: Set<string> | null = null;
@@ -802,7 +981,8 @@ export function buildCombat(host: CombatHost): Combat {
       button.append(span);
       return span;
     };
-    button.append(icon(skill.id, 'skill-icon'));
+    // The browser must not start dragging the picture by itself: that ends the press the bar's own carrying goes by.
+    button.append(Object.assign(icon(skill.id, 'skill-icon'), { draggable: false }));
     const keyLabel = add('skill-key', skill.key);
     button.setAttribute('aria-label', skill.name);
     const facts = factsOf(skill);
@@ -822,50 +1002,7 @@ export function buildCombat(host: CombatHost): Combat {
       use(skill);
       if (skill === plain() && target) onward = target;
     });
-    // Rearranging: a skill is picked up by pressing on it and moving, and set down on another place; whatever stood
-    // there takes the place it came from.
-    button.addEventListener('pointerdown', (event) => {
-      if (event.button !== 0) return;
-      const from = { x: event.clientX, y: event.clientY };
-      const at = placeOf(skill);
-      let ghost: HTMLImageElement | null = null;
-      let over = -1;
-      const move = (to: PointerEvent): void => {
-        if (!ghost) {
-          if (Math.hypot(to.clientX - from.x, to.clientY - from.y) < 8) return;
-          ghost = icon(skill.id, 'skill-ghost');
-          document.body.append(ghost);
-          button.classList.add('skill-lifted');
-        }
-        ghost.style.translate = `${to.clientX}px ${to.clientY}px`;
-        const under = document.elementFromPoint(to.clientX, to.clientY)?.closest('.skill-slot');
-        over = under ? places.findIndex((place) => place === under) : -1;
-        places.forEach((place, i) => place.classList.toggle('skill-drop', i === over && over !== at));
-      };
-      const drop = (): void => {
-        window.removeEventListener('pointermove', move);
-        window.removeEventListener('pointerup', drop);
-        window.removeEventListener('pointercancel', drop);
-        if (!ghost) return;
-        ghost.remove();
-        button.classList.remove('skill-lifted');
-        places.forEach((place) => place.classList.remove('skill-drop'));
-        setDown = true;
-        window.setTimeout(() => (setDown = false), 0);
-        if (over < 0 || over === at) return;
-        for (const one of MINE) {
-          if (one.first) continue;
-          const was = slotOf.get(one.id);
-          if (was === at) slotOf.set(one.id, over);
-          else if (was === over) slotOf.set(one.id, at);
-        }
-        seat();
-        localStorage.setItem(barKey, JSON.stringify(places.map((_, i) => MINE.find((one) => !one.first && slotOf.get(one.id) === i)?.id ?? null)));
-      };
-      window.addEventListener('pointermove', move);
-      window.addEventListener('pointerup', drop);
-      window.addEventListener('pointercancel', drop);
-    });
+    lifts(button, skill.id, () => placeOf(skill));
     return { skill, button, cool, keyLabel };
   });
   seat();
@@ -887,6 +1024,8 @@ export function buildCombat(host: CombatHost): Combat {
       }
     }
     known = now;
+    // What the bag holds may have changed, or a new skill wants the place a thing stood in.
+    seatThings();
     // The first attack carries the picture of the weapon in the hand; with empty hands, its own.
     for (const { skill, button } of buttons) {
       if (skill !== BASIC && !skill.first) continue;
@@ -1599,13 +1738,20 @@ export function buildCombat(host: CombatHost): Combat {
       return true;
     },
     key(key) {
-      // A number key uses whatever stands in that place of the bar.
-      const at = Number(key) - 1;
+      // A number key uses whatever stands in that place of the bar's lower row; with Shift held (`shift1` …) of the upper.
+      const upper = /^shift[1-8]$/.test(key);
+      const at = upper ? Number(key.slice(5)) - 1 + BAR_ROW : /^[1-8]$/.test(key) ? Number(key) - 1 : NaN;
       const skill = Number.isInteger(at) ? MINE.find((one) => placeOf(one) === at && knows(one)) : undefined;
       if (skill) {
         use(skill);
         // The plain attack, once chosen, stays on.
         if (skill === plain() && target) onward = target;
+        return true;
+      }
+      // Or the thing from the bag that stands there.
+      const thing = Number.isInteger(at) ? carried[at] : null;
+      if (thing) {
+        standsFor(thing)?.use();
         return true;
       }
       if (key === 'tab') {

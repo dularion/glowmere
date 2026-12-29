@@ -2,6 +2,7 @@ import type { ServerWebSocket } from 'bun';
 import {
   MAX_PLAYERS,
   PROTOCOL,
+  NODE_BACK,
   MOVE_SPEED,
   SEAT_HUES,
   SNAPSHOT_HZ,
@@ -73,6 +74,7 @@ function parse(raw: string | Buffer): ClientMessage | null {
     }
     if (m.t === 'step' && isToken(m.ware) && isToken(m.id)) return { t: 'step', ware: m.ware, id: m.id };
     if (m.t === 'take' && isToken(m.quest)) return { t: 'take', quest: m.quest };
+    if (m.t === 'pick' && Number.isInteger(m.node) && (m.node as number) >= 0 && (m.node as number) < 100_000) return { t: 'pick', node: m.node as number };
     if (m.t === 'hit' && Number.isInteger(m.foe) && typeof m.amount === 'number' && Number.isFinite(m.amount)) return { t: 'hit', foe: m.foe as number, amount: m.amount };
     if (m.t === 'act' && isToken(m.kind)) return { t: 'act', kind: m.kind, foe: Number.isInteger(m.foe) ? (m.foe as number) : undefined, skill: isToken(m.skill) ? m.skill : undefined, amount: typeof m.amount === 'number' && Number.isFinite(m.amount) ? Math.min(Math.max(m.amount, 0), 2000) : undefined };
     if (m.t === 'foes' && Array.isArray(m.list) && m.list.length <= 80) {
@@ -176,6 +178,31 @@ function join(ws: ServerWebSocket<Seat>, name: string, look: Look, at?: { x: num
   ws.data.joined = true;
   ws.data.lastMove = performance.now();
   send(ws, { t: 'welcome', id: ws.data.id });
+  // What others have gathered is gone for a newcomer too.
+  const away = emptied();
+  if (away.length && ws.data.version >= PROTOCOL) send(ws, { t: 'nodes', list: away });
+}
+
+/**
+ * The gathering places that are empty, each with the moment (on this server's clock) it is back. They are the
+ * world's and not a player's: what one has taken is gone for all, and a page loaded anew finds it gone still.
+ * Kept in memory only: a restart of the server fills every place again.
+ */
+const gathered = new Map<number, number>();
+/** The places that are empty right now, each with the seconds until it is back. */
+function emptied(): [number, number][] {
+  const now = performance.now();
+  for (const [node, until] of gathered) if (until <= now) gathered.delete(node);
+  return [...gathered].map(([node, until]) => [node, Math.ceil((until - now) / 1000)]);
+}
+/** A player asks for what is at a place: the first to ask gets it and everybody is told; whoever comes second is told it is gone. */
+function pick(ws: ServerWebSocket<Seat>, node: number): void {
+  if (!ws.data.joined || ws.data.version < PROTOCOL) return;
+  const now = performance.now();
+  const until = gathered.get(node) ?? 0;
+  if (until > now) return send(ws, { t: 'picked', node, by: 0, back: Math.ceil((until - now) / 1000) });
+  gathered.set(node, now + NODE_BACK * 1000);
+  for (const other of sockets) if (other.data.joined && other.data.version >= PROTOCOL) send(other, { t: 'picked', node, by: ws.data.id, back: NODE_BACK });
 }
 
 function move(ws: ServerWebSocket<Seat>, m: Extract<ClientMessage, { t: 'move' }>): void {
@@ -248,6 +275,7 @@ Bun.serve<Seat>({
       else if (m.t === 'invite') invite(ws, m.to);
       else if (m.t === 'accept') accept(ws, m.from);
       else if (m.t === 'leave') leave(ws.data.id);
+      else if (m.t === 'pick') pick(ws, m.node);
       else if (m.t === 'give') {
         // A thing handed over goes to that one player; their game puts it into their bag.
         const target = [...sockets].find((other) => other.data.joined && other.data.id === m.to && other !== ws);

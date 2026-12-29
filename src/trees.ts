@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { grove, type TreeKind } from './treekinds.ts';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 
 /**
@@ -113,7 +114,7 @@ function tint(mesh: THREE.InstancedMesh, tones: string[], pick: (i: number) => n
  * Adds the forest: slender saplings in loose groves, giants standing far apart. Each giant's trunk has
  * a material of its own, so one that stands between the camera and the player can fade by itself.
  */
-export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.MeshStandardMaterial, tones?: { saplings: string[]; giants: string[] }): { group: THREE.Group; trunks: THREE.MeshStandardMaterial[] } {
+export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.MeshStandardMaterial, tones?: { saplings: string[]; giants: string[] }, kinds?: TreeKind[]): { group: THREE.Group; trunks: THREE.MeshStandardMaterial[] } {
   const group = new THREE.Group();
   const leaves = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 });
 
@@ -121,8 +122,12 @@ export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.Mes
   const stem = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.045, 0.14, 7, 6).translate(0, 3.5, 0), new THREE.MeshStandardMaterial({ color: '#b9c2bd', roughness: 1 }), saplings.length);
   const spray = new THREE.InstancedMesh(crown(30, 1.5, 5.1, 1.25, 2.2, 7), leaves, saplings.length);
   const slim = (spot: TreeSpot): [number, number, number] => [spot.size / 7, spot.size / 7, spot.size / 7];
-  place(stem, saplings, slim);
-  place(spray, saplings, slim);
+  // With `kinds` the small trees are trees of those kinds (src/treekinds.ts), each at the spot a sapling had.
+  const lots = kinds ? [] : saplings;
+  if (kinds) group.add(grove(saplings, kinds));
+  stem.count = spray.count = lots.length;
+  place(stem, lots, slim);
+  place(spray, lots, slim);
   // Dusk teal for most, a silver-mint and a few in autumn amber; a land may bring colours of its own.
   tint(spray, tones?.saplings ?? ['#2f8f80', '#3fa08c', '#2a7a78', '#6fb8a4', '#2f8f80', '#3a9486', '#c9963f'], (i) => (i * 7 + 3) % 7);
 

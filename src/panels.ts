@@ -1,4 +1,4 @@
-import { BAG_SIZE, ITEMS, SLOTS, buyPrice, coinsOf, icon, itemFacts, type Bag, type Slot } from './bag.ts';
+import { BAG_SIZE, CARRIED, ITEMS, SLOTS, buyPrice, coinsOf, icon, itemFacts, useOf, type Bag, type Slot } from './bag.ts';
 import { TRADES, type TradeId } from './trades.ts';
 import { tr } from './lang.ts';
 import { describe, hideTip, type Compared } from './tip.ts';
@@ -41,6 +41,8 @@ export interface Panels {
   toggleSheet(): void;
   /** Whether the character sheet is showing, so its figure only needs drawing then. */
   readonly sheetOpen: boolean;
+  /** Uses a thing of the bag that is used as it is (`useOf` in src/bag.ts): what a click on it in the bag does, also from a place of the skill bar. */
+  use(id: string): void;
   /** Opens the bag for handing things to another player: a click on a thing gives it away. Ends when the bag is closed. */
   giveTo(name: string, give: (id: string) => void): void;
   /** Opens a merchant's wares under their name and face. */
@@ -122,6 +124,46 @@ export function buildPanels(host: PanelsHost): Panels {
   let dragged: number | null = null;
   let sinceNumbers = 0;
 
+  /** Uses one of a thing that is used as it is: drinks, eats, reads or throws it, casts the line, goes home. */
+  function use(id: string): void {
+    const item = ITEMS[id];
+    if (!useOf(id)) return;
+    if (!bag.holds(id)) return host.toast('There is none of it left in your bag');
+    if (id === 'homestone') return host.home();
+    if (id === 'fishing-rod') return host.fish();
+    if (item.kind === 'scroll' || item.kind === 'gadget') {
+      if (host.apply(id)) bag.spend(id);
+    } else if (item.kind === 'tonic') {
+      if (host.drink(item.heals ?? 0)) bag.spend(id);
+      else host.toast('You are in full health');
+    } else if (host.eat(item.heals ?? 0)) bag.spend(id);
+  }
+
+  /** The four fields beside the backpack: the bag that lies in each, taken out by a click, or a free place. */
+  function drawBags(): void {
+    byId('bar-bags').replaceChildren(
+      ...bag.bags.map((id, field) => {
+        const made = document.createElement(id ? 'button' : 'span');
+        made.className = id ? 'bag-slot bag-slot-full' : 'bag-slot';
+        if (id && made instanceof HTMLButtonElement) {
+          made.type = 'button';
+          made.setAttribute('aria-label', `${tr(ITEMS[id].name)}. ${tr('Click to take it out.')}`);
+          made.append(Object.assign(icon(id, 'bag-slot-icon'), { draggable: false }));
+          describe(made, ITEMS[id].name, () => [...itemFacts(id), 'Click to take it out.'], () => null, true);
+          made.addEventListener('click', () => {
+            if (bag.unpack(field)) host.rustle('equip');
+            else host.toast('Make room in your backpack first: this bag still holds things');
+          });
+        } else {
+          made.setAttribute('role', 'img');
+          made.setAttribute('aria-label', tr('Free bag place'));
+          describe(made, 'Free bag place', () => ['A bag you come by goes here by itself and gives your backpack more places.']);
+        }
+        return made;
+      }),
+    );
+  }
+
   /** One gear slot on the character sheet: the worn item's picture, or the slot's name while it is empty. */
   function slot(which: Slot, label: string): HTMLElement {
     const id = bag.worn[which];
@@ -194,11 +236,12 @@ export function buildPanels(host: PanelsHost): Panels {
           host.rustle('equip');
           bag.wear(id);
         });
-      if (id === 'homestone') return tile(id, count, 'Return home (3 second cast).', () => host.home());
-      if (id === 'fishing-rod') return tile(id, count, 'Click to cast your line into the water you stand at.', () => host.fish());
-      if (item.kind === 'scroll' || item.kind === 'gadget')
-        return tile(id, count, item.kind === 'scroll' ? 'Click to read it.' : 'Click to throw it at the creature you have chosen.', () => {
-          if (host.apply(id)) bag.spend(id);
+      const action = useOf(id);
+      if (action) return tile(id, count, action, () => use(id));
+      if (item.kind === 'bag')
+        return tile(id, count, 'Click to put it into a bag place.', () => {
+          if (bag.carry(id)) host.rustle('equip');
+          else host.toast('No bag place is free, and none holds a smaller bag');
         });
       if (item.kind === 'rune')
         return tile(id, count, 'Click to set it on what you wear there.', () => {
@@ -206,15 +249,6 @@ export function buildPanels(host: PanelsHost): Panels {
             host.rustle('equip');
             host.toast(`${item.name} is set`);
           } else host.toast('You wear nothing there to set it on');
-        });
-      if (item.kind === 'tonic')
-        return tile(id, count, item.use ?? 'Click to drink it.', () => {
-          if (host.drink(item.heals ?? 0)) bag.spend(id);
-          else host.toast('You are in full health');
-        });
-      if (item.kind === 'food')
-        return tile(id, count, 'Click to eat it.', () => {
-          if (host.eat(item.heals ?? 0)) bag.spend(id);
         });
       return tile(id, count, 'Sell it to a merchant.');
     };
@@ -225,6 +259,8 @@ export function buildPanels(host: PanelsHost): Panels {
       made.addEventListener('dragstart', (event) => {
         dragged = index;
         event.dataTransfer?.setData('text/plain', String(index));
+        // What is used as it is can also be set down on a place of the skill bar, which reads this.
+        if (entry && useOf(entry.id)) event.dataTransfer?.setData(CARRIED, entry.id);
         hideTip();
       });
       made.addEventListener('dragover', (event) => event.preventDefault());
@@ -235,9 +271,12 @@ export function buildPanels(host: PanelsHost): Panels {
       });
       return made;
     });
+    // The backpack is four fields wide and grows sideways with the bags beside it, up to eight; beyond that it grows down.
+    byId('gear-bag').dataset.wide = String(Math.min(Math.ceil(places.length / (BAG_SIZE / 4)), 8));
     byId('gear-bag').replaceChildren(...slots);
     byId('gear-coins').replaceChildren(...coinsOf(bag.coins));
-    byId('bag-count').textContent = tr(`${places.filter(Boolean).length} of ${BAG_SIZE} places`);
+    byId('bag-count').textContent = tr(`${places.filter(Boolean).length} of ${places.length} places`);
+    drawBags();
     const hint = byId('gear-hint');
     hint.hidden = giving === null;
     if (giving) hint.textContent = tr(`Giving to ${giving.name}: click what you want to hand over.`);
@@ -288,8 +327,10 @@ export function buildPanels(host: PanelsHost): Panels {
     draw();
   });
 
+  drawBags();
   return {
     draw,
+    use,
     tick(dt) {
       if (sheet.hidden) return;
       sinceNumbers += dt;

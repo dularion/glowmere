@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { GROVES, grove } from './treekinds.ts';
 import { houseSign } from './character.ts';
 import { tr } from './lang.ts';
 import { grassTexture } from './textures.ts';
@@ -354,7 +355,10 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     spots.push({ x, z, size: 0.8 + rand() * 0.55, turn: edge < 16 ? seaward + (rand() - 0.5) * 1.3 : rand() * 6.28, lean: edge < 16 ? 0.05 + rand() * 0.16 : (rand() - 0.5) * 0.2, left: keptClear(x, z, 1.5) });
   }
   const feathered = frondTexture();
-  const palms = spots.filter((one) => !one.left);
+  // Inland, every third spot grows something else than a palm: thorn acacias and mangroves (src/treekinds.ts).
+  const other = (one: (typeof spots)[number], i: number): boolean => i % 3 === 0 && isleShore(one.x, one.z) >= 16;
+  group.add(grove(spots.filter((one, i) => !one.left && other(one, i)).map((one) => ({ x: cx + one.x, y: isleHeight(one.x, one.z), z: one.z, turn: one.turn, size: one.size * 7 })), GROVES.shore));
+  const palms = spots.filter((one, i) => !one.left && !other(one, i));
   const trunks = new THREE.InstancedMesh(palm.trunk, flat('#8c7458'), palms.length);
   const crowns = new THREE.InstancedMesh(palm.crown, new THREE.MeshStandardMaterial({ map: feathered, alphaTest: 0.42, roughness: 0.9, side: THREE.DoubleSide }), palms.length);
   const dummy = new THREE.Object3D();

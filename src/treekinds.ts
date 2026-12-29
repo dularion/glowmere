@@ -4,7 +4,8 @@ import { leafTexture } from './trees.ts';
 
 /**
  * Twenty kinds of tree for the world's climates (Antonia, 2026-12-29: "can u create 20 different trees for
- * different climates?"), built the way the game's own trees are: a trunk and boughs of plain tapered wood, and a
+ * different climates?"), four of the elves' own, violet and with a light in them ("now add 4 more with elvish
+ * magical purpleish look"), four more under snow and five dead ones for the lands of the undead, built the way the game's own trees are: a trunk and boughs of plain tapered wood, and a
  * crown of many small cards of leaves, needles or fronds, turned every way. Each tree is made from its kind and a
  * seed, so no two of a kind are alike, and comes as one mesh of wood and one mesh for each sort of card, with its
  * colours in the corners, so that a whole wood of them is a handful of draw calls.
@@ -12,12 +13,15 @@ import { leafTexture } from './trees.ts';
  *   tree('linden', 3)        one tree, standing at nought, as tall as its kind says
  *   TREES.oak.climate        where it grows
  *
- * `_automatic_testing/trees.html` shows all twenty side by side.
+ * `_automatic_testing/trees.html` shows them all side by side.
  */
 
-export type Climate = 'temperate' | 'cold' | 'dry' | 'hot' | 'wet';
-/** What a crown's cards show: broad leaves, sprays of needles, one long frond, or blossom. */
-type Look = 'broad' | 'needle' | 'frond' | 'dots';
+export type Climate = 'temperate' | 'cold' | 'snow' | 'dry' | 'hot' | 'wet' | 'elven' | 'dead';
+/**
+ * What a crown's cards show: broad leaves, sprays of needles, one long frond, or blossom. `shine` and `sparks` are
+ * leaves and blossom that keep a light of their own, for the trees of the elves' lands: no shadow falls on them.
+ */
+type Look = 'broad' | 'needle' | 'frond' | 'dots' | 'shine' | 'sparks';
 type V3 = THREE.Vector3;
 const v = (x: number, y: number, z: number): V3 => new THREE.Vector3(x, y, z);
 const UP = v(0, 1, 0);
@@ -25,6 +29,8 @@ const UP = v(0, 1, 0);
 const pictures: Partial<Record<Look, THREE.Texture>> = {};
 /** The picture on a card, white to grey on nothing, so each card can be tinted. */
 function pictureOf(look: Look): THREE.Texture {
+  if (look === 'shine') return pictureOf('broad');
+  if (look === 'sparks') return pictureOf('dots');
   const kept = pictures[look];
   if (kept) return kept;
   if (look === 'broad') return (pictures.broad = leafTexture());
@@ -93,9 +99,15 @@ const cardLooks = new Map<Look, THREE.Material>();
 const woodLook = (): THREE.Material => (wood ??= new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true }));
 const cardLook = (look: Look): THREE.Material => {
   let material = cardLooks.get(look);
-  if (!material) cardLooks.set(look, (material = new THREE.MeshStandardMaterial({ map: pictureOf(look), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1, vertexColors: true })));
+  const lit = look === 'shine' || look === 'sparks';
+  if (!material) cardLooks.set(look, (material = lit
+    ? new THREE.MeshBasicMaterial({ map: pictureOf(look), alphaTest: 0.4, side: THREE.DoubleSide, vertexColors: true, toneMapped: false })
+    : new THREE.MeshStandardMaterial({ map: pictureOf(look), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1, vertexColors: true })));
   return material;
 };
+let glow: THREE.Material | null = null;
+/** What shines by itself on a tree: a lantern fruit, a crystal among the roots. */
+const glowLook = (): THREE.Material => (glow ??= new THREE.MeshBasicMaterial({ vertexColors: true, toneMapped: false }));
 
 /** Gives every corner of a shape one colour, a little lighter or darker by `shade`. */
 function tinted(shape: THREE.BufferGeometry, colour: string, shade: number): THREE.BufferGeometry {
@@ -114,6 +126,7 @@ interface Boughs { forks: number; reach: number; rise: number; depth?: number; s
 class Maker {
   readonly wood: THREE.BufferGeometry[] = [];
   readonly cards = new Map<Look, THREE.BufferGeometry[]>();
+  readonly lights: THREE.BufferGeometry[] = [];
   private seed: number;
   constructor(seed: number) {
     this.seed = (Math.floor(seed) * 9973 + 7919) % 2147483647 || 1;
@@ -283,11 +296,48 @@ class Maker {
     }
   }
 
+  /** Snow drifted round the foot of a tree: a low dome on the ground, a little out of round. */
+  mound(wide: number, tone = '#eef3f7'): void {
+    const shape: THREE.BufferGeometry = new THREE.IcosahedronGeometry(1, 1);
+    shape.scale(wide, wide * 0.2, wide * this.between(0.8, 1.1));
+    shape.translate(this.between(-0.2, 0.2), 0, this.between(-0.2, 0.2));
+    this.wood.push(tinted(shape.index ? shape.toNonIndexed() : shape, tone, 1));
+  }
+
+  /** The bare whorls of a dead conifer on a straight trunk: at each height a few boughs stand out and sag, shorter towards the top, some broken off short. */
+  stubs(low: number, high: number, reach: number, rings: number, bark: string): void {
+    for (let ring = 0; ring < rings; ring++) {
+      const t = ring / (rings - 1);
+      const from = v(0, low + (high - low) * t, 0);
+      const count = 3 + Math.floor(this.rand() * 3);
+      const first = this.rand() * 6.28;
+      for (let k = 0; k < count; k++) {
+        const a = first + (k / count) * 6.28 + this.between(-0.3, 0.3);
+        const long = (reach * (1 - t * 0.8) + 0.3) * (this.rand() > 0.3 ? 1 : 0.35);
+        const end = v(Math.sin(a) * long, from.y - long * this.between(0.1, 0.45), Math.cos(a) * long);
+        this.bough(from, end, 0.07, 0.025, bark, 0.12);
+        const knot = from.clone().lerp(end, 0.6);
+        if (long > 1 && this.rand() > 0.5) this.limb(knot, knot.clone().add(v(this.between(-0.5, 0.5), -this.between(0.2, 0.6), this.between(-0.5, 0.5))), 0.03, 0.015, bark);
+      }
+    }
+  }
+
+  /** Something small that shines: a round fruit of light, or with `tall` above one a crystal standing up out of the ground. */
+  gem(at: V3, size: number, tone: string, tall = 1): void {
+    const shape: THREE.BufferGeometry = tall > 1 ? new THREE.OctahedronGeometry(size, 0) : new THREE.IcosahedronGeometry(size, 0);
+    shape.scale(1, tall, 1);
+    if (tall > 1) shape.rotateZ(this.between(-0.35, 0.35));
+    shape.translate(at.x, at.y + (tall > 1 ? size * tall * 0.5 : 0), at.z);
+    // No brighter than its colour: the game's glow adds its own halo, and anything brighter burns out to white.
+    this.lights.push(tinted(shape.index ? shape.toNonIndexed() : shape, tone, 1));
+  }
+
   /** The finished tree: the wood as one mesh, each sort of card as another. */
   done(): THREE.Group {
     const group = new THREE.Group();
     if (this.wood.length) group.add(new THREE.Mesh(mergeGeometries(this.wood), woodLook()));
     for (const [look, shapes] of this.cards) group.add(new THREE.Mesh(mergeGeometries(shapes), cardLook(look)));
+    if (this.lights.length) group.add(new THREE.Mesh(mergeGeometries(this.lights), glowLook()));
     return group;
   }
 }
@@ -308,6 +358,17 @@ function leafy(m: Maker, trunk: { tall: number; thick: number; bark: string; lea
 }
 
 const GREENS = ['#4f7a32', '#5f8a3a', '#456e2e'];
+/** Snow lying on a bough or on a clump of needles: a flat cloud of white cards. */
+const snowOn = (wide: number, cards: number, size: number): Puff => ({ look: 'broad', tones: ['#f4f8fb', '#e4edf4', '#ffffff'], wide, tall: 0.22, cards, size });
+/** The dark scars on a birch's white bark. */
+function scars(m: Maker, top: V3): void {
+  for (let k = 0; k < 5; k++) {
+    const y = m.between(0.5, top.y - 0.6);
+    const at = v((top.x * y) / top.y, y, (top.z * y) / top.y);
+    const thick = 0.178 * (1 - (0.42 * y) / top.y) + 0.012;
+    m.limb(at, at.clone().add(v(0, m.between(0.08, 0.2), 0)), thick, thick, '#3a3632', 8);
+  }
+}
 
 export const TREES = {
   // Temperate lands: farm country, river meadows, towns.
@@ -316,11 +377,7 @@ export const TREES = {
     name: 'Birch', climate: 'temperate', grow: (m: Maker) => {
       const { top, tips } = leafy(m, { tall: 4.8, thick: 0.17, bark: '#e8e5dc', lean: 0.07 }, { forks: 4, reach: 1.5, rise: 0.68, spread: 0.45 }, { look: 'broad', tones: ['#8fb04a', '#a4bf58', '#7f9f40'], wide: 1.0, tall: 1.2, cards: 6, size: 1.0 });
       // Dark scars on the white bark, and the tips of the twigs hanging.
-      for (let k = 0; k < 5; k++) {
-        const y = m.between(0.5, top.y - 0.6);
-        const at = v((top.x * y) / top.y, y, (top.z * y) / top.y);
-        m.limb(at, at.clone().add(v(0, m.between(0.08, 0.2), 0)), 0.178 * (1 - (0.42 * y) / top.y) + 0.012, 0.176 * (1 - (0.42 * y) / top.y) + 0.012, '#3a3632', 8);
-      }
+      scars(m, top);
       for (const tip of tips) m.hang(tip, 2, [0.7, 1.5], 'broad', ['#8fb04a', '#a4bf58'], 0.55);
     },
   },
@@ -367,7 +424,7 @@ export const TREES = {
     },
   },
   fir: {
-    name: 'Fir under snow', climate: 'cold', grow: (m: Maker) => {
+    name: 'Fir under snow', climate: 'snow', grow: (m: Maker) => {
       m.stem(8, 0.25, '#463a30', 0.015, 0.01);
       m.tiers(1.1, 8.1, 2.3, 8, ['#2c5240', '#24483a'], 0.48);
       // The snow lies on top of every skirt.
@@ -461,10 +518,217 @@ export const TREES = {
       for (const tip of tips.filter((_, i) => i % 3 === 0)) m.hang(tip, 1, [0.8, 1.8], 'broad', ['#7a8a6a', '#6a7a60'], 0.35);
     },
   },
+  // The elves' lands: twilight woods in violet, where leaf and blossom keep a little light of their own.
+  duskwillow: {
+    name: 'Dusk willow', climate: 'elven', grow: (m: Maker) => {
+      const { tips } = leafy(m, { tall: 2.8, thick: 0.36, bark: '#cfc8dc', lean: 0.1, kink: 0.1 }, { forks: 5, reach: 2.3, rise: 0.5, spread: 0.5 }, { look: 'broad', tones: ['#b46ad8', '#cc84ea', '#a058c8', '#d890d8'], wide: 1.3, tall: 0.8, cards: 6, size: 1.3 });
+      for (const tip of tips) {
+        m.hang(tip, 3, [2.6, 4.6], 'broad', ['#d49af0', '#c080e6', '#e6b4f8'], 0.6);
+        // Two withies in each fall keep their own light.
+        m.hang(tip, 2, [2.2, 4.2], 'shine', ['#e8c0ff', '#c89cf8', '#f4dcff'], 0.42);
+      }
+    },
+  },
+  lanterntree: {
+    name: 'Lantern tree', climate: 'elven', grow: (m: Maker) => {
+      const bark = '#6a5480';
+      const { tips } = leafy(m, { tall: 4.6, thick: 0.2, bark, lean: 0.06, kink: 0.05 }, { forks: 5, reach: 1.9, rise: 0.55, spread: 0.5 }, { look: 'broad', tones: ['#c850b0', '#e06cc4', '#b040a0', '#e890c0'], wide: 1.15, tall: 0.85, cards: 7, size: 1.25 });
+      // A fruit of light under every bough, on a thread: teal and amber, as the lamps of the glade burn.
+      tips.forEach((tip, i) => {
+        // A few leaves round each tip are lit from the fruit below them.
+        m.puff(tip, { look: 'shine', tones: ['#ff9ad8', '#f078c8'], wide: 0.9, tall: 0.6, cards: 2, size: 1.0 });
+        const at = tip.clone().add(v(m.between(-0.3, 0.3), -m.between(0.8, 1.6), m.between(-0.3, 0.3)));
+        m.limb(tip, at, 0.012, 0.012, bark, 4);
+        m.gem(at, 0.12, i % 3 ? '#ffd27a' : '#8ff5e4');
+      });
+    },
+  },
+  moonbloom: {
+    name: 'Moonbloom', climate: 'elven', grow: (m: Maker) => {
+      const { tips } = leafy(m, { tall: 1.7, thick: 0.22, bark: '#3a3050', lean: 0.1, kink: 0.12 }, { forks: 5, reach: 1.6, rise: 0.42, spread: 0.55 }, { look: 'broad', tones: ['#5470b4', '#6080c8', '#4a66a4'], wide: 1.05, tall: 0.75, cards: 6, size: 1.05 });
+      for (const tip of tips) {
+        m.puff(tip, { look: 'dots', tones: ['#f4b8ff', '#e098f4', '#ffffff'], wide: 1.1, tall: 0.85, cards: 8, size: 1.3 });
+        m.puff(tip, { look: 'sparks', tones: ['#ffd8ff', '#f0b8ff', '#ffffff'], wide: 1.05, tall: 0.85, cards: 4, size: 1.1 });
+      }
+    },
+  },
+  violetelder: {
+    name: 'Violet elder', climate: 'elven', grow: (m: Maker) => {
+      const bark = '#6a5078';
+      // An old giant on a ribbed foot with roots like wings, its crown wide and deep: magenta below, rose and amber
+      // where the leaves catch what light there is.
+      m.jar(6.2, [[0, 1.9], [0.12, 1.25], [0.5, 0.98], [0.85, 0.84], [1, 0.62]], bark, 14, 10);
+      for (let k = 0; k < 6; k++) {
+        const a = (k / 6) * 6.28 + m.between(-0.3, 0.3);
+        m.limb(v(Math.sin(a) * m.between(2.3, 3.1), -0.2, Math.cos(a) * m.between(2.3, 3.1)), v(Math.sin(a) * 0.5, m.between(1.8, 2.6), Math.cos(a) * 0.5), 0.36, 0.22, bark, 5);
+      }
+      const top = v(0, 5.9, 0);
+      const puff: Puff = { look: 'broad', tones: ['#a03aa0', '#c050b8', '#8a2f90', '#d86ab0', '#e0904a'], wide: 2.8, tall: 1.4, cards: 11, size: 2.3 };
+      const tips = m.boughs(top, 1.1, bark, { forks: 7, reach: 4.2, rise: 0.34, spread: 0.5, thick: 0.4 });
+      for (const tip of tips) m.puff(tip, puff);
+      for (const tip of tips.filter((_, i) => i % 2 === 0)) m.puff(top.clone().lerp(tip, 0.55).add(v(0, 0.8, 0)), { ...puff, cards: 7 });
+      m.puff(top.clone().add(v(0, 2.8, 0)), { ...puff, wide: 3.6, tall: 1.6, cards: 20 });
+      // Some of its leaves shine, motes of light drift under the crown, and crystals have grown among the roots.
+      m.puff(top.clone().add(v(0, 3.2, 0)), { look: 'shine', tones: ['#ff9ae0', '#f07cd0', '#ffc070'], wide: 4.4, tall: 1.5, cards: 12, size: 1.7 });
+      m.puff(top.clone().add(v(0, 0.4, 0)), { look: 'sparks', tones: ['#8ff5e4', '#c8e0ff', '#ffffff'], wide: 4.6, tall: 2.4, cards: 12, size: 1.1 });
+      for (let k = 0; k < 5; k++) {
+        const a = (k / 5) * 6.28 + m.between(-0.4, 0.4);
+        m.gem(v(Math.sin(a) * m.between(1.9, 2.5), m.between(0.05, 0.2), Math.cos(a) * m.between(1.9, 2.5)), m.between(0.16, 0.26), k % 2 ? '#d090ff' : '#8ff5e4', 2.4);
+      }
+    },
+  },
+  // Snow lands: the far north and the passes above the tree line (Antonia, 2026-12-29: "we need more snow trees too").
+  snowspruce: {
+    name: 'Spruce under snow', climate: 'snow', grow: (m: Maker) => {
+      m.stem(11, 0.26, '#463a30', 0.012, 0.008);
+      m.tiers(1.5, 11.2, 2.0, 10, ['#2a4e3c', '#234636'], 0.62);
+      m.tiers(1.72, 11.45, 1.8, 10, ['#f4f8fb', '#e6eef4', '#ffffff'], 0.62, 0.7);
+      m.mound(2.2);
+    },
+  },
+  snowpine: {
+    name: 'Pine under snow', climate: 'snow', grow: (m: Maker) => {
+      const { tips } = leafy(m, { tall: 8.2, thick: 0.28, bark: '#8a5a40', lean: 0.06, kink: 0.04 }, { forks: 5, reach: 1.8, rise: 0.34, spread: 0.45 }, { look: 'needle', tones: ['#34583e', '#3e6646', '#2c5038'], wide: 1.5, tall: 0.7, cards: 8, size: 1.5 });
+      // The snow sits on top of every clump of needles, clear of them.
+      for (const tip of tips) m.puff(tip.clone().add(v(0, 0.95, 0)), snowOn(1.5, 8, 1.5));
+      m.mound(1.8);
+    },
+  },
+  winterbirch: {
+    name: 'Birch in hoarfrost', climate: 'snow', grow: (m: Maker) => {
+      const { top, tips } = leafy(m, { tall: 4.8, thick: 0.17, bark: '#e8e5dc', lean: 0.07 }, { forks: 4, reach: 1.6, rise: 0.68, depth: 2, spread: 0.5 }, null);
+      scars(m, top);
+      // Bare, and every twig furred white with frost.
+      for (const tip of tips) m.puff(tip, { look: 'dots', tones: ['#ffffff', '#e8f2fa', '#d8e8f6'], wide: 0.7, tall: 0.5, cards: 3, size: 0.95 });
+      m.mound(1.5);
+    },
+  },
+  frostoak: {
+    name: 'Oak in winter', climate: 'snow', grow: (m: Maker) => {
+      const { tips } = leafy(m, { tall: 3.2, thick: 0.42, bark: '#4a3c34', kink: 0.06 }, { forks: 5, reach: 2.6, rise: 0.42, depth: 2, spread: 0.6 }, null);
+      // Snow lies along its boughs, and a few brown leaves have not let go.
+      tips.forEach((tip, i) => {
+        m.puff(tip.clone().add(v(0, 0.15, 0)), snowOn(0.8, 3, 1.0));
+        if (i % 4 === 0) m.puff(tip, { look: 'broad', tones: ['#8a5a30', '#9a6a38'], wide: 0.6, tall: 0.4, cards: 2, size: 0.8 });
+      });
+      m.mound(2.6);
+    },
+  },
+  // Dead lands: where the undead keep their country, and nothing has leafed in living memory ("some dead trees for
+  // the undead areas").
+  gallows: {
+    name: 'Hanging tree', climate: 'dead', grow: (m: Maker) => {
+      const bark = '#3e3a3c';
+      const top = m.stem(4.2, 0.36, bark, 0.14, 0.14);
+      // One long bough reaches out level, and old ropes still hang from it.
+      const a = m.rand() * 6.28;
+      const end = top.clone().add(v(Math.sin(a) * 3.6, 0.4, Math.cos(a) * 3.6));
+      m.bough(top, end, 0.2, 0.07, bark, 0.06);
+      for (const share of [0.55, 0.85]) {
+        const from = top.clone().lerp(end, share);
+        m.limb(from, from.clone().add(v(0, -m.between(1.1, 1.9), 0)), 0.018, 0.018, '#7a6a4a', 4);
+      }
+      // What is left of its other boughs, with rags of something on them.
+      for (const tip of m.boughs(top, 0.34, bark, { forks: 3, reach: 1.5, rise: 0.6, depth: 1, spread: 0.7 })) if (m.rand() > 0.4) m.hang(tip, 1, [0.5, 1.2], 'broad', ['#5a5046', '#4a423a'], 0.3);
+    },
+  },
+  ashpine: {
+    name: 'Ashen pine', climate: 'dead', grow: (m: Maker) => {
+      const bark = '#4a4648';
+      m.stem(9, 0.25, bark, 0, 0);
+      m.stubs(1.4, 8.7, 2.0, 8, bark);
+      // A few grey rags of needles near the top are all it has kept.
+      m.tiers(4.6, 8.4, 1.1, 4, ['#5a5c58', '#4a4e4a'], 0.75, 0.3);
+    },
+  },
+  bonewood: { name: 'Bonewood', climate: 'dead', grow: (m: Maker) => void leafy(m, { tall: 3, thick: 0.3, bark: '#d8d2c4', lean: 0.08, kink: 0.1 }, { forks: 5, reach: 2.3, rise: 0.72, depth: 2, spread: 0.42 }, null) },
+  blightwood: {
+    name: 'Blighted tree', climate: 'dead', grow: (m: Maker) => {
+      const { top, tips } = leafy(m, { tall: 3.6, thick: 0.4, bark: '#2a2428', lean: 0.12, kink: 0.16 }, { forks: 4, reach: 2.2, rise: 0.5, depth: 2, spread: 0.7 }, null);
+      // Sores on the trunk that glow, a sick light drifting where the leaves were, and black strands hanging.
+      for (let k = 0; k < 6; k++) {
+        const [y, a] = [m.between(0.5, 3.2), m.rand() * 6.28];
+        m.gem(v((top.x * y) / top.y + Math.sin(a) * 0.3, y, (top.z * y) / top.y + Math.cos(a) * 0.3), m.between(0.07, 0.13), '#b6ff8a');
+      }
+      m.puff(top.clone().add(v(0, 1.6, 0)), { look: 'sparks', tones: ['#b6ff8a', '#8ad860', '#e0ffd0'], wide: 2.6, tall: 1.4, cards: 6, size: 0.9 });
+      for (const tip of tips.filter((_, i) => i % 3 === 0)) m.hang(tip, 1, [0.8, 2], 'broad', ['#2c2a30', '#3a3440'], 0.3);
+    },
+  },
+  hollow: {
+    name: 'Hollow stump', climate: 'dead', grow: (m: Maker) => {
+      const bark = '#3c3632';
+      // A great trunk broken off above a man's height: splinters stand round the rim, roots crawl out from the foot,
+      // and a cold light sits in the hollow.
+      m.jar(2.4, [[0, 1.15], [0.2, 0.8], [0.75, 0.7], [1, 0.76]], bark, 12, 6);
+      for (let k = 0; k < 9; k++) {
+        const a = (k / 9) * 6.28 + m.between(-0.2, 0.2);
+        const from = v(Math.sin(a) * 0.7, 2.3, Math.cos(a) * 0.7);
+        m.limb(from, from.clone().add(v(Math.sin(a) * 0.1, m.between(0.3, 1.5), Math.cos(a) * 0.1)), 0.13, 0.02, bark, 5);
+      }
+      for (let k = 0; k < 4; k++) {
+        const a = (k / 4) * 6.28 + m.between(-0.5, 0.5);
+        m.limb(v(Math.sin(a) * 0.8, 0.5, Math.cos(a) * 0.8), v(Math.sin(a) * m.between(1.8, 2.6), -0.2, Math.cos(a) * m.between(1.8, 2.6)), 0.2, 0.06, bark, 5);
+      }
+      m.gem(v(0, 1.3, 0), 0.3, '#9a7cff');
+      m.puff(v(0, 3, 0), { look: 'sparks', tones: ['#b6a0ff', '#e0d8ff'], wide: 0.7, tall: 0.6, cards: 3, size: 0.7 });
+    },
+  },
 } satisfies Record<string, { name: string; climate: Climate; grow: (m: Maker) => void }>;
 
 export type TreeKind = keyof typeof TREES;
 export const TREE_KINDS = Object.keys(TREES) as TreeKind[];
+
+/**
+ * What grows in the woods of the lands that are built (Antonia, 2026-12-29: "place the trees everywhere. snow and
+ * undead belong to areas not yet built"): the elves' twilight woods, the humans' farm country and town, the warm
+ * shore of the pirates' island. Only slender kinds: a walker passes through a small tree, and through a trunk as
+ * thick as a tower that would look wrong. A kind named more than once grows more often.
+ */
+export const GROVES = {
+  elven: ['lanterntree', 'moonbloom', 'duskwillow', 'lanterntree', 'moonbloom', 'birch', 'lanterntree'],
+  farmland: ['oak', 'linden', 'birch', 'maple', 'apple', 'poplar', 'linden', 'oak', 'pine'],
+  shore: ['acacia', 'acacia', 'mangrove'],
+} satisfies Record<string, TreeKind[]>;
+
+/** How many trees of each kind are grown: every spot shows one of them. */
+const VARIANTS = 3;
+/** A small tree's height the lands count in: at this size a kind stands as tall as it is by nature. */
+const NATURAL = 7;
+
+/**
+ * A wood: a tree at each spot, of kinds that take turns, each drawn as it grew from one of a few seeds. All trees
+ * of one kind and seed are one mesh a material, so a land's whole wood is a few dozen draw calls. `size` is a spot's
+ * height as the lands give it for small trees; a spot of no size is left empty (a tree that made room for something).
+ */
+export function grove(spots: { x: number; y: number; z: number; turn: number; size: number }[], kinds: TreeKind[]): THREE.Group {
+  const group = new THREE.Group();
+  const lots = new Map<string, typeof spots>();
+  spots.forEach((spot, i) => {
+    if (!(spot.size > 0)) return;
+    // By chance, not by turns: a list as long as the stride of a count would give every spot the same kind.
+    const chance = Math.abs(Math.sin(i * 12.9898 + 4.1) * 43758.5453) % 1;
+    const key = `${kinds[Math.floor(chance * kinds.length) % kinds.length]}:${(i * 13 + 5) % VARIANTS}`;
+    lots.set(key, [...(lots.get(key) ?? []), spot]);
+  });
+  const at = new THREE.Object3D();
+  for (const [key, those] of lots) {
+    const [kind, seed] = key.split(':');
+    for (const part of tree(kind as TreeKind, Number(seed) + 1).children) {
+      if (!(part instanceof THREE.Mesh)) continue;
+      const mesh = new THREE.InstancedMesh(part.geometry, part.material, those.length);
+      those.forEach((spot, i) => {
+        at.position.set(spot.x, spot.y, spot.z);
+        at.rotation.set(0, spot.turn, 0);
+        // No tree grows much past its kind's own size, however tall the spot says.
+        at.scale.setScalar(Math.min(spot.size / NATURAL, 1.2));
+        at.updateMatrix();
+        mesh.setMatrixAt(i, at.matrix);
+      });
+      group.add(mesh);
+    }
+  }
+  return group;
+}
 
 /** One tree of a kind, standing at nought. The same kind and seed give the same tree. */
 export function tree(kind: TreeKind, seed = 1): THREE.Group {

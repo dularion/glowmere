@@ -13,19 +13,20 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { choices, MOVE_SPEED, SAVED_KINDS, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, zoneAt, zoneDisc, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
 import { GladeAudio } from './audio.ts';
 import { OPENINGS, playOpening, type Playing } from './opening.ts';
+import { buildNodes, type Nodes } from './nodes.ts';
 import { ranger, type Channel } from "./ranger.ts";
 import { FLOOR, creator, type Stage } from "./creator.ts";
 import { choosing } from './choosing.ts';
 import { choosingPeople } from './peoples.ts';
 import { blobShadow, nameplate, showHouseSigns } from './character.ts';
 import { Net } from './net.ts';
-import { CALLING_KIT, ITEMS, attireOf, clothe, gearLine, icon, tintIcon, withCoins, wornFrom, Bag, type Slot } from './bag.ts';
+import { CALLING_KIT, ITEMS, attireOf, clothe, gearLine, helmShown, icon, showHelm, shownOf, tintIcon, withCoins, wornFrom, Bag, type Slot } from './bag.ts';
 import { flare, mending } from './sparks.ts';
 import { buildPad, WINDOWS } from './gamepad.ts';
 import { CAMPS, KINDS, LUNGE, SKILLS, buildCombat, effigy, levelNews, skillName, type Combat, type FightKept } from './combat.ts';
 import { buildDialogue, type Dialogue } from './dialogue.ts';
 import { buildQuestBook, type QuestBook } from './questbook.ts';
-import { BEARINGS, handInOf, leadsOf, type LeadsHost } from './leads.ts';
+import { BEARINGS, handInOf, leadsOf, stepsFrom, type LeadsHost } from './leads.ts';
 import { goalPictures, type GoalArtHost } from './questart.ts';
 import { likeness } from './likeness.ts';
 import { holdHour } from './daylight.ts';
@@ -34,7 +35,7 @@ import { buildPanels, type Panels } from './panels.ts';
 import { createPreview, portraitOf, type Preview } from './preview.ts';
 import { dropDraft, keepDraft, loadDrafts, loadRoster, remember, touch, type Character } from './roster.ts';
 import { describe } from './tip.ts';
-import { NPCS, QUESTS, QuestLog, giftOf, type NpcId, type Quest } from './quests.ts';
+import { NPCS, QUESTS, QuestLog, giftOf, type NpcId, type Phase, type Quest } from './quests.ts';
 import { villagerLook } from './villagers.ts';
 import { amend } from './amends.ts';
 import { BESIDE, FOLK } from './story.ts';
@@ -50,7 +51,7 @@ const RANKS: [quest: string, rank: string][] = [['weave-wright', 'Glimmerwright'
 const rankOf = (log: QuestLog): string | undefined => RANKS.find(([id]) => { const quest = QUESTS.find((one) => one.id === id); return quest && log.phase(quest) === 'done'; })?.[1];
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight, waterLevel } from './world.ts';
-import { DOORS, INN, LANDS, fires, landWalkable, standing as propsOf, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
+import { DOORS, INN, INNS, LANDS, fires, landWalkable, standing as propsOf, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
 import { isleCurrent } from './isleplan.ts';
 import { FOUNTAIN, stemmed } from './townplan.ts';
 import { TOO_STEEP } from './rim.ts';
@@ -263,6 +264,18 @@ function showBanner(text: string | null): void {
   banner.textContent = tr(text ?? '');
 }
 
+/**
+ * The tasks a trade's teachers set, for the trade's page in the Trades window: what runs first, then what is to be
+ * had, what comes later and what is done. A task set in a land the character cannot walk or sail to from where it
+ * stands (another people's teachers) is left out unless it was taken.
+ */
+function tradeTasks(trade: string, log: QuestLog): { title: string; from: string; state: Phase }[] {
+  const reach = stepsFrom(zone), rank: Phase[] = ['ready', 'active', 'open', 'locked', 'done'];
+  return QUESTS.filter((quest) => quest.trade === trade)
+    .map((quest) => ({ title: quest.title, from: NPCS[quest.giver].name, state: log.phase(quest), at: village?.whereIs(quest.giver) }))
+    .filter((task) => !['open', 'locked'].includes(task.state) || !task.at || reach.has(zoneAt(task.at.x)))
+    .sort((a, b) => rank.indexOf(a.state) - rank.indexOf(b.state));
+}
 /** What the summary of where a quest leads has to ask the running game: the things lying about, where people stand, the trades learned. */
 const leadsHost: LeadsHost = {
   things: (ware) => village?.targets.filter((target) => target.ware === ware) ?? [],
@@ -456,7 +469,7 @@ function doors(): void {
     retitle();
     landShown = zone;
     world.enter(zone);
-    audio.tavern(zone === 'inn');
+    audio.tavern(!!INNS[zone]);
     // On the deck of the Brine Lark the crossing begins: she sails for the shore her passenger did not come from.
     // Someone found on her deck with no shore behind them (a game opened at sea) is brought to Amberford.
     if (zone === 'sea') {
@@ -696,7 +709,8 @@ function drawTarget(): void {
 /** What is worn shows on the player's own figure, in the world and on the character sheet. */
 let wornNow: () => Readonly<Partial<Record<Slot, string>>> = () => ({});
 function showGear(): void {
-  const worn = wornNow();
+  // Without the helm, if the player does not want it drawn.
+  const worn = shownOf(wornNow());
   // The same, as one short line for the other players' games.
   gearCode = gearLine(worn);
   const attire = attireOf(worn);
@@ -930,6 +944,9 @@ function showMending(reached: number[]): void {
  */
 let bagNow: Bag | null = null;
 let trades: Trades | null = null;
+/** The gathering places as the world keeps them (src/nodes.ts), and what the server said was empty before they were built. */
+let nodes: Nodes | null = null;
+let emptyOnEntry: [number, number][] = [];
 let admin: Admin | null = null;
 let noted = 0;
 let opening: { target: Target; left: number; whole: number; all: boolean } | null = null;
@@ -958,15 +975,10 @@ function keepOpening(dt: number): void {
   const { target, all } = opening;
   stopOpening();
   if (target.node) {
-    // A vein or a herb is used up for a while; the water never is.
-    if (trades?.gathered(target.node) && target.node.shape !== 'water') {
-      target.live = false;
-      target.object.visible = false;
-      window.setTimeout(() => {
-        target.live = true;
-        target.object.visible = true;
-      }, 75000);
-    }
+    // The water is never used up. A vein, a herb or a dig site is everybody's: the server says who gets what is
+    // there, and the place is empty for all until it comes back.
+    if (target.node.shape === 'water') trades?.gathered(target.node);
+    else nodes?.want(target);
     return;
   }
   if (!target.chest) {
@@ -1166,7 +1178,8 @@ function pointsAt(ray: THREE.Raycaster): Over | null {
     // Someone with a quest shows its sign, a merchant the bag, anyone else the hand.
     const sign = log?.marker(over.npc);
     if (sign) return sign === 'turnIn' ? { kind: 'quest-ready', word: 'Hand in' } : sign === 'offer' ? { kind: 'quest-offer', word: 'Quest' } : { kind: 'quest-waiting', word: 'Talk' };
-    return NPCS[over.npc].wares ? { kind: 'trade', word: 'Trade' } : { kind: 'talk', word: 'Talk' };
+    // A teacher is talked to, also one who sells what a pupil needs: the bag's pointer is a merchant's.
+    return NPCS[over.npc].wares && !NPCS[over.npc].teaches ? { kind: 'trade', word: 'Trade' } : { kind: 'talk', word: 'Talk' };
   }
   // A small gear over a thing to work on, a reaching hand over a fallen creature that can be searched.
   if (over) return { kind: 'work', word: over.chest ? 'Open' : over.kindle ? 'Light' : over.node ? (over.node.shape === 'dig' ? 'Dig' : 'Gather') : 'Take' };
@@ -1635,6 +1648,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         }, () => audio.coin(), CALLING_KIT[editor.look.calling]);
         wornNow = () => bag.worn;
         carrying = (item) => bag.holds(item);
+        if (import.meta.env.DEV) Object.assign(window, { glowmereBag: bag });
         // What a running quest handed out for its work is still there, or is handed out again.
         for (const id of log.taken()) {
           const item = QUESTS.find((quest) => quest.id === id)?.carries;
@@ -1650,13 +1664,15 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         const questLog = log;
-        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, folk: () => editor.look.folk, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), earned: (trade) => QUESTS.some((quest) => quest.teaches === trade && questLog.isDone(quest.id)), changed: () => { wentBack(questLog.shed()); showProgress(); } });
+        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, folk: () => editor.look.folk, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), changed: () => { wentBack(questLog.shed()); showProgress(); }, tasks: (trade) => tradeTasks(trade, questLog) });
         // A teacher's tasks are for whoever holds the trade. The ones taken without it go back; said once the land is on the screen.
         const held = trades;
         log.knows = (trade) => held.knows(trade as TradeId);
         const back = log.shed();
         if (back.length) window.setTimeout(() => wentBack(back), 6000);
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
+        nodes = buildNodes({ targets: () => village?.targets ?? [], ask: (node) => (net?.open ? (net.send({ t: 'pick', node }), true) : false), mine: () => myId, room: (item) => bag.room(item), take: (node) => held.gathered(node), toast: showToast, key: `glimmerholt.found.${who}` });
+        nodes.empty(emptyOnEntry);
         el('settings-admin').hidden = el('settings-opening').hidden = !account()?.admin;
         if (account()?.admin) {
           const male = (): boolean => editor.look.body === 1;
@@ -1688,7 +1704,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             },
           });
         }
-        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
+        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), toast: showToast, useThing: (item) => panels?.use(item), deed: (id) => trades?.deed(id) ?? null, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
         try {
           const fight = JSON.parse(localStorage.getItem(fightName) ?? 'null') as ({ at?: unknown } & Partial<FightKept>) | null;
           const sound = fight && typeof fight.at === 'number' && Date.now() - fight.at < 20000 && typeof fight.health === 'number' && Array.isArray(fight.foes)
@@ -1709,7 +1725,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false,
           learned: (trade) => trades?.knows(trade) ?? false, clink: () => audio.cue('clink') });
-        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'stagwall'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
         const talk = dialogue;
         questbook = buildQuestBook({
           log,
@@ -1745,6 +1761,8 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             const entry = log?.tracker()[n - 1];
             return entry ? { title: entry.title, lines: questCard(entry) } : null;
           },
+          // The places gathered at before show what grows there, for as long as the trade is held.
+          finds: () => (nodes?.finds() ?? []).filter((find) => held.knows(find.node.trade)).map((find) => ({ x: find.x, z: find.z, item: find.item, name: ITEMS[find.item].name, away: find.away })),
           zone: () => zone,
           level: () => log?.level ?? 1,
           toast: showToast,
@@ -1807,6 +1825,14 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         net?.send({ t: 'give', to: from, item, back: true });
         showToast('Your bag is full. Make room first.');
       }
+    },
+    // A gathering place was emptied, by this player or another: it is gone for everyone until it comes back.
+    onPicked(node, by, back) {
+      nodes?.picked(node, by, back);
+    },
+    onNodes(list) {
+      if (nodes) nodes.empty(list);
+      else emptyOnEntry = list;
     },
     onInvited(from, name) {
       audio.partyCall();
@@ -1927,6 +1953,8 @@ describe(el('menu-gear'), 'Character', () => ['Your character, the gear you wear
 describe(el('menu-settings'), 'Settings', () => ['Music, sound effects, leaving the game.']);
 describe(el('menu-bag'), 'Bag', () => ['What you carry, and your glimmer. Key B.']);
 el('menu-map').addEventListener('click', () => maps?.toggleBig());
+// The land's name on the minimap's rim opens the map too (Antonia, 2026-12-29).
+el('minimap-name').addEventListener('click', () => maps?.toggleBig());
 el('bigmap-close').addEventListener('click', () => maps?.closeBig());
 el('menu-gear').addEventListener('click', () => panels?.toggleSheet());
 
@@ -1972,6 +2000,20 @@ el('settings-look').addEventListener('click', () => {
   el('settings').hidden = true;
   setLook(!lookWanted);
 });
+// Whether the player's own helm is drawn: on the figure in the world, on the character sheet, before the game on
+// the characters' screen, and in the other players' games.
+const helmSwitch = el<HTMLButtonElement>('settings-helm');
+const drawHelm = (): void => {
+  helmSwitch.textContent = tr(helmShown() ? 'On' : 'Off');
+  helmSwitch.setAttribute('aria-pressed', String(helmShown()));
+};
+helmSwitch.addEventListener('click', () => {
+  showHelm(!helmShown());
+  drawHelm();
+  showGear();
+  if (front.dataset.screen === 'menu') cast.draw();
+});
+drawHelm();
 el('sheet-turn-left').addEventListener('click', () => preview?.turn(-0.6));
 el('sheet-turn-right').addEventListener('click', () => preview?.turn(0.6));
 const toggleBook = (): void => {
@@ -2014,6 +2056,8 @@ const drawLook = (): void => {
   lookSwitch.textContent = tr(lookWanted ? 'On' : 'Off');
   lookSwitch.setAttribute('aria-pressed', String(lookWanted));
 };
+// The switch says where it stands from the start; before, it was blank until look mode was first used.
+drawLook();
 function setLook(on: boolean): void {
   lookWanted = on;
   drawLook();
@@ -2198,7 +2242,8 @@ canvas.addEventListener('wheel', (event) => {
 
 window.addEventListener('keydown', (event) => {
   if (!myId || event.target instanceof HTMLInputElement) return;
-  const key = event.key.toLowerCase();
+  // With Shift held a number key is the bar's upper row: the key's own letter then differs by keyboard, its place does not.
+  const key = event.shiftKey && /^Digit[1-8]$/.test(event.code) ? `shift${event.code.slice(5)}` : event.key.toLowerCase();
   if (key === 'tab' || key === ' ') event.preventDefault();
   pressKey(key, event.repeat);
 });
@@ -2279,7 +2324,8 @@ let homeUsed = 0;
 const HOME_CAST = 3;
 let homeLeft = 0;
 /** Where the cast that is running leads: into the inn, or to the stone ring. */
-let homeIsInn = false;
+/** The inn the homestone leads to, as its land, if an innkeeper has made one the character's home. */
+let homeInn: ZoneId | null = null;
 /** The way a character faces that enters the game for the very first time, until its figure stands. */
 let firstFacing: number | null = null;
 /**
@@ -2311,7 +2357,8 @@ function goHome(who: string): void {
   const wait = Math.ceil((homeUsed + HOME_REST - Date.now()) / 60_000);
   if (wait > 0) return showToast(`Your homestone is resting: ${wait} more minutes.`);
   panels?.closeAll();
-  homeIsInn = localStorage.getItem(`glimmerholt.home.${who}`) === 'inn';
+  const kept = localStorage.getItem(`glimmerholt.home.${who}`) as ZoneId | null;
+  homeInn = kept && INNS[kept] ? kept : null;
   homeLeft = HOME_CAST;
   el('cast-name').textContent = tr('Homestone');
   el<HTMLProgressElement>('cast-bar').value = 0;
@@ -2336,7 +2383,7 @@ function keepHome(dt: number): void {
   homeUsed = Date.now();
   // Home is the inn an innkeeper has made it, and until then the place where the character's people set out:
   // the stone ring for an elf, the well of Wheelbrook for a human.
-  travel(homeIsInn ? INN.inRoom('taproom', 0, 5) : hearthOf(editor.look.folk).home, Math.PI);
+  travel(INNS[homeInn ?? 'glade']?.inRoom('taproom', 0, 5) ?? hearthOf(editor.look.folk).home, Math.PI);
 }
 
 /** A jump, from the space bar, the touch button or the workshop: only from the ground, and not while beaten. */
@@ -2817,7 +2864,7 @@ renderer.setAnimationLoop(() => {
       // Rock stands back from the walkable ground, so in a cave that arm's length may reach past its edge. The walls
       // of a hall are thin and stand on the edge: there the camera stays on this side of them, clear of their
       // timber and windows, and rises instead, to look down on the walker.
-      if (zone === 'inn' && free < arm) {
+      if (INNS[zone] && free < arm) {
         const inside = (gone: number): boolean => landWalkable(zone, focus.x + ((camera.position.x - focus.x) * gone) / reach, focus.z + ((camera.position.z - focus.z) * gone) / reach, -0.45);
         let [near, far] = [0.05, arm];
         if (inside(far)) near = far;
@@ -2827,7 +2874,7 @@ renderer.setAnimationLoop(() => {
       camera.position.lerpVectors(focus, camera.position, along / reach);
       if (along < arm) camera.position.y = Math.max(camera.position.y, focus.y + (arm - along) * 1.7);
     }
-    camera.position.y = Math.min(camera.position.y, zone === 'inn' ? 6.45 : roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
+    camera.position.y = Math.min(camera.position.y, INNS[zone] ? 6.45 : roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
   }
   camera.lookAt(focus);
   if (prologueDue && myId && figures.has(myId) && el('loading').hidden) {

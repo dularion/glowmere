@@ -1,7 +1,7 @@
 import { FIELDS } from './fieldplan.ts';
 import { innRooms, innScale } from './tavern.ts';
 import { WORLD_RADIUS, ZONE_IDS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
-import { DOORS, LANDS, doorToward, landChart, planMark } from './lands.ts';
+import { DOORS, INNS, LANDS, doorToward, landChart, planMark } from './lands.ts';
 import { ISLE, ISLETS, LAKE, QUARTERS, RUNS, isleRim, lakeRim, riverBank } from './townplan.ts';
 import { MAINLAND, NECK, NECK_WAY, isleShore, mainlandShore } from './isleplan.ts';
 import { tr } from './lang.ts';
@@ -50,6 +50,20 @@ const BADGE_TYPE = "'Times New Roman', Times, serif";
  * the player picked out is bright gold in a glow and a little larger; the others are dark with a golden rim and
  * a golden number (Antonia, 2026-12-29: golden and numbered, and the picked one highlighted).
  */
+/** How large the round mark of a gathering place is on a map, in dots. */
+const FIND_R = 9;
+/** The bag's icons as the maps draw them, each loaded once; nothing until it has come. */
+const FIND_ART = new Map<string, HTMLImageElement>();
+function findArt(item: string): HTMLImageElement | null {
+  let picture = FIND_ART.get(item);
+  if (!picture) {
+    picture = new Image();
+    picture.src = `${import.meta.env.BASE_URL}icons/${item}.png`;
+    FIND_ART.set(item, picture);
+  }
+  return picture.complete && picture.naturalWidth ? picture : null;
+}
+
 function badge(pen: CanvasRenderingContext2D, text: string, active: boolean, r: number): void {
   if (active) {
     r *= 1.15;
@@ -129,6 +143,11 @@ export interface MapsHost {
   pick(n: number): void;
   /** The card of the quest with this number in the list, shown when its mark on a map is pointed at. */
   about(n: number): { title: string; lines: string[] } | null;
+  /**
+   * The gathering places the character has gathered at before (herbs, veins, dig sites): each is marked with the
+   * icon of what is gathered there, paler while it is empty.
+   */
+  finds(): { x: number; z: number; item: string; name: string; away: boolean }[];
   toast(text: string): void;
   gain(xp: number): void;
 }
@@ -233,7 +252,7 @@ export function buildMaps(host: MapsHost): Maps {
     const [tunnelInk, roomInk] = LANDS[zone].ink ?? ['#3d4a4d', '#4a595d'];
     pen.lineCap = 'round';
     for (const [from, to] of warren.tunnels) {
-      if (zone === 'inn') break;
+      if (INNS[zone]) break;
       const a = warren.rooms.find((r) => r.id === from);
       const b = warren.rooms.find((r) => r.id === to);
       if (!a || !b) continue;
@@ -246,7 +265,7 @@ export function buildMaps(host: MapsHost): Maps {
     }
     for (const room of warren.rooms) {
       pen.beginPath();
-      if (zone === 'inn') {
+      if (INNS[zone]) {
         const [left, north, right, south] = innRooms[room.id];
         pen.rect(warren.x + left * innScale, north * innScale, (right - left) * innScale, (south - north) * innScale);
       } else pen.arc(room.x, room.z, room.r, 0, Math.PI * 2);
@@ -828,6 +847,11 @@ export function buildMaps(host: MapsHost): Maps {
       const at = place(other.x, other.z, other.friend ? rim * 0.875 : undefined);
       if (at) list.push({ x: at.x, y: at.y, r: other.friend ? 9 : 5, card: () => ({ title: other.name, lines: [`Level ${other.level}`, other.friend ? 'In your party' : 'Another player'] }) });
     }
+    for (const find of host.finds()) {
+      if (zoneAt(find.x) !== zone) continue;
+      const at = place(find.x, find.z);
+      if (at) list.push({ x: at.x, y: at.y, r: FIND_R + 1, card: () => ({ title: find.name, lines: [find.away ? 'Gathered for now. It comes back.' : 'You have gathered here before.'] }) });
+    }
     for (const target of host.targets) {
       if (!target.npc || zoneAt(target.x) !== zone) continue;
       const at = place(target.x, target.z);
@@ -916,6 +940,26 @@ export function buildMaps(host: MapsHost): Maps {
       // Things a quest wants are not drawn one by one; the numbered badge says where to look.
     }
     const { x, z, ry } = host.me;
+    // The gathering places found so far: the bag's icon of what grows or lies there, in a small round frame.
+    for (const find of host.finds()) {
+      if (zoneAt(find.x) !== here || Math.hypot(find.x - x, find.z - z) > reach) continue;
+      const picture = findArt(find.item);
+      if (!picture) continue;
+      pen.save();
+      pen.translate(find.x, find.z);
+      pen.scale(unit, unit);
+      pen.globalAlpha = find.away ? 0.55 : 1;
+      pen.beginPath();
+      pen.arc(0, 0, FIND_R, 0, Math.PI * 2);
+      pen.save();
+      pen.clip();
+      pen.drawImage(picture, -FIND_R, -FIND_R, FIND_R * 2, FIND_R * 2);
+      pen.restore();
+      pen.lineWidth = 1.2;
+      pen.strokeStyle = find.away ? '#6b7478' : '#c9a25a';
+      pen.stroke();
+      pen.restore();
+    }
     // The other players, in the colour of their party frame. Someone further away than the map shows
     // sits at its rim, in their direction.
     for (const other of host.others()) {
@@ -980,10 +1024,13 @@ export function buildMaps(host: MapsHost): Maps {
   };
   document.getElementById('minimap-in')?.addEventListener('click', () => zoom(-1));
   document.getElementById('minimap-out')?.addEventListener('click', () => zoom(1));
-  mini.addEventListener('wheel', (event) => {
-    event.preventDefault();
-    zoom(Math.sign(event.deltaY));
-  });
+  // The wheel zooms over the land's name tag as well: it lies on the small map's rim.
+  for (const part of [mini, here]) {
+    part?.addEventListener('wheel', (event) => {
+      event.preventDefault();
+      zoom(Math.sign(event.deltaY));
+    });
+  }
 
   function drawMini(): void {
     const pen = mini.getContext('2d');
@@ -1896,6 +1943,8 @@ export function buildMaps(host: MapsHost): Maps {
     here.hidden = false;
   };
   nameLand();
+  // A click on the tag opens the big map (wired with the bar's Map button in src/main.ts).
+  if (here) describe(here, 'Map', () => ['Click to open the map. Key M.']);
   // The sign of the hour on the minimap's rim: sun or moon, and on its card the time of day. Only where the day turns.
   const hourMark = document.getElementById('minimap-hour');
   const HOURS: Record<Phase, string> = { night: 'It is night', dawn: 'Day is breaking', day: 'It is day', dusk: 'Evening is falling' };

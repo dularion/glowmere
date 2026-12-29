@@ -1,7 +1,7 @@
 import { ITEMS, icon, itemLine, withCoins, type Bag } from './bag.ts';
 import { tr } from './lang.ts';
 import { GREETINGS, PLAIN_GREETINGS, elvenFarewell, elvenGreeting, plainFarewell, plainGreeting } from './tongue.ts';
-import { FREE, TRADES, TRADES_MOST, type TradeId } from './trades.ts';
+import { FREE, TRADES, type TradeId } from './trades.ts';
 import { TWO_TRADES } from './story.ts';
 import { NPCS, giftOf, type NpcId, type Quest, type QuestLog } from './quests.ts';
 import type { Lead } from './leads.ts';
@@ -35,7 +35,7 @@ export interface DialogueHost {
   makeHome(): void;
   questDone(): void;
   /** For a teacher: whether their trade can be learned now, and learning it. */
-  canLearn(trade: string): 'yes' | 'known' | 'level' | 'earned' | 'full';
+  canLearn(trade: string): 'yes' | 'known' | 'level' | 'full';
   learn(trade: string): void;
   /** The trades the character holds that count towards the two it may have. */
   chosenTrades(): string[];
@@ -154,13 +154,6 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       gift.append(icon(present, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[present].name), node('span', 'talk-reward-line', itemLine(present)));
       parts.push(gift);
     }
-    if (quest.teaches) {
-      const taught = node('div', 'talk-reward');
-      // With both places taken it cannot be learned yet: the teacher keeps the offer open until there is room.
-      const room = FREE.includes(quest.teaches as TradeId) || host.chosenTrades().length < TRADES_MOST;
-      taught.append(icon(TRADES[quest.teaches as TradeId].art, 'talk-reward-icon'), node('span', 'talk-reward-name', TRADES[quest.teaches as TradeId].name), node('span', 'talk-reward-line', room ? 'You learn this trade' : 'You hold two trades already: give one up, then learn it here'));
-      parts.push(taught);
-    }
     if (!quest.rewards) return parts;
     parts.push(node('p', 'talk-hint', pick ? 'Choose one:' : 'You will choose one of:'));
     const list = node('div', 'talk-rewards');
@@ -210,9 +203,6 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       if (quest.carries) host.bag.spend(quest.carries);
       log.complete(quest);
       host.toast(`${quest.title} complete`);
-      // After the quest counts as done: a trade that has to be earned is only taught to someone who has. What it
-      // says comes last, so that a refusal for want of room is what the player reads.
-      if (quest.teaches) host.learn(quest.teaches);
       // Whoever has more to say right away keeps talking: the next quest opens without closing the page.
       const next = log.at(npc).find((entry) => entry.mode !== 'waiting');
       if (!next) close();

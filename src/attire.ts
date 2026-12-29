@@ -254,13 +254,21 @@ const DARK = 0.05, BRASS: [number, number, number] = [1.9, 1.35, 0.45];
  * side and to the back, 0.17 forward at the nose, from -0.18 at the chin to 0.16 at the crown
  * (`bun _automatic_testing/garb/head-bounds.ts`). It is open below, where the neck comes out.
  */
-export function fullHelm(colour: string, kind: FullHelm): T.Mesh {
+export function fullHelm(colour: string, kind: FullHelm): T.Group {
   // A helm is a little longer from front to back than from side to side.
   const deep = 1.1;
   // A band round the helm at a height, a little outside a wall of radius `r`: `half` is how far round it reaches
-  // to each side of the front, `high` how tall it is.
-  const band = (r: number, y: number, high: number, half: number, lift = 0.003): T.BufferGeometry =>
-    new T.CylinderGeometry(r + lift, r + lift, high, 12, 1, true, -half, 2 * half).scale(1, 1, deep).translate(0, y, 0);
+  // to each side of the front, `high` how tall it is. Its corners lie `step` apart: over a faceted wall that has
+  // to be the wall's own step, with `half` a whole number of steps, or the band dips into the wall's faces.
+  const band = (r: number, y: number, high: number, half: number, lift = 0.003, step = 0.15): T.BufferGeometry =>
+    new T.CylinderGeometry(r + lift, r + lift, high, Math.max(1, Math.round(2 * half / step)), 1, true, -half, 2 * half).scale(1, 1, deep).translate(0, y, 0);
+  // A curtain of mail from the helm's foot down over the neck; the shoulders begin at -0.29. It is dull where the
+  // plate shines, so it is a mesh of its own: as part of the helm, one of its faces mirrored the light like a
+  // strip of bare neck.
+  const aventail = (r: number, from: number): T.Mesh =>
+    new T.Mesh(new T.CylinderGeometry(r - 0.012, r + 0.012, from + 0.285, 16, 1, true).scale(1, 1, deep).translate(0, (from - 0.285) / 2, 0),
+      new T.MeshStandardMaterial({ color: new T.Color(colour).multiplyScalar(0.42), roughness: 0.9, metalness: 0.15, flatShading: true, side: T.DoubleSide }));
+  let mail: T.Mesh;
   // A small upright slot on a wall of radius `r`, `turn` round from the front.
   const slot = (r: number, y: number, turn: number, wide = 0.007, high = 0.036): T.BufferGeometry =>
     new T.BoxGeometry(wide, high, 0.006).translate(0, y, r + 0.002).rotateY(turn).scale(1, 1, deep);
@@ -268,18 +276,21 @@ export function fullHelm(colour: string, kind: FullHelm): T.Mesh {
   if (kind === 'great') {
     // The pot: a wall that widens a little downwards, under a low flat top.
     const top = 0.168, foot = 0.186, from = -0.197, to = 0.173, at = (y: number): number => foot + (top - foot) * (y - from) / (to - from);
+    // The wall has sixteen faces; the bands on it reach three faces to each side of the front.
+    const face = Math.PI / 8, round = 3 * face;
     shapes.push(
-      tinted(new T.CylinderGeometry(top, foot, to - from, 14, 1, true).scale(1, 1, deep).translate(0, (from + to) / 2, 0), 1),
-      tinted(new T.CylinderGeometry(0.075, top, 0.046, 14, 1, false).scale(1, 1, deep).translate(0, to + 0.023, 0), 0.9),
+      tinted(new T.CylinderGeometry(top, foot, to - from, 16, 1, true).scale(1, 1, deep).translate(0, (from + to) / 2, 0), 1),
+      tinted(new T.CylinderGeometry(0.075, top, 0.046, 16, 1, false).scale(1, 1, deep).translate(0, to + 0.023, 0), 0.9),
       // The eye slit, and the cross of brass that strengthens the front: one arm along the slit above and below
       // it, the other down the middle.
-      tinted(band(at(-0.012), -0.012, 0.017, 1.02), DARK),
-      tinted(band(at(0.012), 0.012, 0.02, 1.12, 0.0045), ...BRASS),
-      tinted(band(at(-0.036), -0.036, 0.02, 1.12, 0.0045), ...BRASS),
+      tinted(band(at(-0.012), -0.012, 0.017, round, 0.003, face), DARK),
+      tinted(band(at(0.012), 0.012, 0.02, round, 0.0045, face), ...BRASS),
+      tinted(band(at(-0.036), -0.036, 0.02, round, 0.0045, face), ...BRASS),
       tinted(new T.CylinderGeometry(top + 0.0045, foot + 0.0045, to - from, 3, 1, true, -0.075, 0.15).scale(1, 1, deep).translate(0, (from + to) / 2, 0), ...BRASS),
-      // A darker rim at the foot.
-      tinted(band(foot, from + 0.011, 0.022, Math.PI, 0.004), 0.5),
+      // A darker rim at the foot, and the mail under it.
+      tinted(band(foot, from + 0.011, 0.022, Math.PI, 0.004, face), 0.5),
     );
+    mail = aventail(0.165, from);
     // Breathing holes low on both cheeks.
     for (const side of [-1, 1]) for (const [turn, y] of [[0.3, -0.085], [0.45, -0.085], [0.6, -0.085], [0.375, -0.125], [0.525, -0.125]]) shapes.push(tinted(slot(at(y), y, side * turn, 0.011, 0.011), DARK));
   } else {
@@ -301,10 +312,11 @@ export function fullHelm(colour: string, kind: FullHelm): T.Mesh {
       shapes.push(tinted(new T.SphereGeometry(0.016, 6, 4).translate(side * (at(0.01) + 0.012), 0.012, 0.03), ...BRASS));
       for (const turn of [0.28, 0.42, 0.56]) shapes.push(tinted(slot(at(-0.085) + 0.0125, -0.085, side * turn), DARK));
     }
+    mail = aventail(0.16, foot - 0.03);
   }
   const helm = new T.Mesh(mergeGeometries(shapes), new T.MeshStandardMaterial({ color: colour, ...PLATE_SHINE, vertexColors: true, flatShading: true, side: T.DoubleSide }));
   helm.castShadow = true;
-  return helm;
+  return new T.Group().add(helm, mail);
 }
 
 /**

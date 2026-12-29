@@ -1,4 +1,4 @@
-import { inLand } from './lands.ts';
+import { STAG_INN, inLand } from './lands.ts';
 import type { Quest } from './quests.ts';
 import type { Folk, Shape } from './story.ts';
 import { CALLING_FOLK, CALLING_STORY, CALLING_THINGS } from './stagcallings.ts';
@@ -13,6 +13,8 @@ import { CALLING_FOLK, CALLING_STORY, CALLING_THINGS } from './stagcallings.ts';
  */
 
 const at = (dx: number, dz: number): { zone: 'stagwall'; x: number; z: number } => ({ zone: 'stagwall', x: inLand('stagwall', dx, dz)[0], z: dz });
+/** Inside the Stag and Lantern, by its chambers. */
+const inInn = (room: string, dx = 0, dz = 0): { zone: 'staginn'; x: number; z: number } => ({ zone: 'staginn', x: STAG_INN.inRoom(room, dx, dz)[0], z: STAG_INN.inRoom(room, dx, dz)[1] });
 const spots = (list: [number, number][]): [number, number][] => list.map(([x, z]) => inLand('stagwall', x, z));
 /** Someone of the watch: they stand their post and say little. */
 const guard = (id: string, dx: number, dz: number, greeting: string): Folk => ({ id, name: 'Knight of the Watch', ...at(dx, dz), greeting, barks: [greeting] });
@@ -21,8 +23,8 @@ export const STAG_FOLK: Folk[] = [
   { id: 'halric', name: 'Lord Steward Halric Vane', role: 'Steward of the Crown', ...at(75.4, 6.2), greeting: 'The Queen hears petitions on the first day of the month. I hear them on all the others. Speak.', barks: ['A realm is a ledger with a flag on it.', 'Everything reaches the palace in the end. Usually late.'] },
   { id: 'garran', name: 'Knight-Commander Garran Thorne', role: 'Commander of the Keep', ...at(40.7, -47.6), greeting: 'You are standing where recruits stand. Is that what you are?', barks: ['A wall is only as good as whoever is awake on it.', 'Polish it again.'] },
   { id: 'alys', name: 'Ser Alys Wren', role: 'Master of the Lists', ...at(-15.5, 59.5), greeting: 'Lance, horse, nerve. You may borrow the first two. What do you want at my tiltyard?', barks: ['Sit deep, look where you mean to hit.', 'The quintain has unhorsed better than you.'] },
-  { id: 'osric', name: 'Wilkin Buckle', role: 'Quartermaster', ...at(-14.6, 12.4), greeting: 'Crown issue on the left, your own coin on the right. Everything is on the right.', barks: ['Sign for it.', 'A dented helm is a helm that worked.'], wares: ['iron-helm', 'visored-helm', 'great-helm', 'mail-hauberk', 'iron-cuirass', 'iron-greaves', 'iron-gauntlets', 'leather-boots', 'round-shield', 'iron-sword', 'watch-cloak'] },
-  { id: 'marda', name: 'Marda Quill', role: 'Innkeeper', ...at(-12.6, -12.4), greeting: 'The Stag and Lantern. Knights drink on the left, everybody who works for a living on the right.', barks: ['Wipe your boots, this is a city.', 'No swords at table. Yes, that one too.'], wares: ['oat-loaf', 'apple-cider'] },
+  { id: 'osric', name: 'Wilkin Buckle', role: 'Quartermaster', ...at(-14.6, 12.4), greeting: 'Crown issue on the left, your own coin on the right. Everything is on the right.', barks: ['Sign for it.', 'A dented helm is a helm that worked.'], wares: ['iron-helm', 'visored-helm', 'great-helm', 'mail-hauberk', 'iron-cuirass', 'iron-greaves', 'iron-gauntlets', 'leather-boots', 'round-shield', 'iron-sword', 'watch-cloak', 'belt-pouch', 'traveller-satchel'] },
+  { id: 'marda', name: 'Marda Quill', role: 'Innkeeper', ...inInn('kitchen', -3.5, 1), greeting: 'The Stag and Lantern. Knights drink on the left, everybody who works for a living on the right.', barks: ['Wipe your boots, this is a city.', 'No swords at table. Yes, that one too.'], wares: ['oat-loaf', 'apple-cider'] },
   { id: 'brom', name: 'Brom Anvilhand', role: 'Castle Smith', ...at(45.4, 45.2), greeting: 'If it is bent, I straighten it. If it is straight, give it a week with the garrison.', barks: ['Hot iron has no patience.', 'Forty horseshoes before noon. The crown has many horses.'], teaches: 'smithing' },
   { id: 'tibalt', name: 'Brother Tibalt', role: 'Chaplain', ...at(-44.4, -50.2), greeting: 'The first sheaf of every harvest is laid on our altar. This year it came in grey. Come in out of the wind.', barks: ['Bread first, then blessings.', 'The bell is for everyone, even the late.'] },
   { id: 'wat', name: 'Wat Bellows', role: 'Town Crier', ...at(3.4, 4.6), greeting: 'Hear ye, and all that. Ask me what day it is, I am the only one in Stagwall who is paid to know.', barks: ['Oyez! No, wait, that is later.', 'By order of the crown: mind the cart.'] },
@@ -52,6 +54,9 @@ export const STAG_FOLK: Folk[] = [
   { id: 'odile', name: 'Sister Odile', role: 'Infirmarer', ...at(-56.2, -46.2), greeting: 'The tiltyard sends me a broken squire most weeks. Hold this end. No, tighter.', barks: ['Clean linen, tight knot.', 'Lie still or I start again.'], teaches: 'bandaging' },
   // Who takes the callings in hand, and whoever else their lines need (src/stagcallings.ts).
   ...CALLING_FOLK,
+  // Guests of the Stag and Lantern.
+  { id: 'rowena', name: 'Ser Rowena Pike', ...inInn('taproom', 9.36, 3.7), greeting: 'Off duty until the bell. If the bell rings early, you did not see me.', barks: ['To the wall. May it never be needed.', 'One more, Marda, and then I am a knight again.'] },
+  { id: 'dunstan', name: 'Dunstan Carter', ...inInn('taproom', -8.5, 6.2), greeting: 'Four days from the Applewolds with a cart of pears, and the gate wanted to count every one.', barks: ['Roads are long, ale is short.', 'My horse has a room here. I am told I may share it.'] },
   // Townsfolk about the market and the streets.
   { id: 'lettice', name: 'Lettice', ...at(6.4, -4.4), greeting: 'Pears from the Applewolds, and do not squeeze them, I saw that.', barks: ['Fresh this morning.', 'Two for a copper, three if you smile.'] },
   { id: 'piers', name: 'Piers', ...at(-55, 4.4), greeting: 'Three years a squire and I have polished more armour than I have worn. Next year, they say.', barks: ['Ser Alys says I sit like a sack.', 'Next year.'] },
@@ -92,17 +97,17 @@ export const STAG_STORY: Quest[] = [
     thanks: "Three blows, and the bag only caught you once. I have knighted worse.\n\nNot you, not yet, do not look at me like that. But you will not go back to the Commander bareheaded. That helm has been through two campaigns and one very bad wedding. It will fit.\n\nStagwall does not make knights in a day. It does notice who turns up. Come back tomorrow. There is always tomorrow's work in a city with a wall.",
     goal: { ware: 'quintain-blow', count: 3, label: 'Targets struck' },
   },
-  // Herbalism and alchemy are earned, here as in Amberford: each of the two hands the trade over with one task.
+  // Herbalism and alchemy are taught like every trade; these are the first tasks their teachers set a pupil.
   {
-    id: 'stag-herb', title: 'The Labels Left Off', giver: 'maribel', turnIn: 'maribel', level: 15, xp: 300, coins: 12, teaches: 'herbalism',
-    offer: "Every squire in this city can name ten kinds of horse and not one kind of leaf. I will not teach the names to someone who has never knelt in the wet for them.\n\nWallwort grows in the shade of the city wall, on the outside, where the mortar weeps: pale sprigs, low, with a faint light of their own. Bring me five. Go out by the West Gate and follow the wall north. Pick them whole, root and all.",
+    id: 'stag-herb', title: 'The Labels Left Off', giver: 'maribel', turnIn: 'maribel', trade: 'herbalism', level: 15, xp: 300, coins: 12,
+    offer: "Every squire in this city can name ten kinds of horse and not one kind of leaf. You have the names from me now. They are worth nothing until you have knelt in the wet for them.\n\nWallwort grows in the shade of the city wall, on the outside, where the mortar weeps: pale sprigs, low, with a faint light of their own. Bring me five. Go out by the West Gate and follow the wall north. Pick them whole, root and all.",
     waiting: 'Wallwort grows at the foot of the city wall, on the outside: leave by the West Gate and follow the wall round by the north. Five sprigs.',
     check: 'Let me see your knees. Wet. Good.',
-    thanks: "Root and all, every one. You would be surprised how many pull the tops off and call it a harvest.\n\nThat is the first lesson and the only hard one: the plant is the whole plant. The rest is names, and names I can give you. From today the pasture is yours to read. Silverleaf first, it forgives beginners.",
+    thanks: "Root and all, every one. You would be surprised how many pull the tops off and call it a harvest.\n\nThat is the first lesson and the only hard one: the plant is the whole plant. The rest is names, and those you have. The pasture is yours to read. Silverleaf first, it forgives beginners.",
     goal: { ware: 'stag-wallwort', count: 5, label: 'sprigs of wallwort gathered' },
   },
   {
-    id: 'stag-brew', title: 'The Same Bottle', giver: 'edrik', turnIn: 'edrik', level: 15, xp: 340, coins: 14, teaches: 'alchemy', gift: 'empty-vial',
+    id: 'stag-brew', title: 'The Same Bottle', giver: 'edrik', turnIn: 'edrik', trade: 'alchemy', level: 15, xp: 340, coins: 14, gift: 'empty-vial',
     offer: "Dew, caught overnight in clean glass, is the base of everything I brew. I set four flasks out last evening, and my knees have opinions about fetching them.\n\nOne is behind the chapel, one at the foot of the keep's mound, one on the market by the fruit stall, one in the stable yard by the haystack. Bring them in before the sun gets into them. Do not shake them. Do not, under any circumstances, taste them.",
     waiting: "Four dew flasks stand in the city: behind the chapel in the north-west, at the foot of the keep's mound, on the market by the fruit stall, and in the stable yard by the haystack.",
     check: 'Four? Unshaken? Untasted?',

@@ -7,6 +7,8 @@
   --amber: #f2c06b;
   color-scheme: dark;
   font-family: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
+  /* How much higher the bar is for its upper row of places: whatever keeps clear of the bar adds it. */
+  --bar-upper: 3.85rem;
 }
 
 * {
@@ -252,7 +254,7 @@ kbd {
   display: flex;
   flex-direction: column;
   width: min(28rem, calc(100% - 2rem));
-  height: min(48rem, calc(100% - 13.5rem));
+  height: min(48rem, calc(100% - 13.5rem - var(--bar-upper)));
   border: 2px solid #5a3d1e;
   border-radius: 0.5rem 1.4rem 0.5rem 1.4rem;
   background: #2f2113;
@@ -758,7 +760,7 @@ button.talk-reward {
 
 /* The name of the land the player is in, on a tag that hangs on the round map's lower rim. Its foot stays where it
    is, just above the quest list, and a long name grows upwards onto the map in two lines; it is no wider than the
-   gap beside the zoom buttons. Clicks and the wheel pass through it to the map. */
+   gap beside the zoom buttons. It is a button: a click on it opens the big map. */
 .minimap-name {
   position: fixed;
   top: 13.15rem;
@@ -777,7 +779,15 @@ button.talk-reward {
   text-wrap: balance;
   color: #ffe3a3;
   transform: translate(50%, -100%);
-  pointer-events: none;
+  font-family: inherit;
+  cursor: pointer;
+}
+
+.minimap-name:hover,
+.minimap-name:focus-visible {
+  border-color: #ffe3a3;
+  color: #fff3c4;
+  outline: none;
 }
 
 /* The pointer is over a quest's mark on a map. */
@@ -1043,14 +1053,28 @@ button.talk-reward {
 
 .bar-row {
   display: flex;
-  align-items: center;
+  align-items: end;
   gap: 0.6rem;
 }
 
-
+/* Two rows of places: the lower one answers to the number keys, the upper one to the same keys with Shift. */
 .bar-skills {
-  display: flex;
+  display: grid;
+  grid-template-columns: repeat(8, auto);
   gap: 0.35rem;
+}
+
+.skill-slot-upper {
+  order: -1;
+}
+
+/* A finger cannot carry anything onto the bar, so a touched device keeps the one row. */
+body.touch {
+  --bar-upper: 0rem;
+}
+
+body.touch .skill-slot-upper {
+  display: none;
 }
 
 .skill {
@@ -1129,7 +1153,7 @@ button.talk-reward {
 .panel {
   position: fixed;
   top: 5.4rem;
-  max-height: calc(100% - 13rem);
+  max-height: calc(100% - 13rem - var(--bar-upper));
   overflow-y: auto;
   scrollbar-width: thin;
   scrollbar-color: var(--edge) transparent;
@@ -1224,6 +1248,23 @@ button.talk-reward {
   grid-template-columns: repeat(4, 3.6rem);
   gap: 0.3rem;
   margin-top: 0.5rem;
+}
+
+/* The backpack with bags beside it: a column more for every six places they add, up to eight. */
+.tiles[data-wide='5'] {
+  grid-template-columns: repeat(5, 3.6rem);
+}
+
+.tiles[data-wide='6'] {
+  grid-template-columns: repeat(6, 3.6rem);
+}
+
+.tiles[data-wide='7'] {
+  grid-template-columns: repeat(7, 3.6rem);
+}
+
+.tiles[data-wide='8'] {
+  grid-template-columns: repeat(8, 3.6rem);
 }
 
 /* A merchant's wares: picture, name and price, two to a row. */
@@ -1851,7 +1892,7 @@ textarea {
 .xp-pop {
   position: fixed;
   left: 50%;
-  bottom: 6.4rem;
+  bottom: calc(6.4rem + var(--bar-upper));
   translate: -50% 0;
   margin: 0;
   font-size: 1.7rem;
@@ -2551,9 +2592,9 @@ html[data-ui='130'] {
 }
 
 /* Look mode holds the pointer of a mouse or a trackpad: a touch screen has none, and before the game there is nothing
-   to look round in. It is all the gameplay page holds, so there the whole page is left out. */
-body.touch #tab-play,
-.front-options #tab-play {
+   to look round in. Its row and its hint are left out there; the rest of the gameplay page stays. */
+body.touch .setting-look,
+.front-options .setting-look {
   display: none;
 }
 
@@ -3029,7 +3070,7 @@ body.touch #tab-play,
 
 /*
  * The creator's first step: every people as a card with its painted face, the cards of a league together under
- * the league's name; below them the way on. A face is sepia until
+ * the league's name, with the league's war banner running behind them; below them the way on. A face is sepia until
  * the pointer rests on its card or the card is chosen (src/peoples.ts). `--people` is a face's side, the one
  * measure here: as large as the window lets four stand in a row and the two leagues under each other.
  */
@@ -3061,13 +3102,21 @@ body.touch #tab-play,
 
 .peoples-row {
   --people: max(5.5rem, min(16rem, calc((100vw - 5.4rem) / 4), calc((100vh - 13.5rem) / 2 - 8.6rem)));
+  /* A banner's height, and how long its end piece is: 3.15 times as long as it is high (cut.py's END_WIDE). */
+  --banner: calc(var(--people) * 0.42);
+  --banner-end: calc(var(--banner) * 3.15);
+  /* How far a banner's end reaches out past its row: as far as its emblem needs, where the window has the room. */
+  --banner-out: max(0.9rem, min(calc(var(--banner-end) * 0.74), calc((100vw - 4 * var(--people) - 2.4rem) / 2 - 0.8rem)));
   display: grid;
   align-content: safe center;
   justify-content: center;
   gap: 1rem 2.6rem;
-  align-self: stretch;
+  place-self: stretch;
   min-height: 0;
-  overflow-y: auto;
+  /* It reaches the screen's sides, so that a banner comes in from outside the picture. */
+  margin-inline: -1.4rem;
+  padding-inline: 1.4rem;
+  overflow: hidden auto;
   scrollbar-width: thin;
   scrollbar-color: var(--edge) transparent;
 }
@@ -3103,9 +3152,60 @@ body.touch #tab-play,
 }
 
 .league-peoples {
+  position: relative;
   display: grid;
   grid-template-columns: repeat(4, var(--people));
   gap: 0.8rem;
+  isolation: isolate;
+}
+
+/*
+ * A league's war banner runs behind its faces (Antonia: "can the banner be behind the images?"): painted cloth
+ * (public/peoples/banner-…), the end with the emblem and the tails as it was painted, the plain cloth before it
+ * laid end to end as far as the screen's side. The good peoples' comes in from the left, the others' from the
+ * right; it shows between the cards and beside the row.
+ */
+.league-peoples::before,
+.league-peoples::after {
+  content: '';
+  position: absolute;
+  top: calc(var(--people) / 2 - var(--banner) / 2);
+  z-index: -1;
+  height: var(--banner);
+  background-size: auto 100%;
+}
+
+.league-peoples::before {
+  background-repeat: repeat-x;
+}
+
+.league-peoples::after {
+  width: var(--banner-end);
+  background-repeat: no-repeat;
+}
+
+.league-accord .league-peoples::before {
+  left: -100vw;
+  right: calc(var(--banner-end) - var(--banner-out));
+  background-image: url('/peoples/banner-accord-cloth.webp');
+  background-position: right center;
+}
+
+.league-accord .league-peoples::after {
+  right: calc(-1 * var(--banner-out));
+  background-image: url('/peoples/banner-accord-end.webp');
+}
+
+.league-pact .league-peoples::before {
+  left: calc(var(--banner-end) - var(--banner-out));
+  right: -100vw;
+  background-image: url('/peoples/banner-pact-cloth.webp');
+  background-position: left center;
+}
+
+.league-pact .league-peoples::after {
+  left: calc(-1 * var(--banner-out));
+  background-image: url('/peoples/banner-pact-end.webp');
 }
 
 .people-card {
@@ -3185,6 +3285,8 @@ body.touch #tab-play,
 @media (min-aspect-ratio: 2/1) {
   .peoples-row {
     --people: max(5.5rem, min(16rem, calc((100vw - 10.4rem) / 8), calc(100vh - 22.1rem)));
+    /* Side by side the two banners' ends meet in the middle: each keeps to its half of the gap. */
+    --banner-out: 0.9rem;
     grid-auto-flow: column;
   }
 }
@@ -3197,6 +3299,11 @@ body.touch #tab-play,
 
   .league-peoples {
     grid-template-columns: repeat(2, var(--people));
+  }
+
+  /* Two faces to a row: the banner's end keeps to the narrow rim beside them. */
+  .peoples-row {
+    --banner-out: 0.9rem;
   }
 }
 
@@ -3416,13 +3523,15 @@ body.touch #tab-play,
   inset: -1px;
   width: auto;
   height: auto;
+  /* What stands in a place is carried by pressing and moving: a finger's move must not be taken for scrolling. */
+  touch-action: none;
 }
 
 /* The question whether to play with a controller that was just found. */
 .pad-ask {
   position: fixed;
   left: 50%;
-  bottom: 9.5rem;
+  bottom: calc(9.5rem + var(--bar-upper));
   translate: -50% 0;
   z-index: 6;
   display: grid;
@@ -3654,6 +3763,28 @@ body.touch #tab-play,
   box-shadow: inset 0 0 8px rgba(0, 0, 0, 0.55);
 }
 
+/* A field with a bag in it: the bag's picture, in a firm rim. A click takes the bag out. */
+.bag-slot-full {
+  box-sizing: border-box;
+  padding: 0;
+  border-style: solid;
+  border-color: var(--amber);
+  overflow: hidden;
+  cursor: pointer;
+}
+
+.bag-slot-full:hover,
+.bag-slot-full:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.bag-slot-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
 /* Out of reach of the chosen creature: the skill is there, but it will not land from here. */
 .skill-slot .skill-far .skill-icon {
   filter: grayscale(1) brightness(0.55);
@@ -3682,6 +3813,26 @@ body.touch #tab-play,
   outline: 2px solid #ffd27a;
   outline-offset: 1px;
   border-radius: 0.6rem;
+}
+
+/* A thing from the bag that stands in a place of the bar: how many of it are left stands in its lower corner, and
+   with none left it is greyed until there is one again. */
+.skill-count {
+  position: absolute;
+  right: 0.25rem;
+  bottom: 0.05rem;
+  font-size: 1rem;
+  font-weight: 700;
+  color: #ffffff;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+}
+
+.skill-slot .skill-spent .skill-icon {
+  filter: grayscale(1) brightness(0.5);
+}
+
+.skill-slot .skill-spent .skill-count {
+  color: #ff8f7a;
 }
 
 /* The plain attack while it goes on by itself: a golden rim that glows. */
@@ -3882,7 +4033,7 @@ body.touch #tab-play,
   translate: -50% 0;
   width: min(30rem, calc(100% - 2rem));
   height: auto;
-  max-height: calc(100% - 13.5rem);
+  max-height: calc(100% - 13.5rem - var(--bar-upper));
   padding-bottom: 0.5rem;
   z-index: 5;
 }
@@ -4087,9 +4238,166 @@ body.touch .card-menu-item {
   opacity: 0.32;
 }
 
-/* The trades panel: a recipe is a slimmer row under its trade, with its button on the right. */
+/*
+ * The Trades window: every trade on the left, the learned ones in colour, and the picked trade's page on the
+ * right. A row that can be carried onto the skill bar shows the hand.
+ */
+.book.trades {
+  width: min(56rem, calc(100% - 2rem));
+  height: min(44rem, calc(100% - 13.5rem - var(--bar-upper)));
+}
+
+.trades-panes {
+  display: grid;
+  grid-template-columns: 16rem minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+}
+
+.trades-panes .book-list {
+  align-content: start;
+  min-height: 0;
+  overflow-y: auto;
+}
+
+.trades-all {
+  display: grid;
+  align-content: start;
+  gap: 0.2rem;
+  min-height: 0;
+  margin: 0.6rem 0 0.1rem 0.6rem;
+  padding: 0.5rem;
+  overflow-y: auto;
+  list-style: none;
+  border-radius: 0.4rem 0 0 0.9rem;
+  background: #e2cf9f;
+  color: #2a1c0c;
+  scrollbar-width: thin;
+  scrollbar-color: #8a6a3c transparent;
+}
+
+.trades-all::-webkit-scrollbar {
+  width: 8px;
+}
+
+.trades-all::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #8a6a3c;
+}
+
+.trades-all::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.trades-rule {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 0 0.5rem;
+  padding: 0.1rem 0.3rem 0.5rem;
+  border-bottom: 1px solid rgba(90, 61, 30, 0.35);
+}
+
+.trades-rule-name {
+  font-size: 1.25rem;
+  font-weight: 700;
+}
+
+.trades-rule-count {
+  font-size: 1.05rem;
+  color: #6a4a22;
+}
+
+.trades-rule-line {
+  grid-column: 1 / 3;
+  font-size: 0.95rem;
+  color: #5a431f;
+}
+
+.trade-pick {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 0 0.6rem;
+  align-items: center;
+  width: 100%;
+  padding: 0.25rem 0.35rem;
+  border: 1px solid transparent;
+  border-radius: 0.45rem;
+  background: none;
+  font: inherit;
+  text-align: left;
+  color: inherit;
+  cursor: pointer;
+}
+
+.trade-pick:hover,
+.trade-pick:focus-visible {
+  border-color: rgba(138, 106, 60, 0.7);
+  outline: none;
+}
+
+.trade-pick[aria-current='true'] {
+  border-color: #8a6a3c;
+  background: rgba(255, 244, 214, 0.75);
+  box-shadow: inset 0 0 0.5rem rgba(138, 106, 60, 0.35);
+}
+
+.trade-pick-icon {
+  grid-row: 1 / 3;
+  width: 2.5rem;
+  height: 2.5rem;
+  border: 2px solid #8a6a3c;
+  border-radius: 0.45rem;
+}
+
+.trade-pick-name {
+  font-size: 1.15rem;
+  font-weight: 700;
+  line-height: 1.1;
+}
+
+.trade-pick-skill {
+  font-size: 0.95rem;
+  color: #6a4a22;
+}
+
+/* Not learned: grey, as the spellbook greys what is still to come. */
+.trade-unlearned .trade-pick-icon {
+  filter: grayscale(1) brightness(0.75);
+}
+
+.trade-unlearned .trade-pick-name,
+.trade-unlearned .trade-pick-skill {
+  color: #8a7a5c;
+}
+
+.trades-head {
+  margin-top: 0.3rem;
+  padding-bottom: 0.15rem;
+  border-bottom: 1px solid rgba(90, 61, 30, 0.35);
+  font-size: 0.95rem;
+  font-weight: 700;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #6a4a22;
+}
+
+.trades-hint {
+  font-size: 0.95rem;
+  font-style: italic;
+  color: #6a4a22;
+}
+
+.trade-carried {
+  cursor: grab;
+}
+
+/* A recipe is a slimmer row under its trade, with its button on the right. */
 .recipe {
   margin-left: 1.6rem;
+}
+
+.trades .recipe {
+  margin-left: 0;
 }
 
 .recipe .book-icon {

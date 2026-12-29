@@ -30,7 +30,7 @@ export const NPCS: Record<NpcId, { name: string; greeting: string; barks: string
     name: 'Pell Quillfeather',
     greeting: 'Thorns, spores, anything odd you find out there: I pay in glimmer. And I have a few things you will not find in the grass.',
     barks: ['Fair prices, mostly.', 'Everything here fell off a very honest cart.'],
-    wares: ['forest-bread', 'dew-tonic', 'moss-tunic', 'linen-shirt', 'reed-boots', 'birch-wand', 'reed-bow', 'peddler-gloves', 'reed-circlet', 'dusk-mantle', 'weaver-gloves', 'cord-sash', 'moss-leggings', 'glow-lantern'],
+    wares: ['forest-bread', 'dew-tonic', 'moss-tunic', 'linen-shirt', 'reed-boots', 'birch-wand', 'reed-bow', 'peddler-gloves', 'reed-circlet', 'dusk-mantle', 'weaver-gloves', 'cord-sash', 'moss-leggings', 'glow-lantern', 'belt-pouch'],
   },
 };
 
@@ -68,8 +68,6 @@ export interface Quest {
    * four: one for each calling, in the order of `choices.calling` (mage, warrior, priest, rogue).
    */
   gift?: string | [string, string, string, string];
-  /** A trade from trades.ts that is learned by handing this quest in. */
-  teaches?: string;
   /** A trade from trades.ts that has to be held before this is offered: a teacher's task is for whoever has learned from them. */
   trade?: string;
   /** An item from bag.ts that is handed over when the quest is taken, for the work it asks, and given back at the end. */

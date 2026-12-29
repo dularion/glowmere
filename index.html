@@ -154,7 +154,7 @@
     </aside>
 
     <canvas id="minimap" class="minimap" width="216" height="216" hidden aria-label="Minimap"></canvas>
-    <div id="minimap-name" class="minimap-name" hidden></div>
+    <button id="minimap-name" class="minimap-name" type="button" hidden></button>
     <div id="minimap-zoom" class="minimap-zoom" hidden>
       <button id="minimap-in" class="minimap-button" type="button" aria-label="Zoom in" data-tr-label>+</button>
       <button id="minimap-out" class="minimap-button" type="button" aria-label="Zoom out" data-tr-label>−</button>
@@ -201,12 +201,7 @@
           <button id="menu-trades" class="bar-button" type="button" aria-label="Trades"><img class="bar-icon" src="/icons/trades.png" alt="" /></button>
           <button id="menu-settings" class="bar-button" type="button" aria-label="Settings"><img class="bar-icon" src="/icons/settings.png" alt="" /></button>
         </div>
-        <div class="bar-bags" role="group" aria-label="Bag places" data-tr-label>
-          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
-          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
-          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
-          <span class="bag-slot" role="img" aria-label="Free bag place" data-tr-label></span>
-        </div>
+        <div id="bar-bags" class="bar-bags" role="group" aria-label="Bag places" data-tr-label></div>
         <button id="menu-bag" class="bar-bag" type="button" aria-label="Bag"><img class="bar-icon" src="/icons/bag.png" alt="" /></button>
       </div>
 
@@ -285,8 +280,10 @@
         <p id="settings-full-hint" class="panel-hint" hidden data-tr>This browser cannot give the game the whole screen. Put it on the home screen (Share, then Add to Home Screen) and open it from there: then it has no bars.</p>
       </div>
       <div id="settings-play" class="setting-page" role="tabpanel" aria-labelledby="tab-play" hidden>
-        <div class="setting"><span data-tr>Look mode (V)</span> <button id="settings-look" class="setting-switch" type="button" aria-pressed="false"></button></div>
-        <p class="panel-hint" data-tr>For a trackpad: the picture holds the pointer, moving it turns the view, and a click acts on the middle of the screen. Escape frees the pointer.</p>
+        <div class="setting"><span data-tr>Show helmet</span> <button id="settings-helm" class="setting-switch" type="button" aria-pressed="true"></button></div>
+        <p class="panel-hint" data-tr>Off: a helm you wear still counts, but neither you nor the others see it.</p>
+        <div class="setting setting-look"><span data-tr>Look mode (V)</span> <button id="settings-look" class="setting-switch" type="button" aria-pressed="false"></button></div>
+        <p class="panel-hint setting-look" data-tr>For a trackpad: the picture holds the pointer, moving it turns the view, and a click acts on the middle of the screen. Escape frees the pointer.</p>
       </div>
       <div class="setting-actions">
         <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
@@ -323,9 +320,12 @@
       <ul id="spells-list" class="talk-body book-list"></ul>
     </section>
 
-    <section id="trades" class="talk book" hidden aria-label="Trades">
+    <section id="trades" class="talk book trades" hidden aria-label="Trades">
       <header class="talk-top"><h2 class="talk-name" data-tr>Trades</h2><button id="trades-close" class="talk-close" type="button" aria-label="Close">×</button></header>
-      <ul id="trades-list" class="talk-body book-list"></ul>
+      <div class="trades-panes">
+        <ul id="trades-all" class="trades-all"></ul>
+        <ul id="trades-list" class="talk-body book-list"></ul>
+      </div>
     </section>
 
     <section id="questbook" class="talk questbook" hidden aria-label="Quest book">

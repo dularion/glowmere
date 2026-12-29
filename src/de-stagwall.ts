@@ -27,10 +27,10 @@ export const DE_STAG_QUESTS: Record<string, { title: string; offer: string; wait
   },
   'stag-herb': {
     title: 'Ohne Schildchen',
-    offer: "Jeder Knappe in dieser Stadt kennt zehn Sorten Pferd und nicht eine Sorte Blatt. Die Namen bringe ich niemandem bei, der nie im Nassen dafür gekniet hat.\n\nMauerwurz wächst im Schatten der Stadtmauer, an der Außenseite, wo der Mörtel schwitzt: blasse, niedrige Triebe mit einem schwachen eigenen Licht. Bring mir fünf. Geh durchs Westtor hinaus und folge der Mauer nach Norden. Nimm sie ganz, mit der Wurzel.",
+    offer: "Jeder Knappe in dieser Stadt kennt zehn Sorten Pferd und nicht eine Sorte Blatt. Die Namen hast du jetzt von mir. Sie sind nichts wert, solange du nicht im Nassen dafür gekniet hast.\n\nMauerwurz wächst im Schatten der Stadtmauer, an der Außenseite, wo der Mörtel schwitzt: blasse, niedrige Triebe mit einem schwachen eigenen Licht. Bring mir fünf. Geh durchs Westtor hinaus und folge der Mauer nach Norden. Nimm sie ganz, mit der Wurzel.",
     waiting: 'Mauerwurz wächst am Fuß der Stadtmauer, an der Außenseite: Geh durchs Westtor hinaus und folge der Mauer über den Norden herum. Fünf Triebe.',
     check: 'Zeig mir deine Knie. Nass. Gut.',
-    thanks: "Mit Wurzel, jeder einzelne. Du würdest staunen, wie viele die Spitzen abreißen und das eine Ernte nennen.\n\nDas ist die erste Lektion und die einzige schwere: Die Pflanze ist die ganze Pflanze. Der Rest sind Namen, und Namen kann ich dir geben. Ab heute darfst du das Weideland lesen. Fang mit Silberblatt an, das verzeiht Anfängerfehler.",
+    thanks: "Mit Wurzel, jeder einzelne. Du würdest staunen, wie viele die Spitzen abreißen und das eine Ernte nennen.\n\nDas ist die erste Lektion und die einzige schwere: Die Pflanze ist die ganze Pflanze. Der Rest sind Namen, und die hast du. Das Weideland darfst du jetzt lesen. Fang mit Silberblatt an, das verzeiht Anfängerfehler.",
     label: 'Triebe Mauerwurz gesammelt',
   },
   'stag-brew': {
@@ -63,6 +63,8 @@ export const DE_STAG_FOLK: Record<string, { role?: string; greeting: string; bar
   piers: { greeting: 'Drei Jahre Knappe, und ich habe mehr Rüstung poliert als getragen. Nächstes Jahr, sagen sie.', barks: ['Ser Alys sagt, ich sitze wie ein Sack.', 'Nächstes Jahr.'] },
   mabel: { greeting: 'Du bist neu. Alle Neuen schauen zuerst zur Burg hinauf. Dabei sollte man das Schloss im Auge behalten.', barks: ['Ich wohne seit sechzig Jahren in dieser Straße.', 'Als ich ein Mädchen war, waren die Banner rot.'] },
   godric: { greeting: 'Ich war an der Schranke, als Ser Alys neunmal hintereinander den Ring geholt hat. Ich erzähle es allen. Ich erzähle es dir.', barks: ['Neunmal!', 'Das hättest du sehen sollen.'] },
+  rowena: { greeting: 'Dienstfrei bis zur Glocke. Wenn die Glocke früher läutet, hast du mich nicht gesehen.', barks: ['Auf die Mauer. Möge man sie nie brauchen.', 'Noch einen, Marda, dann bin ich wieder Ritterin.'] },
+  dunstan: { greeting: 'Vier Tage aus den Apfelhöhen mit einem Karren Birnen, und das Tor wollte jede einzelne zählen.', barks: ['Die Wege sind lang, das Bier ist kurz.', 'Mein Pferd hat hier ein Zimmer. Man sagt, ich darf es teilen.'] },
   orwin: { role: 'Bergmeister', greeting: 'Kupfer sitzt im roten Fels vor der Mauer, Eisen im grauen. Die Mauer selbst wird nicht abgebaut. Ich bin es leid, das zu sagen.', barks: ['Schlag hin, wo es dumpf klingt.', 'Jeder Stein dieser Stadt kam aus einem Loch, das ich kenne.'] },
   ivo: { role: 'Steinschneider', greeting: 'Die Krone trägt, was ich schneide. Die Krone kennt meinen Namen nicht. So will es ein Juwelier haben.', barks: ['Ruhige Hand, langsames Rad.', 'Ein Makel ist nur ein Makel, bis man ihn nach innen dreht.'] },
   agnes: { role: 'Kürschnerin', greeting: 'Ein Schwein gibt dir einmal Speck und zehn Jahre lang eine Haut. Rate, wofür man sich bei mir bedankt.', barks: ['Erst der Bauch, dann die Läufe.', 'Halt das Messer flach.'] },
@@ -96,6 +98,7 @@ export const DE_STAG_NAMES: Record<string, string> = {
   'Brother Tibalt': 'Bruder Tibalt',
   'Striking the quintain': 'Quintane wird getroffen',
   'Targets struck': 'Ziele getroffen',
+  'The Stag and Lantern is your home now. Your homestone brings you back here.': 'Zum Hirsch und zur Laterne ist jetzt dein Zuhause. Dein Heimstein bringt dich hierher zurück.',
   // Guild Row and what is taught there.
   'Tannery': 'Gerberei',
   "Weavers' Hall": 'Weberhalle',
@@ -113,8 +116,8 @@ export const DE_STAG_NAMES: Record<string, string> = {
   // Where a human learns each trade (STARTS_HUMAN in src/trades.ts).
   "Teacher: Orwin Pickard at the Miners' Lodge, Guild Row, Stagwall. He sells picks. Copper veins are reddish rock in the pasture outside the city wall.": 'Lehrer: Orwin Pickard am Haus der Bergleute, Zunftgasse, Stagwall. Er verkauft Spitzhacken. Kupferadern sind rötlicher Fels im Weideland vor der Stadtmauer.',
   "Teacher: Brom Anvilhand at the Castle Forge, Smiths' Row, Stagwall. Needs ore from a miner's veins; Perkin Latch sells copper bars. Goes well with mining.": 'Lehrer: Brom Anvilhand an der Burgschmiede, Schmiedezeile, Stagwall. Braucht Erz aus den Adern eines Bergmanns; Perkin Latch verkauft Kupferbarren. Passt gut zum Bergbau.',
-  "Earned from Sister Maribel at the Apothecary's Shop, Guild Row, Stagwall: do her task first. Herbs grow in the pasture outside the city wall.": 'Wird bei Schwester Maribel an der Apotheke verdient, Zunftgasse, Stagwall: Erledige zuerst ihre Aufgabe. Kräuter wachsen im Weideland vor der Stadtmauer.',
-  "Earned from Edrik Alembic at the Apothecary's Shop, Guild Row, Stagwall: do his task first. Needs herbs and empty vials. Goes well with herbalism.": 'Wird bei Edrik Alembic an der Apotheke verdient, Zunftgasse, Stagwall: Erledige zuerst seine Aufgabe. Braucht Kräuter und leere Phiolen. Passt gut zur Kräuterkunde.',
+  "Teacher: Sister Maribel at the Apothecary's Shop, Guild Row, Stagwall. Herbs grow in the pasture outside the city wall.": 'Lehrerin: Schwester Maribel an der Apotheke, Zunftgasse, Stagwall. Kräuter wachsen im Weideland vor der Stadtmauer.',
+  "Teacher: Edrik Alembic at the Apothecary's Shop, Guild Row, Stagwall. Needs herbs (Sister Maribel sells silverleaf) and empty vials. Goes well with herbalism.": 'Lehrer: Edrik Alembic an der Apotheke, Zunftgasse, Stagwall. Braucht Kräuter (Schwester Maribel verkauft Silberblatt) und leere Phiolen. Passt gut zur Kräuterkunde.',
   'Teacher: Agnes Flay at the Tannery, Guild Row, Stagwall. She sells knives. Then search the beasts you fell.': 'Lehrerin: Agnes Flay an der Gerberei, Zunftgasse, Stagwall. Sie verkauft Messer. Durchsuche danach die Tiere, die du erlegst.',
   'Teacher: Rolf Tanner at the Tannery, Guild Row, Stagwall. Needs hides from a skinner. Goes well with skinning.': 'Lehrer: Rolf Tanner an der Gerberei, Zunftgasse, Stagwall. Braucht Häute, wie sie beim Kürschnern anfallen. Passt gut zur Kürschnerei.',
   'Teacher: Old Emmet Creel on the market of Stagwall. He sells rods. Stand at any water, the ponds of Wheelbrook for one, and use it.': 'Lehrer: der alte Emmet Creel auf dem Markt von Stagwall. Er verkauft Angeln. Stell dich an ein Gewässer, zum Beispiel an die Teiche von Wheelbrook, und benutze sie.',

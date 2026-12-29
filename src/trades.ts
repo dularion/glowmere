@@ -1,7 +1,8 @@
-import { ITEMS, icon, type Bag } from './bag.ts';
+import { CARRIED, ITEMS, icon, type Bag, type Deed } from './bag.ts';
 import { zoneAt } from '../shared/protocol.ts';
 import { BARROW, CELLARS, inLand, standing } from './lands.ts';
 import { tr } from './lang.ts';
+import { herbSkill } from './herbs.ts';
 import { CHOSEN } from './story.ts';
 
 /**
@@ -11,9 +12,9 @@ import { CHOSEN } from './story.ts';
  * veins with the ore, runebinding unbinds gear into dust and binds the dust into runes for what is worn, scribing
  * writes scrolls and tinkering builds gadgets (each used once), and delving digs up what lies in old ground and
  * pieces it together. What is made is made at the trade's workplace (`STATIONS`). A trade is learned from its
- * teacher once the character has reached level 15. Herbalism and alchemy are not simply taught: their teachers hand them over at
- * the end of a row of tasks (a quest with `teaches`). A skill grows from 1 to 100 by using it, and better veins, herbs and recipes
- * ask for more skill.
+ * teacher once the character has reached level 15, herbalism and alchemy like every other (until 2026-12-29 those
+ * two were handed over at the end of a row of tasks; Antonia: "why do i have to do a quest instead of learning
+ * the profession?"). A skill grows from 1 to 100 by using it, and better veins, herbs and recipes ask for more skill.
  */
 
 export type TradeId = 'mining' | 'smithing' | 'herbalism' | 'alchemy' | 'skinning' | 'leatherworking' | 'fishing' | 'cooking'
@@ -48,12 +49,14 @@ export const AT_HAND = 6;
 export const TRADES_MOST = 2;
 export const FREE: readonly TradeId[] = ['cooking', 'fishing'];
 const SKILL_MOST = 100;
+/** How often someone who wore cloth leaves a scrap of linen to whoever searches them. */
+const LINEN_ODDS = 0.7;
 
-export const TRADES: Record<TradeId, { name: string; art: string; tool?: string; about: string; /** Where to learn it and what it takes to begin, for someone who has not learned it. */ start: string; earned?: true }> = {
+export const TRADES: Record<TradeId, { name: string; art: string; tool?: string; about: string; /** Where to learn it and what it takes to begin, for someone who has not learned it. */ start: string }> = {
   mining: { name: 'Mining', art: 'pickaxe', tool: 'mining-pick', about: 'Break ore from veins in the rock. Needs a pick.', start: 'Teacher: Grum Deepdelve at the Miners\' Lodge, Makers\' Bank. Buy a pick from Odalys Penny. Copper veins are reddish rock along the Willow Road and at the corners of town.' },
   smithing: { name: 'Blacksmithing', art: 'anvil', about: 'Smelt ore into bars and forge weapons and armour.', start: 'Teacher: Dorn Ashhammer at the forge, Makers\' Bank. Needs ore from a miner\'s veins; Tamsin sells copper bars. Goes well with mining.' },
-  herbalism: { name: 'Herbalism', art: 'silverleaf', about: 'Pick the herbs that grow in meadows and dark places.', start: 'Earned from Lin Greenfinger at the Herb Garden, Market Bank: do her tasks first. Herbs grow in meadows and in dark places.', earned: true },
-  alchemy: { name: 'Alchemy', art: 'red-potion', about: 'Brew tonics and draughts from herbs.', start: 'Earned from Zerah Vialwright, the alchemist on the Market Bank, after Lin\'s tasks. Needs herbs and empty vials. Goes well with herbalism.', earned: true },
+  herbalism: { name: 'Herbalism', art: 'silverleaf', about: 'Pick the herbs that grow in meadows and dark places.', start: 'Teacher: Lin Greenfinger at the Herb Garden, Market Bank. Herbs grow in meadows and in dark places.' },
+  alchemy: { name: 'Alchemy', art: 'red-potion', about: 'Brew tonics and draughts from herbs.', start: 'Teacher: Zerah Vialwright, the alchemist on the Market Bank. Needs herbs (Lin Greenfinger sells silverleaf) and empty vials. Goes well with herbalism.' },
   skinning: { name: 'Skinning', art: 'skinning-knife', tool: 'skinning-knife', about: 'Take the hide of a fallen beast when you search it. Needs a knife.', start: 'Teacher: Tessa Quickknife by the Tannery, Makers\' Bank. Buy a knife from Odalys Penny, then search the beasts you fell.' },
   leatherworking: { name: 'Leatherworking', art: 'leather', about: 'Cure hides and sew leather gear.', start: 'Teacher: Bodo Hideman by the Tannery, Makers\' Bank. Needs hides from a skinner. Goes well with skinning.' },
   fishing: { name: 'Fishing', art: 'fishing-rod', tool: 'fishing-rod', about: 'Stand at any water and use your rod. Needs a rod.', start: 'Teacher: Marek Longline on the Fishers\' Shore. Buy a rod, stand at any water and use it.' },
@@ -75,8 +78,8 @@ export const TRADES: Record<TradeId, { name: string; art: string; tool?: string;
 export const STARTS_HUMAN: Record<TradeId, string> = {
   mining: "Teacher: Orwin Pickard at the Miners' Lodge, Guild Row, Stagwall. He sells picks. Copper veins are reddish rock in the pasture outside the city wall.",
   smithing: "Teacher: Brom Anvilhand at the Castle Forge, Smiths' Row, Stagwall. Needs ore from a miner's veins; Perkin Latch sells copper bars. Goes well with mining.",
-  herbalism: "Earned from Sister Maribel at the Apothecary's Shop, Guild Row, Stagwall: do her task first. Herbs grow in the pasture outside the city wall.",
-  alchemy: "Earned from Edrik Alembic at the Apothecary's Shop, Guild Row, Stagwall: do his task first. Needs herbs and empty vials. Goes well with herbalism.",
+  herbalism: "Teacher: Sister Maribel at the Apothecary's Shop, Guild Row, Stagwall. Herbs grow in the pasture outside the city wall.",
+  alchemy: "Teacher: Edrik Alembic at the Apothecary's Shop, Guild Row, Stagwall. Needs herbs (Sister Maribel sells silverleaf) and empty vials. Goes well with herbalism.",
   skinning: 'Teacher: Agnes Flay at the Tannery, Guild Row, Stagwall. She sells knives. Then search the beasts you fell.',
   leatherworking: 'Teacher: Rolf Tanner at the Tannery, Guild Row, Stagwall. Needs hides from a skinner. Goes well with skinning.',
   fishing: 'Teacher: Old Emmet Creel on the market of Stagwall. He sells rods. Stand at any water, the ponds of Wheelbrook for one, and use it.',
@@ -175,7 +178,8 @@ export interface Node {
   item: string;
   /** The skill it asks for. */
   skill: number;
-  shape: 'copper' | 'iron' | 'silverleaf' | 'duskbloom' | 'water' | 'dig';
+  /** A herb is its own picture (src/herbs.ts); the others are shapes built in src/village.ts. */
+  shape: 'copper' | 'iron' | 'herb' | 'water' | 'dig';
   work: string;
   x: number;
   z: number;
@@ -185,6 +189,9 @@ const spread = (trade: TradeId, item: string, skill: number, shape: Node['shape'
 const road = (spots: [number, number][]): [number, number][] => spots.map(([x, z]) => inLand('road', x, z));
 const town = (spots: [number, number][]): [number, number][] => spots.map(([x, z]) => inLand('town', x, z));
 const stagwall = (spots: [number, number][]): [number, number][] => spots.map(([x, z]) => inLand('stagwall', x, z));
+const isle = (spots: [number, number][]): [number, number][] => spots.map(([x, z]) => inLand('isle', x, z));
+/** The places a herb grows at. They are written down once and never move: a herbalist learns where to look. */
+const herb = (id: string, spots: [number, number][]): Node[] => spread('herbalism', id, herbSkill(id), 'herb', 'Picking', spots);
 
 /**
  * Fishing has no spots of its own: whoever has learned it and carries a rod fishes wherever they stand at water,
@@ -196,8 +203,8 @@ export const FISHING: Node = { trade: 'fishing', item: 'raw-trout', skill: 1, sh
 export const NODES: Node[] = [
   ...spread('mining', 'copper-ore', 1, 'copper', 'Mining', [...road([[-120, -10], [-112, 62], [-60, -120], [88, -112], [130, -40], [-34, 132], [96, 96], [-126, 34], [26, -128]]), ...town([[-100, -51.5], [-89, 77.5], [103.5, -35], [104, 55.5], [-43.5, -98.5], [40, -100]])]),
   ...spread('mining', 'iron-ore', 25, 'iron', 'Mining', [CELLARS.inRoom('west-run', -3, -3), CELLARS.inRoom('east-run', 3, -3), CELLARS.inRoom('wine-vault', -7, 5), CELLARS.inRoom('cold-store', 7, 5), CELLARS.inRoom('bone-store', 5, 4), CELLARS.inRoom('brewery', -5, -4), BARROW.inRoom('west-crypt', 4, -4), BARROW.inRoom('east-crypt', -4, -4), BARROW.inRoom('west-ward', 3, 4), BARROW.inRoom('east-ward', -3, 4), BARROW.inRoom('west-maze', -4, 2), BARROW.inRoom('east-maze', 4, 2)]),
-  ...spread('herbalism', 'silverleaf', 1, 'silverleaf', 'Picking', [...road([[-40, -30], [-56, -8], [36, -70], [52, -92], [-30, 60], [-90, 20], [28, 20], [92, 84], [-104, 96], [12, -128], [70, 12]]), ...town([[-82.5, -73], [87.5, -64.5], [-115.5, 24], [111, 40.5], [-45.5, 84], [64.5, 86.5], [-24.5, -86.5]])]),
-  ...spread('herbalism', 'duskbloom', 25, 'duskbloom', 'Picking', [...road([[102, 52], [126, 8], [114, 62]]), CELLARS.inRoom('cistern', 8, -6), CELLARS.inRoom('flooded-hall', -8, 6), CELLARS.inRoom('tap-room', 6, 4), BARROW.inRoom('root-hall', 7, -4), BARROW.inRoom('sunken-shrine', 6, 5), BARROW.inRoom('ember-pit', -6, 5), BARROW.inRoom('great-roots', 0, 9), BARROW.inRoom('seal-hall', 6, 0)]),
+  ...spread('herbalism', 'silverleaf', 1, 'herb', 'Picking', [...road([[-40, -30], [-56, -8], [36, -70], [52, -92], [-30, 60], [-90, 20], [28, 20], [92, 84], [-104, 96], [12, -128], [70, 12]]), ...town([[-82.5, -73], [87.5, -64.5], [-115.5, 24], [111, 40.5], [-45.5, 84], [64.5, 86.5], [-24.5, -86.5]])]),
+  ...spread('herbalism', 'duskbloom', 25, 'herb', 'Picking', [...road([[102, 52], [126, 8], [114, 62]]), CELLARS.inRoom('cistern', 8, -6), CELLARS.inRoom('flooded-hall', -8, 6), CELLARS.inRoom('tap-room', 6, 4), BARROW.inRoom('root-hall', 7, -4), BARROW.inRoom('sunken-shrine', 6, 5), BARROW.inRoom('ember-pit', -6, 5), BARROW.inRoom('great-roots', 0, 9), BARROW.inRoom('seal-hall', 6, 0)]),
   // Dig sites for delvers: along the Willow Road, and richer ones in the old ground under Amberford and in the barrow.
   ...spread('delving', 'relic-shard', 1, 'dig', 'Digging', road([[-78, -50], [18, -96], [88, 24], [-46, 56], [102, -74], [-96, 74]])),
   ...spread('delving', 'relic-shard', 25, 'dig', 'Digging', [CELLARS.inRoom('bone-store', 2, -3), CELLARS.inRoom('west-store', -3, 2), BARROW.inRoom('west-crypt', 2, 2), BARROW.inRoom('east-crypt', -2, 2), BARROW.inRoom('sunken-shrine', 3, -2), BARROW.inRoom('ember-pit', 3, 3)]),
@@ -205,9 +212,19 @@ export const NODES: Node[] = [
   // after all others, so every older place keeps its number.
   ...spread('mining', 'copper-ore', 1, 'copper', 'Mining', stagwall([[118, -45], [60, -118], [-35, -124], [-118, -62], [-110, 72], [-20, 128], [75, 108]])),
   ...spread('mining', 'iron-ore', 25, 'iron', 'Mining', stagwall([[125, 30], [20, -130], [-95, -95], [30, 130]])),
-  ...spread('herbalism', 'silverleaf', 1, 'silverleaf', 'Picking', stagwall([[100, -70], [0, -122], [-70, -100], [-125, -35], [-122, 40], [-60, 112], [48, 116], [122, 58]])),
-  ...spread('herbalism', 'duskbloom', 25, 'duskbloom', 'Picking', stagwall([[-12, -126], [128, -12], [-90, 100]])),
+  ...spread('herbalism', 'silverleaf', 1, 'herb', 'Picking', stagwall([[100, -70], [0, -122], [-70, -100], [-125, -35], [-122, 40], [-60, 112], [48, 116], [122, 58]])),
+  ...spread('herbalism', 'duskbloom', 25, 'herb', 'Picking', stagwall([[-12, -126], [128, -12], [-90, 100]])),
   ...spread('delving', 'relic-shard', 1, 'dig', 'Digging', stagwall([[-124, -48], [88, -96], [106, 80], [-45, 120], [40, -120]])),
+  // The herbs that came with the herbs' own pictures (2026-12-29), two kinds for every ten levels of a land. Found
+  // by `bun _automatic_testing/herbs/spots.ts` on reachable, dry ground clear of everything else, and fixed since.
+  // Lampwort, the second herb of the first lands, beside silverleaf.
+  ...herb('lampwort', [...road([[-63.5, 11], [-7.5, 112], [83.5, 110], [10, -63], [46, -19.5], [-73, -83.5], [-73.5, 105.5]]), ...town([[48, -68], [-45, -66], [-26.5, 82.5], [-33.5, 14], [3.5, -70]]), ...stagwall([[134, -32], [135.5, 12], [11.5, 131], [120, 8], [-55.5, -123.5], [-78.5, -117.5]])]),
+  // Emberthistle, with duskbloom the herb of the lands from level 11: Stagwall's pasture and the dry rise of Pirate Cove.
+  ...herb('emberthistle', [...stagwall([[-70, 96.5], [-53.5, -104], [-112, -87.5], [-110.5, -17.5]]), ...isle([[-68, -26.5], [52.5, -3.5], [59.5, 26.5], [-20.5, 35.5], [39.5, -25], [9, 35.5]])]),
+  // Pirate Cove's creatures reach past level 20, so the first herbs of the next ten levels grow there: tidefern
+  // where the sand is wet, saltrose up the strand.
+  ...herb('tidefern', isle([[71.5, -74.5], [-90.5, 15], [62.5, 103], [10.5, 109.5], [83, -17.5], [73.5, -45.5]])),
+  ...herb('saltrose', isle([[42.5, 89], [104.5, 36.5], [-81.5, -35], [97.5, 50.5], [-31.5, 87.5]])),
 ];
 
 interface Saved {
@@ -225,18 +242,20 @@ export interface TradesHost {
   toast(text: string): void;
   /** Tells the quests that something was gathered or made. With `mine` it is told once only, and to nobody else's quests. */
   note(ware: string, mine?: string): void;
-  /** Whether a trade that is not simply taught has been earned: the task that teaches it is handed in. */
-  earned(trade: TradeId): boolean;
   /** The sound of something learned, made or gathered in a trade. */
   sound(trade?: TradeId): void;
   /** A trade was learned or given up: its teacher's tasks are open now, or go back. */
   changed(): void;
+  /** The tasks a trade's teachers set, and how each stands for this character: for the trade's page. */
+  tasks(trade: TradeId): { title: string; from: string; state: 'locked' | 'open' | 'active' | 'ready' | 'done' }[];
 }
 
 export interface Trades {
   knows(trade: TradeId): boolean;
   /** Whether a trade can be learned now, and if not, why. */
-  canLearn(trade: TradeId): 'yes' | 'known' | 'level' | 'earned' | 'full';
+  canLearn(trade: TradeId): 'yes' | 'known' | 'level' | 'full';
+  /** What `make:<recipe>` or `trade:<trade>` is on the skill bar, where it was dragged out of the Trades window. */
+  deed(id: string): Deed | null;
   learn(trade: TradeId): void;
   /** The trades that count towards the two a character may hold. */
   chosen(): TradeId[];
@@ -274,8 +293,11 @@ export function buildTrades(host: TradesHost): Trades {
     // unreadable: start without trades
   }
   const panel = document.getElementById('trades') as HTMLElement;
+  const all = document.getElementById('trades-all') as HTMLElement;
   const list = document.getElementById('trades-list') as HTMLElement;
   const skillOf = (trade: TradeId): number => saved.skills[trade] ?? 0;
+  /** The trade whose page the window shows: the first one learned, until another is picked on the left. */
+  let shown: TradeId = (Object.keys(TRADES) as TradeId[]).find((trade) => skillOf(trade) > 0) ?? 'mining';
   const have = (item: string): number => bag.stacks.find((stack) => stack.id === item)?.count ?? 0;
   const store = (): void => localStorage.setItem(host.key, JSON.stringify(saved));
   /** Whether the character stands at the workplace of a trade, or the trade needs none. */
@@ -291,8 +313,8 @@ export function buildTrades(host: TradesHost): Trades {
   let frames = 0;
   const chosen = (): TradeId[] => (Object.keys(TRADES) as TradeId[]).filter((trade) => skillOf(trade) > 0 && !FREE.includes(trade));
   const announce = (): void => chosen().forEach((trade) => host.note(CHOSEN, `chosen-${trade}`));
-  const canLearn = (trade: TradeId): 'yes' | 'known' | 'level' | 'earned' | 'full' =>
-    skillOf(trade) > 0 ? 'known' : TRADES[trade].earned && !host.earned(trade) ? 'earned' : host.level() < TRADE_LEVEL ? 'level' : !FREE.includes(trade) && chosen().length >= TRADES_MOST ? 'full' : 'yes';
+  const canLearn = (trade: TradeId): 'yes' | 'known' | 'level' | 'full' =>
+    skillOf(trade) > 0 ? 'known' : host.level() < TRADE_LEVEL ? 'level' : !FREE.includes(trade) && chosen().length >= TRADES_MOST ? 'full' : 'yes';
   /** The trade the Trades window is asking about giving up, between the first click and the second. */
   let parting: TradeId | null = null;
   /** A trade is given up: its place is free again, and everything learned in it is gone. */
@@ -332,7 +354,10 @@ export function buildTrades(host: TradesHost): Trades {
   }
 
   function make(recipe: Recipe): void {
-    if (skillOf(recipe.trade) < recipe.skill || Object.entries(recipe.needs).some(([item, count]) => have(item) < count)) return;
+    // From the bar there is no greyed button to say why not, so it is said.
+    if (!skillOf(recipe.trade)) return host.toast(`You have not learned ${TRADES[recipe.trade].name}`);
+    if (skillOf(recipe.trade) < recipe.skill) return host.toast(`${ITEMS[recipe.makes].name} needs ${TRADES[recipe.trade].name} at ${recipe.skill}`);
+    if (Object.entries(recipe.needs).some(([item, count]) => have(item) < count)) return host.toast(`You lack what ${ITEMS[recipe.makes].name} takes`);
     if (!atWork(recipe.trade)) return host.toast('You are not at your workplace');
     for (const [item, count] of Object.entries(recipe.needs)) for (let i = 0; i < count; i++) bag.spend(item);
     if (!bag.add(recipe.makes)) {
@@ -347,6 +372,23 @@ export function buildTrades(host: TradesHost): Trades {
     draw();
   }
 
+  /** How many of a recipe the bag's things are enough for right now. */
+  const enoughFor = (recipe: Recipe): number => Math.min(...Object.entries(recipe.needs).map(([item, count]) => Math.floor(have(item) / count)));
+  /** A row of the window that can be carried onto the skill bar: there it is `id` (see `deed`). */
+  function carried(row: HTMLElement, id: string): void {
+    row.draggable = true;
+    row.classList.add('trade-carried');
+    row.addEventListener('dragstart', (event) => event.dataTransfer?.setData(CARRIED, id));
+  }
+
+  /**
+   * The Trades window (Antonia, 2026-12-29: "make it left shows all trades, greyed out what u dont have, colored
+   * what u have learned, with quests and skills and spells etc etc - all can be dragged into our macro bar"). On
+   * the left stands every trade, the learned ones in colour with their skill; a click picks one. On the right is
+   * the picked trade's page: what it is and where it is learned or worked, what it makes or gathers, the tasks
+   * its teachers set, and for a learned one the way to give it up. A learned trade's page and whatever it can
+   * make are carried onto the skill bar by dragging.
+   */
   function draw(): void {
     if (panel.hidden) return;
     drawnAt = places();
@@ -356,71 +398,98 @@ export function buildTrades(host: TradesHost): Trades {
       made.textContent = text;
       return made;
     };
-    const rows: HTMLElement[] = [];
-    // First the rule: how many of the two places are taken.
+    const heading = (text: string): HTMLElement => Object.assign(document.createElement('li'), { className: 'trades-head', textContent: tr(text) });
+    // Left: the rule of two, then every trade.
     const held = chosen();
     const rule = document.createElement('li');
-    rule.className = 'book-spell';
-    rule.append(
-      icon('trades', 'book-icon'),
-      part('book-name', tr('Your trades')),
-      part('book-key', `${held.length} / ${TRADES_MOST}`),
-      part('book-line', tr('You may hold two trades at a time. Cooking and fishing do not count.')),
-      part('book-line book-power', held.length > TRADES_MOST ? tr('You hold more than two from before this rule. You keep them, but can learn no other until you hold fewer than two.') : ''),
+    rule.className = 'trades-rule';
+    rule.append(part('trades-rule-name', tr('Your trades')), part('trades-rule-count', `${held.length} / ${TRADES_MOST}`), part('trades-rule-line', tr('You may hold two trades at a time. Cooking and fishing do not count.')));
+    if (held.length > TRADES_MOST) rule.append(part('trades-rule-line book-power', tr('You hold more than two from before this rule. You keep them, but can learn no other until you hold fewer than two.')));
+    all.replaceChildren(rule, ...(Object.keys(TRADES) as TradeId[]).map((one) => {
+      const item = document.createElement('li');
+      const pick = document.createElement('button');
+      pick.type = 'button';
+      pick.className = skillOf(one) ? 'trade-pick' : 'trade-pick trade-unlearned';
+      pick.setAttribute('aria-current', String(one === shown));
+      pick.append(icon(TRADES[one].art, 'trade-pick-icon'), part('trade-pick-name', tr(TRADES[one].name)), part('trade-pick-skill', skillOf(one) ? `${skillOf(one)} / ${SKILL_MOST}` : tr('Not learned')));
+      pick.addEventListener('click', () => {
+        shown = one;
+        parting = null;
+        draw();
+      });
+      item.append(pick);
+      return item;
+    }));
+    // Right: the picked trade's page.
+    const id = shown, trade = TRADES[id], skill = skillOf(id), station = STATIONS[id], here = atWork(id);
+    const rows: HTMLElement[] = [];
+    const head = document.createElement('li');
+    head.className = skill ? 'book-spell' : 'book-spell book-locked';
+    head.append(
+      icon(trade.art, 'book-icon'),
+      part('book-name', tr(trade.name)),
+      part('book-key', skill ? `${skill} / ${SKILL_MOST}` : ''),
+      part('book-line', tr(trade.about)),
+      part('book-line book-power', skill ? (station ? `${tr(station.where)}${here ? '' : ` · ${tr('Go there to make something')}`}` : '') : host.level() < TRADE_LEVEL ? tr(`Learned in Amberford from level ${TRADE_LEVEL}`) : ''),
+      part('book-line', skill ? (FREE.includes(id) ? tr('Does not count towards your two trades') : '') : `${tr(host.folk() === 1 ? STARTS_HUMAN[id] : trade.start)}${FREE.includes(id) ? ` ${tr('Does not count towards your two trades')}.` : ''}`),
     );
-    rows.push(rule);
-    for (const id of Object.keys(TRADES) as TradeId[]) {
-      const trade = TRADES[id];
-      const skill = skillOf(id);
-      const station = STATIONS[id];
-      const here = atWork(id);
-      const head = document.createElement('li');
-      head.className = skill ? 'book-spell' : 'book-spell book-locked';
-      head.dataset.trade = id;
-      head.append(
-        icon(trade.art, 'book-icon'),
-        part('book-name', tr(trade.name)),
-        part('book-key', skill ? `${skill} / ${SKILL_MOST}` : ''),
-        part('book-line', tr(trade.about)),
-        part('book-line book-power', skill ? (station ? `${tr(station.where)}${here ? '' : ` · ${tr('Go there to make something')}`}` : '') : host.level() < TRADE_LEVEL ? tr(trade.earned ? `Earned through tasks for its teacher in Amberford, from level ${TRADE_LEVEL}` : `Learned in Amberford from level ${TRADE_LEVEL}`) : ''),
-        part('book-line', skill ? (FREE.includes(id) ? tr('Does not count towards your two trades') : '') : `${tr(host.folk() === 1 ? STARTS_HUMAN[id] : trade.start)}${FREE.includes(id) ? ` ${tr('Does not count towards your two trades')}.` : ''}`),
-      );
-      rows.push(head);
-      if (!skill) continue;
-      for (const recipe of RECIPES.filter((one) => one.trade === id)) {
-        const able = skill >= recipe.skill;
-        const enough = Object.entries(recipe.needs).every(([item, count]) => have(item) >= count);
-        const row = document.createElement('li');
-        row.className = able ? 'book-spell recipe' : 'book-spell recipe book-locked';
-        const needs = Object.entries(recipe.needs).map(([item, count]) => `${have(item)}/${count} ${tr(ITEMS[item].name)}`).join(' · ');
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'talk-button recipe-make';
-        button.textContent = tr('Make');
-        button.disabled = !able || !enough || !here;
-        button.addEventListener('click', () => make(recipe));
-        row.append(icon(recipe.makes, 'book-icon'), part('book-name', tr(ITEMS[recipe.makes].name)), able ? button : part('book-key', tr(`Skill ${recipe.skill}`)), part('book-line', needs));
-        rows.push(row);
-      }
-      if (!FREE.includes(id)) {
-        // The last row of a trade that counts: giving it up, asked twice.
-        const row = document.createElement('li');
-        row.className = 'book-spell recipe';
-        const asked = parting === id;
-        const button = document.createElement('button');
-        button.type = 'button';
-        button.className = 'talk-button recipe-make';
-        button.textContent = tr(asked ? 'Give it up for good' : 'Give up');
-        button.addEventListener('click', () => {
-          if (asked) return forget(id);
-          parting = id;
-          draw();
-        });
-        row.append(icon(trade.art, 'book-icon'), part('book-name', tr(`Give up ${trade.name}`)), button,
-          part('book-line', tr(asked ? `Everything you learned in it is lost: skill ${skill}. Click again to give it up, or close this window to keep it.` : 'Frees one of your two places for another trade. Everything you learned in it is lost.')));
-        rows.push(row);
-      }
-      if (id !== 'runebinding') continue;
+    if (skill) carried(head, `trade:${id}`);
+    rows.push(head);
+    const recipes = RECIPES.filter((one) => one.trade === id);
+    if (recipes.length) rows.push(heading('What it makes'));
+    for (const recipe of recipes) {
+      const able = skill >= recipe.skill;
+      const enough = enoughFor(recipe) > 0;
+      const row = document.createElement('li');
+      row.className = able ? 'book-spell recipe' : 'book-spell recipe book-locked';
+      const needs = Object.entries(recipe.needs).map(([item, count]) => `${have(item)}/${count} ${tr(ITEMS[item].name)}`).join(' · ');
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'talk-button recipe-make';
+      button.textContent = tr('Make');
+      button.disabled = !able || !enough || !here;
+      button.addEventListener('click', () => make(recipe));
+      row.append(icon(recipe.makes, 'book-icon'), part('book-name', tr(ITEMS[recipe.makes].name)), able ? button : part('book-key', tr(`Skill ${recipe.skill}`)), part('book-line', needs));
+      if (skill) carried(row, `make:${recipe.id}`);
+      rows.push(row);
+    }
+    // What a gathering trade takes from the land, each kind once, by the skill it asks for.
+    const found = NODES.filter((node) => node.trade === id).filter((node, at, list) => list.findIndex((one) => one.item === node.item) === at);
+    if (found.length) rows.push(heading('What it gathers'));
+    for (const node of found) {
+      const row = document.createElement('li');
+      row.className = skill >= node.skill ? 'book-spell recipe' : 'book-spell recipe book-locked';
+      row.append(icon(node.item, 'book-icon'), part('book-name', tr(ITEMS[node.item].name)), part('book-key', tr(`Skill ${node.skill}`)), part('book-line', `${have(node.item)} ${tr('in your bag')}`));
+      rows.push(row);
+    }
+    const tasks = host.tasks(id);
+    if (tasks.length) rows.push(heading('Tasks'));
+    for (const task of tasks) {
+      const row = document.createElement('li');
+      row.className = task.state === 'done' || task.state === 'locked' ? 'book-spell recipe book-locked' : 'book-spell recipe';
+      row.append(icon('quests', 'book-icon'), part('book-name', tr(task.title)), part('book-key', tr({ locked: 'Later', open: 'Not taken yet', active: 'Running', ready: 'Hand in', done: 'Done' }[task.state])), part('book-line', tr(`From ${task.from}`)));
+      rows.push(row);
+    }
+    if (skill && recipes.length) rows.push(Object.assign(document.createElement('li'), { className: 'trades-hint', textContent: tr('Drag a picture onto your bar to make it from there.') }));
+    if (skill && !FREE.includes(id)) {
+      // The last row of a trade that counts: giving it up, asked twice.
+      const row = document.createElement('li');
+      row.className = 'book-spell recipe';
+      const asked = parting === id;
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'talk-button recipe-make';
+      button.textContent = tr(asked ? 'Give it up for good' : 'Give up');
+      button.addEventListener('click', () => {
+        if (asked) return forget(id);
+        parting = id;
+        draw();
+      });
+      row.append(icon(trade.art, 'book-icon'), part('book-name', tr(`Give up ${trade.name}`)), button,
+        part('book-line', tr(asked ? `Everything you learned in it is lost: skill ${skill}. Click again to give it up, or close this window to keep it.` : 'Frees one of your two places for another trade. Everything you learned in it is lost.')));
+      rows.push(row);
+    }
+    if (skill && id === 'runebinding') {
       // A runebinder also sees the runes that are set, and every piece of gear in the bag that could be unbound.
       const set = Object.values(bag.runes).map((rune) => tr(ITEMS[rune].name));
       if (set.length) {
@@ -447,6 +516,33 @@ export function buildTrades(host: TradesHost): Trades {
   return {
     knows: (trade) => skillOf(trade) > 0,
     canLearn,
+    deed(id) {
+      const [kind, what] = id.split(':');
+      const recipe = kind === 'make' ? RECIPES.find((one) => one.id === what) : undefined;
+      if (recipe) {
+        return {
+          name: ITEMS[recipe.makes].name,
+          picture: recipe.makes,
+          facts: () => [`Make it: ${TRADES[recipe.trade].name} ${recipe.skill}`, Object.entries(recipe.needs).map(([item, count]) => `${have(item)}/${count} ${tr(ITEMS[item].name)}`).join(' · '), STATIONS[recipe.trade]?.where ?? ''],
+          count: () => enoughFor(recipe),
+          use: () => make(recipe),
+        };
+      }
+      if (kind !== 'trade' || !(what in TRADES)) return null;
+      const trade = what as TradeId;
+      return {
+        name: TRADES[trade].name,
+        picture: TRADES[trade].art,
+        facts: () => [TRADES[trade].about, 'Opens its page in the Trades window.'],
+        count: () => skillOf(trade),
+        use() {
+          shown = trade;
+          panel.hidden = false;
+          parting = null;
+          draw();
+        },
+      };
+    },
     chosen,
     announce,
     learn(trade) {
@@ -500,9 +596,10 @@ export function buildTrades(host: TradesHost): Trades {
       practise('skinning', pelt === 'heavy-hide' ? 25 : 1);
     },
     rags(cloth) {
-      // Linen is for tailors and bandagers alike; silk only comes off whole in a practised tailor's hands.
-      if (!skillOf('tailoring') && !skillOf('bandaging')) return;
-      if (cloth === 'spider-silk' && skillOf('tailoring') < 25) return;
+      // Linen comes off about seven in ten of those who wore it, for anybody who searches them, trade or no trade:
+      // without it neither bandages nor a tailor's first pieces can be made, and it can be handed on or sold
+      // (Antonia, 2026-12-29). Silk only comes off whole in a practised tailor's hands.
+      if (cloth === 'spider-silk' ? skillOf('tailoring') < 25 : Math.random() >= LINEN_ODDS) return;
       if (!bag.add(cloth)) return;
       host.toast(`+1 ${ITEMS[cloth].name}`);
       host.note(`got:${cloth}`);
@@ -516,10 +613,10 @@ export function buildTrades(host: TradesHost): Trades {
     workAt(trade) {
       if (!skillOf(trade)) return host.toast(`You have not learned ${TRADES[trade].name}`);
       if (!atWork(trade)) return host.toast('Too far away');
+      shown = trade;
       panel.hidden = false;
       parting = null;
       draw();
-      list.querySelector<HTMLElement>(`[data-trade='${trade}']`)?.scrollIntoView({ block: 'start' });
     },
     atHand() {
       const { x, z } = host.at();

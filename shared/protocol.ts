@@ -5,7 +5,12 @@ export const MAX_PLAYERS = 16;
 export const PARTY_SIZE = 4;
 export const WORLD_RADIUS = 130;
 /** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
-export const PROTOCOL = 13;
+export const PROTOCOL = 14;
+/**
+ * How many seconds a gathering place stays empty once someone has taken what was there. The server keeps the time,
+ * so a place is empty for everyone and a reload brings nothing back.
+ */
+export const NODE_BACK = 75;
 export const MOVE_SPEED = 6.5;
 export const SNAPSHOT_HZ = 12;
 export const NAME_MAX = 16;
@@ -59,6 +64,8 @@ export type ClientMessage =
   | { t: 'hit'; foe: number; amount: number }
   /** What the player's figure is doing, for the others to see: a pose, or a spell or arrow on its way to a creature. */
   | { t: 'act'; kind: string; foe?: number; skill?: string; amount?: number }
+  /** Asking for what grows or lies at a gathering place (a herb, a vein, a dig site), by its number in the list of places. */
+  | { t: 'pick'; node: number }
   | KeepRequest;
 
 export type ServerMessage =
@@ -74,7 +81,14 @@ export type ServerMessage =
   | { t: 'take'; from: number; quest: string }
   | { t: 'foes'; from: number; list: number[][] }
   | { t: 'hit'; from: number; foe: number; amount: number }
-  | { t: 'act'; from: number; kind: string; foe?: number; skill?: string; amount?: number };
+  | { t: 'act'; from: number; kind: string; foe?: number; skill?: string; amount?: number }
+  /**
+   * A gathering place has been emptied, for everyone: `by` is the player who got what was there (nought when it
+   * was empty already and the asker comes away with nothing), `back` the seconds until it is there again.
+   */
+  | { t: 'picked'; node: number; by: number; back: number }
+  /** To a player who has just come in: the gathering places that are empty right now, each with the seconds until it is back. */
+  | { t: 'nodes'; list: [node: number, back: number][] };
 
 /**
  * Experience a level takes: every level costs 150 more than the one before (350, 500, 650 and so on). The glade
@@ -143,7 +157,7 @@ export type KeepReply =
   | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad' | 'denied'; rev?: number };
 
 /** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */
-export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', 'bar', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary', 'stagwall'].map((zone) => `rooms.${zone}`)];
+export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', 'bar', 'found', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary', 'stagwall', 'staginn'].map((zone) => `rooms.${zone}`)];
 const SAVED_MOST = 300_000;
 
 export function isPin(raw: unknown): raw is string {
@@ -177,7 +191,7 @@ export function cleanName(raw: unknown): string {
  */
 /** The areas of the world lie far apart on the east-west line: one every `ZONE_SPAN` metres, each a disc. */
 export const ZONE_SPAN = 1000;
-export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary', 'stagwall'] as const;
+export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary', 'stagwall', 'staginn'] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 const zoneIndex = (x: number): number => Math.min(Math.max(Math.round(x / ZONE_SPAN), 0), ZONE_IDS.length - 1);
 /** The area a spot lies in. */

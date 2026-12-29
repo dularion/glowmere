@@ -57,8 +57,11 @@ tested in the browser yet.
   that concerns creatures only counts on the leading game.
 - **Trades**: `src/trades.ts` (trades, recipes, nodes, the panel). Gathering and making tell the quest log with wares
   such as `got:copper-ore`, `made:copper-bar`, `caught`, `cooked`.
-  Herbalism and alchemy are `earned`: no "Learn this trade" row, they are taught by handing in a quest with
-  `teaches` (`herb-word` at Lin, `brew-verdict` at Zerah, both chains in `src/story.ts`, level 15).
+  Herbalism and alchemy are taught like every other trade since 2026-12-29 (Antonia: "why do i have to do a
+  quest instead of learning the profession?"): Lin and Zerah (Maribel and Edrik in Stagwall) show "Learn this
+  trade"; the rows of quests that used to hand the trade over (`herb-*`, `brew-*`, `stag-herb`, `stag-brew`) are
+  now tasks for whoever holds it (`trade` on the quest), Zerah's row beginning with `trade-alchemy`. A quest can
+  no longer teach a trade (`teaches` is gone from `Quest`).
 - **The seven later trades** (2026-12-29, Antonia: "add all for us too"; own names and rules, nothing taken from
   another game): tailoring (Nira Spindle), bandaging (Maud Softhand), gemcutting (Corin Brightfacet), runebinding
   (Vesper Runehand), scribing (Syla Quill), tinkering (Tamsin Sprocket) and delving (Lume Vale). They live in
@@ -73,9 +76,7 @@ tested in the browser yet.
   A teacher's "Learn this trade" row never teaches at once: it opens `choose` in `src/dialogue.ts`, the page with
   the rule (`TWO_TRADES` in `src/story.ts`, shown in a `.talk-warning` box) and the trades held so far; with both
   places taken it says how to make room instead. A trade is given up in the Trades window (asked twice, the skill
-  is lost). Whoever held more than two from before keeps them and learns no other until there is room. A trade
-  that has to be earned is taught by its quest only when there is room; otherwise its teacher keeps offering it
-  (`earned` in the trades' host). Every trade carries a `start` hint (teacher, quarter, what it takes to begin),
+  is lost). Whoever held more than two from before keeps them and learns no other until there is room. Every trade carries a `start` hint (teacher, quarter, what it takes to begin),
   shown in the Trades window while it is not learned; the window's first row counts the places taken.
 - **The way into the trades** (`trades-round`, `trades-market`, `trades-isle`, `trades-choice` in `src/story.ts`,
   from level 15): Tobin sends a newcomer to Dorn, Dorn to Nira, Nira to Syla; each says who teaches what in their
@@ -292,7 +293,14 @@ tested in the browser yet.
   own first face, stylised and hand-painted, and
   `python3 -I _automatic_testing/peoples/cut.py` puts those into the game and lays a contact sheet. Each face
   is Glowmere's own design (the elf: pale, black hair with a teal lock, amber eyes, fern tattoo, lantern
-  earring), described in words; no picture of another game was given to the model. `--people` in
+  earring; elves have glowing eyes without pupils), described in words; no picture of another game was given to
+  the model. Behind each row of faces runs the league's war banner of painted cloth, the league's name above the
+  row (Antonia: "make the top ones obviously good, and the bottom ones obviously bad with a blue and red cloth war
+  banner below the row - one coming from the left and one coming from the right", "dont draw one with css, use an
+  ai", and of a first try that laid it under the row: "can the banner be behind the images?"): `… make.ts
+  banner accord pact` paints both on flat green (the image models that painted on a see-through ground no longer
+  exist), `cut.py` takes the green out and cuts each into its end piece and a length of plain cloth that repeats
+  without a seam (`.league-accord`, `.league-pact` in the style sheet lay them). `--people` in
   `src/style.css` is a card's side.
   Then the look, then the name. What a people and
   a body begin with is `beginLook` in `src/main.ts` (first calling, a skin and hair colour the people has, a
@@ -422,6 +430,9 @@ tested in the browser yet.
   robber). The pose is told `aim` while a shooter stands with its prey in its sights.
 - **The minimap names the land** on a tag at its lower rim (`#minimap-name` in `index.html`, `.minimap-name` in
   `src/style.css`, filled by `nameLand` in `src/maps.ts` from `LANDS[zone].name`). A new land needs nothing for it.
+  The tag is a button (Antonia, 2026-12-29: "clicking on the name in the map should open map"): a click opens the
+  big map and closes it again, as the bar's Map button does (wired beside it in `src/main.ts`); the wheel over it
+  zooms the small map as over the map itself.
 - **People without a part carry no name** (`hasPart` in `src/village.ts`): no quest to give or take in, no wares,
   no trade to teach, no inn, no place in `MENDING` means neither name nor trade over the head. Whoever is given a
   part gets both by itself.
@@ -536,8 +547,8 @@ tested in the browser yet.
   Being left alone and let go (`refuge`) holds in a city only, that is the glade's village: not under ground and not
   round a lone house or person, where the rings only keep creatures from living there (Antonia, 2026-12-28: "it only
   applies to cities"). A creature that was struck (`provoked`) fights back wherever its attacker stands.
-  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (13 now, raised on 2026-12-29
-  when Pirate Cove's lagoon was reshaped) and restart the servers.
+  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (14 now: 13 on 2026-12-29
+  when Pirate Cove's lagoon was reshaped, 14 the same night for the shared gathering places) and restart the servers.
   A kind added later gets its camp at the very end of `CAMPS` (the troll and the harpies of the Willow Road).
 - **Painted maps**: a land in `PAINTED` (`src/maps.ts`) shows `public/maps/<zone>.webp` instead of the drawn map, as
   long as the land's plan still has the mark the painting was made from (`planMark` in `src/lands.ts`; the draft page
@@ -574,7 +585,40 @@ tested in the browser yet.
 - **The bar is the player's to arrange** (`slotOf`, `seat`, `placeOf` in `src/combat.ts`): a skill dragged onto another
   place changes places with what stands there; the number keys use whatever stands in a place. The layout is kept as
   `glimmerholt.bar.<name>` (kind `bar` in `SAVED_KINDS`). A new skill takes the place its `key` names, or the first
-  free one; a calling may have at most `BAR_PLACES` (8) skills at once, the bow's arrow included.
+  free one. The bar has two rows of `BAR_ROW` (8) places since 2026-12-29 (Antonia: "maybe we can introduce a
+  second macro bar or make it wider"): the lower answers to 1 to 8, the upper (`.skill-slot-upper`) to the same
+  keys with Shift (`shift1` … from the keydown in `src/main.ts`, by the key's place, not its letter). A touched
+  device keeps one row. Whatever keeps clear of the bar adds `--bar-upper` (`src/style.css`). Beside skills a
+  place can hold a `Deed` (`src/bag.ts`, `standsFor` in `src/combat.ts`): a thing of the bag that is used as it
+  is, or what the host's `deed(id)` knows: `make:<recipe>` (makes one at the workplace, the count is how many
+  the bag's things are enough for) and `trade:<trade>` (opens that trade's page), both from `deed` in
+  `src/trades.ts`.
+  **Carrying on the bar** (`lifts`, `swap`, `setThing`, `seatThings`, `keepBar` in `src/combat.ts`; Antonia,
+  2026-12-29: "i need to be able to reorder spells and drag usable items from my bag in there"): reordering was
+  built before but never worked with a mouse, because the browser began dragging the skill's picture by itself
+  and that cancels the press the bar's own carrying goes by. Every picture on the bar is therefore
+  `draggable = false`: keep that for anything new that stands there. A thing of the bag that is used as it is
+  (`useOf` in `src/bag.ts`: tonic, food, scroll, gadget, homestone, fishing rod) is dragged out of the bag onto
+  a place (the bag's own drag carries its id as `CARRIED`); it shows how many are left, is greyed at none, and
+  a click or the place's key does what a click in the bag does (`use` in `src/panels.ts`, the one place that
+  knows how a thing is used). Set down on a skill, the skill moves to the next free place; a skill that is
+  learned later comes first and the thing makes room; carried well away from the bar a thing leaves it, a skill
+  stays. In what is kept a thing is written `thing:<id>`. A finger can carry on the bar (`touch-action: none`
+  on what stands in a place); dragging out of the bag needs a mouse, as sorting the bag does.
+- **The Trades window has two panes** (Antonia, 2026-12-29: "make it left shows all trades, greyed out what u
+  dont have, colored what u have learned, with quests and skills and spells etc etc - all can be dragged into our
+  macro bar"; `draw` in `src/trades.ts`, `.trades-*` and `.trade-pick` in `src/style.css`): on the left every
+  trade, the learned ones in colour with their skill; on the right the picked trade's page (`shown`): what it
+  is, its workplace or where it is learned, what it makes (`RECIPES`) or gathers (`NODES`), the tasks its
+  teachers set (`tasks` in the trades' host, `tradeTasks` in `src/main.ts`: what runs first, tasks of lands out
+  of reach left out) and the way to give it up. A learned trade's head row and its recipes are dragged onto the
+  bar (`carried`, the same `CARRIED` data the bag uses).
+- **A teacher carries their trade's picture over their name** (`signOf`, `ringSign` in `src/village.ts`; Antonia,
+  2026-12-29: "herbalist / alchemist should not be traders, they should have the teaching / profession icon above
+  them"): whoever has `teaches` shows `TRADES[…].art` in a golden ring, also when they sell what a pupil needs
+  (they keep their wares and the "Trade" row); whoever only sells shows the bag. It does not go by the player's
+  level: below level 15 the teacher's row reads "Learn this trade (from level 15)" and is switched off. The
+  pointer over a teacher says "Talk".
 - **A weapon can stand in for the first attack** (`first: true` on a skill, `stands` and `plain` in `src/combat.ts`):
   whoever wears the Bramble Sling has Sling Stone (18 m) in the place of their calling's first attack, and that is
   then the plain attack that stays on.
@@ -669,6 +713,24 @@ tested in the browser yet.
   (`pose=self|hold|guard|run|sit`, `folk=1`); `bun _automatic_testing/garb/uv-dump.ts <folder>` draws where arms
   and legs lie in the body's picture, `bun _automatic_testing/garb/words.ts` lists every piece with a cut and its
   German name.
+- **Helms that cover the whole head** (Antonia, 2026-12-29: "there should also be helmets that cover the whole
+  head"; `FullHelm` and `fullHelm` in `src/attire.ts`, `helm: 'great' | 'visored'` on an item; `helm: true` is
+  still the open cap). The Great Helm is a flat-topped pot with an eye slit and a cross of brass, the Visored Helm
+  a rounded helm with a comb and a visor. Each is one mesh of one metal with a colour at each corner (`tinted`),
+  and under it a dull curtain of mail over the neck, which is a mesh of its own: as part of the shining helm one
+  of its faces mirrored the light like a strip of bare neck. Under a full helm the figure puts away whatever
+  hangs on the head (hair, ears, beard, eyes, brows: `adorn` in `src/ranger.ts`), so an elf's ears do not stick
+  through. A band laid on a faceted wall has to share the wall's faces (`band`), or it dips into them. Sold by
+  Mirela Plate and Wilkin Buckle; of Stagwall's knights the keep's two guards wear the great helm and the
+  palace's two the visored one (`helmed` in `src/villagers.ts`). Both show the Iron Helm's icon.
+  `bun _automatic_testing/garb/head-bounds.ts` says how far the head reaches in the space a helm is built in.
+- **Whether a helm is drawn is the player's choice** (Antonia, 2026-12-29: "whether or not a player wants to render
+  a helmet should be a setting in game settings"): "Show helmet" on the Menu's Gameplay page (`#settings-helm`),
+  kept on the device as `glimmerholt.helm` (`helmShown`, `showHelm` in `src/bag.ts`). Switched off, `shownOf`
+  leaves the helm (any head piece with `helm`, open or full; a circlet stays) out of what the player shows:
+  `showGear` in `src/main.ts` uses it for the figure, the character sheet and the line the other players are told,
+  the characters' screen for its preview. The helm is still worn and still counts. The Gameplay page is now
+  there on touch and before the game too; only look mode's row and hint (`.setting-look`) are left out there.
 - **Loading pictures** (`curtain` and `sceneOf` in `src/main.ts`,
   `public/loading/<forest|city|cave|tavern|sea|isle>.webp`): a door first puts up the picture of the land it leads
   to, waits until that is on the screen, and only then takes the step, so the pause while a land is built lies
@@ -803,8 +865,20 @@ tested in the browser yet.
   left alone. A fallen creature's coins show as one coin with a number when they are of one metal, else as a
   purse. Prices and rewards were not changed: with today's numbers silver comes after a few quests, gold only
   at ten thousand copper, which nothing in the built lands reaches yet.
-- **The four fields beside the bag are empty** (asked 2026-12-29: "when do players get new bags?"): the backpack
-  has `BAG_SIZE` (24) places and nothing enlarges it yet. Bags as things that go into those fields are not built.
+- **Bags go into the four fields beside the backpack by themselves** (Antonia, 2026-12-29: "collecting bags
+  should auto-equip them in the bag row"; `src/bag.ts`): an item of kind `bag` gives the backpack `room` more
+  places while it lies in a field (`BAG_FIELDS`, kept as `bags` in the bag's saved state; `bag.size` is the
+  backpack's `BAG_SIZE` of 24 plus the bags'). However a bag is come by (`add`: found, given, handed over; `buy`),
+  `stow` lays it into the first free field; with all four taken it lies in the backpack, where a click puts it
+  in place of the smallest bag if that one holds less (`carry`). A click on a field takes its bag out (`unpack`),
+  only while the places left still hold everything. The fields are drawn by `drawBags` in `src/panels.ts`
+  (`#bar-bags`, `.bag-slot-full`); the bag window is four fields wide and grows a column for every six places
+  (`data-wide`, up to eight, then downwards). Three bags so far, names proposed: Belt Pouch (4), Traveller's
+  Satchel (6), Wayfarer's Pack (8), sold by Pell, Odalys Penny, Merrit Tally, Wilkin Buckle and Brisa Knott;
+  their icons were painted by gpt-image-2 with the old bag icon as reference (sources in
+  `_automatic_testing/bar/`). No creature drops one and no quest gives one yet. Browser checks:
+  `_automatic_testing/bar/test.js` and `test2.js` on the dev copy (guest with a seeded bag; `glowmereBag` is the
+  bag in the development copy), `built.js` against a throwaway copy of the built game.
 - **The quest book** (Antonia, 2026-12-29: "die müssen in einem Questbuch alle erscheinen, weil man kann aktuell
   gar nicht scrollen", "man muss Quests auch wieder abgeben dürfen"; `src/questbook.ts`, `#questbook` in
   `index.html`, key L and the bar's Quests button, `openBook` in `src/main.ts`): every running quest on the left,
@@ -834,6 +908,41 @@ tested in the browser yet.
   answers to someone who has learned cooking. The smith's `forge` is built in `src/workshop.ts` like the other
   workplaces (hearth with coals, hood, chimney, bellows, anvil, quench tub, a light of its own); it was a grey
   block nobody took for a forge. It is no `Workshop` kind: in town it keeps its part in the sowing of the trees.
+- **Herbs are their own pictures, in fixed places, more kinds with a land's level** (Antonia, 2026-12-29: "plants
+  stay in the same location always and they have a look that is very unique to them ... place them as 2D planes
+  that are always facing the user ... pretty much exactly the same as they look in the inventory", "in the lower
+  levels, only 2 or so different herbs exist ... every 10 levels, 2 new ones ... depending on the area").
+  `src/herbs.ts` lists fifteen herbs (`HERBS`: the lowest level of the lands a herb grows in, the herbalism it
+  asks for, its worth); the bag's items come from that list. Two kinds for every ten levels, one above all; a land
+  whose creatures reach into the next ten levels has those herbs too. Placed so far: silverleaf and lampwort
+  (Willow Road, Amberford, Stagwall's pasture), duskbloom and emberthistle (from level 11), tidefern and saltrose
+  (Pirate Cove); the other nine wait for lands of their levels. All names but Silverleaf and Duskbloom are
+  proposals. A herb's place is an entry of `NODES` (`herb(id, spots)` in `src/trades.ts`) and never moves: new
+  ones go at the end, found by `bun _automatic_testing/herbs/spots.ts` (reachable, dry, clear of ways, houses,
+  people, quest things and other places). In the world a herb is a `THREE.Sprite` of its picture standing on its
+  foot (`herbLook`, `HERB_TALL` in `src/village.ts`); it is not lit, so it shows at night. The pictures were
+  painted as two sheets on flat magenta by OpenAI's gpt-image-2 (the models that could paint on a clear ground
+  are gone) and cut by `python3 -I _automatic_testing/herbs/cut.py <sheet-a> <sheet-b> public <contact sheet>`
+  into `public/herbs/<id>.webp` (the cut-out) and `public/icons/<id>.png` (the same picture on the icons' dark
+  ground). A new herb needs a line in `HERBS`, its name in `SHEETS` of that script, German in `src/de-story.ts`
+  and places. Not there: recipes that use the thirteen new herbs (they can be picked, handed on and sold).
+- **A gathering place is everybody's** (the same day: "if she reloads the game, they respawn. Since this is
+  global for everyone, they shouldn't ... somebody can take it away from another player on the same realm ...
+  Same goes for the mining thing"; `src/nodes.ts`, `pick` / `picked` / `nodes` in `shared/protocol.ts`, `pick` in
+  `server/index.ts`). When the work on a herb, a vein or a dig site is done, the game asks the server for what
+  is there (`pick` with the place's number in `NODES`); the first to ask gets it, every game hides the place for
+  `NODE_BACK` seconds (75, on the server's clock), a second asker is told "Someone else was quicker", and a
+  player who comes in later is sent the list of empty places. So a reload brings nothing back. The server keeps
+  this in memory only: its restart fills every place. A full bag is noticed before the server is asked. Water
+  is never used up. `PROTOCOL` is 14 for this.
+- **Places gathered at are marked on the maps** ("once I've picked one up, you should mark them on the map and
+  with the same icon"): `src/nodes.ts` remembers each place a character has gathered at, by what is there and
+  where (`glimmerholt.found.<name>`, kind `found` in `SAVED_KINDS`), and both maps draw the bag's icon of it in a
+  small round frame (`finds` in `MapsHost`, `findArt` in `src/maps.ts`), paler while the place is empty, with a
+  card when pointed at. Only while the trade is held. Herbs, veins and dig sites alike.
+- **Linen comes off seven in ten of those who wore cloth, for anybody** ("every 0.7 or so humanoid ...
+  otherwise, the linen stuff won't even work"; `LINEN_ODDS`, `rags` in `src/trades.ts`): until then only a
+  tailor or a bandager got any. Read as linen scraps, not finished bandages. Silk still needs a tailor of 25.
 - **Pirate Cove was called Brinehook until 2026-12-29** (Antonia: "rename ... to something more piraty", and
   after an hour as Cutthroat Cove, the agent's proposal: "why don't we just call it Pirate Cove?"). The name is
   hers. The zone stays `isle`, its quests `isle-*`. It is a town on
@@ -1120,6 +1229,51 @@ thing". Humans are the second people a player can be. All names are proposals sh
   trees stand in stone kerbs (the prop `planter`). Not done: water (a moat or a mill stream), roofs and
   pennants on more wall towers, a taller chapel as a landmark, benches, and the frame rate with 46 houses was
   not measured.
+- **Thirty-three kinds of tree: twenty for the world's climates, four of the elves' own, five under snow, five
+  dead** (Antonia, 2026-12-29: "improve tree", "can u create 20 different trees for different climates?", then
+  "those are beautiful - now add 4 more with elvish magical purpleish look", then "we need more snow trees too
+  and some dead trees for the undead areas"; `src/treekinds.ts`): `tree(kind, seed)` grows one tree the way the
+  game's own trees are built, a trunk and boughs of tapered wood and a crown of many small cards (leaves,
+  needles, fronds, blossom), as one mesh of wood and one for each sort of card, colours in the corners. `TREES`
+  names them with their climate: temperate (oak, birch, linden, willow, poplar, apple in blossom, maple in
+  autumn), cold (spruce, pine, larch, fir under snow), dry (cypress, olive, umbrella pine), hot (coconut palm,
+  jungle giant, thorn acacia, bottle tree), wet (mangrove, dead tree), elven (dusk willow, lantern tree,
+  moonbloom, violet elder: violet, with cards that keep their own light, the looks `shine` and `sparks`, and
+  small shining solids from `gem`: lantern fruits in the glade's teal and amber, crystals among roots; none
+  of it is shaded, so it shows in the dusk and blooms), snow (fir, spruce and pine under snow, a birch in
+  hoarfrost, an oak in winter; `snowOn` lays snow on a bough, `mound` drifts it round the foot) and dead
+  (hanging tree with its ropes, ashen pine from `stubs`, bonewood, a blighted tree with glowing sores, a
+  hollow stump with a cold light in it), for the undead's country. A kind is a few numbers handed to `leafy`
+  (trunk, boughs, a puff of cards at every tip) or a short routine of its own (`tiers` for a conifer's skirts,
+  `ribbon` for fronds and hanging withies, `jar` for a swollen trunk). 270 to 1,950 triangles each.
+  `_automatic_testing/trees.html?seed=1&turn=0.5` shows them all with a figure-high post, `&night` in the
+  elves' dusk. **They grow in every built land** ("place the trees everywhere. snow and undead belong to areas
+  not yet built"): `grove(spots, kinds)` stands a tree at every spot a small tree had, as instanced meshes (a
+  few seeds a kind), and `forest` in `src/trees.ts` takes `kinds` for it. `GROVES` says what grows where:
+  `elven` in the glade, on the Willow Road and in Amberford (lantern tree, moonbloom, dusk willow, birch),
+  `farmland` in the Sheaflands and round Stagwall (oak, linden, birch, maple, apple, poplar, pine), `shore`
+  for every third inland spot of Pirate Cove (thorn acacia, mangrove; its own palms stay). Only slender kinds
+  stand there, because a walker passes through a small tree; the great trees of the elven lands are still the
+  fluted giants. No spot moved. The violet elder, the snow kinds and the dead kinds stand nowhere yet. So far only
+  Stagwall's street trees use them (the prop `planter` is a linden); the lands' own woods are still
+  `forest` in `src/trees.ts`. She found the first bottle tree and mangrove ugly: both were rebuilt.
+- **Humans greet plainly, and are heard** (Antonia, 2026-12-29: "a default voice for humans, just like you did
+  with the elves ... The humans also need a default greeting"): `PLAIN_GREETINGS` in `src/tongue.ts`, five
+  short greetings shown in the player's language over a human's first line (German in `src/de.ts`) and spoken
+  from `public/voice/<de/>plain-<f|m>-<n>.mp3`, by the villager's body (`plain` in `greet`, `src/audio.ts`).
+  Whoever does not greet in the elves' tongue greets so. The twenty recordings were spoken by
+  `bun _automatic_testing/plain-voice.ts` (OpenAI's speech model, voices "coral" and "ash"), because Artlist
+  was not connected; she has not heard them yet.
+- **Stagwall has an inn to go into** (Antonia, 2026-12-29: "we need a proper inn in stagwall too"): zone
+  `staginn`, `STAG_INN` in `src/lands.ts`, the same timber hall as Amberford's inn (`taproom` in
+  `src/tavern.ts`), entered by the door of the Stag and Lantern on the market. `INNS` lists the inns by land;
+  what used to ask for the zone `inn` asks it now (hearths, the camera under a low roof, the map of the rooms,
+  tavern noise, each inn's furniture on first entry). An innkeeper makes the inn they stand in the character's
+  home: `glimmerholt.home.<name>` holds that inn's land, and the homestone leads to its taproom. Marda Quill
+  stands in the kitchen as Amberford's innkeeper does, with two guests. A third inn is a zone id (also in
+  `SAVED_KINDS`), a warren through `timberHall`, an entry in `LANDS`, `INNS`, `LAND_LEVEL` and the inn centres
+  of `groundHeight` (`src/world.ts`), two `DOORS` and its region's `lands`. The hall is still Amberford's to
+  look at: a look of its own for a human inn is not built.
 - **Every trade is taught in Stagwall** (Antonia, 2026-12-29: "und in stagwell sind alle berufe, alle lehrer
   von klassen?", then "ja mach"): Guild Row runs south from the King's Way into the makers' quarter (Tannery,
   Weavers' Hall, Miners' Lodge, Tinker's Workshop, Apothecary's Shop). Fifteen teachers stand at their
@@ -1128,7 +1282,7 @@ thing". Humans are the second people a player can be. All names are proposals sh
   fire behind the inn, on the market (fishing) and at the Castle Forge. Each sells what a beginner needs.
   Veins, herbs and dig sites lie in the pasture outside the city wall (the last entries of `NODES`,
   `src/trades.ts`); linen, hides and meat come from the Sheaflands' creatures. Herbalism and alchemy are
-  earned as in Amberford, by one task each (`stag-herb`, `stag-brew`). What differs by people: a human reads
+  taught like the others; `stag-herb` and `stag-brew` are their teachers' first tasks. What differs by people: a human reads
   `STARTS_HUMAN` in the Trades window (`folk` in the trades' host), and a quest's summary names the teacher in
   the land nearest by doors (`teacher` in `src/leads.ts`). A teacher's English `role` must differ from every
   role in Amberford: the German of a role is kept by its English word, so two people with one role share one
@@ -1171,8 +1325,7 @@ thing". Humans are the second people a player can be. All names are proposals sh
   the sowing of the trees, and a tree that would stand in it only loses its size.
 - Not there yet: an advantage of their own for humans, voices for the villagers, an inn in
   Wheelbrook, walls of masonry in the granary cellars. Seen in the browser on the dev copy only. The play copy
-  (5199) has the Sheaflands of 2026-12-29, 14:13, still beside the Willow Road and without Stagwall; not
-  committed and not online.
+  (5199) and the hosted game have the state of 2026-12-29, about 22:50 (commit `79edf27` and a little more on 5199).
 
 ## Rules for ground, ways and bridges (Antonia, 2026-12-28)
 

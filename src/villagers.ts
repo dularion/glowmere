@@ -162,6 +162,8 @@ function accessory(id: NpcId) {
 type Worn=Partial<Record<Slot,string>>;
 /** A knight of Stagwall's watch in full harness, and the lighter kit of someone who commands or trains. */
 const HARNESS:Worn={circlet:'iron-helm',tunic:'iron-cuirass',leggings:'iron-greaves',gloves:'iron-gauntlets',boots:'leather-boots',weapon:'iron-sword',offhand:'warden-shield',mantle:'dusk-mantle'};
+/** The same harness under a helm that covers the whole head: the keep's guards wear the great helm, the palace's the visored one. */
+const helmed=(helm:string):Worn=>({...HARNESS,circlet:helm});
 const HALF_HARNESS:Worn={tunic:'iron-cuirass',leggings:'iron-greaves',gloves:'iron-gauntlets',boots:'leather-boots',weapon:'iron-sword',mantle:'dusk-mantle'};
 type Human=Parameters<typeof preset>[0];
 /** One of Stagwall's people: human, in the colours people have, in trousers if they bear arms. */
@@ -179,14 +181,17 @@ const stagwall:Record<string,Villager>={
   hugh:{height:1.05,offset:3.3,look:townsman('Male','Crop','#7a5636','#b99a6a','Amber','#566227','Short',3)},
   'gate-north':{height:1.07,offset:0.9,look:townsman('Male','Crop','#4a3324','#cc8b6a','Amber','#29303c','Short',0,true),worn:HARNESS},
   'gate-south':{height:1.03,offset:4.8,look:townsman('Female','Ponytail','#231f1d','#975c46','Amber','#29303c','None',0,true),worn:HARNESS},
-  'keep-left':{height:1.09,offset:2.4,look:townsman('Male','Bristle','#b08d5c','#f0c4a0','Ice','#29303c','None',1,true),worn:HARNESS},
-  'keep-right':{height:1.05,offset:5.9,look:townsman('Male','Crop','#231f1d','#6b4530','Amber','#29303c','Full',2,true),worn:HARNESS},
-  'palace-left':{height:1.06,offset:1.6,look:townsman('Female','High knot','#7a5636','#cc8b6a','Amber','#29303c','None',2,true),worn:HARNESS},
-  'palace-right':{height:1.08,offset:3.7,look:townsman('Male','Short fringe','#ac5831','#f0c4a0','Ice','#29303c','Short',0,true),worn:HARNESS},
+  'keep-left':{height:1.09,offset:2.4,look:townsman('Male','Bristle','#b08d5c','#f0c4a0','Ice','#29303c','None',1,true),worn:helmed('great-helm')},
+  'keep-right':{height:1.05,offset:5.9,look:townsman('Male','Crop','#231f1d','#6b4530','Amber','#29303c','Full',2,true),worn:helmed('great-helm')},
+  'palace-left':{height:1.06,offset:1.6,look:townsman('Female','High knot','#7a5636','#cc8b6a','Amber','#29303c','None',2,true),worn:helmed('visored-helm')},
+  'palace-right':{height:1.08,offset:3.7,look:townsman('Male','Short fringe','#ac5831','#f0c4a0','Ice','#29303c','Short',0,true),worn:helmed('visored-helm')},
   lettice:{height:0.98,offset:2.9,look:townsman('Female','Twins','#4a3324','#b99a6a','Amber','#566227','None',1)},
   piers:{height:0.96,offset:5.5,look:townsman('Male','Spikes','#e2ad58','#f3e6d4','Ice','#344691','None',1)},
   mabel:{height:0.95,offset:0.3,look:townsman('Female','High knot','#e6e2da','#f0c4a0','Pearl','#793d87','None',6)},
   godric:{height:1.0,offset:4.1,look:townsman('Male','High brow','#9a9590','#cc8b6a','Amber','#84572b','Handlebar',5)},
+  // Guests of the Stag and Lantern.
+  rowena:{height:1.03,offset:1.7,look:townsman('Female','Ponytail','#4a3324','#cc8b6a','Amber','#29303c','None',2,true)},
+  dunstan:{height:1.02,offset:3.9,look:townsman('Male','Windswept','#7a5636','#975c46','Amber','#566227','Full',4)},
   // Who teaches the trades.
   orwin:{height:1.06,offset:1.1,look:townsman('Male','Bristle','#9a9590','#975c46','Amber','#84572b','Full',5)},
   ivo:{height:0.98,offset:3.4,look:townsman('Male','Short fringe','#231f1d','#f0c4a0','Ice','#793d87','Goatee',4)},

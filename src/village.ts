@@ -9,7 +9,7 @@ import { tr } from './lang.ts';
 import { zoneAt, zoneDisc } from '../shared/protocol.ts';
 import { CHESTS_BEYOND, FOLK, BESIDE, THINGS, type Shape } from './story.ts';
 import { digSite } from './workshop.ts';
-import { NODES, type Node } from './trades.ts';
+import { NODES, TRADES, type Node, type TradeId } from './trades.ts';
 import { BEACON_SPOTS, CHESTS, CRATE_SPOTS, DARK_LAMP_SPOTS, EGG_SPOTS, GLOWCAP_SPOTS, KEEPER_SPOT, LADLE_SPOT, OBSTACLES, POND, SHARD_SPOTS, pondRim, darkLamp, groundHeight } from './world.ts';
 
 /**
@@ -20,9 +20,20 @@ import { BEACON_SPOTS, CHESTS, CRATE_SPOTS, DARK_LAMP_SPOTS, EGG_SPOTS, GLOWCAP_
 const hasPart = (id: NpcId): boolean =>
   !!NPCS[id].wares || !!NPCS[id].teaches || NPCS[id].role === 'Innkeeper' || QUESTS.some((quest) => quest.giver === id || quest.turnIn === id) || Object.values(BESIDE).some((work) => work.whom.includes(id));
 
+/**
+ * What someone carries over their name: the picture of the trade they teach (Antonia, 2026-12-29: "herbalist /
+ * alchemist should not be traders, they should have the teaching / profession icon above them"), also when they
+ * sell what a pupil needs; the bag for whoever only sells; nothing for everyone else. It does not go by the
+ * player's level or by what the player has learned.
+ */
+const signOf = (id: NpcId): string | null => (NPCS[id].teaches ? TRADES[NPCS[id].teaches as TradeId].art : NPCS[id].wares ? 'bag' : null);
+
 /** Something in the village the player can walk up to and use. */
-/** The bag picture in a golden ring: the sign of a merchant. */
-function tradeSign(): THREE.SpriteMaterial {
+/** A picture from the icons in a golden ring: the sign of a teacher (their trade's picture) or of a merchant (`bag`). One material a picture, shared by all who carry it. */
+const ringSigns = new Map<string, THREE.SpriteMaterial>();
+function ringSign(icon: string): THREE.SpriteMaterial {
+  const made = ringSigns.get(icon);
+  if (made) return made;
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 128;
   const texture = new THREE.CanvasTexture(canvas);
@@ -36,6 +47,13 @@ function tradeSign(): THREE.SpriteMaterial {
     pen.arc(64, 64, 56, 0, Math.PI * 2);
     pen.clip();
     pen.drawImage(picture, 4, 4, 120, 120);
+    // The trades' pictures are dark things on a dark ground: laid over itself once more, a picture is half as
+    // bright again and can be made out from across a street. The bag is bright enough as it is.
+    if (icon !== 'bag') {
+      pen.globalCompositeOperation = 'lighter';
+      pen.globalAlpha = 0.55;
+      pen.drawImage(picture, 4, 4, 120, 120);
+    }
     pen.restore();
     pen.beginPath();
     pen.arc(64, 64, 57, 0, Math.PI * 2);
@@ -44,8 +62,10 @@ function tradeSign(): THREE.SpriteMaterial {
     pen.stroke();
     texture.needsUpdate = true;
   };
-  picture.src = `${import.meta.env.BASE_URL}icons/bag.png`;
-  return new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+  picture.src = `${import.meta.env.BASE_URL}icons/${icon}.png`;
+  const material = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false });
+  ringSigns.set(icon, material);
+  return material;
 }
 
 export interface Target {
@@ -316,6 +336,8 @@ function sign(glyph: string, silver = false): THREE.SpriteMaterial {
   return new THREE.SpriteMaterial({ map, color: new THREE.Color(shine, shine, shine), transparent: true, depthWrite: false, fog: false });
 }
 
+/** How tall a herb's picture stands in the grass, in metres. */
+const HERB_TALL = 0.9;
 const glowing = (colour: string, strength: number): THREE.MeshStandardMaterial =>
   new THREE.MeshStandardMaterial({ color: '#141414', emissive: colour, emissiveIntensity: strength });
 
@@ -361,6 +383,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   // Shaping a figure takes time. The folk of a land are made when a walker first comes there, not all at once.
   const innFacing: Record<string, number> = {
     tilda: -Math.PI / 2, sorrel: Math.PI / 2, orren: 0.98, iven: -2.16, nell: 0.62, hulda: -0.71,
+    // The Stag and Lantern's people stand where Amberford's do in their inn.
+    marda: -0.71, rowena: -Math.PI / 2, dunstan: 0.98,
   };
   const settle = (id: NpcId): void => {
     const {x,z} = locations[id];
@@ -381,15 +405,16 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     const marker = new THREE.Sprite(signs.offer);
     marker.scale.setScalar(1.5);
     elf.group.add(marker);
-    // Someone who trades carries the bag sign over their name, and their trade under it.
+    // Someone with a trade carries its name under their own, and over it the sign of a teacher or of a merchant.
     if (role) {
       const trade = nameplate(tr(role), '#9fe8d8');
       trade.scale.multiplyScalar(0.62);
       trade.position.y = 2.42;
       plates.push(trade);
     }
-    if (NPCS[id].wares) {
-      const trade = new THREE.Sprite(tradeSign());
+    const sign = signOf(id);
+    if (sign) {
+      const trade = new THREE.Sprite(ringSign(sign));
       trade.scale.setScalar(0.55);
       trade.position.y = 2.92;
       plates.push(trade);
@@ -479,7 +504,19 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   // Where the trades gather: ore veins and herbs. They stand there for everyone, all the time. (Fish are caught at any water.)
   const veinRock = new THREE.MeshStandardMaterial({ color: '#6f7578', roughness: 1, flatShading: true });
   const nugget = { copper: new THREE.MeshStandardMaterial({ color: '#c8703a', roughness: 0.45, metalness: 0.6, flatShading: true }), iron: new THREE.MeshStandardMaterial({ color: '#3a3f4c', roughness: 0.4, metalness: 0.8, flatShading: true }) };
-  const leaf = { silverleaf: new THREE.MeshStandardMaterial({ color: '#b8d8c0', roughness: 0.8, side: THREE.DoubleSide }), duskbloom: glowing('#b070ff', 1.1) };
+  // A herb is its own picture, upright in the grass and turned to whoever looks: the very picture the bag shows
+  // for it (Antonia, 2026-12-29). One material a kind of herb.
+  const herbLooks = new Map<string, THREE.SpriteMaterial>();
+  const herbLook = (item: string): THREE.SpriteMaterial => {
+    let look = herbLooks.get(item);
+    if (!look) {
+      const picture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}herbs/${item}.webp`);
+      picture.colorSpace = THREE.SRGBColorSpace;
+      look = new THREE.SpriteMaterial({ map: picture, transparent: true, alphaTest: 0.1, depthWrite: false });
+      herbLooks.set(item, look);
+    }
+    return look;
+  };
   NODES.forEach((node, i) => {
     const object = new THREE.Group();
     if (node.shape === 'copper' || node.shape === 'iron') {
@@ -494,13 +531,12 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
       }
     } else if (node.shape === 'dig') {
       object.add(digSite(i));
-    } else if (node.shape !== 'water') {
-      for (let n = 0; n < 5; n++) {
-        const blade = new THREE.Mesh(new THREE.ConeGeometry(0.07, 0.5, 4), leaf[node.shape]);
-        blade.position.set(Math.sin(n * 1.26) * 0.12, 0.25, Math.cos(n * 1.26) * 0.12);
-        blade.rotation.set(Math.cos(n * 1.26) * 0.5, 0, -Math.sin(n * 1.26) * 0.5);
-        object.add(blade);
-      }
+    } else if (node.shape === 'herb') {
+      const plant = new THREE.Sprite(herbLook(node.item));
+      // It stands on its foot: the picture's lower edge is the ground.
+      plant.center.set(0.5, 0);
+      plant.scale.setScalar(HERB_TALL);
+      object.add(plant);
     }
     object.position.set(node.x, groundHeight(node.x, node.z), node.z);
     object.rotation.y = i * 2.3;
@@ -669,8 +705,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         // Only the folk of the land the player is in are drawn and move.
         shown(person.elf.group, zoneAt(person.elf.group.position.x) === here);
         if (!person.elf.group.visible) continue;
-        // A merchant's quest mark floats above the bag sign instead of on it. It floats on whether its owner is drawn or not.
-        person.marker.position.y = (NPCS[person.id].wares ? 4.05 : 3.35) + Math.sin(time * 2) * 0.1;
+        // A teacher's or a merchant's quest mark floats above their sign instead of on it. It floats on whether its owner is drawn or not.
+        person.marker.position.y = (signOf(person.id) ? 4.05 : 3.35) + Math.sin(time * 2) * 0.1;
         if (!person.drawn) continue;
         const speaking = speaker === person.id;
         const { position, rotation } = person.elf.group;

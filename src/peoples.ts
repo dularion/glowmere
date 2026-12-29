@@ -16,12 +16,14 @@ export interface PeoplesHost {
 /**
  * The two leagues the peoples stand in (docs/story.md; the names are proposals), each with its peoples in the order
  * they are shown. A people a player can be is one that `choices.folk` names; the others are shown and wait. Each
- * has a painted face in `public/peoples/<name in small letters>.webp` (how they were made:
- * `_automatic_testing/peoples/make.ts`).
+ * has a painted face in `public/peoples/<name in small letters>.webp`, and each league a painted war banner of
+ * cloth that runs behind its row of faces: the good peoples' blue one comes in from the left, the others' red
+ * one from the right (`public/peoples/banner-<id>-…webp`, laid by the rules `.league-<id>` in the style
+ * sheet). How they were made: `_automatic_testing/peoples/make.ts`.
  */
 const LEAGUES = [
-  { name: 'The Dawnward Accord', peoples: ['Elf', 'Human', 'Gnome', 'Dwarf'] },
-  { name: 'The Duskbound Pact', peoples: ['Undead', 'Troll', 'Orc', 'Goblin'] },
+  { id: 'accord', name: 'The Dawnward Accord', peoples: ['Elf', 'Human', 'Gnome', 'Dwarf'] },
+  { id: 'pact', name: 'The Duskbound Pact', peoples: ['Undead', 'Troll', 'Orc', 'Goblin'] },
 ];
 /** How far off the picture behind is seen from, and how far its view sways to either side. */
 const VIEW = { far: 8.5, high: 1.5, sway: 0.3, pace: 0.06 };
@@ -34,7 +36,7 @@ const made = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
  * The creator's first step (Antonia, 2026-12-29: "during character creation, first choose race visually with a
  * global male/female switcher", then, of the figures that stood here: "this should instead be generated AI images",
  * "8 images, that turn colorful on hover (otherwise sepia)"). Every people of the world is a card with its painted
- * face, its name and a line under it, the cards of a league together under the league's name. A face is sepia
+ * face, its name and a line under it, the cards of a league together under the league's name, its banner behind them. A face is sepia
  * until the pointer is on its card; the chosen people's stays in colour. Only a people a player can be is chosen
  * by a click; a tap on one of the others shows its colours and nothing more. "Continue" goes on to the look with
  * that people; woman or man is chosen there (the switch that stood here is gone: "leave out this at this point").
@@ -48,7 +50,7 @@ export function choosingPeople(host: PeoplesHost) {
 
   const cards: { card: HTMLButtonElement; art: HTMLImageElement; file: string; folk: number }[] = [];
   row.replaceChildren(...LEAGUES.map((league) => {
-    const group = made('section', 'league'), peoples = made('div', 'league-peoples');
+    const group = made('section', `league league-${league.id}`), peoples = made('div', 'league-peoples');
     for (const name of league.peoples) {
       const playable = choices.folk.indexOf(name as (typeof choices.folk)[number]);
       const card = Object.assign(made('button', 'people-card'), { type: 'button' as const });

@@ -1,4 +1,5 @@
 import { tr } from './lang.ts';
+import { HERBS } from './herbs.ts';
 import type { Cut, Garb } from './body.ts';
 import type { FullHelm, Trappings } from './attire.ts';
 
@@ -29,8 +30,9 @@ export interface Item {
   /**
    * Gear is worn, food is eaten in peace, a tonic works at once, spoils are only good for selling. A scroll is read
    * and a gadget thrown, each once (`effect`); a rune is set on what is worn in one place (`fits`) and stays there.
+   * A bag lies in one of the four fields beside the backpack and gives it more places (`room`).
    */
-  kind: 'gear' | 'food' | 'tonic' | 'spoils' | 'material' | 'tool' | 'scroll' | 'gadget' | 'rune';
+  kind: 'gear' | 'food' | 'tonic' | 'spoils' | 'material' | 'tool' | 'scroll' | 'gadget' | 'rune' | 'bag';
   /** The picture it uses, where that is not the one named like the item. */
   art?: string;
   slot?: Slot;
@@ -44,6 +46,8 @@ export interface Item {
   power?: number;
   /** The place whose gear a rune is set on. */
   fits?: Slot;
+  /** How many more places the backpack has while this bag lies in one of the fields beside it. */
+  room?: number;
   /** What a click on it in the bag says it does, where "drink it" would be wrong. */
   use?: string;
   /** What a merchant pays for it. Buying costs three times as much. */
@@ -189,8 +193,8 @@ export const ITEMS: Record<string, Item> = {
   'light-hide': { name: 'Light Hide', kind: 'material', worth: 3, art: 'hide' },
   'heavy-hide': { name: 'Heavy Hide', kind: 'material', worth: 7, art: 'hide' },
   leather: { name: 'Cured Leather', kind: 'material', worth: 8 },
-  silverleaf: { name: 'Silverleaf', kind: 'material', worth: 2 },
-  duskbloom: { name: 'Duskbloom', kind: 'material', worth: 4 },
+  // Every herb there is (src/herbs.ts): silverleaf, duskbloom and the thirteen that came with them.
+  ...Object.fromEntries(HERBS.map((herb): [string, Item] => [herb.id, { name: herb.name, kind: 'material', worth: herb.worth }])),
   'empty-vial': { name: 'Empty Vial', kind: 'material', worth: 1 },
   'raw-trout': { name: 'Raw Trout', kind: 'material', worth: 2, art: 'raw-fish' },
   'raw-pike': { name: 'Raw Pike', kind: 'material', worth: 4, art: 'raw-fish' },
@@ -305,6 +309,10 @@ export const ITEMS: Record<string, Item> = {
   'mended-urn': { name: 'Mended Urn', kind: 'spoils', worth: 30 },
   'barrow-seal': { name: 'Barrow Seal', kind: 'gear', slot: 'charm', health: 26, might: 0.03, worth: 24 },
   'star-chart': { name: 'Old Star Chart', kind: 'spoils', worth: 80 },
+  // Bags: each goes into one of the four fields beside the backpack by itself and gives it more places.
+  'belt-pouch': { name: 'Belt Pouch', kind: 'bag', room: 4, worth: 8 },
+  'traveller-satchel': { name: "Traveller's Satchel", kind: 'bag', room: 6, worth: 20 },
+  'wayfarer-pack': { name: "Wayfarer's Pack", kind: 'bag', room: 8, worth: 45 },
 };
 
 /** The painted picture of an item, or of anything else in public/icons. */
@@ -371,8 +379,39 @@ export function withCoins(text: string): (string | HTMLImageElement)[] {
   return text.split(/(\d+) [Gg]limmer(?!\w| dust)/).flatMap((part, i) => (i % 2 ? coinsOf(Number(part)) : part ? [part] : []));
 }
 
-/** How many different things fit in the bag; equal things share a place. */
+/** How many different things fit in the backpack itself; equal things share a place. Bags in the fields beside it add theirs. */
 export const BAG_SIZE = 24;
+/** The fields beside the backpack: one bag each. */
+export const BAG_FIELDS = 4;
+/** What a thing dragged out of the bag is called while it is carried: the skill bar reads its id under this name. */
+export const CARRIED = 'application/x-glowmere-thing';
+/**
+ * What stands on the skill bar beside the skills: a thing of the bag that is used as it is, or a deed of the
+ * game's that is no thing: making something of a trade (`make:<recipe>`), opening a trade's page
+ * (`trade:<trade>`). The bar shows its picture and its count, greyed at nought, and uses it on a click or a key.
+ */
+export interface Deed {
+  name: string;
+  picture: string;
+  facts(): string[];
+  count(): number;
+  use(): void;
+}
+/**
+ * What a click on a thing does that is used as it is, in the bag and from a place of the skill bar; nothing for a
+ * thing that is not used that way (gear, runes, materials, spoils).
+ */
+export function useOf(id: string): string | null {
+  const item = ITEMS[id];
+  if (!item) return null;
+  if (id === 'homestone') return 'Return home (3 second cast).';
+  if (id === 'fishing-rod') return 'Click to cast your line into the water you stand at.';
+  if (item.kind === 'scroll') return 'Click to read it.';
+  if (item.kind === 'gadget') return 'Click to throw it at the creature you have chosen.';
+  if (item.kind === 'tonic') return item.use ?? 'Click to drink it.';
+  if (item.kind === 'food') return 'Click to eat it.';
+  return null;
+}
 export const buyPrice = (id: string): number => ITEMS[id].worth * 3;
 
 /** What an item is and does, as short lines for the card that shows while it is pointed at. */
@@ -381,8 +420,9 @@ export function itemFacts(id: string): string[] {
   const slot = SLOTS.find((s) => s.slot === item.slot)?.label;
   return [
     item.kind === 'gear' ? `Gear · ${slot}` : item.kind === 'food' ? 'Food' : item.kind === 'tonic' ? (item.use ? 'Dressing' : 'Tonic') : item.kind === 'material' ? 'Material' : item.kind === 'tool' ? 'Tool'
-      : item.kind === 'scroll' ? 'Scroll' : item.kind === 'gadget' ? 'Gadget' : item.kind === 'rune' ? `Rune · ${SLOTS.find((s) => s.slot === item.fits)?.label}` : 'Spoils',
+      : item.kind === 'scroll' ? 'Scroll' : item.kind === 'gadget' ? 'Gadget' : item.kind === 'rune' ? `Rune · ${SLOTS.find((s) => s.slot === item.fits)?.label}` : item.kind === 'bag' ? 'Bag' : 'Spoils',
     item.kind === 'rune' ? 'Set it on what you wear there. It stays until another rune takes its place.' : '',
+    item.kind === 'bag' ? `${item.room} more places in your backpack` : '',
     item.health ? `+${item.health} health` : '',
     item.might ? `+${Math.round(item.might * 100)}% damage and mending` : '',
     item.kind === 'food' ? `Restores ${item.heals} health over a few moments. Not while fighting.` : '',
@@ -414,6 +454,8 @@ interface Saved {
   runes?: Partial<Record<Slot, string>>;
   /** How worn each kind of gear this character owns is, from 0 (as new) to 1 (broken). Pieces of one kind share it. */
   wear?: Record<string, number>;
+  /** The bag that lies in each of the fields beside the backpack. */
+  bags?: (string | null)[];
 }
 
 /**
@@ -473,6 +515,22 @@ export function attireOf(worn: Readonly<Partial<Record<Slot, string>>>): Attire 
   };
 }
 
+/**
+ * Whether a player wants their helm drawn (Antonia, 2026-12-29: "whether or not a player wants to render a helmet
+ * should be a setting in game settings"). Kept on the device; the switch is on the Menu's Gameplay page.
+ */
+const HELM_KEY = 'glimmerholt.helm';
+export const helmShown = (): boolean => localStorage.getItem(HELM_KEY) !== '0';
+export const showHelm = (on: boolean): void => localStorage.setItem(HELM_KEY, on ? '1' : '0');
+/**
+ * What of the worn gear a player shows: without the helm when they have switched it off. The helm is still worn
+ * and still counts; it is only left out of what the figure shows, here and in the other players' games.
+ */
+export function shownOf<Worn extends Readonly<Partial<Record<Slot, string>>>>(worn: Worn): Worn {
+  if (helmShown() || !ITEMS[worn.circlet ?? '']?.helm) return worn;
+  return { ...worn, circlet: undefined };
+}
+
 /** What is worn, as the one short line the other players' games are told: the item of each gear slot, in the order of `SLOTS`. */
 export const gearLine = (worn: Readonly<Partial<Record<Slot, string>>>): string => SLOTS.map(({ slot }) => worn[slot] ?? '').join('|');
 /** And back: what such a line says is worn. Items this game does not know are left out. */
@@ -510,6 +568,7 @@ export class Bag {
           places: Array.isArray(loaded.places) ? loaded.places.map((id) => (typeof id === 'string' ? id : null)) : undefined,
           runes: Object.fromEntries(Object.entries(loaded.runes ?? {}).filter(([slot, id]) => ITEMS[id]?.fits === slot)),
           wear: Object.fromEntries(Object.entries(loaded.wear ?? {}).filter(([id, worn]) => ITEMS[id]?.kind === 'gear' && typeof worn === 'number' && worn > 0).map(([id, worn]) => [id, Math.min(worn, 1)])),
+          bags: Array.from({ length: BAG_FIELDS }, (_, i) => (Array.isArray(loaded.bags) && ITEMS[loaded.bags[i] ?? '']?.kind === 'bag' ? loaded.bags[i] : null)),
         };
       }
     } catch {
@@ -537,7 +596,7 @@ export class Bag {
 
   /** Keeps the places in step with what is in the bag: a kind that is gone frees its place, a new kind takes the first free one. */
   private settle(): (string | null)[] {
-    const places = Array.from({ length: BAG_SIZE }, (_, i) => this.saved.places?.[i] ?? null).map((id) => (id && this.saved.items.includes(id) ? id : null));
+    const places = Array.from({ length: this.size }, (_, i) => this.saved.places?.[i] ?? null).map((id) => (id && this.saved.items.includes(id) ? id : null));
     for (const id of this.saved.items) {
       if (places.includes(id)) continue;
       const free = places.indexOf(null);
@@ -555,7 +614,7 @@ export class Bag {
   /** Puts what lies in one place into another; what lay there goes the other way. */
   move(from: number, to: number): void {
     const places = this.settle();
-    if (from === to || !places[from] || to < 0 || to >= BAG_SIZE) return;
+    if (from === to || !places[from] || to < 0 || to >= places.length) return;
     [places[from], places[to]] = [places[to], places[from]];
     this.changed();
   }
@@ -585,7 +644,61 @@ export class Bag {
   }
 
   private fits(id: string): boolean {
-    return this.saved.items.includes(id) || this.stacks.length < BAG_SIZE;
+    return this.saved.items.includes(id) || this.stacks.length < this.size;
+  }
+
+  /** Whether one more of a thing would find room: asked before something is taken that is then gone for everyone. */
+  room(id: string): boolean {
+    return this.fits(id);
+  }
+
+  /** The bag in each of the fields beside the backpack, or nothing. */
+  get bags(): (string | null)[] {
+    return Array.from({ length: BAG_FIELDS }, (_, i) => this.saved.bags?.[i] ?? null);
+  }
+
+  /** How many places the backpack has: its own and those of the bags beside it. */
+  get size(): number {
+    return BAG_SIZE + this.bags.reduce((sum, id) => sum + (id ? (ITEMS[id].room ?? 0) : 0), 0);
+  }
+
+  /** Lays a bag into the first free field beside the backpack. False when it is no bag or no field is free. */
+  private stow(id: string): boolean {
+    const free = ITEMS[id]?.kind === 'bag' ? this.bags.indexOf(null) : -1;
+    if (free < 0) return false;
+    this.saved.bags = this.bags.map((one, i) => (i === free ? id : one));
+    return true;
+  }
+
+  /**
+   * A bag from the backpack goes into a field beside it: a free one, or in place of the smallest bag there when
+   * that one holds less, which then lies in the backpack instead. False when neither is so.
+   */
+  carry(id: string): boolean {
+    if (ITEMS[id]?.kind !== 'bag' || !this.saved.items.includes(id)) return false;
+    if (this.stow(id)) this.take(id);
+    else {
+      const fields = this.bags as string[];
+      const least = fields.reduce((best, one, i) => ((ITEMS[one].room ?? 0) < (ITEMS[fields[best]].room ?? 0) ? i : best), 0);
+      if ((ITEMS[fields[least]].room ?? 0) >= (ITEMS[id].room ?? 0)) return false;
+      this.take(id);
+      this.saved.items.push(fields[least]);
+      this.saved.bags = fields.map((one, i) => (i === least ? id : one));
+    }
+    this.changed();
+    return true;
+  }
+
+  /** Takes the bag out of a field and puts it into the backpack. False while the places that would be left do not hold everything, the bag included. */
+  unpack(field: number): boolean {
+    const id = this.bags[field];
+    if (!id) return false;
+    const kinds = this.stacks.length + (this.saved.items.includes(id) ? 0 : 1);
+    if (kinds > this.size - (ITEMS[id].room ?? 0)) return false;
+    this.saved.bags = this.bags.map((one, i) => (i === field ? null : one));
+    this.saved.items.push(id);
+    this.changed();
+    return true;
   }
 
   /** What the worn gear adds up to. */
@@ -660,9 +773,10 @@ export class Bag {
   add(id: string, coins = 0): boolean {
     // Gear for a place where nothing is worn yet is put on at once, and shows on the figure (Antonia, 2026-12-29).
     // What is worn already stays on: changing it is the player's own choice.
+    // A bag goes into a free field beside the backpack by itself, however it was come by (Antonia, 2026-12-29).
     const slot = ITEMS[id]?.kind === 'gear' ? ITEMS[id].slot : undefined;
-    if (slot && !this.saved.worn[slot]) {
-      this.saved.worn[slot] = id;
+    if (this.stow(id) || (slot && !this.saved.worn[slot])) {
+      if (slot) this.saved.worn[slot] = id;
       this.saved.coins += coins;
       if (coins > 0) this.onCoins();
       this.changed();
@@ -754,11 +868,15 @@ export class Bag {
 
   /** False when the coins or the room in the bag do not suffice. */
   buy(id: string): boolean {
-    if (this.saved.coins < buyPrice(id) || !this.fits(id)) return false;
+    if (this.saved.coins < buyPrice(id)) return false;
+    // A bought bag goes straight into a free field; anything else needs room in the backpack.
+    if (!this.stow(id)) {
+      if (!this.fits(id)) return false;
+      this.saved.items.push(id);
+    }
     this.saved.coins -= buyPrice(id);
     // Coins changing hands clink, whichever way they go.
     this.onCoins();
-    this.saved.items.push(id);
     this.changed();
     return true;
   }

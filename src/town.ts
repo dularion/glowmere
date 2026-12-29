@@ -1,4 +1,5 @@
 import { type CityRace, bridgeCrown, streetLanterns, guildSign, moonHouse } from './mooncourt.ts';
+import { GROVES } from './treekinds.ts';
 import * as THREE from 'three';
 import { zoneDisc } from '../shared/protocol.ts';
 import { houseSign } from './character.ts';
@@ -342,7 +343,7 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
   }
   // (It keeps its place in the list with no size, because a tree's colour goes by its number.)
   for (const tree of saplings) if (late.some((item) => Math.hypot(tree.x - disc.x - item.x, tree.z - item.z) < 3)) tree.size = 0;
-  group.add(forest(saplings, giants, kit.bark, palette).group);
+  group.add(forest(saplings, giants, kit.bark, palette, elven ? GROVES.elven : GROVES.farmland).group);
   // A great tree's crown is too high to be seen in its shadow: only its trunk darkens the ground.
   for (const [x, z, trunk] of GIANTS) dusk.round(x, z, trunk * 2.4, 10, trunk * 1.8);
   for (const tree of saplings) if (tree.size > 0) dusk.round(tree.x - disc.x, tree.z, tree.size * 0.3, tree.size * 0.6, 0.3);

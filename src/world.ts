@@ -5,6 +5,7 @@ import * as THREE from 'three';
 import { WORLD_RADIUS, zoneDisc } from '../shared/protocol.ts';
 import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
 import { plant, type Spot } from './flora.ts';
+import { GROVES } from './treekinds.ts';
 import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
 import { DOORS, LANDS, roadHeight, roadWater, buildLands, raise, tickLand, whenEntered } from './lands.ts';
@@ -151,7 +152,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
   { x: KEEPER_SPOT.x, z: KEEPER_SPOT.z, r: 0.7 },
 ];
 
-const townCentre = zoneDisc('town').x, innCentre = zoneDisc('inn').x;
+const townCentre = zoneDisc('town').x, innCentres = [zoneDisc('inn').x, zoneDisc('staginn').x];
 const roadCentre = zoneDisc('road').x;
 const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x, stagwallCentre = zoneDisc('stagwall').x;
 /** Where the glade's rim stays level: the gate in the south, where the way leaves for the Willow Road. */
@@ -171,7 +172,7 @@ export function groundHeight(x: number, z: number, afloat = false): number {
     const porch = porchHeight(x - townCentre, z);
     return porch > 0 ? Math.max(townHeight(x - townCentre, z), porch) : townHeight(x - townCentre, z, afloat);
   }
-  if (Math.abs(x - innCentre) < 500) return innHeight(x - innCentre, z);
+  for (const innCentre of innCentres) if (Math.abs(x - innCentre) < 500) return innHeight(x - innCentre, z);
   if (Math.abs(x - roadCentre) < 500) return roadHeight(x - roadCentre, z);
   if (Math.abs(x - fieldsCentre) < 500) return fieldsHeight(x - fieldsCentre, z);
   if (Math.abs(x - stagwallCentre) < 500) return stagwallHeight(x - stagwallCentre, z);
@@ -377,7 +378,7 @@ function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardM
     if (!here || giants.some((g) => Math.hypot(g.x - x, g.z - z) < g.size * 2.4)) continue;
     saplings.push({ x, y: groundHeight(x, z) - 0.1, z, turn: rand() * 6.28, size: 5 + rand() * 5 });
   }
-  const wood = forest(saplings, giants, bark);
+  const wood = forest(saplings, giants, bark, undefined, GROVES.elven);
   scene.add(wood.group);
   giants.forEach((giant, i) => OCCLUDERS.push({ x: giant.x, z: giant.z, r: giant.size * 2.2, materials: [wood.trunks[i]] }));
   // The bushes were in the way and are no longer planted. Their places are still drawn, so that everything

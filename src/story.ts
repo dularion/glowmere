@@ -74,7 +74,7 @@ export const FOLK: Folk[] = [
   { id: 'bodo', name: 'Bodo Hideman', role: 'Tanner', ...on('town', -78.5, 25.5), greeting: 'You get used to the smell. I am told. I have not, yet.', barks: ['Stretch it, scrape it, wait.', 'Good leather outlives its owner.'], teaches: 'leatherworking' },
   { id: 'tessa', name: 'Tessa Quickknife', role: 'Skinner', ...on('town', -87.5, 25.5), greeting: 'A clean cut wastes nothing. A clumsy one wastes the whole beast and my afternoon.', barks: ['Sharp knife, light hand.', 'Mind the grain.'], teaches: 'skinning' },
   { id: 'grum', name: 'Grum Deepdelve', role: 'Miner', ...on('town', -99, 21.5), greeting: 'The hills round here are full of copper, and the hills beyond are full of iron. You only have to ask them firmly.', barks: ['Listen to the rock before you hit it.', 'Never trust a quiet tunnel.'], teaches: 'mining' },
-  { id: 'odalys', name: 'Odalys Penny', role: 'General Goods', ...on('town', 72.5, 30), greeting: 'If I do not have it, you do not need it. If you need it anyway, come back Thursday.', barks: ['No haggling before noon.', 'That is the last one. Probably.'], wares: ['mining-pick', 'skinning-knife', 'fishing-rod', 'empty-vial', 'forest-bread', 'dew-tonic', 'cord-sash', 'glow-lantern'] },
+  { id: 'odalys', name: 'Odalys Penny', role: 'General Goods', ...on('town', 72.5, 30), greeting: 'If I do not have it, you do not need it. If you need it anyway, come back Thursday.', barks: ['No haggling before noon.', 'That is the last one. Probably.'], wares: ['mining-pick', 'skinning-knife', 'fishing-rod', 'empty-vial', 'forest-bread', 'dew-tonic', 'cord-sash', 'glow-lantern', 'belt-pouch', 'traveller-satchel'] },
   { id: 'elowen', name: 'Master Elowen', role: 'Keeper of Callings', ...on('town', 93, 32), greeting: 'Warrior, priest, mage or rogue: a calling is not a coat you put on. But it does help to know which one fits.', barks: ['Know your own strength.', 'Stand with your friends, not behind them.'] },
   { id: 'marek', name: 'Marek Longline', role: 'Fisher', ...on('town', 20.5, 81), greeting: 'The river gives, the river takes, and mostly the river keeps you waiting.', barks: ['Wait for the second tug.', 'Pike this long, I swear.'], teaches: 'fishing' },
   { id: 'nan', name: 'Nan Applecheek', role: 'Fruit Seller', ...on('town', -12.5, -17.5), greeting: 'Apples! Sweet as a Sunday, round as the magistrate! Oh, do not tell her I said that.', barks: ['Three for two!', 'They bruise if you look at them wrong.'], wares: ['honey-loaf', 'forest-bread'] },
@@ -89,9 +89,9 @@ export const FOLK: Folk[] = [
   citizen('rill', 'Rill', 'Street Musician', 11, -7, 'Drop a copper in the bowl and I will play the ferryman’s reel.'),
   // Makers’ Bank
   citizen('brin', 'Brin Cinder', 'Fuel Merchant', -62.5, -36.5, 'A handful keeps the forge alive until morning.', ['forge-coal', 'copper-ore']),
-  citizen('oswin', 'Oswin Fell', 'Wheelwright', -107.5, -3, 'A wheel is only as good as its weakest spoke.', ['mining-pick', 'skinning-knife']),
+  citizen('oswin', 'Oswin Fell', 'Wheelwright', -86.5, -0.5, 'A wheel is only as good as its weakest spoke.', ['mining-pick', 'skinning-knife']),
   citizen('fen', 'Fen Ember', 'Forge Apprentice', -66.5, -14.5, 'Dorn lets me strike the first blow now.'),
-  citizen('noll', 'Noll Reed', 'Cart Repairer', -86.5, -0.5, 'Mind the axle. I have yet to pin it.'),
+  citizen('noll', 'Noll Reed', 'Cart Repairer', -88.6, 2.6, 'Mind the axle. I have yet to pin it.'),
   { id: 'tamsin', name: 'Tamsin Sprocket', role: 'Tinker', ...on('town', -83, -3), greeting: 'It ticks, so it works. If it stops ticking, step back and count to five.', barks: ['Who took my small hammer?', 'One cog too many is still one cog too few.'], wares: ['copper-bar'], teaches: 'tinkering' },
   { id: 'corin', name: 'Corin Brightfacet', role: 'Gemcutter', ...on('town', -93, 21.5), greeting: 'A stone is like a guest: find its good side and turn that to the light.', barks: ['Breathe out, then cut.', 'Grum digs them up, I wake them up.'], wares: ['rough-moonstone'], teaches: 'gemcutting' },
   citizen('vessa', 'Vessa Brook', 'Water Carrier', -106.5, -23, 'One more trip to the pump before supper.'),
@@ -138,7 +138,7 @@ export const FOLK: Folk[] = [
   { id: 'rook', name: 'Rook Saltlip', role: 'Lookout', ...on('isle', -4, -34), greeting: 'Path\'s quiet. I\'ve stopped trusting quiet. What do you need?', barks: ['Nine years under a red sail. I don\'t tell stories about it.', 'Go easy south of here. They watch the path too.'] },
   { id: 'dorro', name: 'Gunner Dorro Flint', role: 'Gunner', ...on('isle', -38.5, -86.5), greeting: 'Don\'t touch the brass, I\'ve only just polished her. Seven spoons a charge, not a grain more. Now, what is it?', barks: ['Manners is pulling left again. She sulks in damp weather.', 'Dry powder, clean bore, quiet mind. In that order.'] },
   { id: 'nem', name: 'Nem Deepwell', role: 'Pearl Diver', ...on('isle', -45, 12), greeting: 'Speak softly by the water. It listens, and it remembers who was rude.', barks: ['One knot for every dive I came back from. I am still tying.', 'Never whistle near the west cliff. Just never.'] },
-  { id: 'brisa', name: 'Brisa Knott', role: 'Chandler', ...on('isle', -27.5, -57.5), greeting: 'Rope, biscuit, tonic, lamp wick. Name your price and I\'ll tell you why it\'s wrong.', barks: ['Fair weight, fair price. The arguing is free.', 'That rope will hold a ship. Or your breeches. Same price.'], wares: ['fish-stew', 'roast-meat', 'healing-draught', 'strong-draught', 'forest-bread'] },
+  { id: 'brisa', name: 'Brisa Knott', role: 'Chandler', ...on('isle', -27.5, -57.5), greeting: 'Rope, biscuit, tonic, lamp wick. Name your price and I\'ll tell you why it\'s wrong.', barks: ['Fair weight, fair price. The arguing is free.', 'That rope will hold a ship. Or your breeches. Same price.'], wares: ['fish-stew', 'roast-meat', 'healing-draught', 'strong-draught', 'forest-bread', 'traveller-satchel', 'wayfarer-pack'] },
 ];
 
 // The humans' starting land keeps its people, things and quests in a file of its own.
@@ -625,7 +625,7 @@ export const STORY: Quest[] = [
     offer: 'Go back over the island and take the east bridge to the Market Bank. Softer work over there, and better smells. Ask for Nira, the weaver. The loom stands north of the herb garden.',
     waiting: 'Nira Spindle stands at the loom on the Market Bank, over the east bridge and north of the Herb Garden.',
     check: 'Dorn sent you? You still have both eyebrows. Good.',
-    thanks: 'From Dorn? Then you have heard the loud half of town. This is the quiet half.\n\nI weave and sew: linen you take off robbers when you search them, silk off the spiders once your hands are good enough. Lin knows every herb that grows, and Zerah next door brews them into tonics. Neither of those two simply teaches: you earn it with a row of tasks, Lin\'s first. And Pim at the bakery will teach anyone to cook, at any fire.\n\nCooking is one of the two that everybody may learn on top. The other is fishing. For everything else there is a rule, and the scribe keeps it.',
+    thanks: 'From Dorn? Then you have heard the loud half of town. This is the quiet half.\n\nI weave and sew: linen you take off robbers when you search them, silk off the spiders once your hands are good enough. Lin knows every herb that grows, and Zerah next door brews them into tonics. Both take pupils, and both put a pupil to work at once. And Pim at the bakery will teach anyone to cook, at any fire.\n\nCooking is one of the two that everybody may learn on top. The other is fishing. For everything else there is a rule, and the scribe keeps it.',
   },
   {
     id: 'trades-isle', title: 'The First Page of the Ledger', giver: 'nira', turnIn: 'syla', after: 'trades-market', level: 15, xp: 120,
@@ -637,7 +637,7 @@ export const STORY: Quest[] = [
   {
     id: 'trades-choice', title: 'Two Trades, No More', giver: 'syla', turnIn: 'tobin', after: 'trades-isle', level: 15, xp: 320, coins: 20, goal: { ware: CHOSEN, count: 2, label: 'trades chosen' }, warning: TWO_TRADES,
     offer: 'This is the town\'s rule, written on the first page of my ledger:\n\nNobody holds more than two trades at a time. Cooking and fishing do not count: anyone may learn those on top.\n\nSo choose with care. Take two that feed each other, one that gathers and one that makes something of it: mining and smithing, skinning and leatherworking, herbs and potions.\n\nIf you choose badly, you can give a trade up in your Trades window and take another. But everything you learned in it is gone, and its teacher starts you at the beginning.\n\nGo to the teachers and choose your two. Then tell Tobin: he has a wager running on you.',
-    waiting: 'Learn two trades from their teachers in Amberford. Cooking and fishing do not count. Herbalism and alchemy have to be earned with their teachers\' tasks first. The Trades window (K) says where each teacher stands and what it takes to begin.',
+    waiting: 'Learn two trades from their teachers in Amberford. Cooking and fishing do not count. The Trades window (K) says where each teacher stands and what it takes to begin.',
     check: 'Well? Which two? No, do not tell me. Let me guess.',
     thanks: 'Ha! I said so. I said so to Pim, and now Pim owes me a bun.\n\nHere, your share of the winnings. And when you have made something worth selling, remember who knows everybody.',
   },
@@ -706,56 +706,58 @@ export const STORY: Quest[] = [
     check: 'What did the ground give up?',
     thanks: 'Glazed on the inside, do you see? Somebody ate their supper out of this a thousand years ago. Four shards make an urn again, if you are patient.',
   },
-  // Herbs and potions are not simply taught. Each has to be earned in Amberford, from level 15: first the herbs
-  // from Lin, then, with herbs in hand, the brewing from Zerah.
+  // Herbs and potions are taught like every trade, by Lin and by Zerah, from level 15. These are the tasks they
+  // set whoever has learned from them (until 2026-12-29 the trade was only handed over at the end of them).
+  // "First, the Leaves" asks for herbs picked, so it is a herbalist's; the alchemist's row begins with her own
+  // first task, `trade-alchemy`.
   {
-    id: 'herb-beds', title: 'Snouts in the Silverleaf', giver: 'lin', turnIn: 'lin', level: 15, xp: 240, coins: 10, goal: kill('boar', 5, 'boars slain'),
-    offer: "You want to learn the herbs? Everybody wants to learn the herbs. Then they pull a plant up by the neck and call it picking.\n\nI do not teach people. I teach people who have looked after something first. The boars on the Willow Road are rooting up every silverleaf bed between here and the glade. Drive off five of them, and we will see.",
+    id: 'herb-beds', title: 'Snouts in the Silverleaf', giver: 'lin', turnIn: 'lin', trade: 'herbalism', level: 15, xp: 240, coins: 10, goal: kill('boar', 5, 'boars slain'),
+    offer: "So you are my pupil now. Good. Most who want the herbs pull a plant up by the neck and call it picking.\n\nYour first lesson is not picking. It is looking after. The boars on the Willow Road are rooting up every silverleaf bed between here and the glade. Drive off five of them, and then we will talk about leaves.",
     waiting: 'The boars root about the turnip field on the Willow Road.',
     check: 'Are my beds safe?',
     thanks: 'Five fewer snouts in the silverleaf. The meadow thanks you, in its quiet way. That was the easy part.',
   },
   {
-    id: 'herb-bulbs', title: 'Moon Bulbs', giver: 'lin', turnIn: 'zerah', after: 'herb-beds', level: 15, xp: 260, coins: 10, goal: { ware: 'moon-bulb', count: 6, label: 'moon bulbs dug up' },
+    id: 'herb-bulbs', title: 'Moon Bulbs', giver: 'lin', turnIn: 'zerah', after: 'herb-beds', trade: 'herbalism', level: 15, xp: 260, coins: 10, goal: { ware: 'moon-bulb', count: 6, label: 'moon bulbs dug up' },
     offer: "Now the patient part. Moon bulbs sit in the meadow by the hare field, on the Willow Road. You will not see a flower. You will see a pale tip, no bigger than a thumbnail.\n\nDig six of them out, with your hands and all the way down, and carry them to Zerah Vialwright. She ordered them a month ago and has been unbearable ever since.",
     waiting: 'The moon bulbs show as pale tips in the meadow by the hare field, on the Willow Road. Take six to Zerah Vialwright, the alchemist.',
     check: 'Bulbs? From Lin? Finally. Show me the roots.',
     thanks: 'Whole. Every one of them whole, with the hair roots on. Do you know how often that happens? It does not happen.\n\nGo back and tell Lin Greenfinger that I said so. She will know what it means.',
   },
   {
-    id: 'herb-word', title: "The Alchemist's Word", giver: 'zerah', turnIn: 'lin', after: 'herb-bulbs', level: 15, xp: 300, coins: 12, teaches: 'herbalism',
-    offer: 'Tell Lin: six out of six. And tell her that if she does not teach you, I shall, and I shall do it badly, and it will be her fault.',
+    id: 'herb-word', title: "The Alchemist's Word", giver: 'zerah', turnIn: 'lin', after: 'herb-bulbs', trade: 'herbalism', level: 15, xp: 300, coins: 12,
+    offer: 'Tell Lin: six out of six. And tell her that if she does not keep you on, I shall take you myself, and I shall teach you badly, and it will be her fault.',
     waiting: 'Lin Greenfinger keeps the herb garden on the east side of the market street.',
     check: 'Well? What did the impossible woman say?',
-    thanks: "Six out of six. She has never said that about mine.\n\nThen it is settled. Give me your hands. Here: this is silverleaf, and this is where you cut. Above the second leaf, so that it grows back. Duskbloom you take at dusk or in the dark, never in sunlight. And you always leave the root.\n\nThat is all of it, and it will take you years. You are a herbalist now.",
+    thanks: "Six out of six. She has never said that about mine.\n\nThen you are past the beginner's bench. Give me your hands. Here: this is silverleaf, and this is where you cut. Above the second leaf, so that it grows back. Duskbloom you take at dusk or in the dark, never in sunlight. And you always leave the root.\n\nThat is all of it, and it will take you years. Now you are a herbalist in more than name.",
   },
   {
     id: 'brew-leaves', title: 'First, the Leaves', giver: 'zerah', turnIn: 'zerah', after: 'herb-word', trade: 'herbalism', level: 15, xp: 260, coins: 10, goal: { ware: 'got:silverleaf', count: 8, label: 'silverleaf picked' },
-    offer: "So Lin took you on. Good. Nobody brews in my house who cannot tell a leaf from a weed.\n\nYou want the potions next, I can see it. Then start where every potion starts. Eight sprigs of silverleaf, picked by you, today. Not bought.",
+    offer: "So Lin took you on. Good. I only buy from people who can tell a leaf from a weed.\n\nEvery potion starts with a leaf. Eight sprigs of silverleaf, picked by you, today. Not bought.",
     waiting: 'Pick eight sprigs of silverleaf in the meadows of the Willow Road and around Amberford.',
     check: 'Leaves?',
     thanks: 'Fresh, and cut above the second leaf. She did teach you. Put them in the cold jar.',
   },
   {
-    id: 'brew-sludge', title: 'What Makes It Stick', giver: 'zerah', turnIn: 'zerah', after: 'brew-leaves', level: 15, xp: 320, coins: 14, goal: kill('sludge', 4, 'sludges rendered down'),
-    offer: 'A leaf in water is tea. What turns it into a tonic is the binder, and the best binder in Amberford is crawling about under the Golden Kettle.\n\nSludges. In the cistern, down in the cellars. Four of them will fill my jar. Do not get any on you. If you do, do not come in.',
+    id: 'brew-sludge', title: 'What Makes It Stick', giver: 'zerah', turnIn: 'zerah', after: 'trade-alchemy', trade: 'alchemy', level: 15, xp: 320, coins: 14, goal: kill('sludge', 4, 'sludges rendered down'),
+    offer: 'A leaf in water is tea, and yours were not much more. What turns it into a real tonic is the binder, and the best binder in Amberford is crawling about under the Golden Kettle.\n\nSludges. In the cistern, down in the cellars. Four of them will fill my jar. Do not get any on you. If you do, do not come in.',
     waiting: 'The sludges sit in the cistern and the flooded hall, in the cellars under the Golden Kettle.',
     check: 'Stand there. Not on the rug. Did you get it?',
     thanks: 'Grey, cold and perfectly revolting. Exactly right. Now watch, and do not touch anything.',
   },
   {
-    id: 'brew-taste', title: 'The Taste Test', giver: 'zerah', turnIn: 'hulda', after: 'brew-sludge', level: 15, xp: 200, coins: 8,
-    offer: 'There. The first tonic you have helped to make. I never drink my own work, and I certainly do not drink a pupil\'s.\n\nHulda Kettleby has a head like a boulder and an honest tongue. Take it to her at the Golden Kettle and have her taste it.',
+    id: 'brew-taste', title: 'The Taste Test', giver: 'zerah', turnIn: 'hulda', after: 'brew-sludge', trade: 'alchemy', level: 15, xp: 200, coins: 8,
+    offer: 'There. The first proper tonic you have helped to make. I never drink my own work, and I certainly do not drink a pupil\'s.\n\nHulda Kettleby has a head like a boulder and an honest tongue. Take it to her at the Golden Kettle and have her taste it.',
     waiting: 'Hulda Kettleby keeps the Golden Kettle, the inn of Amberford.',
     check: 'From Zerah? And I am to drink it? The last one turned my tongue blue for a week.',
     thanks: 'Hm. Hmm! That is... good. My knee has stopped aching. My knee has ached since the flood year.\n\nGo and tell her. And tell her I want a crate of it.',
   },
   {
-    id: 'brew-verdict', title: "Hulda's Verdict", giver: 'hulda', turnIn: 'zerah', after: 'brew-taste', level: 15, xp: 340, coins: 14, teaches: 'alchemy', gift: 'empty-vial',
+    id: 'brew-verdict', title: "Hulda's Verdict", giver: 'hulda', turnIn: 'zerah', after: 'brew-taste', trade: 'alchemy', level: 15, xp: 340, coins: 14, gift: 'empty-vial',
     offer: 'Tell Zerah it works, tell her nothing turned blue, and tell her the Kettle will take a crate. That last one will please her more than she lets on.',
     waiting: 'Zerah Vialwright keeps the alchemist\'s house on the east side of the market street.',
     check: 'She drank it? And?',
-    thanks: "A crate. She wants a crate.\n\nThen you had better learn to do it without me standing over you. The still, the cold jar, the binder. One leaf to a vial, and you take it off the flame the moment it clears, not a breath later.\n\nHere is a vial to begin with. You are an alchemist now. Try not to burn down my street.",
+    thanks: "A crate. She wants a crate.\n\nThen you had better learn to do it without me standing over you. The still, the cold jar, the binder. One leaf to a vial, and you take it off the flame the moment it clears, not a breath later.\n\nHere is a vial for the first of them. Now you are an alchemist in more than name. Try not to burn down my street.",
   },
   {
     id: 'trade-herbs', title: 'Greens for Lin', giver: 'lin', turnIn: 'lin', after: 'herb-word', trade: 'herbalism', level: 15, xp: 220, coins: 10, goal: { ware: 'got:silverleaf', count: 6, label: 'silverleaf picked' },
@@ -765,9 +767,9 @@ export const STORY: Quest[] = [
     thanks: 'Lovely. And you left the roots in! Somebody listened.',
   },
   {
-    id: 'trade-alchemy', title: 'A Tonic that Works', giver: 'zerah', turnIn: 'zerah', after: 'brew-verdict', trade: 'alchemy', level: 15, xp: 240, coins: 12, goal: { ware: 'made:glade-tonic', count: 2, label: 'glade tonics brewed' }, gift: 'healing-draught',
+    id: 'trade-alchemy', title: 'A Tonic that Works', giver: 'zerah', turnIn: 'zerah', trade: 'alchemy', level: 15, xp: 240, coins: 12, goal: { ware: 'made:glade-tonic', count: 2, label: 'glade tonics brewed' }, gift: 'healing-draught',
     offer: 'Anybody can boil a leaf. An alchemist knows when to stop. Take silverleaf and a vial, and brew me two glade tonics that do not explode.',
-    waiting: 'Brew two glade tonics from silverleaf and empty vials at the bench beside Zerah.',
+    waiting: 'Brew two glade tonics at the bench beside Zerah: each takes one silverleaf (Lin Greenfinger next door sells it) and one empty vial (Zerah sells them).',
     check: 'Tonics? Intact?',
     thanks: 'Clear, green and entirely unexploded. I am almost disappointed.',
   },
