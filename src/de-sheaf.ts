@@ -1,6 +1,6 @@
 /**
  * The German of the Sheaflands (src/sheaflands.ts), keyed by id like the rest of the second act (src/de-story.ts).
- * Wheelbrook and Amberford keep their names; the land, its houses and its fields are translated.
+ * Wheelbrook and Stagwall keep their names; the land, its houses and its fields are translated.
  */
 export const DE_SHEAF_QUESTS: Record<string, { title: string; offer: string; waiting: string; check: string; thanks: string; label?: string }> = {
   'sheaf-arrival': {
@@ -8,7 +8,7 @@ export const DE_SHEAF_QUESTS: Record<string, { title: string; offer: string; wai
     offer: "So. Wheelbrook, wie versprochen, und du hast noch alle Zähne. Das können die wenigsten Wege von sich sagen.\n\nDu willst zuerst zur Vögtin. Aldith Barleycross. Sie sieht sich jedes neue Gesicht vor dem Abendessen an, und wenn es ihr gefällt, findet sie Arbeit dafür, und wenn nicht, findet sie schwerere.\n\nImmer den Weg entlang bis zum Brunnen, dann such das große Haus mit der Glocke auf dem Dach. Sag ihr, Hob hat dich gebracht. Oder lieber nicht. Ich schulde ihr noch ein Rad.",
     waiting: 'Die Halle der Vögtin ist das lange Haus mit der Glocke, nördlich vom Brunnen. Meist steht sie davor und zählt etwas.',
     check: 'Ein neues Gesicht. Lass es mich richtig ansehen.',
-    thanks: "Hobs Karren, ja? Dann hast du das Schlimmste, was Wheelbrook zu bieten hat, schon überstanden.\n\nIch bin Aldith. Ich führe die Liste, schlichte den Streit und läute die Glocke, und in der Erntewoche mache ich alle drei vor dem Frühstück. Wir bringen das Korn ein, wir schicken einen Teil den Weidenweg hinunter nach Amberford, und was bleibt, muss für vierzig Leute bis zum Frühjahr reichen.\n\nDu hast dir ein seltsames Jahr ausgesucht. Aber du bist gekommen, und das ist mehr, als manche getan haben. Willkommen.",
+    thanks: "Hobs Karren, ja? Dann hast du das Schlimmste, was Wheelbrook zu bieten hat, schon überstanden.\n\nIch bin Aldith. Ich führe die Liste, schlichte den Streit und läute die Glocke, und in der Erntewoche mache ich alle drei vor dem Frühstück. Wir bringen das Korn ein, wir schicken den Anteil der Krone den Königsweg hinauf nach Stagwall, und was bleibt, muss für vierzig Leute bis zum Frühjahr reichen.\n\nDu hast dir ein seltsames Jahr ausgesucht. Aber du bist gekommen, und das ist mehr, als manche getan haben. Willkommen.",
   },
   'sheaf-sacks': {
     title: 'Die Ernte wartet nicht',
@@ -76,7 +76,7 @@ export const DE_SHEAF_QUESTS: Record<string, { title: string; offer: string; wai
   },
   'sheaf-cutpurses': {
     title: 'Elstern auf dem Kamm',
-    offer: "So steht es. Der Kamm nördlich von hier war Schafweide. Jetzt ist er ein Lager, und oben am Nordfeld hinter der Hecke liegt ein zweites, und jede Nacht fährt ein Karren voll hinauf und leer herunter.\n\nIch bin die Feldwache. Die ganze. Die Vögtin hat Amberford an Mittsommer um sechs Speere gebeten, und Amberford hat einen Brief geschickt.\n\nAlso sind es du und ich, und ich muss bleiben, wo das Dorf mich sieht. Geh hinauf. Sie tragen Schwarz und Weiß, wie der Vogel. Acht von ihnen, dann fragen sie sich, ob unser Korn den Weg wert ist.",
+    offer: "So steht es. Der Kamm nördlich von hier war Schafweide. Jetzt ist er ein Lager, und oben am Nordfeld hinter der Hecke liegt ein zweites, und jede Nacht fährt ein Karren voll hinauf und leer herunter.\n\nIch bin die Feldwache. Die ganze. Die Vögtin hat Stagwall an Mittsommer um sechs Speere gebeten, und Stagwall hat einen Brief geschickt.\n\nAlso sind es du und ich, und ich muss bleiben, wo das Dorf mich sieht. Geh hinauf. Sie tragen Schwarz und Weiß, wie der Vogel. Acht von ihnen, dann fragen sie sich, ob unser Korn den Weg wert ist.",
     waiting: 'Die Elstern lagern auf dem Kamm nordöstlich vom Wachposten und hinter der Hecke nördlich vom Nordfeld. Ihre Schläger zählen auch.',
     check: 'Du läufst noch, das ist ein Anfang. Wie viele?',
     thanks: "Acht. Ich habe von hier aus das Feuer beobachtet, und sie sind darum herumgerannt wie Ameisen, wenn man in den Haufen tritt.\n\nEinige von ihnen waren einmal Nachbarn. Zwei schlechte Ernten und ein harter Winter, und eine kluge Stimme, die ihnen sagt, dass Korn dem gehört, der es trägt. Einen von ihnen kannte ich beim Namen. Ich frage dich nicht, ob du ihm begegnet bist.\n\nNimm deinen Lohn. Er kommt aus der Wachkasse, also aus meiner Tasche.",
@@ -170,11 +170,11 @@ export const DE_SHEAF_QUESTS: Record<string, { title: string; offer: string; wai
     label: 'Ernteglocke geläutet',
   },
   'sheaf-letter': {
-    title: 'Ein Brief für die Magistratin',
-    offer: "Setz dich. Ich habe die ganze Nacht geschrieben, und meine Hand kann Listen besser als Briefe.\n\nEin Feld, das grau wurde. Eine Elfe, die ihre Wälder verlassen hat, um uns zu sagen, warum. Ein Kontobuch mit einer Lampe darin, die keine Flamme hat. Jedes für sich könnte ich wegerklären. Alle drei in einer Ernte kann ich nicht.\n\nMagistratin Alda Vey in Amberford hütet die alten Bücher, und sie schuldet diesem Tal sechs Speere und eine Antwort. Bring ihr meinen Brief und das Buch der Elstern. Zum Osttor hinaus, auf den Weidenweg, dann nach Süden, bis du die Mauern siehst. Der Weg ist länger als jeder, den du hier gegangen bist, und was an ihm lebt, ist schlimmer als Kornrüssler.\n\nWheelbrook hält durch. Das haben wir immer. Geh und finde heraus, was uns das antut.",
-    waiting: 'Amberford liegt am Südende des Weidenwegs, hinter dem Osttor der Garbenlande. Die Magistratin sitzt im Rathaus.',
+    title: 'Ein Brief für den Truchsess',
+    offer: "Setz dich. Ich habe die ganze Nacht geschrieben, und meine Hand kann Listen besser als Briefe.\n\nEin Feld, das grau wurde. Eine Elfe, die ihre Wälder verlassen hat, um uns zu sagen, warum. Ein Kontobuch mit einer Lampe darin, die keine Flamme hat. Jedes für sich könnte ich wegerklären. Alle drei in einer Ernte kann ich nicht.\n\nDer Truchsess in Stagwall hütet die alten Bücher des Reichs, und er schuldet diesem Tal sechs Speere und eine Antwort. Bring ihm meinen Brief und das Buch der Elstern. Zum Osttor hinaus und den Königsweg entlang, bis du die Mauer siehst. Der Weg ist länger als jeder, den du hier gegangen bist, und eine Stadt ist ein seltsamerer Ort als ein Feld.\n\nWheelbrook hält durch. Das haben wir immer. Geh und finde heraus, was uns das antut.",
+    waiting: 'Stagwall liegt hinter dem Osttor der Garbenlande. Der Truchsess steht vor dem Hirschschloss, vom Tor aus am anderen Ende der Stadt.',
     check: 'Ein Brief? Aus den Garbenlanden? Gib her.',
-    thanks: "Aldith Barleycross schreibt mir nur, wenn der Himmel einstürzt, und dann schreibt sie vier Seiten.\n\nEin graues Feld. Hohles Korn. Und diese Zeichnung: eine Lampe, umgedreht, ohne Flamme. Dieses Zeichen habe ich schon gesehen, in Büchern, die viel älter sind als ihres, und ich hatte gehofft, es nie in frischer Tinte zu sehen.\n\nDu bist nicht die erste Person, die mir in diesem Jahr solche Nachricht bringt, und das macht mir mehr Angst als die Nachricht selbst. Auch die Dämmerlichtung hat geschrieben. Setz dich. Du bist weit gegangen, um zu erfahren, dass die Sorge deines Dorfs die Sorge aller ist.",
+    thanks: "Aldith Barleycross schreibt dem Schloss nur, wenn der Himmel einstürzt, und dann schreibt sie vier Seiten.\n\nEin graues Feld. Hohles Korn. Und diese Zeichnung: eine Lampe, umgedreht, ohne Flamme. Dieses Zeichen habe ich schon gesehen, in Büchern, die viel älter sind als ihres, und ich hatte gehofft, es nie in frischer Tinte zu sehen.\n\nDu bist nicht die erste Person, die mir in diesem Jahr solche Nachricht bringt, und das macht mir mehr Angst als die Nachricht selbst. Drei andere Täler haben Reiter geschickt. Steh bequem. Du bist weit gegangen, um zu erfahren, dass die Sorge deines Dorfs die Sorge des Reichs ist.",
   },
 };
 

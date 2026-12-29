@@ -1,3 +1,5 @@
+// First of all: from here on three.js only works out the place of what has moved (src/still.ts).
+import './still.ts';
 import '@fontsource/cormorant-garamond/400.css';
 import { lang, setLang, tr, translatePage, type Lang } from './lang.ts';
 import '@fontsource/cormorant-garamond/400-italic.css';
@@ -12,20 +14,27 @@ import { choices, MOVE_SPEED, SAVED_KINDS, SNAPSHOT_HZ, clampToWorld, cleanLook,
 import { GladeAudio } from './audio.ts';
 import { OPENINGS, playOpening, type Playing } from './opening.ts';
 import { ranger, type Channel } from "./ranger.ts";
-import { creator } from "./creator.ts";
-import { blobShadow, nameplate } from './character.ts';
+import { FLOOR, creator, type Stage } from "./creator.ts";
+import { choosing } from './choosing.ts';
+import { choosingPeople } from './peoples.ts';
+import { blobShadow, nameplate, showHouseSigns } from './character.ts';
 import { Net } from './net.ts';
-import { CALLING_KIT, ITEMS, attireOf, gearLine, icon, tintIcon, wornFrom, Bag, type Attire, type Slot } from './bag.ts';
+import { CALLING_KIT, ITEMS, attireOf, clothe, gearLine, icon, tintIcon, withCoins, wornFrom, Bag, type Slot } from './bag.ts';
 import { flare, mending } from './sparks.ts';
 import { buildPad, WINDOWS } from './gamepad.ts';
-import { CAMPS, LUNGE, SKILLS, buildCombat, levelNews, skillName, type Combat, type FightKept } from './combat.ts';
+import { CAMPS, KINDS, LUNGE, SKILLS, buildCombat, effigy, levelNews, skillName, type Combat, type FightKept } from './combat.ts';
 import { buildDialogue, type Dialogue } from './dialogue.ts';
+import { buildQuestBook, type QuestBook } from './questbook.ts';
+import { BEARINGS, handInOf, leadsOf, type LeadsHost } from './leads.ts';
+import { goalPictures, type GoalArtHost } from './questart.ts';
+import { likeness } from './likeness.ts';
+import { holdHour } from './daylight.ts';
 import { buildMaps, type Maps } from './maps.ts';
 import { buildPanels, type Panels } from './panels.ts';
 import { createPreview, portraitOf, type Preview } from './preview.ts';
-import { ago, dropDraft, keepDraft, loadDrafts, loadRoster, remember, story, touch, type Character } from './roster.ts';
+import { dropDraft, keepDraft, loadDrafts, loadRoster, remember, touch, type Character } from './roster.ts';
 import { describe } from './tip.ts';
-import { NPCS, QUESTS, QuestLog, giftOf, type NpcId } from './quests.ts';
+import { NPCS, QUESTS, QuestLog, giftOf, type NpcId, type Quest } from './quests.ts';
 import { villagerLook } from './villagers.ts';
 import { amend } from './amends.ts';
 import { BESIDE, FOLK } from './story.ts';
@@ -35,19 +44,23 @@ import { FIELD_START } from './fieldplan.ts';
  * The quest at the end of each calling's own line, and what its owner is called from then on: the line under their
  * name says so. (Each rank needs its German pattern in de.ts.)
  */
-const RANKS: [quest: string, rank: string][] = [['weave-wright', 'Glimmerwright'], ['oath-sworn', 'Shield of Amberford'], ['vigil-keeper', 'Keeper of the Small Lights'], ['hush-hand', 'Quiet Hand']];
+const RANKS: [quest: string, rank: string][] = [['weave-wright', 'Glimmerwright'], ['oath-sworn', 'Shield of Amberford'], ['vigil-keeper', 'Keeper of the Small Lights'], ['hush-hand', 'Quiet Hand'],
+  // The humans' lines end with a name in the Roll of Stagwall.
+  ['spur-sworn', 'Sword of Stagwall'], ['altar-keeper', 'Keeper of the First Sheaf'], ['court-roll', 'Adept of the Hart Court'], ['whisper-hand', 'Ear of the Crown']];
 const rankOf = (log: QuestLog): string | undefined => RANKS.find(([id]) => { const quest = QUESTS.find((one) => one.id === id); return quest && log.phase(quest) === 'done'; })?.[1];
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight, waterLevel } from './world.ts';
-import { DOORS, INN, LANDS, doorToward, fires, landWalkable, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
+import { DOORS, INN, LANDS, fires, landWalkable, standing as propsOf, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
 import { isleCurrent } from './isleplan.ts';
 import { FOUNTAIN, stemmed } from './townplan.ts';
 import { TOO_STEEP } from './rim.ts';
 import { roofOver } from './warren.ts';
 import { SEATS, perchOn, placeOn, seatAt, seatUnder, type Perch, type Place, type Seat } from './seats.ts';
-import { FISHING, TRADE_LEVEL, buildTrades, type TradeId, type Trades } from './trades.ts';
+import { FISHING, STATIONS, TRADES, TRADE_LEVEL, buildTrades, type TradeId, type Trades } from './trades.ts';
 import { buildAdmin, guestTools, playerList, type Admin } from './admin.ts';
 import { buildTouch } from './touch.ts';
+import { UI, VIEW, graphics, level, onGraphics, setGraphics, uiMost, uiNow, type Quality } from './graphics.ts';
+import { fullScreen, keepAwake } from './awake.ts';
 import { clothRibbon } from './ribbon.ts';
 import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 
@@ -55,8 +68,10 @@ const el = <T extends HTMLElement>(id: string): T => document.getElementById(id)
 
 const canvas = el<HTMLCanvasElement>('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
-// A tablet's screen has four dots to each of the page's, and a far weaker chip to fill them than a computer: there the picture is drawn a little coarser.
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, window.matchMedia('(pointer: coarse)').matches ? 1.5 : 2));
+// How finely the picture is drawn is the player's choice (src/graphics.ts): a tablet's screen has four dots to each of the
+// page's, and a far weaker chip to fill them than a computer.
+const dotsNow = (): number => Math.min(window.devicePixelRatio, level().ratio);
+renderer.setPixelRatio(dotsNow());
 renderer.toneMapping = THREE.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 0.98;
 
@@ -123,6 +138,14 @@ function resize(): void {
   camera.aspect = w / h;
   camera.updateProjectionMatrix();
 }
+/** Draws the picture: with the glow of everything bright where the chosen quality has it, and plainly where it has not, which spares a weak device several passes over the whole screen. */
+const paint = (): void => (level().glow ? composer.render() : renderer.render(scene, camera));
+onGraphics(() => {
+  renderer.setPixelRatio(dotsNow());
+  composer.setPixelRatio(dotsNow());
+  resize();
+  world.sight();
+});
 window.addEventListener('resize', resize);
 resize();
 
@@ -185,15 +208,38 @@ const me = { x: 0, z: 9, ry: Math.PI, moving: false };
 /** The player's own jump: height above the ground and upward speed. */
 const air = { y: 0, v: 0 };
 // Test aid, in the development copy only: lets a test put the player somewhere without walking there.
-if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera, glowmereSeats: SEATS, glowmereFoes: () => combat?.foes ?? [] });
+if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera, glowmereSeats: SEATS, glowmereFoes: () => combat?.foes ?? [],
+  // Every quest's summary of where it leads, one line a quest, in the player's language: to read them all through.
+  glowmereLeads: () => {
+    const say = (words: (string | string[])[]): string => words.map((word) => (typeof word === 'string' ? tr(word) : word.map(tr).join(', '))).join(' · ');
+    const line = (lead: { bold: string; rest: (string | string[])[]; gets?: (string | string[])[][] }): string => `${tr(lead.bold)}${lead.rest.length ? ` · ${say(lead.rest)}` : ''}${(lead.gets ?? []).map((got) => ` >> ${say(got)}`).join('')}`;
+    return QUESTS.map((quest) => `${quest.id} [${quest.goal?.ware ?? '-'}]: ${leadsOf(quest, leadsHost).map(line).join(' || ') || '(none)'} ## ${[handInOf(quest, leadsHost)].flatMap((lead) => (lead ? [line(lead)] : ['?'])).join('')}`);
+  } });
 /** Whether the player keeps walking forwards on their own, and when W was last tapped. */
 let autoWalk = false;
 let lastForward = 0;
+/**
+ * A tap forward, on the W key or with the controller's left stick: two of them within `within` milliseconds start
+ * walking on by itself, and one more ends it.
+ */
+function tapForward(within: number): void {
+  const now = performance.now();
+  if (autoWalk) autoWalk = false;
+  else if (now - lastForward < within) autoWalk = true;
+  lastForward = now;
+}
 
 const audio = new GladeAudio();
 const gate = el('gate');
 performance.mark('figure');
-const editor = creator(scene);
+/**
+ * Where the creator's figure stands for each people: an elf on the stone in the middle of the glade's ring, a human
+ * on the square of Wheelbrook, the well, the market cross and the reeve's hall behind them.
+ */
+function stageOf(folk: number): Stage {
+  return folk === 1 ? { x: zoneDisc('fields').x + 2.5, y: 0.02, z: 7.5, land: 'fields' } : { x: 0, y: FLOOR, z: 0, land: 'glade' };
+}
+const editor = creator(scene, stageOf);
 performance.measure('figure', 'figure');
 await loading(0.9);
 const gateNote = el('gate-note');
@@ -205,6 +251,7 @@ let log: QuestLog | null = null;
 let village: Village | null = null;
 let combat: Combat | null = null;
 let dialogue: Dialogue | null = null;
+let questbook: QuestBook | null = null;
 let panels: Panels | null = null;
 let preview: Preview | null = null;
 let maps: Maps | null = null;
@@ -215,6 +262,74 @@ function showBanner(text: string | null): void {
   banner.hidden = text === null;
   banner.textContent = tr(text ?? '');
 }
+
+/** What the summary of where a quest leads has to ask the running game: the things lying about, where people stand, the trades learned. */
+const leadsHost: LeadsHost = {
+  things: (ware) => village?.targets.filter((target) => target.ware === ware) ?? [],
+  person: (id) => village?.whereIs(id),
+  knows: (trade) => trades?.knows(trade) ?? false,
+  here: () => zone,
+};
+
+/** The pictures of what quests ask for in the world, things and creatures: each taken once from its own shape and kept. */
+const worldPictures = new Map<string, string | null>();
+/** Creatures whose picture is still to be taken, one after the other between frames, so that no list waits for them. */
+const models: string[] = [];
+let portraying = 0;
+let portrayTries = 0;
+/** Throws away what was made for a picture alone. */
+function discard(thing: THREE.Object3D): void {
+  thing.traverse((part) => {
+    if (part instanceof THREE.SkinnedMesh) part.skeleton.dispose();
+    if (!(part instanceof THREE.Mesh)) return;
+    part.geometry.dispose();
+    for (const material of [part.material].flat() as THREE.MeshStandardMaterial[]) {
+      material.map?.dispose();
+      material.dispose();
+    }
+  });
+}
+/** Takes a creature's picture. False while its shape cannot be made just now. */
+function portray(kind: string): boolean {
+  const body = effigy(kind);
+  if (!body) return false;
+  worldPictures.set(kind, likeness(renderer, body, true));
+  discard(body);
+  return true;
+}
+/** The next creature in the row has its picture taken; the quest lists are drawn again once it is there. */
+function portrayNext(): void {
+  portraying = 0;
+  const kind = models[0];
+  if (kind && (portray(kind) || ++portrayTries > 20)) {
+    models.shift();
+    portrayTries = 0;
+    showProgress();
+  }
+  if (models.length) portraying = window.setTimeout(portrayNext, 180);
+}
+/** What the small pictures beside a quest's goal are made from. */
+const goalArtHost: GoalArtHost = {
+  skill: (id) => {
+    const skill = SKILLS.find((one) => one.id === id);
+    return skill && { name: skill.name, own: skill.cls === editor.look.calling };
+  },
+  picture: (ware, soon) => {
+    if (!village) return null;
+    if (worldPictures.has(ware)) return worldPictures.get(ware) ?? null;
+    if (ware in KINDS) {
+      // A creature's shape can be costly to make (a robber is a whole figure): a list gets it a moment later.
+      if (!soon && portray(ware)) return worldPictures.get(ware) ?? null;
+      if (!models.includes(ware)) models.push(ware);
+      portraying ||= window.setTimeout(portrayNext, 180);
+      return null;
+    }
+    const thing = village.likeness(ware);
+    worldPictures.set(ware, thing ? likeness(renderer, thing.object) : null);
+    if (thing?.spare) discard(thing.object);
+    return worldPictures.get(ware) ?? null;
+  },
+};
 
 /**
  * Where each running quest wants the player to go, numbered like the quest list: the villager to hand
@@ -232,19 +347,25 @@ function questCard(entry: { id: string; line: string; ready: boolean }): string[
   if (quest.rewards?.length) lines.push('Choose one:', ...quest.rewards.map((id) => ITEMS[id].name));
   return lines;
 }
-const BEARINGS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 /**
  * Where a running quest sends the player next: one place, for the area to go to; finding the things there is up
  * to the player. Things that lie close together are marked in their middle. Things spread far apart are taken one
  * after the other, round from the north, and `where` says in which part of the land the next one lies. Camps are
- * taken in the order they are listed.
+ * taken in the order they are listed. The people a skill is to be worked beside (`BESIDE`) count like things.
  */
 function nextPlace(quest: (typeof QUESTS)[number]): { x: number; z: number; where?: string } | null {
   if (!quest.goal || !village) return null;
   const ware = quest.goal.ware;
   const camp = CAMPS.find((one) => one.kind === ware);
   if (camp) return { x: camp.x, z: camp.z };
-  const every = village.targets.filter((t) => t.ware === ware);
+  // People a skill is worked beside have their place like things: whoever has not been seen to yet is still to do.
+  const folk = (BESIDE[ware]?.whom ?? []).flatMap((id) => {
+    const at = village?.whereIs(id as NpcId);
+    return at ? [{ x: at.x, z: at.z, live: !!log?.wants(ware, id) }] : [];
+  });
+  const every: { x: number; z: number; live: boolean }[] = [...village.targets.filter((t) => t.ware === ware), ...folk];
+  // Nothing lies about for it: something to make or to gather. Its mark stands where its summary leads first.
+  if (every.length === 0) return ledTo(quest);
   const left = every.filter((t) => t.live);
   if (left.length === 0) return null;
   const middle = (list: typeof every): { x: number; z: number } => ({ x: list.reduce((sum, t) => sum + t.x, 0) / list.length, z: list.reduce((sum, t) => sum + t.z, 0) / list.length });
@@ -256,24 +377,45 @@ function nextPlace(quest: (typeof QUESTS)[number]): { x: number; z: number; wher
   const first = left.reduce((best, t) => (turn(t) < turn(best) ? t : best));
   return { x: first.x, z: first.z, where: BEARINGS[Math.round(turn(first) / (Math.PI / 4)) % 8] };
 }
-function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
+/**
+ * Where the summary of a quest leads first (`leadsOf`): the nearest of that line's spots. Asked for on every
+ * drawing of a map, so it is worked out anew only once a second.
+ */
+const led = new Map<string, { at: number; spots: { x: number; z: number }[] }>();
+function ledTo(quest: (typeof QUESTS)[number]): { x: number; z: number } | null {
+  let known = led.get(quest.id);
+  if (!known || performance.now() - known.at > 1000) {
+    known = { at: performance.now(), spots: leadsOf(quest, leadsHost).find((lead) => lead.spots?.length)?.spots ?? [] };
+    led.set(quest.id, known);
+  }
+  const far = (spot: { x: number; z: number }): number => Math.hypot(spot.x - me.x, spot.z - me.z);
+  return known.spots.length ? known.spots.reduce((best, spot) => (far(spot) < far(best) ? spot : best)) : null;
+}
+/**
+ * The quest the player has picked out of the list (a click on its number, there or on a map): its mark is the
+ * bright one on both maps. Kept on the device for each character.
+ */
+let activeQuest: string | null = null;
+let activeKey = '';
+function pickQuest(id: string): void {
+  activeQuest = activeQuest === id ? null : id;
+  if (activeQuest) localStorage.setItem(activeKey, activeQuest);
+  else localStorage.removeItem(activeKey);
+  showProgress();
+}
+function objectives(): { n: number; x: number; z: number; ready: boolean; active: boolean }[] {
   if (!log || !village) return [];
-  return log.tracker().flatMap((entry, i): { n: number; x: number; z: number; ready: boolean }[] => {
+  return log.tracker().flatMap((entry, i): { n: number; x: number; z: number; ready: boolean; active: boolean }[] => {
     const quest = QUESTS.find((q) => q.id === entry.id);
     if (!quest) return [];
     const n = i + 1;
-    if (entry.ready || !quest.goal) {
-      // Where they stand is known even while their land, and they with it, is not built yet.
-      const giver = village?.whereIs(quest.turnIn);
-      return giver ? [{ n, x: giver.x, z: giver.z, ready: true }] : [];
-    }
-    const place = nextPlace(quest);
-    return place ? [{ n, x: place.x, z: place.z, ready: false }] : [];
-  }).map((goal) => {
-    // What lies in another area is shown at the door that leads there.
-    if (zoneAt(goal.x) === zone) return goal;
-    const door = doorToward(zone, zoneAt(goal.x));
-    return door ? { ...goal, x: door.x, z: door.z } : goal;
+    const active = entry.id === activeQuest;
+    // Where they stand is known even while their land, and they with it, is not built yet.
+    const giver = village?.whereIs(quest.turnIn);
+    if (entry.ready || !quest.goal) return giver ? [{ n, x: giver.x, z: giver.z, ready: true, active }] : [];
+    // Every running quest has its mark (Antonia, 2026-12-29): where nothing else says where, it stands at whoever takes the quest in.
+    const place = nextPlace(quest) ?? giver;
+    return place ? [{ n, x: place.x, z: place.z, ready: false, active }] : [];
   });
 }
 
@@ -282,13 +424,15 @@ function objectives(): { n: number; x: number; z: number; ready: boolean }[] {
  * loading screen and puts the player into the other area.
  */
 let zone: ZoneId = 'glade';
+/** The land the world is showing now: the player's own, or the one the creator's figure stands in. */
+let landShown: ZoneId = 'glade';
 /** The page's title names who is playing and the land they stand in: it follows the player through every door. */
 let titled = '';
 const retitle = (): void => {
   if (titled) document.title = `${titled} – ${tr(LANDS[zone].name)} – Glowmere`;
 };
 /** Which picture stands for a land. */
-const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'sea' || land === 'isle' || land === 'fields' ? land : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
+const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
 /** On the way through a door or home: the picture is going up, and nobody walks or goes through a second door meanwhile. */
 let travelling = false;
 function travel([x, z]: [number, number], ry: number): void {
@@ -310,6 +454,7 @@ function doors(): void {
     const from = zone;
     zone = now;
     retitle();
+    landShown = zone;
     world.enter(zone);
     audio.tavern(zone === 'inn');
     // On the deck of the Brine Lark the crossing begins: she sails for the shore her passenger did not come from.
@@ -349,6 +494,15 @@ const doorSpot = new THREE.Vector3();
 function doorUnder(ray: THREE.Raycaster): Door | undefined {
   return DOORS.find((door) => door.zone === zone && byHand(door) && ray.ray.distanceToPoint(doorSpot.set(door.x, groundHeight(door.x, door.z) + 1.5, door.z)) < door.r + 0.6);
 }
+/**
+ * The workplace of a trade under the pointer (Antonia, 2026-12-29: "wo ist denn die Esse?"): a forge, a loom, a
+ * tanning rack. Fires burn in every camp, so only a cook's pointer takes one for a workplace.
+ */
+const benchSpot = new THREE.Vector3();
+function benchUnder(ray: THREE.Raycaster): TradeId | undefined {
+  return (Object.keys(STATIONS) as TradeId[]).find((trade) => (trade !== 'cooking' || trades?.knows('cooking')) && propsOf(zone, STATIONS[trade]?.kinds ?? []).some(([x, z]) =>
+    ray.ray.distanceToPoint(benchSpot.set(x, groundHeight(x, z) + 0.9, z)) < 1.2 && benchSpot.distanceTo(ray.ray.origin) < 45));
+}
 /** Goes through a door from close by. From further off nothing moves; the player walks there themselves. */
 function goThrough(door: Door): void {
   if (Math.hypot(me.x - door.x, me.z - door.z) <= door.r + 4) {
@@ -377,7 +531,8 @@ function showCount(line: string, ready: boolean): void {
 
 let toastTimer = 0;
 function showToast(text: string): void {
-  toast.textContent = tr(text);
+  // An amount of money in a line shows as its coins.
+  toast.replaceChildren(...withCoins(tr(text)));
   toast.hidden = false;
   window.clearTimeout(toastTimer);
   toastTimer = window.setTimeout(() => (toast.hidden = true), 3200);
@@ -389,6 +544,8 @@ function showToast(text: string): void {
  */
 /** The party this player is in; 0 while they play on their own. */
 const myParty = (): number => figures.get(myId)?.target.party ?? 0;
+/** Whether the player is in a party with at least one other: only then is there a party to leave. */
+const inParty = (): boolean => !!myParty() && [...figures].some(([id, figure]) => id !== myId && figure.target.party === myParty());
 
 /**
  * A small question in the middle of the screen with two answers: asking someone into the party, or being asked.
@@ -412,10 +569,51 @@ function ask(text: string, yes: string, then: () => void, no: string, more?: [st
   el('ask-no').onclick = () => (el('ask').hidden = true);
   el('ask').hidden = false;
 }
-el('party-leave').addEventListener('click', () => {
+/** Leaves the party, from the menu's button or from the menu of a party frame. */
+function leaveParty(): void {
   net?.send({ t: 'leave' });
   el('settings').hidden = true;
+  closeCardMenu();
+}
+el('party-leave').addEventListener('click', leaveParty);
+
+/**
+ * The menu of a party frame (Antonia, 2026-12-29: "need to be able to right click on the person here in a party
+ * to leave party"): a right click on one of the frames at the top left opens it beside the pointer, in place of
+ * the browser's own menu; on a touch screen, where there is no right click, a tap on a frame does. It is there
+ * while the player is in a party, and so far holds one thing: leaving it. Anything pressed outside it, or
+ * Escape, closes it.
+ */
+const cardMenu = el('card-menu');
+function openCardMenu(name: string, at: { x: number; y: number }): void {
+  el('card-menu-name').textContent = name;
+  cardMenu.hidden = false;
+  // It stays inside the window: near an edge it opens towards the middle.
+  const box = cardMenu.getBoundingClientRect();
+  cardMenu.style.left = `${Math.max(8, Math.min(at.x, window.innerWidth - box.width - 8))}px`;
+  cardMenu.style.top = `${Math.max(8, Math.min(at.y, window.innerHeight - box.height - 8))}px`;
+}
+/** Closes the menu of a party frame. True when it was open. */
+function closeCardMenu(): boolean {
+  const open = !cardMenu.hidden;
+  cardMenu.hidden = true;
+  return open;
+}
+const cardUnder = (event: Event): HTMLElement | null => (event.target instanceof Element ? event.target.closest<HTMLElement>('.party-card') : null);
+hudPlayers.addEventListener('contextmenu', (event) => {
+  // The browser's menu (save the portrait as an image, and so on) never shows on a frame.
+  event.preventDefault();
+  const card = cardUnder(event);
+  if (card && inParty()) openCardMenu(card.dataset.name ?? '', { x: event.clientX, y: event.clientY });
 });
+hudPlayers.addEventListener('pointerup', (event) => {
+  const card = event.pointerType === 'touch' ? cardUnder(event) : null;
+  if (card && inParty()) openCardMenu(card.dataset.name ?? '', { x: event.clientX, y: event.clientY });
+});
+window.addEventListener('pointerdown', (event) => {
+  if (!(event.target instanceof Node && cardMenu.contains(event.target))) closeCardMenu();
+}, true);
+el('card-menu-leave').addEventListener('click', leaveParty);
 
 const partyCards = new Map<number, { hp: HTMLProgressElement; text: HTMLElement; level: HTMLElement }>();
 const faces = new Map<string, string>();
@@ -435,6 +633,7 @@ function listPlayers(players: PlayerState[]): void {
         return made;
       };
       const card = part('li', `party-card seat-${p.hue}`);
+      card.dataset.name = p.name;
       const face = part('span', 'party-face');
       const picture = part('img', 'party-portrait');
       picture.src = faceOf(p.look);
@@ -505,13 +704,6 @@ function showGear(): void {
   if (elf) clothe(elf, attire);
   if (preview) clothe(preview, attire);
 }
-/** Puts everything a figure wears on it: the painted clothes, the charm, what it carries, and the shapes of their own. */
-function clothe(figure: Pick<Preview, 'charm' | 'dress' | 'wield' | 'adorn'>, attire: Attire): void {
-  figure.charm(attire.charm);
-  figure.dress(attire.garb);
-  figure.wield(attire.carried, attire.shield);
-  figure.adorn(attire.trappings);
-}
 
 let listed = '';
 function onState(players: PlayerState[]): void {
@@ -568,38 +760,94 @@ function onState(players: PlayerState[]): void {
     const mates = players.filter((p) => myParty() && p.party === myParty()).length;
     el('party-name').textContent = mates > 1 ? tr(`Party of ${mates}`) : '';
     el('party-leave').hidden = mates < 2;
+    // The party has changed: a menu that was open on one of its frames no longer fits.
+    closeCardMenu();
   }
+}
+
+/** Whether the list of quests on the screen is shown at all: switched in the quest book, kept on the device. */
+const LIST_KEY = 'glimmerholt.questlist';
+const listShown = (): boolean => localStorage.getItem(LIST_KEY) !== 'off';
+/** Opens the quest book, at a quest if one is named. A talk that is open ends: both are pages in the same place. */
+function openBook(id?: string): void {
+  dialogue?.close();
+  questbook?.open(id);
+}
+/** What quests handed out for their work is taken back, unless another running quest works with the same thing. */
+function takeBack(quests: Quest[]): void {
+  const still = new Set(log?.taken().map((id) => QUESTS.find((quest) => quest.id === id)?.carries));
+  for (const { carries } of quests) if (carries && !still.has(carries)) bagNow?.spend(carries);
+}
+/** A quest is given up in the quest book: the log forgets it, and its giver offers it again. */
+function giveUp(quest: Quest): void {
+  if (!log) return;
+  if (activeQuest === quest.id) {
+    activeQuest = null;
+    localStorage.removeItem(activeKey);
+  }
+  log.abandon(quest);
+  takeBack([quest]);
+  showToast(`Quest given up: ${quest.title}`);
+}
+/**
+ * A teacher's tasks are for whoever holds the trade (Antonia, 2026-12-29): the ones that were taken without it, or
+ * whose trade was given up, have gone back to their teachers. Says so.
+ */
+function wentBack(quests: Quest[]): void {
+  if (!quests.length) return;
+  takeBack(quests);
+  showToast(quests.length === 1 ? `Given back: ${quests[0].title}. Learn its trade first.` : `${quests.length} trade tasks were given back. Learn a trade first, then its teacher has the task for you.`);
 }
 
 /** Redraws everything that shows quest progress: tracker, level, markers, what lies in the grass. */
 function showProgress(): void {
   if (!log || !village) return;
   village.refresh();
+  // The list on the screen holds a few quests: the ones set to stand in it, and the one picked out on the maps.
+  // Each keeps the number it has in the quest book, which holds them all.
+  const running = log.tracker().map((entry, i) => ({ ...entry, n: i + 1 }));
+  const listed = running.filter((entry) => entry.listed || entry.id === activeQuest);
   el('quests-list').replaceChildren(
-    ...log.tracker().map((entry) => {
+    ...listed.map((entry) => {
       const row = document.createElement('li');
-      row.className = entry.ready ? 'quest quest-ready' : 'quest';
-      // The whole entry is a button: a click opens the quest's page in the journal.
+      const active = entry.id === activeQuest;
+      row.className = `quest${entry.ready ? ' quest-ready' : ''}${active ? ' quest-active' : ''}`;
+      // The whole entry is a button: a click opens the quest's page in the quest book.
       const open = document.createElement('button');
       open.type = 'button';
       open.className = 'quest-open';
-      open.addEventListener('click', () => dialogue?.journal(entry.id));
+      open.addEventListener('click', () => openBook(entry.id));
       // Pointed at, the entry says what the quest still wants, where it is handed in and what it pays.
-      describe(open, entry.title, () => [...questCard(entry), 'Click to open it in the journal.']);
-      const gem = document.createElement('span');
+      describe(open, entry.title, () => [...questCard(entry), 'Click to open it in the quest book.']);
+      // Its number is a button of its own: a click picks the quest out, and its mark is the bright one on the maps.
+      const gem = document.createElement('button');
+      gem.type = 'button';
       gem.className = 'quest-gem';
+      gem.dataset.n = String(entry.n);
+      gem.setAttribute('aria-pressed', String(active));
+      gem.setAttribute('aria-label', tr(entry.title));
+      gem.addEventListener('click', () => pickQuest(entry.id));
+      describe(gem, entry.title, () => [active ? 'Highlighted on the maps. Click to end that.' : 'Click to highlight it on the maps.']);
       const title = document.createElement('span');
       title.className = 'quest-title';
       title.textContent = tr(entry.title);
       const line = document.createElement('span');
       line.className = 'quest-line';
       line.textContent = tr(entry.line);
-      open.append(gem, title, line);
-      row.append(open);
+      // While there is work left, what it asks for stands before the line as small pictures.
+      const quest = QUESTS.find((one) => one.id === entry.id);
+      if (quest && !entry.ready) line.prepend(...goalPictures(quest, goalArtHost, 'goal-art', false, true));
+      open.append(title, line);
+      row.append(gem, open);
       return row;
     }),
   );
-  el('quests').hidden = log.tracker().length === 0;
+  // What does not stand in the list is one click away, in the quest book.
+  const more = el('quests-more');
+  more.hidden = listed.length === running.length;
+  more.textContent = tr(`${running.length - listed.length} more in the quest book`);
+  el('quests').hidden = running.length === 0 || !listShown();
+  questbook?.draw();
   const xp = el<HTMLProgressElement>('level-bar');
   xp.value = log.levelProgress;
   // The level bar changes colour the further it fills.
@@ -818,6 +1066,7 @@ function rite(skill: string): void {
 function use(target: Target, all = false): void {
   if (!log) return;
   if (target.npc) {
+    questbook?.close();
     dialogue?.open(target.npc);
     return;
   }
@@ -928,6 +1177,9 @@ function pointsAt(ray: THREE.Raycaster): Over | null {
     const [inside, leadsInside] = [!!LANDS[door.zone].warren, !!LANDS[zoneAt(door.to[0])].warren];
     return { kind: 'door', word: inside === leadsInside ? 'Go through' : leadsInside ? 'Enter' : 'Leave' };
   }
+  // The gear over the workplace of a trade, with the trade's name: a click opens the Trades window at it.
+  const bench = benchUnder(ray);
+  if (bench) return { kind: 'work', word: TRADES[bench].name };
   // The gear again over a bench or a chair to sit on, but not over the one the player sits on already.
   const seat = seatOver(ray);
   return seat && seat !== sitting?.seat ? { kind: 'work', word: 'Sit' } : null;
@@ -990,9 +1242,9 @@ function reach(target: Target, all = false): void {
   showToast('Too far away');
 }
 
-// Before the game: a title screen, then the characters played here as tiles, then the creator for a new one.
+// Before the game: a title screen, signing in, then the player's characters (the menu), then the creator for a new one.
 const front = el('front');
-type FrontScreen = 'title' | 'login' | 'menu' | 'select' | 'admin';
+type FrontScreen = 'title' | 'login' | 'menu' | 'admin';
 function showFront(screen: FrontScreen): void {
   // Nobody sees the menu or chooses a character before signing in, and the admin area is for admins.
   if (screen !== 'title' && screen !== 'login' && !account()) screen = 'login';
@@ -1000,12 +1252,18 @@ function showFront(screen: FrontScreen): void {
   front.dataset.screen = screen;
   front.hidden = false;
   gate.hidden = true;
+  peoples.close();
   showOptions(false);
-  if (screen === 'select') drawRoster();
   if (screen === 'menu') {
     el('menu-user').textContent = account()?.user ?? '';
     el('menu-admin').hidden = !account()?.admin;
-    drawContinue();
+    cast.draw();
+    // What another device played since is fetched, and the list drawn again with it.
+    void pull().then((kept) => {
+      if (!kept) return;
+      onRoster(kept);
+      if (!front.hidden && front.dataset.screen === 'menu') cast.draw();
+    });
   }
 }
 /** Goes into the world as a character from the roster. */
@@ -1015,21 +1273,47 @@ function enterAs(character: Character): void {
   el<HTMLInputElement>('gate-name').value = character.name;
   el<HTMLFormElement>('gate-form').requestSubmit();
 }
-/** The signed-in player's character that was played last on this device, if there is one. */
-const lastPlayed = (): Character | undefined => loadRoster().find((character) => character.played > 0 && mine(character.name));
-/** "Continue playing" on the main menu: who it was, how far they are, when, and with how many. With it there, entering the world is the second choice. */
-function drawContinue(): void {
-  const last = lastPlayed();
-  el('menu-continue').hidden = !last;
-  el('menu-enter').classList.toggle('gate-enter', !last);
-  if (!last) return;
-  el<HTMLImageElement>('menu-continue-face').src = last.portrait;
-  // Two lines: who, then when and with how many.
-  const when = [tr(`Last played ${ago(last.played)}`), ...(last.party ? [tr(`Party of ${last.party}`)] : [])];
-  el('menu-continue-note').textContent = `${last.name} · ${tr(`Level ${story(last.name).level}`)}\n${when.join(' · ')}`;
+/** The land a character was last in on this device: where it stands, or where its people sets out. */
+function landOf(character: Character): ZoneId {
+  try {
+    const x = (JSON.parse(localStorage.getItem(`glimmerholt.at.${character.name}`) ?? 'null') as { x?: unknown } | null)?.x;
+    if (typeof x === 'number') return zoneAt(x);
+  } catch {
+    // A place that cannot be read is no place: the character is where its people sets out.
+  }
+  return stageOf(character.look.folk).land;
 }
+/**
+ * The menu after signing in is the player's characters (src/choosing.ts): the list on the right, whoever is chosen
+ * standing in the picture, "Play" under them. Only the signed-in player's own: on a shared device everyone sees theirs.
+ */
+const cast = choosing(scene, {
+  characters: () => loadRoster().filter((character) => mine(character.name)),
+  drafts: () => loadDrafts(account()?.user ?? ''),
+  where: (character) => {
+    const land = landOf(character);
+    return { land: tr(LANDS[land].name), picture: sceneFile(sceneOf(land)) };
+  },
+  // What another device played since is fetched before the character goes in.
+  play: (character) => void pull().then((kept) => {
+    if (kept) onRoster(kept);
+    enterAs(character);
+  }),
+  create: (from) => showCreator(from),
+  spot: stageOf(0),
+});
 /** Before the game, the options are the game's own settings panel, opened over the menu without what belongs to a running game. */
+/** The menu has three pages (sound and language, graphics, gameplay); it opens on the first. */
+const settingTabs = [...document.querySelectorAll<HTMLButtonElement>('.setting-tab')];
+function showTab(chosen: HTMLButtonElement): void {
+  for (const tab of settingTabs) {
+    tab.setAttribute('aria-selected', String(tab === chosen));
+    el(tab.getAttribute('aria-controls') ?? '').hidden = tab !== chosen;
+  }
+}
+for (const tab of settingTabs) tab.addEventListener('click', () => showTab(tab));
 function showOptions(on: boolean): void {
+  if (on) showTab(settingTabs[0]);
   el('settings').classList.toggle('front-options', on);
   el('settings').querySelector('.panel-title')!.textContent = tr(on ? 'Options' : 'Menu');
   el('settings').hidden = !on;
@@ -1045,13 +1329,38 @@ function showStep(step: 'look' | 'name'): void {
   gateNote.hidden = true;
   if (step === 'name') el<HTMLInputElement>('gate-name').focus();
 }
-function showCreator(from?: { id: string; look: Look }): void {
+/**
+ * The look a new character of a people and a body begins with: the people's own first calling in its colours
+ * (an elf a mage, a human a warrior), a skin and a hair colour that people has, and for a man one of the men's
+ * cuts (an elf the swept crest, a human the crop) instead of the long hair a woman begins with.
+ */
+function beginLook(folk: number, body: number): Look {
+  const calling = folk === 1 ? 1 : 0;
+  return cleanLook({ folk, body, calling, skin: 1, hair: folk === 1 ? 10 : 1, tunic: CALLING_KIT[calling].tunic, style: body ? (folk === 1 ? 11 : 10) : 0 });
+}
+/**
+ * The creator's first step (src/peoples.ts): which people. It opens the look as a woman of that people; the
+ * body is chosen there. A character that was begun before opens at its look.
+ */
+const peoples = choosingPeople({
+  line: (folk) => (folk === 1 ? 'Sets out in the Sheaflands' : 'Sets out in the Dawnglade'),
+  next: (folk) => showCreator({ look: beginLook(folk, 0) }),
+  spot: stageOf(0),
+});
+/** Opens the creator: for a new character at the choice of its people, with a look (a draft's, or the one the people's choice gave) at the look itself. */
+function showCreator(from?: { id?: string; look: Look }): void {
   front.hidden = true;
+  if (!from) {
+    gate.hidden = true;
+    peoples.open();
+    return;
+  }
+  peoples.close();
   gate.hidden = false;
   creating = true;
-  draft = from?.id;
-  editor.load(from?.look ?? cleanLook({ skin: 1, hair: 1, tunic: 4 }));
-  el('gate-discard').hidden = !from;
+  draft = from.id;
+  editor.load(from.look);
+  el('gate-discard').hidden = !from.id;
   el<HTMLInputElement>('gate-name').value = '';
   showStep('look');
 }
@@ -1061,56 +1370,16 @@ function leaveCreator(): void {
   if (creating && user && (draft || editor.touched())) keepDraft(user, editor.look, draft);
   creating = false;
   draft = undefined;
-  showFront('select');
-}
-function drawRoster(): void {
-  const text = (className: string, value: string): HTMLSpanElement => {
-    const made = document.createElement('span');
-    made.className = className;
-    made.textContent = tr(value);
-    return made;
-  };
-  el('front-user').textContent = account()?.user ?? '';
-  // Only the signed-in player's own characters: on a shared device everyone sees theirs.
-  const tiles = loadRoster().filter((character) => mine(character.name)).map((character) => {
-    const { level, places } = story(character.name);
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'roster-tile';
-    const portrait = document.createElement('img');
-    portrait.className = 'roster-portrait';
-    portrait.src = character.portrait;
-    portrait.alt = '';
-    const been = places.length === 0 ? (character.look.folk === 1 ? 'Has only just come to Wheelbrook' : 'Has not left the stone ring yet') : `Has been to ${places.slice(-3).reverse().join(', ')}${places.length > 3 ? ` and ${places.length - 3} more` : ''}`;
-    tile.append(portrait, text('roster-name', character.name), text('roster-level', `Level ${level}`), text('roster-places', been));
-    tile.addEventListener('click', () => enterAs(character));
-    return tile;
-  });
-  // Elves that were begun and not named yet stand here too, and open the creator where it was left.
-  const drafts = loadDrafts(account()?.user ?? '').map((begun) => {
-    const tile = document.createElement('button');
-    tile.type = 'button';
-    tile.className = 'roster-tile roster-draft';
-    const portrait = document.createElement('img');
-    portrait.className = 'roster-portrait';
-    portrait.src = begun.portrait;
-    portrait.alt = '';
-    tile.append(portrait, text('roster-name', 'Draft'), text('roster-places', 'Not named yet'));
-    tile.addEventListener('click', () => showCreator(begun));
-    return tile;
-  });
-  const fresh = document.createElement('button');
-  fresh.type = 'button';
-  fresh.className = 'roster-tile roster-new';
-  fresh.append(text('roster-plus', '+'), text('roster-name', 'Create new character'));
-  fresh.addEventListener('click', () => showCreator());
-  el('front-roster').replaceChildren(...tiles, ...drafts, fresh);
+  showFront('menu');
 }
 const keep = buildKeepDialog();
-/** The characters the account has on the server stand on this device's roster too. */
+/**
+ * The characters the account has on the server stand on this device's roster too. They come most recently saved
+ * first and were not played here: they stand after those that were, in the server's order.
+ */
 function onRoster(kept: { name: string; look: Look }[]): void {
   const known = new Set(loadRoster().map((one) => one.name));
-  for (const one of kept) if (!known.has(one.name)) remember(one.name, one.look);
+  for (const one of [...kept].reverse()) if (!known.has(one.name)) remember(one.name, one.look, 0);
 }
 async function sign(register: boolean): Promise<void> {
   const note = el('login-note');
@@ -1125,36 +1394,39 @@ async function sign(register: boolean): Promise<void> {
   onRoster(kept);
   showFront('menu');
 }
-el('login-go').addEventListener('click', () => void sign(false));
-el('login-new').addEventListener('click', () => void sign(true));
+/**
+ * The screen before the menu is one of two things, each as large as the other (Antonia, 2026-12-29: "either big
+ * sign in or big create account"): signing in, or making a new account. The tab that is chosen says what the one
+ * large button below the two fields does.
+ */
+let registering = false;
+function showLogin(register: boolean): void {
+  registering = register;
+  el('login-tab-in').setAttribute('aria-selected', String(!register));
+  el('login-tab-new').setAttribute('aria-selected', String(register));
+  el('login-hint').textContent = tr(register ? 'New here? Choose a user name and a PIN of 4 to 8 digits. You sign in with them on every device.' : 'Welcome back. Sign in with your user name and your PIN.');
+  el('login-go').textContent = tr(register ? 'Create account' : 'Sign in');
+  el<HTMLInputElement>('login-pin').autocomplete = register ? 'new-password' : 'current-password';
+  el('login-note').hidden = true;
+}
+showLogin(false);
+el('login-tab-in').addEventListener('click', () => showLogin(false));
+el('login-tab-new').addEventListener('click', () => showLogin(true));
+el('login-go').addEventListener('click', () => void sign(registering));
 el('login-back').addEventListener('click', () => showFront('title'));
 for (const id of ['login-user', 'login-pin']) {
   el(id).addEventListener('keydown', (event) => {
     event.stopPropagation();
-    if (event.key === 'Enter') void sign(false);
+    if (event.key === 'Enter') void sign(registering);
   });
 }
-el('front-signout').addEventListener('click', () => {
+el('menu-signout').addEventListener('click', () => {
   localStorage.removeItem(PLAYING);
   signOut();
   showFront('login');
 });
 el('front-start').addEventListener('click', () => showFront('menu'));
-el('menu-enter').addEventListener('click', async () => {
-  // What another device played since is fetched before the characters are shown.
-  const kept = await pull();
-  if (kept) onRoster(kept);
-  showFront('select');
-});
-el('menu-continue').addEventListener('click', async () => {
-  const kept = await pull();
-  if (kept) onRoster(kept);
-  const last = lastPlayed();
-  if (last) enterAs(last);
-  else showFront('select');
-});
 el('menu-options').addEventListener('click', () => showOptions(el('settings').hidden !== false));
-el('menu-signout').addEventListener('click', () => el('front-signout').click());
 // The admin area before the game: everyone who plays here, and the tools that need no elf of one's own.
 el('menu-admin').addEventListener('click', () => {
   showFront('admin');
@@ -1174,7 +1446,7 @@ el('menu-admin').addEventListener('click', () => {
   void list();
 });
 el('front-admin-back').addEventListener('click', () => showFront('menu'));
-el('front-back').addEventListener('click', () => showFront('menu'));
+el('peoples-back').addEventListener('click', () => showFront('menu'));
 el('gate-back').addEventListener('click', leaveCreator);
 el('gate-next').addEventListener('click', () => showStep('name'));
 el('gate-look').addEventListener('click', () => showStep('look'));
@@ -1183,7 +1455,7 @@ el('gate-discard').addEventListener('click', () => {
   if (user && draft) dropDraft(user, draft);
   creating = false;
   draft = undefined;
-  showFront('select');
+  showFront('menu');
 });
 /** Keeps "last played" and the party's size current for the main menu, while a character is in the game. */
 function stamp(): void {
@@ -1192,14 +1464,8 @@ function stamp(): void {
 }
 setInterval(stamp, 30000);
 addEventListener('pagehide', stamp);
-// "Start a new character" in the settings comes back here and goes straight to the creator.
-const OPEN_CREATOR = 'glimmerholt.open-creator';
 /** The character that is in the game right now. A reload, or a crash, comes straight back into it; leaving the game forgets it. */
 const PLAYING = 'glimmerholt.playing';
-if (sessionStorage.getItem(OPEN_CREATOR)) {
-  sessionStorage.removeItem(OPEN_CREATOR);
-  showCreator();
-}
 
 // The music starts with the first click or key anywhere (browsers allow no sound before that), so it already
 // plays on the title screen, in the menu and while a character is made.
@@ -1211,7 +1477,9 @@ let entering = false;
  * `wanderer` on this device and never sends them to the server; they are cleared first, so each visit starts afresh.
  */
 const GUEST = 'wanderer';
-function visit(to: ZoneId, level: number, calling: number): void {
+function visit(to: ZoneId, level: number, calling: number, folk?: number): void {
+  // A guest of another people than the one last looked at comes in that people's first look.
+  if (folk !== undefined && folk !== editor.look.folk) Object.assign(editor.look, beginLook(folk, editor.look.body));
   for (const kind of [...SAVED_KINDS, 'fight']) if (kind !== 'key') localStorage.removeItem(`glimmerholt.${kind}.${GUEST}`);
   localStorage.removeItem('glimmerholt.trades.');
   const [x, z] = wakeSpot(to);
@@ -1223,7 +1491,9 @@ function visit(to: ZoneId, level: number, calling: number): void {
   el('gate-form').dispatchEvent(new SubmitEvent('submit', { cancelable: true }));
 }
 // Test aid, in the development copy only: a guest of any calling and level, in any land, without the admin area.
-if (import.meta.env.DEV) Object.assign(window, { glowmereVisit: visit, glowmereLog: () => log });
+if (import.meta.env.DEV) Object.assign(window, { glowmereVisit: visit, glowmereLog: () => log, glowmereHour: holdHour,
+  // Every quest goal with the pictures that stand beside it, to look them all through on one sheet.
+  glowmereGoalArt: () => QUESTS.filter((quest) => quest.goal).map((quest) => ({ id: quest.id, label: tr(quest.goal?.label ?? ''), pictures: goalPictures(quest, goalArtHost, 'goal-art', false).map((img) => img.src) })) });
 el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   event.preventDefault();
   if (entering) return;
@@ -1380,15 +1650,21 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         const questLog = log;
-        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), earned: (trade) => QUESTS.some((quest) => quest.teaches === trade && questLog.isDone(quest.id)) });
+        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, folk: () => editor.look.folk, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), earned: (trade) => QUESTS.some((quest) => quest.teaches === trade && questLog.isDone(quest.id)), changed: () => { wentBack(questLog.shed()); showProgress(); } });
+        // A teacher's tasks are for whoever holds the trade. The ones taken without it go back; said once the land is on the screen.
+        const held = trades;
+        log.knows = (trade) => held.knows(trade as TradeId);
+        const back = log.shed();
+        if (back.length) window.setTimeout(() => wentBack(back), 6000);
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
-        el('settings-admin').hidden = !account()?.admin;
+        el('settings-admin').hidden = el('settings-opening').hidden = !account()?.admin;
         if (account()?.admin) {
           const male = (): boolean => editor.look.body === 1;
           const mine = (): Figure['elf'] | undefined => figures.get(myId)?.elf;
           admin = buildAdmin({
             log, bag, toast: showToast,
             travel: (x, z) => travel([x, z], Math.PI),
+            pickPlace: (done) => (maps ? maps.pickPlace(done) : done(null)),
             whereIs: (npc) => village?.whereIs(npc),
             refresh: () => { combat?.levelChanged(); drawSpells(); showProgress(); panels?.draw(); },
             strike: (kind) => mine()?.strike(kind),
@@ -1412,7 +1688,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             },
           });
         }
-        combat = buildCombat({ scene, log, bag, me, name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
+        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), toast: showToast, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
         try {
           const fight = JSON.parse(localStorage.getItem(fightName) ?? 'null') as ({ at?: unknown } & Partial<FightKept>) | null;
           const sound = fight && typeof fight.at === 'number' && Date.now() - fight.at < 20000 && typeof fight.health === 'number' && Array.isArray(fight.foes)
@@ -1433,13 +1709,38 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false,
           learned: (trade) => trades?.knows(trade) ?? false, clink: () => audio.cue('clink') });
-        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail) => audio.greet(npc, line, hail, villagerLook(npc).body === 1), elvish: (npc) => !(villagerLook(npc).folk === 1 && FOLK.find((one) => one.id === npc)?.zone === 'fields'), questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [] });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'stagwall'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === 'inn', makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast('The Golden Kettle is your home now. Your homestone brings you back here.'); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
+        const talk = dialogue;
+        questbook = buildQuestBook({
+          log,
+          page: (quest) => talk.page(quest),
+          pictures: (quest) => goalPictures(quest, goalArtHost, 'goal-art', false, true),
+          landOf: (quest) => {
+            const at = village?.whereIs(quest.giver);
+            return at ? LANDS[zoneAt(at.x)].name : '';
+          },
+          picked: () => activeQuest,
+          pick: pickQuest,
+          abandon: giveUp,
+          listShown,
+          showList: (on) => {
+            if (on) localStorage.removeItem(LIST_KEY);
+            else localStorage.setItem(LIST_KEY, 'off');
+            showProgress();
+          },
+        });
+        activeKey = `glimmerholt.active.${who}`;
+        activeQuest = localStorage.getItem(activeKey);
         maps = buildMaps({
           name: who,
           me,
           targets: village.targets,
           others: () => [...figures].filter(([id]) => id !== myId).map(([, figure]) => ({ ...figure.target, friend: !!myParty() && figure.target.party === myParty() })),
           objectives,
+          pick: (n) => {
+            const entry = log?.tracker()[n - 1];
+            if (entry) pickQuest(entry.id);
+          },
           about: (n) => {
             const entry = log?.tracker()[n - 1];
             return entry ? { title: entry.title, lines: questCard(entry) } : null;
@@ -1556,7 +1857,7 @@ for (const id of ['language', 'front-language']) {
 {
   const screen = sessionStorage.getItem(FRONT_SCREEN);
   sessionStorage.removeItem(FRONT_SCREEN);
-  if ((screen === 'login' || screen === 'select' || screen === 'menu' || screen === 'admin') && !front.hidden) showFront(screen);
+  if ((screen === 'login' || screen === 'menu' || screen === 'admin') && !front.hidden) showFront(screen);
 }
 
 // Settings: the two loudness sliders, leaving to the start screen, and starting over with a new elf.
@@ -1566,10 +1867,47 @@ musicSlider.addEventListener('input', () => (audio.musicVolume = Number(musicSli
 const effectsSlider = el<HTMLInputElement>('volume-effects');
 effectsSlider.value = String(Math.round(audio.effectsVolume * 100));
 effectsSlider.addEventListener('input', () => (audio.effectsVolume = Number(effectsSlider.value) / 100));
+// The picture and the interface: how finely it is drawn, how far one sees, how large everything on the screen is.
+const qualitySelect = el<HTMLSelectElement>('graphics-quality');
+qualitySelect.value = graphics.quality;
+qualitySelect.addEventListener('change', () => setGraphics({ quality: qualitySelect.value as Quality }));
+for (const [id, range, which] of [['graphics-view', VIEW, 'view'], ['graphics-ui', UI, 'ui']] as const) {
+  const slider = el<HTMLInputElement>(id);
+  const says = el<HTMLOutputElement>(`${id}-says`);
+  const say = (): void => void (says.textContent = `${slider.value} %`);
+  // The interface can only be made as large as fits this screen: the slider ends there, and stands where the interface really is.
+  const set = (): void => {
+    slider.min = String(range.least);
+    slider.max = String(which === 'ui' ? uiMost() : range.most);
+    slider.value = String(which === 'ui' ? Math.min(Math.round(uiNow() / 10) * 10, uiMost()) : graphics[which]);
+    say();
+  };
+  set();
+  onGraphics(set);
+  slider.addEventListener('input', say);
+  // The view follows the finger. The interface's size is only taken when the slider is let go: it would move under the finger otherwise.
+  slider.addEventListener(which === 'view' ? 'input' : 'change', () => setGraphics({ [which]: Number(slider.value) }));
+}
+// The whole screen for the game, where the browser gives it; where it does not, the way over the home screen is said instead.
+const fullButton = el<HTMLButtonElement>('settings-full');
+const drawFull = (): void => {
+  fullButton.textContent = tr(fullScreen.on ? 'On' : 'Off');
+  fullButton.setAttribute('aria-pressed', String(fullScreen.on));
+};
+// Where the browser cannot do it, or the game already has the whole screen from the home screen, the row is left out.
+fullButton.hidden = !fullScreen.can || fullScreen.alone;
+fullButton.parentElement?.toggleAttribute('hidden', fullButton.hidden);
+el('settings-full-hint').hidden = fullScreen.can || fullScreen.alone || !window.matchMedia('(pointer: coarse)').matches;
+drawFull();
+fullButton.addEventListener('click', () => fullScreen.toggle());
+fullScreen.watch(drawFull);
+// The screen stays on while the game is played.
+keepAwake(() => document.body.classList.contains('in-game'));
 el('menu-settings').addEventListener('click', () => {
   // The merchant's panel opens in the same place; settings take it over.
   panels?.closeShop();
   el('settings').hidden = !el('settings').hidden;
+  if (!el('settings').hidden) showTab(settingTabs[0]);
 });
 el('settings-close').addEventListener('click', () => showOptions(false));
 // Progress is saved as it happens, so leaving is simply going back to the start screen.
@@ -1583,12 +1921,7 @@ el('settings-admin').addEventListener('click', () => {
   admin?.toggle();
 });
 el('admin-close').addEventListener('click', () => admin?.close());
-el('settings-new').addEventListener('click', () => {
-  localStorage.removeItem(PLAYING);
-  sessionStorage.setItem(OPEN_CREATOR, '1');
-  location.reload();
-});
-describe(el('menu-quests'), 'Quests', () => ['Shows or hides your quest list.']);
+describe(el('menu-quests'), 'Quests', () => ['Opens your quest book: every quest you have taken. Key L.']);
 describe(el('menu-map'), 'Map', () => ['Opens the map of the Dawnglade. Key M.']);
 describe(el('menu-gear'), 'Character', () => ['Your character, the gear you wear and your numbers. Key C.']);
 describe(el('menu-settings'), 'Settings', () => ['Music, sound effects, leaving the game.']);
@@ -1641,11 +1974,11 @@ el('settings-look').addEventListener('click', () => {
 });
 el('sheet-turn-left').addEventListener('click', () => preview?.turn(-0.6));
 el('sheet-turn-right').addEventListener('click', () => preview?.turn(0.6));
-el('menu-quests').addEventListener('click', (event) => {
-  const list = el('quests');
-  list.classList.toggle('quests-folded');
-  (event.currentTarget as HTMLElement).setAttribute('aria-pressed', String(!list.classList.contains('quests-folded')));
-});
+const toggleBook = (): void => {
+  if (!questbook?.close()) openBook();
+};
+el('menu-quests').addEventListener('click', toggleBook);
+el('quests-more').addEventListener('click', () => openBook());
 
 // Looking around: drag turns the camera, a tap without a drag walks, talks or picks up.
 const view = { yaw: 0.5, pitch: 0.3, distance: 11.5 };
@@ -1676,8 +2009,14 @@ let lookClick = false;
 const looking = (): boolean => document.pointerLockElement === canvas;
 const takePointer = (): void => void Promise.resolve(canvas.requestPointerLock()).catch(() => {});
 const windowOpen = (): boolean => WINDOWS.some((id) => id !== '#levelup' && document.querySelector<HTMLElement>(id)?.hidden === false);
+const lookSwitch = el<HTMLButtonElement>('settings-look');
+const drawLook = (): void => {
+  lookSwitch.textContent = tr(lookWanted ? 'On' : 'Off');
+  lookSwitch.setAttribute('aria-pressed', String(lookWanted));
+};
 function setLook(on: boolean): void {
   lookWanted = on;
+  drawLook();
   lookLent = false;
   localStorage.setItem(LOOK_KEY, on ? '1' : '0');
   if (on) takePointer();
@@ -1776,18 +2115,38 @@ canvas.addEventListener('pointerup', (event) => {
   ray.setFromCamera(looking() ? MIDDLE : new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
   // A short right click on another player's face, held still: their menu.
   if (event.button === 2 && performance.now() - pointerDownAt < 450 && playerMenu()) return;
-  if (combat?.pick(ray, event.ctrlKey || event.metaKey)) return;
+  actOn(event.ctrlKey || event.metaKey);
+});
+/**
+ * Does what a click does on whatever the ray points at, which whoever calls has set: a creature is chosen or a
+ * fallen one searched (`all`: take everything), someone is spoken to, a thing worked on, a door gone through, a
+ * seat sat on. A click on the ground or into the air does nothing: walking is done with the keys. True when there
+ * was something to act on.
+ */
+function actOn(all: boolean): boolean {
+  if (combat?.pick(ray, all)) return true;
   const tapped = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
-  // A click on the ground or into the air does nothing: walking is done with the keys.
-  if (tapped) return reach(tapped, event.ctrlKey || event.metaKey);
+  if (tapped) {
+    reach(tapped, all);
+    return true;
+  }
   const door = doorUnder(ray);
-  if (door) return goThrough(door);
+  if (door) {
+    goThrough(door);
+    return true;
+  }
+  const bench = benchUnder(ray);
+  if (bench) {
+    trades?.workAt(bench);
+    return true;
+  }
   const seat = seatOver(ray);
-  if (!seat) return;
+  if (!seat) return false;
   sitOn(seat);
   // On the way to the seat, the pointer no longer offers it.
   lookUnder();
-});
+  return true;
+}
 // Off the scene, over a window or the bars, the pointer's word goes.
 canvas.addEventListener('pointerleave', () => {
   hovered = null;
@@ -1856,13 +2215,9 @@ function pressKey(key: string, repeat = false): void {
     return;
   }
   // Walking on by itself: two quick taps on W start it; one more tap on W, or S, stops it.
-  if (!repeat && (key === 'w' || key === 'arrowup')) {
-    const now = performance.now();
-    if (autoWalk) autoWalk = false;
-    else if (now - lastForward < 320) autoWalk = true;
-    lastForward = now;
-  }
+  if (!repeat && (key === 'w' || key === 'arrowup')) tapForward(320);
   if (key === 's' || key === 'arrowdown') autoWalk = false;
+  if (key === 'escape' && closeCardMenu()) return;
   if (key === 'escape' && homeLeft > 0) return cancelHome();
   if (combat?.key(key)) return;
   if (key === 'm') maps?.toggleBig();
@@ -1870,12 +2225,13 @@ function pressKey(key: string, repeat = false): void {
   if (key === 'c') panels?.toggleSheet();
   if (key === 'p') toggleSpells();
   if (key === 'k') trades?.toggle();
+  if (key === 'l') toggleBook();
   if (key === 'v' && !repeat) setLook(!lookWanted);
   if (key === 'escape') {
     // Escape closes what is open, one thing at a time. With nothing open, it brings up the menu.
     if (!el('settings').hidden) el('settings').hidden = true;
     else if (!el('spells').hidden) el('spells').hidden = true;
-    else if (keep.close() || admin?.close() || trades?.close()) return;
+    else if (keep.close() || admin?.close() || trades?.close() || questbook?.close()) return;
     else if (combat?.closeLoot()) return;
     else if (maps?.closeBig() || panels?.closeAll()) return;
     else if (!el('talk').hidden) dialogue?.close();
@@ -1901,8 +2257,12 @@ function useNearest(folkToo: boolean): void {
   const door = DOORS.find((one) => one.zone === zone && byHand(one) && Math.hypot(me.x - one.x, me.z - one.z) < one.r + 1.5);
   // A seat right beside the player comes before a thing that is out of reach.
   const seat = sitting ? undefined : seatAt(me.x, me.z);
+  const near = !!next && next.d <= Math.max(next.t.range, 3.2);
+  // The workplace of a trade the character holds, within reach of the hands, comes before a thing that is far off.
+  const bench = near ? null : (trades?.atHand() ?? null);
   if (door) goThrough(door);
-  else if (seat && !(next && next.d <= Math.max(next.t.range, 3.2))) sitOn(seat);
+  else if (seat && !near) sitOn(seat);
+  else if (bench) trades?.workAt(bench);
   else if (next) reach(next.t);
   else audio.fail();
 }
@@ -1993,6 +2353,86 @@ const aimWay = new THREE.Vector3();
 let aimHeld = false;
 const stick = buildTouch({ jump, target: () => void combat?.key('tab'), use: () => useNearest(false) });
 // A controller: its buttons press the game's keys, its sticks walk and look.
+/**
+ * The controller's pointer. The d-pad moves a mark over the picture as a mouse moves its pointer: what it is on is
+ * named beside it, the creature nearest to it becomes the target and stays the target, and Y does there what a click
+ * would do, on the world and on the buttons of the bars alike (their cards show as under a mouse). The mark starts
+ * in the middle of the view, quickens the longer the d-pad is held, and goes away a few seconds after it was last
+ * moved, or when a window opens, where the d-pad moves the choice instead.
+ */
+const padMark = el('pad-cursor');
+const PAD_MARK_STAYS = 6;
+let padAt: { x: number; y: number } | null = null;
+/** For how long the d-pad has been held, and for how long the mark has rested. */
+let padHeld = 0;
+let padRested = 0;
+/** The button of a bar that the mark is on, and when the world under the mark was last looked at. */
+let padOn: HTMLElement | null = null;
+let padLooked = 0;
+function leavePadOn(): void {
+  padOn?.classList.remove('pad-over');
+  padOn?.dispatchEvent(new PointerEvent('pointerleave'));
+  padOn = null;
+}
+function hidePadMark(): void {
+  if (!padAt) return;
+  padAt = null;
+  padMark.hidden = true;
+  leavePadOn();
+  showOver(padMark, null);
+}
+/** Sets the ray through the mark. */
+const padRay = (at: { x: number; y: number }): void => ray.setFromCamera(new THREE.Vector2((at.x / window.innerWidth) * 2 - 1, -(at.y / window.innerHeight) * 2 + 1), camera);
+function padCursor(dx: number, dy: number, dt: number): void {
+  if (!myId || prologue || windowOpen()) return hidePadMark();
+  if (dx || dy) {
+    padAt ??= { x: window.innerWidth / 2, y: window.innerHeight * 0.42 };
+    padHeld += dt;
+    padRested = 0;
+    // Slow at first, for small corrections, and across the screen in about a second when held.
+    const speed = Math.min(window.innerWidth, window.innerHeight) * (0.28 + Math.min(padHeld / 0.45, 1) * 1.0);
+    const far = Math.hypot(dx, dy);
+    padAt.x = Math.min(Math.max(padAt.x + (dx / far) * speed * dt, 6), window.innerWidth - 6);
+    padAt.y = Math.min(Math.max(padAt.y + (dy / far) * speed * dt, 6), window.innerHeight - 6);
+    // What the pointer chooses stays chosen, as a target chosen with LT does, until the player looks elsewhere.
+    aimHeld = true;
+  } else {
+    padHeld = 0;
+    padRested += dt;
+    if (padAt && padRested > PAD_MARK_STAYS) hidePadMark();
+  }
+  if (!padAt) return;
+  padMark.hidden = false;
+  padMark.style.left = `${padAt.x}px`;
+  padMark.style.top = `${padAt.y}px`;
+  // What lies under the mark is looked at while it moves, and a few times a second while it rests.
+  if (!(dx || dy) && performance.now() - padLooked < 150) return;
+  padLooked = performance.now();
+  const under = document.elementFromPoint(padAt.x, padAt.y);
+  const button = under && under !== canvas ? under.closest<HTMLElement>('button, select, input, a') : null;
+  if (button !== padOn) {
+    leavePadOn();
+    padOn = button;
+    button?.classList.add('pad-over');
+    button?.dispatchEvent(new PointerEvent('pointerenter', { pointerType: 'mouse' }));
+  }
+  if (under !== canvas) return showOver(padMark, null);
+  padRay(padAt);
+  showOver(padMark, pointsAt(ray), padAt);
+  combat?.aim(ray.ray.origin, ray.ray.direction);
+}
+/** Y while the mark is shown: what a click would do where it stands. False when the mark is away or on nothing. */
+function padAct(): boolean {
+  if (!padAt) return false;
+  padRested = 0;
+  if (padOn) {
+    padOn.click();
+    return true;
+  }
+  if (document.elementFromPoint(padAt.x, padAt.y) !== canvas) return false;
+  padRay(padAt);
+  return actOn(true);
+}
 const pad = buildPad({
   key: (key) => {
     // A target chosen by hand stays until the player looks elsewhere.
@@ -2005,7 +2445,12 @@ const pad = buildPad({
     aimHeld = false;
     turnView(yaw, pitch);
   },
-  interact: () => useNearest(true),
+  interact: () => {
+    if (!padAct()) useNearest(true);
+  },
+  // A stick takes longer to come back to rest than a key to come up: its two pushes may lie a little further apart.
+  flick: (way) => (way === 'forward' ? tapForward(450) : void (autoWalk = false)),
+  cursor: padCursor,
   toast: showToast,
   wake: () => audio.start(),
   cancel: () => homeLeft > 0 ? cancelHome() : void combat?.key('escape'),
@@ -2021,11 +2466,16 @@ function beginOpening(): boolean {
   if (!story || prologue || zone !== story.zone || !myId) return false;
   dialogue?.close();
   el('settings').hidden = true;
+  // The story is told over the land as it lies: no house carries its name meanwhile.
+  showHouseSigns(false);
   prologue = playOpening(story, focus, {
     floor: (x, z) => Math.max(groundHeight(x, z), waterLevel(x, z)),
     speak: (file) => audio.narrate(file),
     hush: () => audio.silence(),
-    over: () => (prologue = null),
+    over: () => {
+      prologue = null;
+      showHouseSigns(true);
+    },
   });
   return true;
 }
@@ -2150,10 +2600,10 @@ let sunk = 0;
 
 /**
  * Every lamp costs every lit pixel a little, however far away it stands. So only the nearest few shine at a
- * time. Their number stays the same, which spares the renderer rebuilding its shaders. A lamp grows dim as it
+ * time: as many as the chosen quality has (`lamps` in src/graphics.ts). Their number stays the same until that
+ * choice changes, which spares the renderer rebuilding its shaders. A lamp grows dim as it
  * comes close to being left out, so it is already dark when another takes its place: nothing pops on or off.
  */
-const LAMPS_LIT = 10;
 /** Over how many metres before the cut a lamp dims. */
 const LAMP_DUSK = 9;
 let lamps: THREE.PointLight[] = [];
@@ -2162,6 +2612,7 @@ let lampsSorted = 0;
 const lampAt = new THREE.Vector3();
 /** A lamp's own strength, the share of it that shines now and the share it is heading for. */
 const glow = new WeakMap<THREE.PointLight, { full: number; set: number; now: number; goal: number }>();
+const ORIGIN = { x: 0, z: 0 };
 function lightNearest(x: number, z: number, time: number, dt: number): void {
   if (time - lampsFound > 5 || !lamps.length) {
     lampsFound = time;
@@ -2181,9 +2632,9 @@ function lightNearest(x: number, z: number, time: number, dt: number): void {
     lampsSorted = time;
     const far = (lamp: THREE.PointLight): number => Math.sqrt(lamp.getWorldPosition(lampAt).distanceToSquared({ x, y: lampAt.y, z }));
     const ranked = lamps.map((lamp) => ({ lamp, gap: far(lamp) })).sort((a, b) => a.gap - b.gap);
-    const cut = ranked[LAMPS_LIT]?.gap ?? Infinity;
+    const cut = ranked[level().lamps]?.gap ?? Infinity;
     ranked.forEach(({ lamp, gap }, place) => {
-      lamp.visible = place < LAMPS_LIT;
+      lamp.visible = place < level().lamps;
       state(lamp).goal = lamp.visible ? Math.min(Math.max((cut - gap) / LAMP_DUSK, 0), 1) : 0;
     });
   }
@@ -2194,19 +2645,32 @@ function lightNearest(x: number, z: number, time: number, dt: number): void {
   }
 }
 
+/** For the settings, where the pictures drawn in a second are shown while they are open: how many since when. */
+let framesDrawn = 0;
+let framesSince = 0;
+const framesSay = el<HTMLOutputElement>('graphics-fps');
 renderer.setAnimationLoop(() => {
   timer.update();
   const dt = Math.min(timer.getDelta(), 0.1);
   const time = timer.getElapsed();
+  framesDrawn++;
+  if (time - framesSince >= 0.5) {
+    if (!el('settings').hidden) framesSay.textContent = String(Math.round(framesDrawn / (time - framesSince)));
+    framesDrawn = 0;
+    framesSince = time;
+  }
   // The lamps nearest the walker burn; while the opening plays, the ones nearest the storyteller's camera.
-  lightNearest(prologue ? camera.position.x : myId ? me.x : 0, prologue ? camera.position.z : myId ? me.z : 0, time, dt);
+  // The lamps nearest to whoever is looked at burn: the player, the opening's camera, or the creator's figure.
+  const lit = prologue ? camera.position : myId ? me : !gate.hidden ? editor.spot() : ORIGIN;
+  lightNearest(lit.x, lit.z, time, dt);
   pad.update(dt);
   lendPointer();
   // With a controller the creature in the middle of the view is the target, since there is nothing to click with.
   // In look mode that is not so: there a click on the middle of the view chooses, or Tab. A creature that merely
   // walks into view is not chosen for the player (Antonia, 2026-12-29).
-  if (pad.on && combat && myId && !aimHeld) combat.aim(camera.position, camera.getWorldDirection(aimWay));
-  world.update(camera.position, focus);
+  if (pad.on && combat && myId && !aimHeld && !padAt) combat.aim(camera.position, camera.getWorldDirection(aimWay));
+  // What stands between the camera and whoever is looked at fades: the player, or the figure in the creator.
+  world.update(camera.position, !gate.hidden ? editor.spot() : focus);
   // The fountain of Amberford is heard on its square, louder the nearer one stands.
   // A fire is heard from sixteen metres off, and loudest from two.
   audio.hearth(Math.max(0, ...fires(zone).map(([x, z]) => 1 - (Math.hypot(me.x - x, me.z - z) - 2) / 14)));
@@ -2224,8 +2688,20 @@ renderer.setAnimationLoop(() => {
   }
   // The creator's figure stands on its stage while the creator is open, and on the title screens, where it idles.
   const fronting = !front.hidden;
-  editor.show(!gate.hidden || fronting);
-  if (!gate.hidden) { editor.frame(camera,dt); composer.render(); return; }
+  // On the menu the chosen character stands there instead (src/choosing.ts), with the camera on it.
+  const choosingNow = cast.frame(camera, dt, fronting && front.dataset.screen === 'menu');
+  // The creator's first step shows the peoples as pictures; behind them the camera rests on the ring (src/peoples.ts).
+  const peopling = peoples.frame(camera, !el('peoples').hidden);
+  editor.show(!gate.hidden || (fronting && !choosingNow));
+  // The world shows the land of whoever stands in the creator; on the title screens that is the glade, and in the
+  // game the land the player is in.
+  const staged: ZoneId = !gate.hidden ? editor.land() : fronting ? 'glade' : zone;
+  if (staged !== landShown) {
+    landShown = staged;
+    world.enter(staged);
+  }
+  if (!gate.hidden) { editor.frame(camera,dt); paint(); return; }
+  if (choosingNow || peopling) { paint(); return; }
   if (fronting) editor.idle(dt);
 
   if (myId) {
@@ -2362,7 +2838,7 @@ renderer.setAnimationLoop(() => {
   // The storyteller's camera takes the picture over from the game's own, and gives it back where that one stands.
   prologue?.frame(dt, camera);
 
-  composer.render();
+  paint();
 });
 
 // Everything is built and the first picture is on its way: the loading screen goes. It stays if the page is

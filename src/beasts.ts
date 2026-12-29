@@ -183,11 +183,11 @@ export interface KindOf {
 /** The robbers of the road: humans in dark, worn clothes, men and women, no two alike. */
 /** The Magpies of the Sheaflands: thieves in black and white, as the bird they are named for. */
 const MAGPIES: Partial<Look>[] = [
-  { folk: 1, body: 1, calling: 3, skin: 1, hair: 1, style: 6, beard: 1, tunic: 6 },
+  { folk: 1, body: 1, calling: 3, skin: 1, hair: 10, style: 6, beard: 1, tunic: 6 },
   { folk: 1, body: 0, calling: 3, skin: 2, hair: 8, style: 5, tunic: 7 },
-  { folk: 1, body: 1, calling: 3, skin: 3, hair: 3, style: 2, tunic: 6 },
-  { folk: 1, body: 0, calling: 1, skin: 0, hair: 1, style: 8, tunic: 6 },
-  { folk: 1, body: 1, calling: 1, skin: 2, hair: 5, style: 7, beard: 2, tunic: 7 },
+  { folk: 1, body: 1, calling: 3, skin: 3, hair: 9, style: 2, tunic: 6 },
+  { folk: 1, body: 0, calling: 1, skin: 0, hair: 11, style: 8, tunic: 6 },
+  { folk: 1, body: 1, calling: 1, skin: 2, hair: 12, style: 7, beard: 2, tunic: 7 },
 ];
 /** The brutes of the cellars: heavy bearded men, as broad as two. */
 const BRUTES: Partial<Look>[] = [
@@ -285,5 +285,5 @@ export const BEASTS: Record<string, KindOf> = {
   bruiser: { name: 'Magpie Bruiser', health: 210, hit: [16, 23], speed: 3.9, xp: 62, spoils: 'magpie-feather-token', cloth: 'linen-scrap', tall: 2.4, shadow: 0.75, as: 'cutpurse', make: () => humanoid(MAGPIES.slice(2), 'mace', { size: 1.14, wide: 1.12 }) },
   // The field's own horror wakes for whoever comes to burn it, and the Magpies' queen holds court in the last cellar.
   harrowed: { name: 'The Harrowed One', health: 390, hit: [17, 24], speed: 3.5, xp: 150, spoils: 'blighted-straw', wakes: true, tall: 3.4, shadow: 0.9, voice: 'rustle', make: () => strawHollow({ straw: '#8d7f5a', coat: '#2e2238', sack: '#8a8498', hat: '#1c1620', eyes: '#d9a8ff', size: 1.45 }) },
-  mothermagpie: { name: 'Mother Magpie', health: 540, hit: [20, 28], speed: 4.3, xp: 200, spoils: 'magpie-ring', cloth: 'linen-scrap', tall: 2.5, shadow: 0.8, elite: true, make: () => humanoid([{ folk: 1, body: 0, calling: 3, skin: 1, hair: 7, style: 4, tunic: 6 }], 'dagger', { size: 1.12, wide: 1.02 }) },
+  mothermagpie: { name: 'Mother Magpie', health: 540, hit: [20, 28], speed: 4.3, xp: 200, spoils: 'magpie-ring', cloth: 'linen-scrap', tall: 2.5, shadow: 0.8, elite: true, make: () => humanoid([{ folk: 1, body: 0, calling: 3, skin: 1, hair: 13, style: 4, tunic: 6 }], 'dagger', { size: 1.12, wide: 1.02 }) },
 };

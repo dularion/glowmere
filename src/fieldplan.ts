@@ -99,14 +99,14 @@ export const HEDGE_CAMP = { x: 58, z: -100 };
 export type FieldProp = { kind: string; x: number; z: number; turn?: number; sells?: string };
 export const FIELD_PROPS: FieldProp[] = [
   { kind: 'gate', x: 149, z: 4, turn: Math.PI / 2 },
-  { kind: 'well', x: 0, z: 0 }, { kind: 'cross', x: 5.5, z: 4.5 },
+  { kind: 'stonewell', x: 0, z: 0 }, { kind: 'cross', x: 5.5, z: 4.5 },
   { kind: 'stall', x: -4.5, z: 7, turn: 2.6, sells: 'bread' }, { kind: 'stall', x: 6.5, z: -5.5, turn: -0.6, sells: 'greens' },
   { kind: 'fire', x: 19.5, z: -5.5 }, { kind: 'cart', x: 41.2, z: 9, turn: 1.75 }, { kind: 'crates', x: -11.5, z: -2.5 },
   { kind: 'trough', x: -8.5, z: 10.5, turn: 0.4 }, { kind: 'woodpile', x: 33, z: -15.5, turn: 0.3 }, { kind: 'woodpile', x: -40.5, z: -11, turn: 1.2 },
   // The mill yard.
   { kind: 'crates', x: -53, z: 2 }, { kind: 'cart', x: -50, z: -9, turn: 0.5 }, { kind: 'dock', x: -62.4, z: 11.2, turn: -1.89 },
   // Furrow Farm.
-  { kind: 'haystack', x: 66, z: 100 }, { kind: 'haystack', x: 70, z: 94 }, { kind: 'haystack', x: 46, z: 106 }, { kind: 'well', x: 44, z: 90 },
+  { kind: 'haystack', x: 66, z: 100 }, { kind: 'haystack', x: 70, z: 94 }, { kind: 'haystack', x: 46, z: 106 }, { kind: 'stonewell', x: 44, z: 90, turn: 0.5 },
   { kind: 'fence', x: 50, z: 80, turn: 0 }, { kind: 'fence', x: 64, z: 80, turn: 0 }, { kind: 'trough', x: 60, z: 102, turn: 1.5 }, { kind: 'fire', x: 34, z: 91 },
   // Scarecrows over the fields: the honest kind, that stand still.
   { kind: 'scarecrow', x: 64, z: 30, turn: 2.8 }, { kind: 'scarecrow', x: 4, z: 40, turn: 0.2 }, { kind: 'scarecrow', x: 26, z: -46, turn: 2.2 }, { kind: 'scarecrow', x: -56, z: -26, turn: 1 },

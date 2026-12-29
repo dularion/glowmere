@@ -1,5 +1,8 @@
+import { DE_GATHER_FOLK, DE_GATHER_NAMES, DE_GATHER_QUESTS } from './de-gathering.ts';
 import { DE_FOLK, DE_NAMES, DE_QUESTS } from './de-story.ts';
 import { DE_SHEAF_FOLK, DE_SHEAF_NAMES, DE_SHEAF_QUESTS } from './de-sheaf.ts';
+import { DE_STAG_FOLK, DE_STAG_NAMES, DE_STAG_QUESTS } from './de-stagwall.ts';
+import { DE_CALLING_FOLK, DE_CALLING_NAMES, DE_CALLING_QUESTS } from './de-stagcallings.ts';
 import { FOLK, STORY } from './story.ts';
 /** German for every text of the game, keyed by the English text as it stands in the code. */
 
@@ -8,17 +11,19 @@ export const WORDS: Record<string, string> = {
   'The Dawnglade – Glowmere': 'Die Dämmerlichtung – Glowmere',
   'A village at dusk, and lamps to light': 'Ein Dorf in der Dämmerung, und Lampen zum Anzünden',
   'Enter game': 'Spiel starten',
-  'Click to open it in the journal.': 'Klicken, um es im Tagebuch zu öffnen.',
+  'Click to open it in the quest book.': 'Klicken, um es im Questbuch zu öffnen.',
+  'Click to highlight it on the maps.': 'Klicken, um es auf den Karten hervorzuheben.',
+  'Highlighted on the maps. Click to end that.': 'Auf den Karten hervorgehoben. Klicken, um das zu beenden.',
   'Fountain Isle': 'Brunneninsel', "Makers' Bank": 'Werkufer', 'Market Bank': 'Marktufer', "Fishers' Shore": 'Fischerufer', 'Gate Side': 'Torseite',
   'Click the door or press E to go through': 'Klick auf die Tür oder drück E, um hindurchzugehen', 'The current is too strong here.': 'Die Strömung ist hier zu stark.',
-  'Enter the world': 'Welt betreten', Casting: 'Zauber wird gewirkt', 'Continue playing': 'Weiterspielen', 'Last played just now': 'Gerade eben gespielt', 'Last played a minute ago': 'Zuletzt vor einer Minute gespielt', 'Last played an hour ago': 'Zuletzt vor einer Stunde gespielt', 'Last played yesterday': 'Zuletzt gestern gespielt', Options: 'Optionen', 'Admin area': 'Adminbereich', 'Signed in as': 'Angemeldet als', 'Main menu': 'Hauptmenü',
+  'Enter the world': 'Welt betreten', Casting: 'Zauber wird gewirkt', 'Last played just now': 'Gerade eben gespielt', 'Last played a minute ago': 'Zuletzt vor einer Minute gespielt', 'Last played an hour ago': 'Zuletzt vor einer Stunde gespielt', 'Last played yesterday': 'Zuletzt gestern gespielt', Options: 'Optionen', 'Admin area': 'Adminbereich', 'Signed in as': 'Angemeldet als', 'Main menu': 'Hauptmenü',
   'Body sculpting tool': 'Körper formen', 'The Workshop for your own character opens inside the game, in the menu.': 'Die Werkstatt für den eigenen Charakter öffnet sich im Spiel, im Menü.',
-  'Who will you be tonight?': 'Wer möchtest du heute Abend sein?',
+  'Choose your people': 'Wähle dein Volk', 'Not yet playable': 'Noch nicht spielbar', 'The Dawnward Accord': 'Der Morgenbund', 'The Duskbound Pact': 'Der Abendpakt',
+  Gnome: 'Gnom', Dwarf: 'Zwerg', Undead: 'Untote', Troll: 'Troll', Orc: 'Ork', Goblin: 'Goblin', 'Sets out in the Dawnglade': 'Beginnt in der Dämmerlichtung', 'Sets out in the Sheaflands': 'Beginnt in den Garbenlanden',
+  'Your characters': 'Deine Charaktere', Play: 'Spielen', 'You have no character yet.': 'Du hast noch keinen Charakter.', 'Not played on this device yet': 'Auf diesem Gerät noch nicht gespielt',
   'Create new character': 'Neuen Charakter erstellen',
   'Name your character': 'Namen geben', 'Back to the look': 'Zurück zum Aussehen', 'Discard this draft': 'Entwurf verwerfen',
   'Draft': 'Entwurf', 'Not named yet': 'Noch ohne Namen',
-  'Has not left the stone ring yet': 'Hat den Steinring noch nicht verlassen',
-  'Has only just come to Wheelbrook': 'Ist eben erst in Wheelbrook angekommen',
   'Create your character': 'Erstelle deinen Charakter',
   'Your name': 'Dein Name',
   'Back to your characters': 'Zurück zu deinen Charakteren',
@@ -26,6 +31,7 @@ export const WORDS: Record<string, string> = {
   Elf: 'Elf', Human: 'Mensch', People: 'Volk', Body: 'Körper',
   'Elves of the Dawnglade. They set out in their forest glade, under the lamps.': 'Elfen der Dämmerlichtung. Sie brechen in ihrer Waldlichtung auf, unter den Lampen.',
   'Humans of the Sheaflands. They set out in the village of Wheelbrook, at harvest.': 'Menschen der Garbenlande. Sie brechen im Dorf Wheelbrook auf, zur Erntezeit.',
+  'Good day to you.': 'Guten Tag auch.', 'Well met.': 'Sei gegrüßt.', 'A fair day to you.': 'Einen guten Tag dir.', 'Bread and a dry roof to you.': 'Brot und ein trockenes Dach dir.', 'Good day. Mind the mud.': 'Guten Tag. Pass auf den Matsch auf.',
   'Go well.': 'Geh gut.', 'Mind how you go.': 'Pass auf dich auf.', 'A good harvest to you.': 'Gute Ernte dir.', 'Keep to the way after dark.': 'Bleib nach Einbruch der Dunkelheit auf dem Weg.',
   Eyes: 'Augen',
   'Face tattoo': 'Gesichtsbemalung',
@@ -47,6 +53,8 @@ export const WORDS: Record<string, string> = {
   Ivy: 'Efeu',
   Previous: 'Zurück', Next: 'Weiter', 'Knot and braids': 'Knoten mit Zöpfen', 'Swept crest': 'Windkamm',
   Riverfall: 'Flussfall', Mane: 'Mähne', 'War braids': 'Kriegerzöpfe', Topknot: 'Dutt mit Mähne', Beard: 'Bart', Short: 'Kurz', Full: 'Voll', Long: 'Lang', Braided: 'Geflochten',
+  Horseshoe: 'Hufeisenbart', Goatee: 'Kinnbart', Boxed: 'Konturenbart', Handlebar: 'Zwirbelbart', Forked: 'Gabelbart', Sideburns: 'Koteletten',
+  'Side braid': 'Seitenzopf', 'Crown braid': 'Flechtkranz', 'High braid': 'Hoher Zopf', 'Twin coils': 'Doppeldutt',
   'High knot': 'Hoher Knoten',
   Windswept: 'Windzerzaust',
   Twins: 'Zwillingszöpfe',
@@ -65,7 +73,7 @@ export const WORDS: Record<string, string> = {
   Character: 'Charakter',
   Settings: 'Einstellungen',
   Bag: 'Tasche',
-  'Shows or hides your quest list.': 'Zeigt oder versteckt deine Questliste.',
+  'Opens your quest book: every quest you have taken. Key L.': 'Öffnet dein Questbuch: alle Quests, die du angenommen hast. Taste L.',
   'Opens the map of the Dawnglade. Key M.': 'Öffnet die Karte der Dämmerlichtung. Taste M.',
   'Your character, the gear you wear and your numbers. Key C.': 'Dein Charakter, deine Ausrüstung und deine Werte. Taste C.',
   'Music, sound effects, leaving the game.': 'Musik, Soundeffekte, Sprache, Spiel verlassen.',
@@ -76,7 +84,15 @@ export const WORDS: Record<string, string> = {
   'Leave game': 'Spiel verlassen',
   'Give your character a name.': 'Gib deinem Charakter einen Namen.', 'You already have a character of this name.': 'Du hast schon einen Charakter mit diesem Namen.',
   'This name is already taken. Choose another one.': 'Dieser Name ist schon vergeben. Wähle einen anderen.', 'PIN (4 to 8 digits)': 'PIN (4 bis 8 Ziffern)',
-  'Sign in': 'Anmelden', 'Sign out': 'Abmelden', 'Create a new account': 'Neues Konto anlegen', 'User name': 'Benutzername', Upload: 'Hochladen',
+  'Sign in': 'Anmelden', 'Sign out': 'Abmelden', 'Create account': 'Konto erstellen',
+  'Welcome back. Sign in with your user name and your PIN.': 'Willkommen zurück. Melde dich mit Benutzername und PIN an.',
+  'New here? Choose a user name and a PIN of 4 to 8 digits. You sign in with them on every device.': 'Neu hier? Wähle einen Benutzernamen und eine PIN mit 4 bis 8 Ziffern. Damit meldest du dich auf jedem Gerät an.',
+  Brown: 'Braun', Blue: 'Blau', Green: 'Grün',
+  // The faces of each people, and the short men's cuts.
+  Dusk: 'Dämmerung', Bare: 'Ungeschminkt', Rose: 'Rosé', Kohl: 'Kajal', Freckled: 'Sommersprossen', Moonlit: 'Mondlicht', Elder: 'Gereift', Ancient: 'Uralt',
+  Plain: 'Schlicht', Young: 'Jung', Scarred: 'Narbe', Gaunt: 'Hager', Fresh: 'Frisch', Rouged: 'Geschminkt', Smoky: 'Rauchig', Weathered: 'Wettergegerbt',
+  Mature: 'Reif', Old: 'Alt', Stubbled: 'Stoppeln', Grim: 'Grimmig',
+  Crop: 'Kurzschnitt', Bristle: 'Bürste', Spikes: 'Stacheln', 'Short fringe': 'Kurzer Pony', 'High brow': 'Hohe Stirn', 'User name': 'Benutzername', Upload: 'Hochladen',
   'This user name is already taken.': 'Dieser Benutzername ist schon vergeben.', 'There is no account of this name. Create it first.': 'Ein Konto mit diesem Namen gibt es nicht. Lege es zuerst an.',
   'Enter a user name and a PIN of 4 to 8 digits.': 'Gib einen Benutzernamen und eine PIN aus 4 bis 8 Ziffern ein.',
   'So far this character is only saved on this device. Upload it to your account? Then you get back to your game on any device.': 'Dieser Charakter ist bisher nur auf diesem Gerät gespeichert. In dein Konto hochladen? Dann kommst du auf jedem Gerät zurück zu deinem Spielstand.',
@@ -94,7 +110,8 @@ export const WORDS: Record<string, string> = {
   'The Golden Kettle': 'Zum Goldenen Kessel', Homestone: 'Heimstein', 'Stand still for 3 seconds to return home: to your inn, or to the stone ring of the Dawnglade until an innkeeper has given you one.': 'Bleib 3 Sekunden stehen, um nach Hause zurückzukehren: in dein Gasthaus, oder zum Steinring der Dämmerlichtung, solange dir noch keine Wirtin eins gegeben hat.', 'Return home (3 second cast).': 'Zurück nach Hause (3 Sekunden Zauberzeit).',
   'Make this inn your home': 'Dieses Gasthaus zu meinem Zuhause machen', 'The Golden Kettle is your home now. Your homestone brings you back here.': 'Der Goldene Kessel ist jetzt dein Zuhause. Dein Heimstein bringt dich hierher zurück.',
   'Not in the middle of a fight.': 'Nicht mitten im Kampf.',
-  Workshop: 'Werkstatt', Password: 'Passwort', Unlock: 'Öffnen', 'Wrong password': 'Falsches Passwort', 'Set level': 'Stufe setzen', Travel: 'Reisen', Go: 'Hin',
+  Workshop: 'Werkstatt', Password: 'Passwort', Unlock: 'Öffnen', 'Wrong password': 'Falsches Passwort', 'Set level': 'Stufe setzen', Travel: 'Reisen', Go: 'Hin', 'Pick on the map': 'Auf der Karte wählen', 'Click where you want to go.': 'Klicke dorthin, wo du hinwillst.',
+  'Click a land to open its map, then click where you want to go.': 'Klicke ein Gebiet an, um seine Karte zu öffnen, und dann dorthin, wo du hinwillst.',
   'Start quest': 'Quest starten', 'Ready to hand in': 'Fertig zum Abgeben', 'Go to quest giver': 'Zum Questgeber', 'Go to hand-in': 'Zur Abgabe', Item: 'Gegenstand', Give: 'Geben',
   '+100 glimmer': '+100 Glimmer', Poses: 'Posen', Sounds: 'Töne', Swing: 'Schlag', Throw: 'Wurf', 'Loose arrow': 'Pfeil lösen', Flinch: 'Zucken', Jump: 'Sprung', Cast: 'Zaubern',
   'Draw bow': 'Bogen spannen', Stop: 'Stopp', 'In hand': 'In der Hand', Nothing: 'Nichts', Staff: 'Stab', Stick: 'Waldstock', Branch: 'Ast', Crosier: 'Priesterstab', Arcane: 'Magierstab', Repeat: 'Wiederholen', 'Slow motion': 'Zeitlupe', Bow: 'Bogen', Wand: 'Zauberstab', Axe: 'Axt', Dagger: 'Dolch', Sword: 'Schwert',
@@ -103,7 +120,6 @@ export const WORDS: Record<string, string> = {
   'Quest taken': 'Quest angenommen', 'Quest done': 'Quest abgeschlossen', 'Level up': 'Stufenaufstieg', 'Party call': 'Gruppenruf', 'Bag open': 'Tasche auf', Equip: 'Anlegen',
   'Too far': 'Zu weit weg', Fail: 'Geht nicht', Fallen: 'Gefallen', Chime: 'Dreiklang', Growl: 'Knurren', Roar: 'Brüllen', Shimmer: 'Schimmern', Whoosh: 'Rauschen', Thud: 'Dumpfer Schlag',
   Frost: 'Frost', Clink: 'Klirren', Splash: 'Platschen',
-  'Start a new character': 'Neuen Charakter beginnen',
   'For sale': 'Zu verkaufen',
   'Click an item in your bag to sell it.': 'Klick auf etwas in deiner Tasche, um es zu verkaufen.',
   'The Dawnglade': 'Die Dämmerlichtung',
@@ -146,7 +162,7 @@ export const WORDS: Record<string, string> = {
   'Click to take it off.': 'Klicken zum Ablegen.',
   'Sell it to a merchant.': 'Verkauf es einem Händler.',
   'You are in full health': 'Du hast volles Leben',
-  'Not enough glimmer': 'Nicht genug Glimmer',
+  'Not enough glimmer': 'Nicht genug Glimmer', gold: 'Gold', silver: 'Silber', copper: 'Kupfer',
   'Your bag is full': 'Deine Tasche ist voll',
   'Your bag is full. Make room first.': 'Deine Tasche ist voll. Mach erst Platz.',
   'Lets you shoot arrows.': 'Damit kannst du Pfeile schießen.',
@@ -407,6 +423,10 @@ export const WORDS: Record<string, string> = {
   'Not now': 'Jetzt nicht',
   'In your party': 'In deiner Gruppe',
   'Tap again to do that.': 'Dafür noch einmal tippen.', 'Next target': 'Nächstes Ziel', 'Use what is near': 'Benutzen, was in der Nähe ist',
+  Graphics: 'Grafik', Low: 'Niedrig', Medium: 'Mittel', High: 'Hoch', 'View distance': 'Sichtweite', 'Interface size': 'Größe der Oberfläche', 'Frames per second': 'Bilder pro Sekunde',
+  'Full screen': 'Vollbild', 'Sound and language': 'Ton und Sprache', Gameplay: 'Spiel', Quality: 'Qualität', On: 'An', Off: 'Aus',
+  'For a trackpad: the picture holds the pointer, moving it turns the view, and a click acts on the middle of the screen. Escape frees the pointer.': 'Für ein Trackpad: das Bild hält den Zeiger fest, Bewegen dreht die Sicht, und ein Klick wirkt auf die Bildmitte. Escape gibt den Zeiger frei.',
+  'This browser cannot give the game the whole screen. Put it on the home screen (Share, then Add to Home Screen) and open it from there: then it has no bars.': 'Dieser Browser kann dem Spiel nicht den ganzen Bildschirm geben. Leg es auf den Home-Bildschirm (Teilen, dann „Zum Home-Bildschirm“) und öffne es von dort: dann hat es keine Leisten.',
   'Not yet discovered': 'Noch nicht entdeckt', 'Click to see its map': 'Klicken zeigt die Karte',
   // The world's sheet and its continents' (src/worldplan.ts). Cities keep their names and are not listed.
   'The World of Glowmere': 'Die Welt von Glowmere', 'The Dusk Sea': 'Das Dämmermeer', 'Tideworld': 'Flutwelt',
@@ -429,10 +449,10 @@ export const WORDS: Record<string, string> = {
   'Saltwind Steppe': 'Salzwindsteppe', 'Kingfisher Fens': 'Eisvogelmoor', 'Ashen Marches': 'Aschenmarken',
   'Cinderfields': 'Glutfelder', 'Smokewater': 'Rauchwasser', 'Obsidian Reach': 'Obsidianweite',
   'Cinder Crown': 'Glutkrone', 'Emberhorn': 'Gluthorn', 'The Gull Stones': 'Die Möwensteine',
-  'Mistholm': 'Nebelholm', 'The elves set out from here': 'Von hier brechen die Elfen auf', 'Men set out from here': 'Von hier brechen die Menschen auf',
-  'The mountain folk set out from here': 'Von hier bricht das Bergvolk auf', 'The river folk set out from here': 'Von hier bricht das Flussvolk auf', 'Not open yet': 'Noch nicht offen',
+  'Mistholm': 'Nebelholm', 'the elves': 'die Elfen', 'the humans': 'die Menschen', 'the dwarves': 'die Zwerge', 'the gnomes': 'die Gnome',
+  'For all peoples together': 'Für alle Völker gemeinsam', 'The peoples set out here': 'Hier brechen die Völker auf', 'Not open yet': 'Noch nicht offen',
   'Click to see its lands': 'Klicken zeigt seine Länder', 'Far below you: nothing to learn here': 'Weit unter dir: hier lernst du nichts mehr', 'Right for your level': 'Passt zu deiner Stufe',
-  'Above your level: much to learn, easy to die': 'Über deiner Stufe: viel zu lernen, leicht zu sterben', 'Far above your level: stay away': 'Weit über deiner Stufe: bleib weg', 'Deadly: one blow and you are down': 'Tödlich: ein Treffer, und du liegst', 'A people sets out here': 'Hier bricht ein Volk auf',
+  'Above your level: much to learn, easy to die': 'Über deiner Stufe: viel zu lernen, leicht zu sterben', 'Far above your level: stay away': 'Weit über deiner Stufe: bleib weg', 'Deadly: one blow and you are down': 'Tödlich: ein Treffer, und du liegst', 
   'Repair gear': 'Ausrüstung reparieren', 'Nothing to repair': 'Nichts zu reparieren', 'Your gear is repaired': 'Deine Ausrüstung ist repariert',
   'Nothing you own is worn down.': 'Nichts, was du besitzt, ist abgenutzt.',
   'Gear wears with every blow, every bite taken and every fall. What is broken gives nothing.': 'Ausrüstung nutzt sich ab: mit jedem Schlag, jedem Treffer, den du einsteckst, und jedem Sturz. Was zerbrochen ist, bringt nichts.',
@@ -481,6 +501,25 @@ export const WORDS: Record<string, string> = {
   'Choose one:': 'Wähle eins:',
   'You will choose one of:': 'Du wählst eins davon:',
   'What to do': 'Aufgabe',
+  'Where to go': 'Wohin',
+  'Time of day': 'Tageszeit',
+  'It is night': 'Es ist Nacht',
+  'It is day': 'Es ist Tag',
+  'Day is breaking': 'Der Tag bricht an',
+  'Evening is falling': 'Der Abend kommt',
+  'in the middle': 'in der Mitte',
+  'all over the land': 'im ganzen Land verteilt',
+  'all over the town': 'in der ganzen Stadt verteilt',
+  Anywhere: 'Überall',
+  'Any water': 'Jedes Gewässer',
+  'Copper veins': 'Kupferadern',
+  'Iron veins': 'Eisenadern',
+  Herbs: 'Kräuter',
+  'Dig sites': 'Grabungsstellen',
+  'Made in the Trades window (K)': 'Herstellen im Berufe-Fenster (K)',
+  'Use the fishing rod in your bag': 'Die Angel aus der Tasche benutzen',
+  'Unbind a piece of gear in the Trades window (K)': 'Ein Ausrüstungsstück im Berufe-Fenster (K) auflösen',
+  'Choose two trades at their teachers': 'Zwei Berufe bei ihren Lehrmeistern wählen',
   'Still needed': 'Noch nötig',
   Required: 'Benötigt',
   Completed: 'Erledigt',
@@ -493,7 +532,18 @@ export const WORDS: Record<string, string> = {
   Goodbye: 'Auf Wiedersehen',
   Trade: 'Handeln',
   Close: 'Schließen',
-  'Quest journal': 'Questbuch',
+  'Quest book': 'Questbuch',
+  'List on the screen': 'Liste am Bildschirm',
+  'In the list on the screen': 'Steht in der Liste am Bildschirm',
+  'Not in the list on the screen': 'Steht nicht in der Liste am Bildschirm',
+  'You have no quests yet. Whoever has a task for you carries a sign over their head.': 'Du hast noch keine Quests. Wer eine Aufgabe für dich hat, trägt ein Zeichen über dem Kopf.',
+  'Give this quest up? What you did for it is lost.': 'Diese Quest aufgeben? Was du dafür getan hast, geht verloren.',
+  'Give it up': 'Ja, aufgeben',
+  'Keep it': 'Behalten',
+  'Highlight on the maps': 'Auf den Karten hervorheben',
+  'End highlight': 'Hervorhebung beenden',
+  'Show in list': 'In der Liste zeigen',
+  'Take out of list': 'Aus der Liste nehmen',
   'Hand in to': 'Abgeben bei',
   Dewbells: 'Tauglöckchen',
   'Lamps relit': 'Lampen entzündet',
@@ -668,13 +718,23 @@ export const WORDS: Record<string, string> = {
 type Build = (match: RegExpExecArray, tr: (text: string) => string) => string;
 
 /** Texts with something changing inside them. The first pattern that fits is used; the general ones come last. */
+/** The sides of a land, as they follow "im". */
+const SIDES: Record<string, string> = { north: 'Norden', 'north-east': 'Nordosten', east: 'Osten', 'south-east': 'Südosten', south: 'Süden', 'south-west': 'Südwesten', west: 'Westen', 'north-west': 'Nordwesten' };
+
 export const PATTERNS: [RegExp, Build][] = [
+  [/^(.+) offers it again\.$/, (m) => `${m[1]} bietet sie dir wieder an.`],
+  [/^(\d+) more in the quest book$/, (m) => `${m[1]} weitere im Questbuch`],
+  [/^Quest given up: (.+)$/, (m, tr) => `Quest aufgegeben: ${tr(m[1])}`],
+  [/^Given back: (.+)\. Learn its trade first\.$/, (m, tr) => `Zurückgegeben: ${tr(m[1])}. Lerne zuerst den Beruf dazu.`],
+  [/^(\d+) trade tasks were given back\. Learn a trade first, then its teacher has the task for you\.$/, (m) => `${m[1]} Berufsaufgaben wurden zurückgegeben. Lerne erst einen Beruf, dann bekommst du dort seine Aufgabe.`],
   [/^Condition (\d+) %$/, (m) => `Zustand ${m[1]} %`],
   [/^Repairs everything you own for (\d+) glimmer\.$/, (m) => `Repariert alles, was du besitzt, für ${m[1]} Glimmer.`],
   [/^Discovered (\d+) %$/, (m) => `${m[1]} % entdeckt`],
   [/^Levels (\d+) to (\d+)$/, (m) => `Stufen ${m[1]} bis ${m[2]}`],
   [/^Level (\d+)$/, (m) => `Stufe ${m[1]}`],
   [/^City: (.+)$/, (m) => `Stadt: ${m[1]}`],
+  [/^Setting out here: (.+)$/, (m, tr) => `Hier brechen auf: ${m[1].split(', ').map(tr).join(', ')}`],
+  [/^Yet to come: (.+)$/, (m, tr) => `Kommen noch: ${m[1].split(', ').map(tr).join(', ')}`],
   [/^To (.+)$/, (m, tr) => `Nach ${tr(m[1])}`],
   [/^Click to see (.+)$/, (m, tr) => `Klicken zeigt ${tr(m[1])}`],
   [/^Skill (\d+)$/, (m) => `Können ${m[1]}`],
@@ -694,10 +754,13 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^Level (\d+) Glimmerwright$/, (m) => `Vom Glimmerwerk, Stufe ${m[1]}`],
   [/^Level (\d+) Shield of Amberford$/, (m) => `Schild von Amberford, Stufe ${m[1]}`],
   [/^Level (\d+) Quiet Hand$/, (m) => `Stille Hand, Stufe ${m[1]}`],
+  [/^Level (\d+) Sword of Stagwall$/, (m) => `Schwert von Stagwall, Stufe ${m[1]}`],
+  [/^Level (\d+) Keeper of the First Sheaf$/, (m) => `Die Erste Garbe hütend, Stufe ${m[1]}`],
+  [/^Level (\d+) Adept of the Hart Court$/, (m) => `Vom Hirschhof, Stufe ${m[1]}`],
+  [/^Level (\d+) Ear of the Crown$/, (m) => `Ohr der Krone, Stufe ${m[1]}`],
   [/^Level (\d+)$/, (m) => `Stufe ${m[1]}`],
   [/^Last played (\d+) (minutes|hours|days) ago$/, (m) => `Zuletzt vor ${m[1]} ${{ minutes: 'Minuten', hours: 'Stunden', days: 'Tagen' }[m[2]]} gespielt`],
   [/^Party of (\d+)$/, (m) => `Gruppe zu ${{ 2: 'zweit', 3: 'dritt', 4: 'viert', 5: 'fünft' }[m[1]] ?? m[1]}`],
-  [/^Has been to (.+?)(?: and (\d+) more)?$/, (m, tr) => `War schon hier: ${m[1].split(', ').map(tr).join(', ')}${m[2] ? ` und ${m[2]} weitere Orte` : ''}`],
   [/^(\d+) glimmer$/, (m) => `${m[1]} Glimmer`],
   [/^(\d+) of (\d+) places$/, (m) => `${m[1]} von ${m[2]} Plätzen`],
   [/^Gear · (.+)$/, (m, tr) => `Ausrüstung · ${tr(m[1])}`],
@@ -721,7 +784,13 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^Hand in to (.+)$/, (m, tr) => `Abgeben bei ${tr(m[1])}`],
   [/^(.+) slain: too weak to learn from$/, (m, tr) => `${tr(m[1])} besiegt: zu schwach, um daraus zu lernen`],
   [/^Controller found: (.+)\. Play with it\?$/, (m) => `Controller gefunden: ${m[1]}. Damit spielen?`],
-  [/^Next: in the (.+)$/, (m) => `Als Nächstes: im ${({ north: 'Norden', 'north-east': 'Nordosten', east: 'Osten', 'south-east': 'Südosten', south: 'Süden', 'south-west': 'Südwesten', west: 'Westen', 'north-west': 'Nordwesten' } as Record<string, string>)[m[1]] ?? m[1]}`],
+  [/^Next: in the (.+)$/, (m) => `Als Nächstes: im ${SIDES[m[1]] ?? m[1]}`],
+  [/^in the (.+)$/, (m) => `im ${SIDES[m[1]] ?? m[1]}`],
+  [/^Way in: (.+)$/, (m, tr) => `Eingang: ${tr(m[1])}`],
+  [/^(.+) ×(\d+)$/, (m, tr) => `${tr(m[1])} ×${m[2]}`],
+  [/^From: (.+?)( and others)?$/, (m, tr) => `Von: ${m[1].split(', ').map(tr).join(', ')}${m[2] ? ' und anderen' : ''}`],
+  [/^Sold by (.+)$/, (m) => `Verkauft von ${m[1]}`],
+  [/^Learn (.+) first$/, (m, tr) => `Zuerst ${tr(m[1])} lernen`],
   [/^Chest: (.+), (\d+) glimmer$/, (m, tr) => `Truhe: ${tr(m[1])}, ${m[2]} Glimmer`],
   [/^Party of (\d+)$/, (m) => `Gruppe zu ${m[1]}`],
   [/^Click to give it to (.+)\.$/, (m) => `Klick, um es ${m[1]} zu geben.`],
@@ -759,9 +828,13 @@ export const PATTERNS: [RegExp, Build][] = [
 
 // The second act is translated by id in de-story.ts; here its texts are entered under their English wording.
 // The Sheaflands, where the humans set out, keep their German in a file of their own (de-sheaf.ts).
-Object.assign(DE_QUESTS, DE_SHEAF_QUESTS);
-Object.assign(DE_FOLK, DE_SHEAF_FOLK);
-Object.assign(DE_NAMES, DE_SHEAF_NAMES);
+Object.assign(DE_QUESTS, DE_SHEAF_QUESTS, DE_STAG_QUESTS, DE_CALLING_QUESTS);
+Object.assign(DE_FOLK, DE_SHEAF_FOLK, DE_STAG_FOLK, DE_CALLING_FOLK);
+Object.assign(DE_NAMES, DE_SHEAF_NAMES, DE_STAG_NAMES, DE_CALLING_NAMES);
+// So does the Gathering in Pirate Cove (de-gathering.ts).
+Object.assign(DE_QUESTS, DE_GATHER_QUESTS);
+Object.assign(DE_FOLK, DE_GATHER_FOLK);
+Object.assign(DE_NAMES, DE_GATHER_NAMES);
 for (const quest of STORY) {
   const de = DE_QUESTS[quest.id];
   if (!de) continue;

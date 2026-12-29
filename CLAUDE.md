@@ -80,7 +80,7 @@ tested in the browser yet.
 - **The way into the trades** (`trades-round`, `trades-market`, `trades-isle`, `trades-choice` in `src/story.ts`,
   from level 15): Tobin sends a newcomer to Dorn, Dorn to Nira, Nira to Syla; each says who teaches what in their
   quarter, and Syla reads out the rule and asks for two trades (`warning` on a quest shows it set apart on the
-  offer, the waiting page and in the journal). The choosing happens at the teachers: the trades tell the quest
+  offer, the waiting page and in the quest book). The choosing happens at the teachers: the trades tell the quest
   log `CHOSEN` once a trade (`announce`, also when the quest is taken, so trades held already count). These four
   stand before the teachers' own tasks in `STORY`, because whoever hands a quest in is offered that villager's
   next one in list order.
@@ -124,12 +124,66 @@ tested in the browser yet.
   (`accounts.admin`, given with `bun run admin <user>`, or `GAME_DB=data/glowmere-5198.sqlite bun run admin <user>`
   for the dev copy, or by naming accounts in `GAME_ADMINS`). Its tools change the character saved on the device;
   its list of all players comes from the server (`keep` op `overview`), which checks the rights itself.
-- **Hair is low-poly and laid on the skull** (`src/hair.ts`): `STYLES` lists each style as a hairline (`SWEPT` or
-  `PARTED`), an optional `fall` (hanging hair) and optional `strands` (tubes for knots, tails, plaits). `shapeOf`
-  builds one grid of 28 columns on the head's own rings (`CROWN` in `src/portrait.ts`); every column ends on the
-  hairline or runs on down as hanging hair with broad points. 700 to 1,400 triangles a style: keep it that way, many
-  figures share a screen. Movement is a vertex attribute `sway` and one `drift` uniform (back when running via
-  `stream()`, up when falling, found from the head's own movement).
+  Travel goes by the map (Antonia, 2026-12-29: "map travelling for admins be by picking from the map"): "Pick on
+  the map" hides the Workshop and opens the big map through `maps.pickPlace` (`picking`, `placeAt`, `picked`,
+  `aim` in `src/maps.ts`; the line `#bigmap-hint` and the cross pointer `.map-picking` say so). The map is walked
+  through as ever, and the first click on a land's own map is the place: `landing` in `src/admin.ts` takes the
+  spot itself or the nearest ground a walker can stand on. Closing the map lets the choice go. The Crossing has
+  no map and cannot be picked; the list of people stayed.
+- **What stands in the way fades, all of it and only then** (`OCCLUDERS` and the end of `update` in `src/world.ts`;
+  Antonia, 2026-12-29: "why is the roof transparent?"): a registered thing turns see-through while its ring lies
+  on the line from the camera to the walker. Two things were wrong and are mended. A material that was first
+  drawn solid stays solid until it is told otherwise, so `transparent` is only changed together with
+  `needsUpdate`: before, a house's roof faded and its walls did not. And a stone house's ring ends just inside
+  where a walker can stand (`stone.blocks - 0.3` in `buildOpen`, `src/lands.ts`), not at 1.9 times its size:
+  standing before a barn no longer fades it, only having it between the camera and oneself does. In the creator
+  the line runs to the figure on its stage (`editor.spot()`).
+- **A quest's goal shows what it asks for as small pictures** (Antonia, 2026-12-29: "wir brauchen mehr icons in
+  den quests ... sammel X ... entzünde X ... caste einen Spell X auf 5 Y"; `src/questart.ts`, `src/likeness.ts`):
+  `goalArt(quest, host)` works them out from the goal's ware, so a new quest has them by itself. `got:` and
+  `made:` show the item as the bag shows it; a thing with a `rite` and a ware in `BESIDE` show the skill's icon
+  (of several, the one the player's calling has); a thing in the world and a creature to be driven off show a
+  picture of themselves, taken once from their own shape: `likeness(renderer, object, living)` draws the object
+  alone under a studio's light into a render target of the game's own renderer and gives back a data address.
+  The village hands out the thing (`likeness(ware)` in `src/village.ts`: a fresh one of a common shape as it is
+  found, a candle not yet lit; a copy of the glade's own things; nothing for the shape `spot`), the fight code
+  one creature of a kind (`effigy(kind)` in `src/combat.ts`). Of someone upright the picture shows head and
+  shoulders; a dark thing is lifted until it can be made out. Pictures are kept in `worldPictures`
+  (`src/main.ts`); creature pictures for a list are taken one at a time between frames (`portrayNext`) and the
+  lists are drawn again when one is there, a page takes its picture at once. They stand in the list on the
+  screen, in the quest book (list and page) and on the talk pages (`goalPictures`, class `goal-art`); a way
+  line about a thing of the bag carries its picture too (`art` of a `Lead`, `src/leads.ts`). In the
+  development copy `glowmereGoalArt()` lists every goal with its pictures: 174 of 185 had one on 2026-12-29,
+  the rest ask for something without a shape (a place to stand, fishing, choosing trades).
+- **The map's path shows where one is largest** (`.map-crumb`, `.map-crumb-gap` in `src/style.css`): the steps
+  before the land that is shown are set smaller than it.
+- **Eight faces to a people and body** (Antonia, 2026-12-29: "for every race, produce 8 faces of different ages
+  and styles", then "not just makeup, its mouth size, nostril size, eye size and positioning, jaw width,
+  wrinkles / age"; first pass, handed on to the session Astra the same day): `choices.face` in the protocol
+  (the last key of a look, 0 to 7) picks one of `FACES[folk][body]` in `src/portrait.ts`. A face is numbers:
+  what is painted (`lips`, `blush`, `lids`, `kohl`, `freckles`, `lines` for age, `hollow`, `ruddy`, `stubble`,
+  `spots`, `rings`, `scar`: all drawn in `facePixels`) and its shape (`eyes`, `apart`, `high`, `slant`: the eye
+  joints and brows in `src/ranger.ts`; `mouth`, `full`, `nose`: the painted lips and nostrils; `jaw`, `chin`,
+  `nose`: `shapeHead`, which moves the head's own corners on the copy of the body a figure gets, called from
+  `rigBody` in `src/body.ts`). The first face of each elf body is the face there was before. The creator's
+  "Face" row names them (`faceNames`). `_automatic_testing/faces.html?folk=1` shows a people's sixteen faces
+  side by side, `bun _automatic_testing/face-dump.ts <out.ppm> <folk> <body> 0 1 …` writes the painted pictures.
+- **Short, bristly men's cuts** occupy slots 11–15 in `choices.style`. The creator reserves those and Swept crest
+  (10) for men. Later styles fit both builds. `shortHair` in `src/hair.ts` shapes the ridges and hairline on
+  one continuous surface. `faces.html?styles=10,11,12,13,14,15` shows them.
+- **A man's arms hang near his sides** (`MAN_ARMS` in `src/ranger.ts`, .25; Antonia, 2026-12-29: "men should not
+  spread their arms out wide like this"): his skin is still shaped and bound with the arms at `armOut` (.4), but
+  he no longer stands like that. Lower than about .25 the upper arm lies in the ribs.
+- **Hair that is let down falls straight past a covered ear** (`full` in `shapeOf`, `src/hair.ts`): an elf's
+  hanging hair is drawn in at the ear, where the long ear comes out of it; over a human's ear, which stays under
+  the hair, that was a dip in the hair's side.
+- **One mesh for the hairstyle and one for the beard** (Antonia, 2026-12-29). Sculpt the flow into the surface.
+  `shapeOf` in `src/hair.ts` follows the skull rings in `src/portrait.ts`. Styles with `bound` add plaits or
+  knots to the same mesh via `dressHair` in `src/braids.ts`. Keep the whole style around 700–1,400 triangles.
+  Batch jewellery separately and use the hair's `sway` weights so the bindings follow it as the figure moves.
+  `src/beard.ts` fits the beard to the shaped cheeks and jaw. Check both builds and peoples on
+  `_automatic_testing/faces.html?styles=4,7,9,16,17,18,19&body=0&down=.16&far=2.93&palette` and
+  `_automatic_testing/faces.html?beards=5,6,7,8,9,10`.
 - **Lazy building**: the lands beyond the glade (`whenEntered` / `raise` in `src/lands.ts`, called from
   `world.enter`), their villagers (`settle` in `src/village.ts`) and hand poses are built on first use, because
   building everything at load froze slow computers. Building a figure is the costly part (`sculpt`, `bodyMap`,
@@ -155,6 +209,13 @@ tested in the browser yet.
 - **Shoulders**: the arm turns about the middle of the shoulder ball (`SHOULDER`), and the skin round it is shared
   between chest and arm gradually (`along` in `sculpt`). The test page `_automatic_testing/hair.html` shows every
   hairstyle or a body in three views (`?body=1&outfit=1&skin=2&channel=spell&run=9`).
+- **The show of light in the creator is a mage's and a priest's** (`cast` in `update`, `src/ranger.ts`; Antonia,
+  2026-12-29: "the idle casting animation shouldnt happen for warriors and rogues"): a warrior or a rogue only
+  stands, breathes and scratches a cheek there.
+- **New colours go at the end of the palette, and the old count stays written down** where it decides something:
+  `lookFor` in `src/villagers.ts` draws the villagers without a preset from the first ten skins and nine hair
+  colours, so that nobody's face changes when a colour is appended. A game server that was started before a
+  colour was added does not know it (`cleanLook`): restart it with the build that brings the colour.
 - **Casting poses** (`src/ranger.ts`): `channel(kind, colour)` holds `spell` (gathering, side-on with a ball of
   light), `self` (hands raised, for what is cast on the caster), `hold` (arms thrust forward) or `bow`;
   `stoop` is bending down to something on the ground (a chest, a herb, a vein: `opening` in `src/main.ts`).
@@ -187,11 +248,58 @@ tested in the browser yet.
   the game's bars (`body.opening`), ends on Escape, Enter, Space or the Skip button, and can be watched again
   from the Esc menu while standing in that people's land. A new people needs an entry in `OPENINGS`, its German,
   and its recordings.
-- **Before the game** (`showFront` in `src/main.ts`): title, sign-in, then the main menu (enter the world, options,
-  admin area for admins, sign out), then the characters. The options are the game's own settings panel
-  (`showOptions`); the admin area lists everyone with `playerList` from `src/admin.ts`.
-- **Creator**: look first, then the name as a second step. Leaving without a name keeps a draft on the device
-  (`loadDrafts` in `src/roster.ts`), shown on the start screen. The clothing switch exists in dev mode only.
+- **The opening shows the land without house names and with its creatures** (Antonia, 2026-12-29, of two shots of
+  the humans' opening: "leave out this title", "no thieves"). Every name that floats over a house is made by
+  `houseSign` in `src/character.ts` (open lands, Amberford, Pirate Cove, the inn's front), and `showHouseSigns`
+  puts them all away while an opening plays (`beginOpening` in `src/main.ts`). Creatures are drawn by how far they
+  are from what the picture shows, not from the player, who stands far off meanwhile: the fight code asks
+  `host.viewed()`, which in the opening gives the place the running shot looks at (`subject()` of a `Playing`,
+  `src/opening.ts`) and every place the film is going to show (`places`). A kind whose figure is only built once a
+  player is near (`humanoid` in `src/beasts.ts`, 90 m) is built ahead of its shot if it lives within `FILM_NEAR`
+  (30 m) of such a place; that was why the thieves' camp stood empty. Creatures carry no names while the film
+  runs; villagers still do. A new shot that is to show creatures needs nothing more than its `look`. To watch a
+  people's opening in the development copy: `glowmereVisit('fields', 1, 1, 1)` (the fourth number is the people),
+  then a click on `#settings-opening`.
+- **Before the game** (`showFront` in `src/main.ts`): title, sign-in, then the player's characters, which is the
+  menu (Antonia, 2026-12-29: "I want to immediately see a list of all my characters in a list on the right, with
+  my most recent character at the top, and i can switch them and see their preview and citzy that they are in,
+  and i can press play. or i can create a new character"). `src/choosing.ts` is that screen: the list on the right
+  (`.roll`: the one played last on top and chosen, drafts after them, "Create new character" under it), the
+  chosen character standing in the picture on the glade's stone in what it wears (a figure of the screen's own,
+  one at a time; drawn across, it turns), under it name, level and calling, the land it is in with that land's
+  loading picture (`landOf` in `src/main.ts`, from `glimmerholt.at.<name>`), and "Play". Up and down go through
+  the list, Enter or a double click plays. Options, admin area and signing out are small buttons along the top.
+  The options are the game's own settings panel (`showOptions`); the admin area lists everyone with `playerList`
+  from `src/admin.ts`. Its classes are `roll-*` and `chosen-*`: `.cast` is the casting bar's. A character only
+  known from the server stands after those played here (`remember(name, look, 0)` in `onRoster`).
+- **Creator**: three steps. First the people (`src/peoples.ts`, Antonia, 2026-12-29: "during character creation,
+  first choose race visually with a global male/female switcher", then of the 3D figures that stood there: "this
+  should instead be generated AI images", "8 images, that turn colorful on hover (otherwise sepia)", and a
+  dramatic close-up of a face as the model: "more like this pls, without male female", then of the first,
+  lifelike faces: "a bit less realistic looking and a bit more sketched / drawn", and of the woman/man switch
+  that stood above them: "leave out this at this point"). Eight cards, each a
+  painted face seen from very near with the people's name and a line under it, four to a league (`LEAGUES`:
+  the Dawnward Accord with Elf, Human, Gnome, Dwarf; the Duskbound Pact with Undead, Troll, Orc, Goblin; her
+  words were "alliance (good folk)" and "horde (evil side)", which are another game's names, so the screen
+  uses the frame story's own two leagues, still proposals). A face is sepia until the pointer rests on its
+  card; the chosen people's stays in colour. Only a people named in `choices.folk` can be chosen; the others
+  say "Not yet playable", and a tap on one shows its colours (`people-looked`). "Continue" (or a double
+  click) opens the look as a woman of that people; woman or man is chosen there, not here.
+  Behind the cards the camera rests on the glade's ring. The faces are `public/peoples/<people>.webp`, painted
+  by OpenAI's gpt-image-2 in two passes: `bun _automatic_testing/peoples/make.ts paint elf` paints the first
+  faces' anchor from words alone, `… make.ts paint human gnome …` the other first faces with the anchor as
+  reference picture (lifelike, kept in `source/first/`), `… make.ts draw elf human …` draws each anew from its
+  own first face, stylised and hand-painted, and
+  `python3 -I _automatic_testing/peoples/cut.py` puts those into the game and lays a contact sheet. Each face
+  is Glowmere's own design (the elf: pale, black hair with a teal lock, amber eyes, fern tattoo, lantern
+  earring), described in words; no picture of another game was given to the model. `--people` in
+  `src/style.css` is a card's side.
+  Then the look, then the name. What a people and
+  a body begin with is `beginLook` in `src/main.ts` (first calling, a skin and hair colour the people has, a
+  man's cut for a man). A further people a player can be is an entry in `choices.folk` (its card can then
+  be chosen by itself) and needs its line in the host's `line`. A
+  draft opens at its look. Leaving without a name keeps a draft on the device (`loadDrafts` in `src/roster.ts`),
+  shown in the characters' list. The clothing switch exists in dev mode only.
 - **Pointer over the world**: `pointsAt` in `src/main.ts` names what the pointer is over (`quest-offer`, `quest-ready`,
   `quest-waiting`, `trade`, `talk`, `work`, `take`, `door`), written to `data-over` on the canvas; the picture is a rule
   `[data-over='…']` in `src/style.css` and a file in `public/cursors/`. A new kind needs all three. It also gives
@@ -238,6 +346,47 @@ tested in the browser yet.
   has loaded, and until then the bare page shows (white, huge logo).
 - **Quest marks**: one mark a quest (`nextPlace` in `src/main.ts`); spread-out things come one after the other, round
   from the north. The maps show a quest's card when its mark is pointed at (`about` in `MapsHost`).
+  The game hands the maps each quest's true place; how a map shows it is `inSight` in `src/maps.ts` (Antonia,
+  2026-12-29: a quest on the Willow Road was marked at Amberford's gate and missing on the Willow Road's own map).
+  The small map leads the walker: a quest elsewhere stands at the door towards it. The big map shows a land as
+  it is: a quest stands on the map of the land it lies in, also when that map is looked at from elsewhere; what
+  lies under a land or behind one of its doors stands at that door; a quest in another land is not marked at
+  the gate. An inside's own big map still marks the way out.
+  The people a skill is worked beside (`BESIDE` in `src/story.ts`: mend, taunt, vanish, heal) count as places
+  like things since 2026-12-29 (Antonia: in "Hände, die heilen" nothing showed where the people are): the mark
+  stands at the next person not seen to yet (`log.wants`), round from the north like spread-out things.
+- **Where a quest leads** (`src/leads.ts`; Antonia, 2026-12-29: "a bold or so summary of where to go, which area, and
+  where we get something"): `leadsOf(quest, host)` works out a few lines from the game's own data, none is written
+  by hand: the land in bold, then the camp, the side of the land or the quarter of town and the way in to an
+  inside, and under it what is got there (`gets`: the material and how many, from which creatures, veins or
+  merchant; the workplace; "Learn … first" at the teacher while the trade is missing). Of several places for one
+  thing it names the nearest by doors from the land the player is in. `handInOf` is the line under "Hand in to".
+  The quest pages show them (`whereTo`, `lead` in `src/dialogue.ts`: offer, waiting, the quest book's page). Every word is
+  English there and needs its German in `src/de.ts` (the patterns `in the …`, `Way in: …`, `… ×n`, `From: …`,
+  `Sold by …`, `Learn … first`). In the development copy `glowmereLeads()` lists every quest's lines in the
+  player's language: read them through after adding quests, creatures with drops, recipes or lands.
+- **Every running quest has a mark, numbered and golden** (Antonia, 2026-12-29): `objectives` in `src/main.ts`
+  gives each quest of the list its number and a place: things and camps as before, a quest that asks for
+  something made or gathered where its summary leads first (`ledTo`, the nearest spot of the first line with
+  `spots`), and failing all that the villager who takes it in. `badge` in `src/maps.ts` draws the mark: a dark
+  disc with a golden rim and number. A click on the number in the list or on a mark on either map picks that
+  quest out (`pickQuest`, kept as `glimmerholt.active.<name>` on the device): its mark is bright gold in a glow
+  (the number is set by its own ink in figures of one height, `BADGE_TYPE`: the game's type has uneven figures)
+  on both maps, its entry in the list too. Marks that would lie on one another stand side by side (`goalsOn`),
+  and on the small map's rim they keep clear of the land's name tag and the zoom buttons (`onRim`). The big
+  map still shows a quest only on the map of the land it lies in.
+- **Day and night** (`src/daylight.ts`; Antonia, 2026-12-29; a first pass, on the development copy only): the
+  world's hour is read off the wall clock (`hourNow`: a day lasts `DAY_MINUTES`, 40 real minutes), so everyone
+  sees the same hour and the server says nothing. A land's `Air` is its look at one time of day (`time`: night
+  unless said, `'evening'` for the Sheaflands and the sea); `airAt` works the two other looks out of it and lays
+  the hour between the three, `skyAt` gives the sun's or the moon's place and colour and how bright the stars
+  are. `relight` in `src/world.ts` lays that over the scene four times a second and when a land is entered. The
+  moon stands where the elven lands' light always came from, so the painted shadows hold. No sky, no hours:
+  insides stay as they are. The sign on the minimap's rim is `#minimap-hour` (`hourSign` in `src/maps.ts`).
+  `TURNING` holds it all back outside the development copy until she lets it out: there every land shows its own
+  air as before. `glowmereHour(12)` holds an hour for a look, `glowmereHour(null)` lets the clock run. Not done:
+  whatever is drawn without fog (far mountains, rim hills, Pirate Cove's mainland) and Amberford's painted
+  lamplight keep their night colours, and lamps burn by day too.
 - **The pond's bank** is `pondRim` / `pondAway` in `src/world.ts`; ground, water, walking, plants, lanterns and the
   map all use it. Camps may carry `spread` (metres) in `CAMPS`.
 - **A reload keeps** where the player looks and a running fight (`glimmerholt.at.<name>`, `glimmerholt.fight.<name>`,
@@ -354,9 +503,9 @@ tested in the browser yet.
   inn's `HEARTHS` from `src/tavern.ts`), and the frame loop feeds `audio.hearth()` the nearest one's distance.
 - **Camera in the inn**: its walls are thin and stand on the walkable edge, so there the camera stays 0.45 m inside
   them and rises over the walker instead of keeping its arm's length (camera block at the end of the frame loop).
-- **Continue playing** (`drawContinue` in `src/main.ts`): the main menu's first button goes straight back into the
-  character played last on this device. `touch` in `src/roster.ts` keeps its `played` time and party size current
-  every 30 seconds and when the page is left; both live in the roster on the device, not on the server.
+- **Who was played last** stands on top of the characters' list and is chosen, so "Play" goes straight back into
+  it. `touch` in `src/roster.ts` keeps its `played` time and party size current every 30 seconds and when the page
+  is left; both live in the roster on the device, not on the server, and both are said in the character's row.
 - **Amberford is a town on water** (rebuilt 2026-12-28). Its shape is plain numbers in `src/townplan.ts`: the lake
   with its island and islets, the river, the channel and the stream (`shore(x, z)`: above nought on land, below in
   water), the bridges and landing stages (`DECKS`), the ways, the pavilions, the Town Hall's terrace, the walls a walker
@@ -387,7 +536,8 @@ tested in the browser yet.
   Being left alone and let go (`refuge`) holds in a city only, that is the glade's village: not under ground and not
   round a lone house or person, where the rings only keep creatures from living there (Antonia, 2026-12-28: "it only
   applies to cities"). A creature that was struck (`provoked`) fights back wherever its attacker stands.
-  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (12 now) and restart the servers.
+  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (13 now, raised on 2026-12-29
+  when Pirate Cove's lagoon was reshaped) and restart the servers.
   A kind added later gets its camp at the very end of `CAMPS` (the troll and the harpies of the Willow Road).
 - **Painted maps**: a land in `PAINTED` (`src/maps.ts`) shows `public/maps/<zone>.webp` instead of the drawn map, as
   long as the land's plan still has the mark the painting was made from (`planMark` in `src/lands.ts`; the draft page
@@ -500,6 +650,25 @@ tested in the browser yet.
   is its `colour` (and `helm`, `make`, `carried`) in `ITEMS`; a worn piece without a colour shows in the plain
   one of its slot (`PLAIN`). The figure holds its weapon in its left hand: `limbs[1]`, at +x. New gear for a
   slot where nothing is worn is put on at once (`Bag.add`). Test page: `_automatic_testing/gear.html?body=0&calling=2&worn=hooded-cloak,cord-sash,…&run=14`.
+- **A chest piece has a cut** (Antonia, 2026-12-29: "we need also long sleeved dresses and shirts and armor"; `Cut`
+  in `src/body.ts`, `cut` on an item in `src/bag.ts`). Without one it is the short tunic (a man's laced vest) over
+  bare arms, as before. `shirt` and `gown` are cloth with sleeves to the wrist: a shirt over trousers, a gown with
+  the long skirt on whoever wears it, a dress on a woman and a robe on a man (`trousered` says who shows legs,
+  `skirt` in `src/ranger.ts` lets the skirt come and go with what is put on). `leather`, `mail` and `plate` are
+  armour over trousers; leggings whose `cut` is one of those three are leg armour (`Garb.legs`). All of it is
+  painted in `bodyMap` (`sleeved`, `bodice`, `skirted`, `legged`). The arm's own strip in the picture begins at
+  `armFrom`; on a man's shoulder, between the trunk and that strip, the picture lies askew, so nothing with a hard
+  edge is painted there (plate's lames fade out towards the breastplate). Mail and plate shine: `bodyMap` hangs a
+  second small picture on the first (`userData.sheen`: roughness and metalness) and `wearMap` puts both on the
+  material. Plate brings a real plate on each shoulder (`pauldron` in `src/attire.ts`, one mesh a shoulder, turned
+  part of the way with the arm). `PLATE_SHINE` is low in metalness on purpose: with more, armour goes black at
+  night. New pieces: Linen Shirt, Huntsman's Shirt, Festival Gown, Mail Hauberk (at Pell, Eirin Silk, Mirela
+  Plate, Wilkin Buckle and Merrit Tally); the three robes are gowns, the two jerkins leather, the Iron Cuirass
+  plate, Iron Greaves and Hide Leggings leg armour, so Stagwall's knights stand in plate. The four new pieces
+  show other items' icons. Test page: `_automatic_testing/garb/garb.html?sets=linen-shirt;festival-gown;leather-jerkin,hide-leggings;mail-hauberk;iron-cuirass,iron-greaves`
+  (`pose=self|hold|guard|run|sit`, `folk=1`); `bun _automatic_testing/garb/uv-dump.ts <folder>` draws where arms
+  and legs lie in the body's picture, `bun _automatic_testing/garb/words.ts` lists every piece with a cut and its
+  German name.
 - **Loading pictures** (`curtain` and `sceneOf` in `src/main.ts`,
   `public/loading/<forest|city|cave|tavern|sea|isle>.webp`): a door first puts up the picture of the land it leads
   to, waits until that is on the screen, and only then takes the step, so the pause while a land is built lies
@@ -522,6 +691,51 @@ tested in the browser yet.
   `at` stands there, `slight` makes it a small corner. Only areas with `lands` exist in the game (the Lantern
   Isle with the three elven lands, the Hook Coast with Pirate Cove); the other 55 are planned, and their names
   are proposals she has not confirmed.
+- **Who plays where** (Antonia, 2026-12-29: "most things on mainland should be collective - so after a class
+  questline all alliance (good ppl) folk should meet there. We need dwarves and gnomes too"). The good peoples
+  are elves, humans, dwarves and gnomes (`PEOPLES` in `src/worldplan.ts`; `open` says which a player can be:
+  elves and humans so far). Each sets out in a land of its own and stays among its kind until its calling's
+  quest line ends, about level 18; those lands lie in the areas that name `peoples`. The Lantern Isle is the
+  elves' alone (Antonia, 2026-12-29: "shaefland shouldnt be in lantern isle - that is for elves only"): the
+  Dawnglade, the Willow Road, Amberford, the ship to Pirate Cove. The humans' homeland is Hearthmoor on
+  Tideworld: the Sheaflands and their own city, Stagwall (see "Stagwall" below). **Emberreach is the other
+  side's**, the undead's and the evil peoples' (the same day: "emberreah is supposed to be for the undead and
+  evil side"): no good people sets out there. Every other area belongs to no one people: all are shared, from
+  level 18 up. "Alliance" is her shorthand and another game's name: the league of the good peoples has no name
+  in Glowmere yet, and must get one of its own before it is shown. The dwarves and the gnomes have their
+  homelands side by side in Tideworld's south-western mountains since the evening of 2026-12-29 (she sent a
+  map of another game's dwarven and gnomish lands in the mountains of a continent: "maybe like this"; only the
+  idea is taken; they stood in Emberreach's north for an hour, until her word about Emberreach): the Greystair
+  Highlands with the city Hammerdeep for the dwarves, the Hollow Hills with the city Brasswick for the gnomes,
+  both levels 1 to 18 and both proposals. Neither is built and neither people can be played (Antonia on
+  building them: "no dont build darves, or do something simple so that u can build the storyline": see "The
+  Gathering" below). With three homelands on Tideworld, the areas that touch one were levelled for whoever
+  steps out of it (19 to 30) and the levels rise from there to the south-east and the southern tip; no area's
+  ground was changed, so the painted sheets stayed valid. A sheet marks where peoples set out with a pennant;
+  an area's card says who sets out there and who is still to come, or "For all peoples together".
+- **The Gathering: the four good peoples meet in Pirate Cove** (2026-12-29; `src/gathering.ts`, German in
+  `src/de-gathering.ts`, both hooked into `src/story.ts` and `src/de.ts` like the Sheaflands' files). Six
+  quests `pact-*` from level 18, the first from Harbourmaster Ondra Vane once `isle-landing` is done: an elf of
+  the Dawnglade (Faelan Reedlight), a farmer of Wheelbrook (Wat Barleymow, id `barleymow`: `wat` is Stagwall's
+  town crier), a dwarf of Hammerdeep (Ottar Kettlebrand) and a gnome of Brasswick (Nettie Thimblewick) have
+  each come because the Dimming has reached their home. The player fetches the dwarf's chests of cold coal from
+  the Redtide stragglers, catches lantern beetles in the gnome's jar and holds it up over the Drowned Stair,
+  hangs the four banners on the Landward Gate and has the compact written into the harbour book (gift: Signet
+  of the Four). The league they found is not named: the texts say "compact". All names are proposals. **The
+  dwarf and the gnome are something simple on purpose**: the players' figure with a human's look, set shorter
+  and broader by `height` and the new `girth` in `src/villagers.ts` (`_automatic_testing/envoys.html` shows
+  the four side by side). What came with it and is there for everyone: `plain: true` on a villager (`Folk` in
+  `src/story.ts`) means no greeting in the elves' tongue wherever they stand; a quest thing may say `stays`
+  (what was done to it is still there after the quest is handed in) and `turn` (all its pieces face one way);
+  the shape `pennon` is a pole whose banner appears when it is worked (`thing` in `src/village.ts` gets the
+  piece's number for its colour); and a name plate is as wide as its words (`nameplate` in
+  `src/character.ts`: long names and trades were cut off at both ends, "Harbourmaster Ondra Vane" too). A
+  broad figure does not pull its plates wide (`src/village.ts`). No creature was added and none counts for
+  these quests, so the creatures' numbers are the same as before (551, checked by their homes before and
+  after): no new `PROTOCOL`. `bun _automatic_testing/gathering/check.ts` checks people, chain, items, German
+  and that no two villagers share an id; `bun _automatic_testing/gathering/spots.ts` snaps places in Pirate
+  Cove to reachable ground. Not there yet: voices, the next land behind the gate, a branch for `pact-` in the
+  quest mindmap's script.
 - **Every land has one place in that world**: `METRES` (10.5 m to a unit of the world's sheet) and an area's
   `heart`, where the first of its open lands lies; the others follow from there by their gates, so a land added
   later moves none of them (`groupOf`, `unitOf`, `unitAt` in `src/maps.ts`). All maps are drawn from it, so they agree: the world's sheet and a sheet for each continent
@@ -529,7 +743,9 @@ tested in the browser yet.
   the looked-at land lies in, its own coast and neighbours from the world plan under the lands, named after the
   area, never "Glowmere"), and a land's own map, which shows the world round the land instead of a dark void
   (`atlas.ground`). The steps in the map's head are world, continent, region, land, inside; a right click or
-  the wheel goes up one step; on the world's sheet a click leads to the continent and nothing nearer. A ship's
+  the wheel goes up one step; on the world's sheet only whole continents answer to the pointer (one light
+  wash over the continent with its islands, a card with its name; "first we only have continent selection"),
+  and a click leads to the continent and nothing nearer. A ship's
   way is drawn from the real piers (`sailings`) and runs off a region's sheet towards the other harbour.
   `bun <scratch>/world-fit.ts`-style checks: every land's rim must lie on its own region's ground (`areaNear`)
   and the ship's way over water (the Sheaflands and their granary, added by another session on 2026-12-29,
@@ -552,11 +768,18 @@ tested in the browser yet.
   <id>` puts it in place, and its mark goes into `PAINTED_SHEETS`. On a painted world or continent, areas the
   player has not seen lie under a wash of paper. Lands have had the same since Amberford (`PAINTED`, "Painted
   maps" above). Tested 2026-12-29 with a recoloured stand-in in place of a painting (shown under the lettering,
-  aligned, pointing works; a stale mark falls back and does not even fetch the picture). The first real one is
-  the Lantern Isle (`region-the-lantern-isle`, painted 2026-12-29 by OpenAI's gpt-image-2 from its concept as
-  the seed image, square, 1024 pixels, one generation; the prompt asks to keep the geometry exactly and for no
-  lettering, compass or frame, and the result lay on the concept's lines within a few pixels; source and an
-  overlay in `_automatic_testing/world/painted/`). On painted ground the game writes names in full ink with a
+  aligned, pointing works; a stale mark falls back and does not even fetch the picture). Painted so far, all
+  on 2026-12-29 by OpenAI's gpt-image-2 from the concept as the seed image (square, 1024 pixels, one
+  generation each; the prompt asks to keep the geometry exactly and for no lettering, compass or frame, and
+  says which colour of the concept is which terrain): the world, Tideworld, Emberreach, the Hook Coast and the
+  Lantern Isle (painted twice: the second time after the Sheaflands had left the island and its mark had
+  changed). Hearthmoor's region is not painted: Stagwall is still being built. **A painting is laid onto its
+  concept before it goes in** (`python3 -I _automatic_testing/world/fit.py <concept> <painting> <fitted>`,
+  then `paint.py <fitted> <id>`): the model keeps the coasts, but it drew Emberreach's south 3.6 percent too
+  long, which would have put every border and name there beside the painted land; `fit.py` compares the
+  coast lines piece by piece, says how far the painting lies off (`--check`) and pulls it into place.
+  Sources, fitted pictures and overlays are in `_automatic_testing/world/painted/`, the concepts with their
+  marks in `_automatic_testing/world/drafts/`. On painted ground the game writes names in full ink with a
   pale glow behind them. In the concept a land has no line round it (she disliked "circles around every
   land"): each is a soft patch of its own ground on its region's.
 - **A place's levels are shown against the player's own, by colour** (Antonia, 2026-12-29): grey where no kill
@@ -570,6 +793,47 @@ tested in the browser yet.
   `TipLine` in `src/tip.ts`, classes `tip-odds-*`); the level numbers printed on the sheets are in the same ink.
   A land on a region's sheet does the same with the levels of the creatures that live in it (`levelsIn` in
   `src/combat.ts`, without creatures that only wake for a quest); a land where nothing lives says no level.
+- **Money is copper, silver and gold** (Antonia, 2026-12-29: "coins should turn into silver and gold, like
+  conversion"): a purse is still one number (`coins`, now counted in copper); `COINS` in `src/bag.ts` says a
+  hundred copper make one silver and a hundred silver one gold, `coinsOf(amount)` turns an amount into numbers
+  with coin pictures (`public/icons/coin-copper.png`, `coin-silver.png`, and `coin.png` for gold; the two new
+  ones are the gold coin recoloured), and `withCoins(text)` does that for every "N glimmer" in a text. Texts
+  keep writing amounts as "N glimmer" (also in German, "N Glimmer"); tips, toasts (`showToast`), the purse, the
+  merchant's prices, the repair row and a quest's reward all show them as coins. Glimmer dust is a thing and is
+  left alone. A fallen creature's coins show as one coin with a number when they are of one metal, else as a
+  purse. Prices and rewards were not changed: with today's numbers silver comes after a few quests, gold only
+  at ten thousand copper, which nothing in the built lands reaches yet.
+- **The four fields beside the bag are empty** (asked 2026-12-29: "when do players get new bags?"): the backpack
+  has `BAG_SIZE` (24) places and nothing enlarges it yet. Bags as things that go into those fields are not built.
+- **The quest book** (Antonia, 2026-12-29: "die müssen in einem Questbuch alle erscheinen, weil man kann aktuell
+  gar nicht scrollen", "man muss Quests auch wieder abgeben dürfen"; `src/questbook.ts`, `#questbook` in
+  `index.html`, key L and the bar's Quests button, `openBook` in `src/main.ts`): every running quest on the left,
+  under the land it was given in and numbered as on the maps, the chosen quest's page on the right
+  (`dialogue.page(quest)`: the page the old journal showed), and under it "Highlight on the maps", "Show in list /
+  Take out of list" and "Give up", which is asked a second time in the window itself. Giving up is `log.abandon`:
+  the quest is as if never taken, its giver offers it again, and `takeBack` in `src/main.ts` takes back what it
+  handed out (`carries`). The list on the screen holds a few: a quest's `listed` flag in the quest log
+  (`LISTED_MOST`, 6: a new quest is listed while there is room; quests from before are listed by their place),
+  plus the quest picked out on the maps; it scrolls when it is too tall and names the rest (`#quests-more`). A
+  quest's number is `data-n` on its badge, the same in the book, the list and on the maps. The whole list can be
+  switched off in the book (`glimmerholt.questlist` on the device). The talk window and the book are pages in the
+  same place: opening one closes the other.
+- **A teacher's task is for whoever holds the trade** (Antonia, 2026-12-29: "erst den Beruf annehmen und dann
+  hat man einen ersten Beruf-Quest"): a quest may name a `trade` (`src/quests.ts`), and is locked until
+  `log.knows(trade)` says it is held (set from the trades in `src/main.ts`). All twenty tasks of the teachers
+  name theirs, and `brew-leaves` names herbalism. Learning a trade at its teacher lays the teacher's first task
+  before the new pupil at once (`choose` in `src/dialogue.ts`). A running task whose trade is not held goes back
+  to its teacher (`log.shed`, at entry and whenever a trade is learned or given up: `changed` in the trades'
+  host), and a toast says so. A teacher always shows the row "Learn this trade", also with nothing else to say.
+  `bun _automatic_testing/questbook/check.ts` checks that every such task names a real trade, has its German,
+  and that whatever asks for a trade's work names the trade.
+- **Workplaces answer to the pointer** (Antonia, 2026-12-29: "wo ist denn die Esse?"; `benchUnder` in
+  `src/main.ts`, `workAt` and `atHand` in `src/trades.ts`): over the prop of a trade's workplace (`STATIONS`) the
+  pointer shows the gear and the trade's name; a click, or E from within `AT_HAND`, opens the Trades window at
+  that trade, and says why not when the trade is not learned or the character stands too far off. A fire only
+  answers to someone who has learned cooking. The smith's `forge` is built in `src/workshop.ts` like the other
+  workplaces (hearth with coals, hood, chimney, bellows, anvil, quench tub, a light of its own); it was a grey
+  block nobody took for a forge. It is no `Workshop` kind: in town it keeps its part in the sowing of the trees.
 - **Pirate Cove was called Brinehook until 2026-12-29** (Antonia: "rename ... to something more piraty", and
   after an hour as Cutthroat Cove, the agent's proposal: "why don't we just call it Pirate Cove?"). The name is
   hers. The zone stays `isle`, its quests `isle-*`. It is a town on
@@ -581,6 +845,52 @@ tested in the browser yet.
   where the way inland will open once the next land exists. Nobody gets behind the gate (`pastGate` in
   `isleWalkable`; walked and swum against on 2026-12-29). The town's own map shows channel, mainland, Neck and
   gate (`isleSea` in `src/maps.ts`). The next land of the Hook Coast goes behind that gate.
+- **Pirate Cove's look** (reworked 2026-12-29; Antonia: "add more love to the beach area", "a pond makes little
+  sense for a beach area", then the loading picture: "make piratecove look more like this", and of the first
+  houses: "the houses look like they are floating"). What it is made of lives in `src/cove.ts`, where it stands in
+  `src/isle.ts`, its shape in `src/isleplan.ts`:
+  - **The ground is sand, with the jungle's floor as a second skin** (`grownAt` in `raiseIsle`): one mesh of sand
+    (`sandTexture`: grains and the wind's ripples), wet at the water and pale up the strand, and over it the same
+    corners again with the grass picture and a see-through edge, only where something grows. The strand's width
+    wanders; the town, the Hollow, the shrine and the ways (`TRAILS`, `trailAway` in the plan, which `ISLE.ways` in
+    `src/lands.ts` now takes) are trodden bare. The ground is not made where the sea is closed over it.
+  - **The sea** is `seaSheet`: rings round the island with a colour and a clearness at each corner, pale turquoise
+    and clear over the sand, dark and closed further out. **Surf** is `surf` along `shoreline(isleShore, …)`: bands
+    whose picture of foam lines moves towards the land (`offset.y`), fading in out at sea and out on the sand, plus
+    a lace at the water's edge; in the lagoon only the lace. Both sheets have to face up: wound the other way they
+    are simply not drawn, which cost an hour. The island has no sun disc and no far islets of its own any more:
+    the sky's sun is the only one, also at night. The Crossing sails the same `seaSheet`.
+  - **The Still Lagoon is an arm of the sea**, no pond (`lagoonShore`, `INLET`): the basin where the pond lay, a
+    channel north-west past the lurkers' reeds and west out through the strand between two bottle spots, and an
+    ankle-deep bar where it meets the sea (`INLET.bar`), which a walker along the beach wades. `isleShore` is the
+    lesser of `seaShore` (open coast and bay) and `lagoonShore`; the current that holds swimmers in
+    (`isleCurrent`) and `isleWalkable` go by `seaShore`, so the lagoon can be swum all over.
+  - **Walks of planks** (`WALKS`, `planksAt` in the plan; `walk` in `harbourThings`): the pier and the walk over
+    the lagoon on the way to the Drowned Stair. Each has a ramp of planks at its landward ends, because a step
+    higher than a hand stops a walker (`TOO_STEEP`): before, nobody could walk from the sand onto the pier. A new
+    walk is an entry in `WALKS`; its deck, posts and ramps are built from it.
+  - **Houses** are `plankHouse` (boards in a dark frame, shingle roof, lit windows with shutters, veranda, steps,
+    lantern; a tall one has a balcony), the six named ones in `SHACKS` and seven homes without a sign in `HOMES`,
+    all on the plan's `places`. **A house must never float**: everything that carries it (posts, footing, steps)
+    goes 1.7 m into the ground (`sunk`), and its shade is painted into the sand under it (`shadeAt`). Each has
+    its own materials, because the camera fades what stands in its way.
+  - **The harbour's things** (`harbourThings`): lantern posts (`LAMP_POSTS`), crates, barrels, boats on the sand,
+    net racks, ropes; all joined into a few meshes. What can be walked into gets an obstacle (`stood`).
+  - **What grows**: palms with feathered fronds (a strip with `frondTexture` and `alphaTest`), leaning seaward on
+    the strand; the jungle on the rise (`RISE`, `jungleTree`), in patches of one mesh each that are registered
+    with the camera's fading, crowns above head height; ferns, dry tufts, reeds in the lagoon, and what the tide
+    leaves (`strewn`, `alongShore`). **Nothing is planted on a person or a quest's thing**: `src/story.ts` names
+    all its island spots with `keepClear` (`KEPT_CLEAR` in the plan); a palm or tree that chance puts there keeps
+    its place in the count and is left out, so the others do not move.
+  - **Test page**: `_automatic_testing/cove.html?at=x,y,z&to=x,y,z&hour=19.4` (also `walk=x,z`, `me=x,z`, `fog=0`,
+    `near`, `far`) shows the island by itself, lit as the game lights it at an hour, and `window.cove.clashes`
+    lists every person, thing, prop and door that stands in something, in a tree, in water or out of reach.
+    `_automatic_testing/cove/shoot.js` takes a set of pictures with the Playwright tool.
+  - Seen in the game on the dev copy: up the pier's ramp and down again, over the lagoon dry on the planks and off
+    them into the water, three Tide Lurkers at home in basin and channel, 49 creatures on the island, evening and
+    night, the land's map. Not seen: the Crossing's new sea, a touch device, frame time on a weak device (about
+    300,000 triangles for the island alone, 244,000 before), the play copy. The drawn map still shows the lagoon
+    as the plan's round `waters` without its channel.
 - **Under ground a chamber holds at most three creatures that attack on sight** (`DEN_MOST`, `dens` in `settle`,
   `src/combat.ts`); tame kinds and the tunnels between chambers are not counted.
 - **Amberford has the same gatehouse on its own side** (the same prop `citygate`, `TOWN_GATE` and `GATE_GAP` in
@@ -622,13 +932,64 @@ tested in the browser yet.
 - **A villager keeps facing the player** after a talk for as long as the player stays within 7 m (`attending` in
   `src/main.ts`), not only while the talk window is open.
 - **The casting bar** (`#cast`) is a child of the action bar, so it always sits centred just above it.
+- **Signing in is one card with two tabs of one size** (Antonia, 2026-12-29: "either big sign in or big create
+  account"; `.login-card`, `.login-tabs` in `index.html` and `src/style.css`, `showLogin` in `src/main.ts`):
+  "Sign in" and "Create account". The chosen tab is gold and says what the one large button under the two
+  fields does (`registering`), with a line of help above the fields; Enter in a field does the same as the
+  button. No second, smaller button for the other purpose.
+- **The menu of a party frame** (Antonia, 2026-12-29: "need to be able to right click on the person here in a
+  party to leave party"; `openCardMenu`, `closeCardMenu`, `leaveParty`, `inParty` in `src/main.ts`, `#card-menu`
+  in `index.html`, `.card-menu` in `src/style.css`): a right click on one of the frames at the top left opens a
+  small menu beside the pointer with the frame's name and "Leave party", on the player's own frame as on a
+  companion's; on a touch screen a tap on a frame opens it. The browser's own menu never shows on a frame. It is
+  only there while the player is in a party; a press anywhere else, Escape or a change of the party closes it.
+  A further choice for a party frame is another `card-menu-item` button there.
+- **The controller's pointer** (`padCursor`, `padAct` in `src/main.ts`, `cursor` in `PadHost`, `#pad-cursor`): with the
+  world in front the d-pad moves a mark over the picture as a mouse moves its pointer. What it is on is named
+  (`pointsAt`, `showOver`), the creature nearest its ray becomes the target and stays it (`combat.aim`, `aimHeld`),
+  a button of the bars under it is marked `pad-over` and shows its card, and Y does there what a click does
+  (`actOn`, which the mouse's click uses too). It goes after six seconds at rest or when a window opens, where the
+  d-pad moves the choice as before. Bag and character are on the sticks' own buttons (R3, L3). The left stick
+  pushed forward twice in quick succession walks on by itself, as two taps on W do (`flick` in `PadHost`,
+  `tapForward` in `src/main.ts`). Test it with a fake
+  pad: override `navigator.getGamepads` and set `glimmerholt.pad` to `on`.
+- **The Menu has three pages** (`.setting-tab` and `.setting-page` in `index.html`, `showTab` in `src/main.ts`): Sound
+  and language, Graphics, Gameplay (look mode; left out on touch and before the game). Under them only what ends or
+  secures a game: Leave party, Leave game, Keep your character safe, and for admins Workshop and Watch the opening.
+  A new setting goes on one of the pages as a `.setting` row; an on/off one is a `.setting-switch`. New characters
+  are only made from the characters screen before the game (Antonia, 2026-12-29).
+- **Graphics settings** (`src/graphics.ts`, kept on the device as `glimmerholt.graphics`, on the Menu's Graphics page):
+  `quality` (`QUALITY`: dots drawn to a page dot, glow on or off, lamps lit, people drawn at once), `view` (percent of
+  each land's own haze: `sightOf`, used by `world.sight`, the creatures' `seenFrom` and the villagers' reach) and `ui`
+  (interface size in percent). A touched device starts at low / 60 / 80, a computer at high / 100 / 100. Without glow
+  the picture is drawn straight by the renderer (`paint` in `src/main.ts`), which spares the bloom passes. The Menu
+  shows the frames drawn in a second while it is open.
+- **The interface always fits the screen** (`fits`, `uiNow`, `uiMost` in `src/graphics.ts`): it needs 70 rem across
+  and 50 rem down; on a smaller screen (a laptop's window is often 600 to 700 px high) it shrinks in steps of five
+  percent, whatever size was chosen. The step is `data-ui` on `<html>`, and `src/style.css` has one plain-pixel
+  `font-size` rule per step. Everything in the interface must therefore be measured in rem.
+- **What costs a frame's time** (measured 2026-12-29 in Amberford): a figure is about 110,000 triangles in 27 draw
+  calls, so people are what a weak device feels: villagers are drawn nearest first, at most `crowd` of them and none
+  beyond the haze (`draw` in `src/village.ts` puts the others' parts on a layer no camera sees; their quest mark
+  stays). And three.js used to work out the place of all 23,000 objects in every frame: `src/still.ts`, imported
+  first by `src/main.ts`, makes it do so only for what moved (it replaces `Object3D.updateMatrix` for the whole
+  page), and `shown(thing, on)` there puts a thing away so that three.js does not even walk through it (creatures
+  out of sight or in lands nobody is in, other lands' people). Together: 12 ms of script a frame down to about 6.
+  It also wraps `updateWorldMatrix`: asked for one object's place alone (`getWorldPosition`, `localToWorld`),
+  three.js takes away the parents' mark without telling their other children, and a figure's body stayed behind
+  while its head went on (2026-12-29). Any new way of skipping matrix work has to be tried with a figure that
+  jumps and one that is set down elsewhere.
+  A far figure still has all its triangles: a coarser figure for the distance is the next step, not built yet.
+- **Full screen and a screen that stays on** (`src/awake.ts`): `fullScreen` (the Menu's button, shown where the
+  browser can do it; else a hint to use the home screen) and `keepAwake` (a wake lock on https and localhost; over
+  the home network's plain address a touched device loops the silent `public/awake.mp4` instead).
 - **Playing on a tablet** (`src/touch.ts`, `body.touch` in `src/style.css`; made whole on 2026-12-29 for the iPad): a
   thumb stick, and three round buttons for jump, next target (Tab) and use what is near (E); one finger on the
   picture turns the view, two zoom it. What has a card and acts on a click (a bag's tile, a worn slot, a ware)
   is described with `twice` (`describe` in `src/tip.ts`): a finger's first tap shows the card, the second acts.
   A window that opens over the stick or the buttons hides them (`:has()` rules). Small buttons grow under
-  `body.touch`; on a touch screen narrower than 70rem the root font size shrinks so the bar fits (everything is in
-  rem). The picture is drawn at a pixel ratio of at most 1.5 there. The page can be put on the home screen
+  `body.touch`. Double taps do not zoom the page, pinching it is left allowed on purpose, and a page found zoomed
+  is put back by itself (`unzoom` in `src/touch.ts`). The page can be put on the home screen
   (`apple-touch-icon.png`, the `apple-mobile-web-app-*` metas) and then opens without the browser's bars. Rule:
   nothing may need a key, a right click, a wheel or hovering alone; every such thing needs a button or a tap too.
   Test with touch emulation over CDP (`Emulation.setTouchEmulationEnabled`, `Input.dispatchTouchEvent`), not with
@@ -661,23 +1022,48 @@ Antonia: "make a whole starting location for humans ... a little bit more about 
 thing". Humans are the second people a player can be. All names are proposals she has not confirmed yet.
 
 - **A people is a choice of the creator** (`folk` in `src/creator.ts`, `choices.folk` in the protocol: 0 elf,
-  1 human). Humans have the elves' body with small round ears, and only the skin and hair colours people have
-  (`offered`, `HUMAN_HAIR`). What a people brings beyond its look is three things: where it sets out, wakes and
+  1 human). Humans have small round ears, no face tattoo, and only the skin and hair colours people have
+  (`offered`, `HUMAN_SKIN`, `HUMAN_HAIR`, `rows`: the palette's last two skins and last six hair colours were
+  added for them; elves keep the tones there were before). Antonia, 2026-12-29: "humans need different bg (from
+  their land), regular eyes, be less tall, more stout, regular eyebrows, and default class for them should be
+  warrior", then "the eyes are a bit too big, and the pupils look like snake eyes", "dont show ears through let
+  down hair for humans", "no face tattoo and no weird skin or hair colors". So, in `src/ranger.ts`: a human's
+  eye is smaller than an elf's, a white with an iris (brown, blue or green: the creator names `gaze` so for
+  humans), a pupil and a glint laid on it as patches (`onEye`), drawn broader by `round` so that they look
+  round from the front although the head is narrow and the eye turned outward; it has no light in it and sits
+  nearly level. The brow follows the bone over the eye and ends at its corner (the long sweep past the temple
+  and the lashes drawn out are an elf's). Under hair that is let down (`coversEars` in `src/hair.ts`) a human
+  has no ear and no earring to poke through it; a human woman's earring is a plain gold bead at the lobe. And
+  the figure stands inside the group it
+  returns at its people's build (`HUMAN_BUILD`: broader, less tall, deeper), so whoever sizes or turns
+  `group` from outside (villagers, creatures that are people) leaves the build alone. In the creator the
+  calling follows the people until it is picked by hand (elf: mage, human: warrior; `called`), and the figure
+  stands in its people's land: `stageOf` in `src/main.ts` says where (the stone of the glade's ring, the square
+  of Wheelbrook), the creator's camera and lights go with the stage, and the frame loop lets the world show
+  that land while the creator is open (`landShown`; the glade on the title screens, the player's land in the
+  game). Another people needs a row in `stageOf`. What a people brings beyond its look is three things: where it sets out, wakes and
   comes home to (`hearthOf` in `src/main.ts`: start, the way it faces, the homestone's place, the land of its
   first loading picture), its opening (`OPENINGS[folk]` in `src/opening.ts`, with German in `src/de.ts` and
   recordings from `bun _automatic_testing/opening-voice.ts fable <name>`), and the words under its name
   (`human of the Sheaflands`, with its German pattern). A new people needs all three, a button title in the
   creator and a land to stand in. The interface says "character", not "elf", wherever it means the player's figure.
-- **The Sheaflands** (zone `fields`, German "Die Garbenlande") lie beside the Willow Road: a plain gate beyond
-  the end of the road's south-western side way (`FIELD_STILE` in `src/lands.ts`, a `late` prop, so no tree of the
-  road moved) leads to the land's east gate. Its shape is numbers in `src/fieldplan.ts` (ways, the houses of the
+- **The Sheaflands** (zone `fields`, German "Die Garbenlande") lie in Hearthmoor on Tideworld, not on the
+  elves' Lantern Isle (they stood beside the Willow Road until Antonia said so on 2026-12-29; that gate and its
+  doors are gone). Their east gate leads to Stagwall, the humans' city. Its shape is numbers in `src/fieldplan.ts` (ways, the houses of the
   village of Wheelbrook, the ponds, the seven `FIELDS` with their crops, the small things, `fieldsHeight` with a
   ridge in the north-east and the rim's hills, `fieldsWater`); `buildOpen` in `src/lands.ts` raises it like the
   Willow Road, with what a farm land needs (`farmland`: pale pasture, soil under the fields from `fieldTint`,
   warm lamps, trees in harvest colours, no giant trees). Wheelbrook keeps its name in every language.
 - **Humans build in field stone** (`src/stead.ts`): `stead(style, …)` builds a `cottage`, the reeve's `hall`, a
   `barn`, the water `mill` (its wheel turns), a round `tower` and the roofless `ruin` of the old granary, each
-  joined into one mesh a material; `steadProp` builds `cross`, `trough`, `woodpile`, `scarecrow` and `hatch`. A
+  joined into one mesh a material; `steadProp` builds `cross`, `trough`, `woodpile`, `scarecrow`, `hatch` and
+  the village's `stonewell`. Their stone is photographed (Antonia, 2026-12-29: "use better stone textures"):
+  `stoneMaps(name)` in `src/paving.ts` loads `public/textures/<name>.webp` with its normal map, made from a
+  material of her stone pack by `python3 -I _automatic_testing/stone-make.py <material folder> <name>
+  public/textures/<out> [--paving] [--light N]`. `field-wall` (large stones in courses) is on every wall, the
+  tower, the well's head and the market cross, laid at its real size (`TILE`, `slab`, `drum`: a box or a drum
+  whose picture repeats by its metres, not once a side); `village-setts` (setts laid in fans) paves the square
+  through `stoneWays(…, places, 'village-setts', 3.4)`, with the wandering, fraying edge every paving has. A
   house's front is its own +z; a place of the plan names its `style`, where its door looks (`face`) and how
   near its middle nobody is placed (`room`). Another town of men uses the same parts.
 - **Crops** (`src/fields.ts`): every field is one instanced mesh of a small plant (corn, wheat, stubble, or the
@@ -687,10 +1073,82 @@ thing". Humans are the second people a player can be. All names are proposals sh
   `SHEAF_STORY`), spread into the lists of `src/story.ts`; their German is `src/de-sheaf.ts`, merged in
   `src/de.ts`. Twenty-two quests `sheaf-*`: the harvest, the village's small troubles, the Magpies on the
   ridge, the field the Dimming got into (with the elf Maerwen Ashlight), the cellars under the old granary
-  (zone `granary`, a warren) with Mother Magpie, the harvest supper, and a letter to Amberford.
-- **Two roads into one story** (`unless` and `counts` on a quest, `src/quests.ts`): `sheaf-letter` counts as
-  `letter` when it is handed in, so the main story goes on for humans as for elves; each of the two is never
-  offered to whoever took the other. Use the pair for every further people's last starting quest.
+  (zone `granary`, a warren) with Mother Magpie, the harvest supper, and a letter to the Lord Steward in
+  Stagwall.
+- **Each people has its own story after its starting land** (Antonia, 2026-12-29): the reeve's letter
+  (`sheaf-letter`) goes to Stagwall and no longer counts as the elves' `letter`; the pairing of two quests
+  (`unless`, `counts`) that led humans into Amberford's story is taken out of `src/quests.ts`. Humans cannot
+  reach Amberford any more, so everything they need up to level 18 (trades, their calling's line, the long
+  story) has to be built in Hearthmoor. Whoever handed the letter in at Alda before keeps `letter` as done.
+- **Stagwall, the humans' city** (zone `stagwall`, first pass 2026-12-29; Antonia: "eigene Stadt, groß wie
+  amberford, mit burg und schloss und rittern und so"). Its shape is numbers in `src/stagwallplan.ts`: the
+  land's west gate towards the Sheaflands, the city wall as a ring of points with a tower at each
+  (`STAG_WALL`), the West Gate, the streets (`STAG_WAYS`: King's Way, Castle Rise, Lance Street, Chapel Lane,
+  Smiths' Row), the market and the palace's forecourt, the houses, the keep on its mound (the Burg), the Hart
+  Palace (the Schloss), the chapel, the tiltyard, `stagwallHeight` and `beyondWall`. `src/castle.ts` builds
+  what a village has not: `cityWall` (one piece a stretch, gatehouse with portcullis), `castle(style, …)` for
+  `townhouse`, `chapel`, `keep` and `palace` (`COURT_STYLES`), and `castleProp` for `statue`, `quintain`,
+  `banner`, `lists`, `lances`, `firebowl`. It uses the village's stone and tools (`steadLooks`, `tools`,
+  `shell`, `doorway`, `pane`, `fuse` exported from `src/stead.ts`). `buildOpen` raises it as a `walled` land:
+  what it shares with farm country is `human` there (pasture, stone, warm lamps), its streets and squares are
+  paved with the village's setts (`STREET_HALF`), the tiltyard is sand. A great house says where else it stands
+  in the way (`walls`) and how near its middle the camera's line must pass for it to fade (`fades`); a wall
+  piece fades by several rings (`more` of `occluder` in `src/world.ts`), so only the stretch between camera
+  and walker turns see-through. People and first quests are `src/stagwall.ts` (German `src/de-stagwall.ts`):
+  the Lord Steward before the palace, the Knight-Commander at the keep, Ser Alys at the tiltyard, a
+  quartermaster who sells armour, knights of the watch at gate, keep and palace; three quests `stag-*` after
+  the letter. `bun _automatic_testing/stagwall/check.ts` checks that people, quest spots, props and houses
+  stand clear of each other, the streets and the wall. Names (Stagwall, Hart Palace, the people) are proposals.
+  Not there yet: an inn to go into, the humans' long story, the wall on the land's map, a loading picture of
+  its own (it shows the Sheaflands' for now), proper lantern posts, a painted map, and where Hearthmoor lies
+  on Tideworld is only the slot the plan had free.
+- **Stagwall is built to look like a city, each house a little different** (Antonia, 2026-12-29, with four
+  pictures of another game's capital: "can we make stagwell look more versatile?"). Only what makes any old
+  town lively was taken from the pictures (rows of houses, signs, lanterns, street trees), not that city's look:
+  no blue roofs, no white cathedral, no row of heroes' statues at the gate. Stagwall keeps its field stone, and
+  its slate is weathered grey (`SLATE`), not blue. A `townhouse` in `src/castle.ts` is made by its seed: one
+  upper floor or two, a jettied front on brackets, one of six plasters (`PLASTERS`), three ways of timbering,
+  gable or eaves to the street (then with a dormer), and some hang out a sign on an iron arm, an awning or
+  flower boxes; the side walls are timbered plainly. `tintOf` keeps one material a colour for the whole city.
+  The houses stand in rows along the streets (the last block of `STAG_PLACES`, proposed by a script that kept
+  clear of every person, thing and prop; the seventeen nameless houses that stood scattered made room): about
+  three shoulder to shoulder, then a gap to walk through. The layout check lets town houses that look the same
+  way stand that close. Roofs go by quarter (tile and russet at the market, slate towards the palace, thatch
+  and shingle on Guild Row). Inside the wall the ground between houses is trodden earth, lawn only where
+  nothing stands for a good way round (`dirt` in `buildOpen`). The streets are lit by iron lanterns on posts
+  with a light each (`streetLamps` in `src/lamps.ts`; the Sheaflands keep their plain posts), and ten street
+  trees stand in stone kerbs (the prop `planter`). Not done: water (a moat or a mill stream), roofs and
+  pennants on more wall towers, a taller chapel as a landmark, benches, and the frame rate with 46 houses was
+  not measured.
+- **Every trade is taught in Stagwall** (Antonia, 2026-12-29: "und in stagwell sind alle berufe, alle lehrer
+  von klassen?", then "ja mach"): Guild Row runs south from the King's Way into the makers' quarter (Tannery,
+  Weavers' Hall, Miners' Lodge, Tinker's Workshop, Apothecary's Shop). Fifteen teachers stand at their
+  workplaces (`STAG_FOLK` with `teaches`, props of the workshop kinds in `STAG_PROPS`): on Guild Row, at the
+  chapel (rune stone, the infirmary's cot), by the Hall of Heralds (writing desk, table of finds), at the cook
+  fire behind the inn, on the market (fishing) and at the Castle Forge. Each sells what a beginner needs.
+  Veins, herbs and dig sites lie in the pasture outside the city wall (the last entries of `NODES`,
+  `src/trades.ts`); linen, hides and meat come from the Sheaflands' creatures. Herbalism and alchemy are
+  earned as in Amberford, by one task each (`stag-herb`, `stag-brew`). What differs by people: a human reads
+  `STARTS_HUMAN` in the Trades window (`folk` in the trades' host), and a quest's summary names the teacher in
+  the land nearest by doors (`teacher` in `src/leads.ts`). A teacher's English `role` must differ from every
+  role in Amberford: the German of a role is kept by its English word, so two people with one role share one
+  German word, whatever their gender. Not there: the humans' own first tasks for each trade (the twenty
+  `trade-…` quests belong to Amberford's teachers).
+- **The callings in Stagwall** (the same day; `src/stagcallings.ts`, German `src/de-stagcallings.ts`): the
+  Knight-Commander takes warriors in hand (`spur-`), the chaplain priests (`altar-`), Court Magister Wystan
+  Hale mages (`court-`), Peg Quickpenny, rat-catcher to the crown, rogues (`whisper-`). Each line is six
+  quests from level 9 and ends with a name in the Roll of Stagwall at the Lord Steward, a weapon and a rank
+  (`RANKS` in `src/main.ts`). They use what the elves' lines use and no creature of their own, so the
+  creatures' numbers did not change. They are a first chapter: the elves' lines have thirteen quests, a trial
+  and a daily round. **Both files are made by a script**: skeletons in
+  `_automatic_testing/goal/humans/spec.py`, prose in `<line>.texts.json` there (written to the brief
+  `WRITERS.md` beside them), places of things and people in `merge.py`; `python3 -I spec.py` then
+  `python3 -I merge.py` writes them anew. Change those, not the two files. After a change run
+  `bun _automatic_testing/stagwall/check.ts` and `bun _automatic_testing/fields/words.ts`. The quest
+  mindmap's script has no branch for these prefixes yet.
+- **Villagers can wear gear** (`worn` on a villager in `src/villagers.ts`, items of `src/bag.ts` by slot): it
+  shows on them as on a player, through `clothe` in `src/bag.ts`, which the player's figure uses too. The
+  knights of Stagwall wear `HARNESS`; whoever bears arms is given the warrior's calling, so they go in trousers.
 - **Its creatures** stand in `BEASTS` after all others, their camps (`CAMPS_FIELDS` in `src/lands.ts`) at the
   very end of `CAMPS`. Corn Weevil and Straw Hollow have shapes of their own (`src/fieldfolk.ts`) and voices
   (`chitter`, `rustle`); crow, hog, mastiff and grain rat are existing shapes in new colours; the Magpies are
@@ -711,9 +1169,10 @@ thing". Humans are the second people a player can be. All names are proposals sh
   (`retitle` in `src/main.ts`): "Name – Land – Glowmere".
 - **A late prop keeps its spot clear** in any land `buildOpen` raises (`late` on a prop): it takes no part in
   the sowing of the trees, and a tree that would stand in it only loses its size.
-- Not there yet: a build and advantage of their own for humans, voices for the villagers, an inn in
-  Wheelbrook, walls of masonry in the granary cellars. Seen in the browser on the dev copy only; nothing of it
-  is on the play copy or online.
+- Not there yet: an advantage of their own for humans, voices for the villagers, an inn in
+  Wheelbrook, walls of masonry in the granary cellars. Seen in the browser on the dev copy only. The play copy
+  (5199) has the Sheaflands of 2026-12-29, 14:13, still beside the Willow Road and without Stagwall; not
+  committed and not online.
 
 ## Rules for ground, ways and bridges (Antonia, 2026-12-28)
 
@@ -741,7 +1200,16 @@ from now on.
   wandering, fading edge of `vergeOver(size, soft)`, so the stones thin out one by one. The picture lies askew to
   every way. The ground under the ways is tinted to trodden earth. The dice the old stones were placed by are
   still thrown as often (`cobbles` in `src/world.ts`), so the glade's plants stand where they stood. Another open
-  land's ways are a call to `stoneWays` with its ways, its ground's size and its drawn height.
+  land's ways are a call to `stoneWays` with its ways, its ground's size and its drawn height (`drawnOn` in
+  `src/paving.ts` gives that for any ground laid as a `PlaneGeometry`).
+- **The Willow Road's ways look like the glade's** (Antonia, 2026-12-29, with a picture of each: "this walkway
+  should look like a view onto this"): `buildOpen` in `src/lands.ts` paves an elven land's ways with the same
+  field stones (`PAVED_HALF`, 1.6 m to a side) and stands the glade's fern lamps at the edge of the stones, every
+  16 m, left and right in turn, each with its pool of light. The lamp is one thing for both lands
+  (`src/lamps.ts`: `fernLamp`, `wayLampLooks`, `wayLampLight`; `fernLamps` draws a whole land's lamps as five
+  meshes). A lamp whose spot is in water, on another way's stones, in a prop or too near a house stands on the
+  other side of the way, or is left out. Lamps and paving use no dice, so no tree moved. Farm country (the
+  Sheaflands) keeps its trodden cart tracks and its plain lamp posts: she has not asked for those.
 - **Nothing in a ruled line.** No way, bank, border or edge between two kinds of ground runs ruler-straight or
   stops in a hard cut. Let it wander by a hand's breadth or two and give it a band where one ground turns into
   the other. This goes with "Shapes: nothing perfectly regular as the norm" in `AGENTS.md`.

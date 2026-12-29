@@ -1,7 +1,7 @@
 import { type CityRace, bridgeCrown, streetLanterns, guildSign, moonHouse } from './mooncourt.ts';
 import * as THREE from 'three';
 import { zoneDisc } from '../shared/protocol.ts';
-import { nameplate } from './character.ts';
+import { houseSign } from './character.ts';
 import { tr } from './lang.ts';
 import { horizon } from './horizon.ts';
 import { VERGE, shadeOver, vergeOver } from './shade.ts';
@@ -130,8 +130,7 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
     const stairs = stairwell(well, looks, 4117);
     stairs.group.position.set(disc.x + well.x, 0, well.z);
     group.add(stairs.group);
-    const sign = nameplate(tr('The Sunken Cellars'), '#ffe3a3');
-    sign.scale.multiplyScalar(1.7);
+    const sign = houseSign(tr('The Sunken Cellars'), 1.7);
     sign.position.set(disc.x + well.x, 2.75, well.z - well.long - 0.2);
     group.add(sign);
   }
@@ -279,8 +278,7 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
           built.add(cloth);
         }
       }
-      const sign = nameplate(tr(place.label), '#ffe3a3');
-      sign.scale.multiplyScalar(2.1);
+      const sign = houseSign(tr(place.label));
       const out = hall ? TERRACE.deep / 2 + 0.8 : deep / 2 + 1.5;
       sign.position.set(disc.x + place.x + fx * out, hall ? 7.9 : eave + 1.0, place.z + fz * out);
       group.add(sign);

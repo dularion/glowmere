@@ -137,6 +137,13 @@ export interface OpeningHost {
 export interface Playing {
   /** Once a frame, after the game has set its own camera: takes the picture over. */
   frame(dt: number, camera: THREE.PerspectiveCamera): void;
+  /**
+   * The place the storyteller's camera looks at in the shot that is shown next frame, or null while it comes down
+   * to the character: what is only drawn near the player (creatures) is drawn near this place meanwhile.
+   */
+  subject(): { x: number; z: number } | null;
+  /** Every place its shots look at: a figure that is only built once someone is near is built for these ahead of its shot. */
+  places: readonly { x: number; z: number }[];
   /** Ends it at once. */
   skip(): void;
 }
@@ -226,6 +233,15 @@ export function playOpening(opening: Opening, focus: THREE.Vector3, host: Openin
         camera.position.y = Math.max(camera.position.y, host.floor(camera.position.x, camera.position.z) + 0.6);
         camera.quaternion.copy(eye.quaternion).slerp(homeTurn, t);
       }
+    },
+    places: opening.shots.flatMap((one) => (one.to ? [one.from.look, one.to.look].map(([x, , z]) => ({ x, z })) : [])),
+    subject() {
+      if (done) return null;
+      // A shot that has run its time is followed by the next one in the frame to come.
+      const due = opening.shots[spent >= lasts ? shot + 1 : shot];
+      if (!due?.to) return null;
+      const t = due === opening.shots[shot] ? ease(Math.min(spent / lasts, 1)) : 0;
+      return { x: due.from.look[0] + (due.to.look[0] - due.from.look[0]) * t, z: due.from.look[2] + (due.to.look[2] - due.from.look[2]) * t };
     },
     skip: finish,
   };

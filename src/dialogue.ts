@@ -1,9 +1,11 @@
-import { ITEMS, icon, itemLine, type Bag } from './bag.ts';
+import { ITEMS, icon, itemLine, withCoins, type Bag } from './bag.ts';
 import { tr } from './lang.ts';
-import { GREETINGS, elvenFarewell, elvenGreeting, plainFarewell } from './tongue.ts';
+import { GREETINGS, PLAIN_GREETINGS, elvenFarewell, elvenGreeting, plainFarewell, plainGreeting } from './tongue.ts';
 import { FREE, TRADES, TRADES_MOST, type TradeId } from './trades.ts';
 import { TWO_TRADES } from './story.ts';
-import { NPCS, QUESTS, giftOf, type NpcId, type Quest, type QuestLog } from './quests.ts';
+import { NPCS, giftOf, type NpcId, type Quest, type QuestLog } from './quests.ts';
+import type { Lead } from './leads.ts';
+import { goalPictures, itemArt, type GoalArtHost } from './questart.ts';
 
 /**
  * Talking to someone in the village, page by page: their greeting with the quests they have,
@@ -20,7 +22,8 @@ export interface DialogueHost {
   toast(text: string): void;
   /** Plays one of the villager's spoken greetings; `line` counts through their barks. */
   /** The spoken greeting: the villager's own line of that number where they have a voice, else the elvish greeting `hail`. */
-  greet(npc: NpcId, line: number, hail: number): void;
+  /** `plain` says the greeting is one of the plain ones, not the elves'. */
+  greet(npc: NpcId, line: number, hail: number, plain: boolean): void;
   /** Whether this villager greets in the elves' tongue. The farm folk of the Sheaflands do not: they are told `hail` -1 and say a plain goodbye. */
   elvish?(npc: NpcId): boolean;
   /** The sounds for taking a quest and for handing one in. */
@@ -36,12 +39,17 @@ export interface DialogueHost {
   learn(trade: string): void;
   /** The trades the character holds that count towards the two it may have. */
   chosenTrades(): string[];
+  /** Where a quest's work is done, and where whoever takes it in stands: the lines of its summary. */
+  leads(quest: Quest): Lead[];
+  handIn(quest: Quest): Lead | null;
+  /** What the pictures beside a quest's goal are made from: the skills' names and the pictures of things in the world. */
+  art: GoalArtHost;
 }
 
 export interface Dialogue {
   open(npc: NpcId): void;
-  /** Opens the journal page of a running quest: its story, what it still needs, where to hand it in, what it gives. */
-  journal(questId: string): void;
+  /** The page of a running quest, for the quest book: its story, what it still needs, where to hand it in, what it gives. */
+  page(quest: Quest): HTMLElement[];
   close(): void;
   /** Whom the panel is open for, so walking away can close it. */
   readonly withNpc: NpcId | null;
@@ -76,11 +84,11 @@ export function buildDialogue(host: DialogueHost): Dialogue {
 
   byId('talk-close').addEventListener('click', close);
 
-  /** Fills the page. `who` is the villager being talked to, or 'journal' for a page that belongs to nobody. */
-  function show(who: NpcId | 'journal', parts: HTMLElement[], buttons: [string, () => void, boolean?][]): void {
+  /** Fills the page. `who` is the villager being talked to. */
+  function show(who: NpcId, parts: HTMLElement[], buttons: [string, () => void, boolean?][]): void {
     window.clearTimeout(barkTimer);
-    current = who === 'journal' ? null : who;
-    byId('talk-name').textContent = who === 'journal' ? tr('Quest journal') : NPCS[who].name;
+    current = who;
+    byId('talk-name').textContent = NPCS[who].name;
     body.replaceChildren(...parts);
     actions.hidden = buttons.length === 0;
     actions.replaceChildren(
@@ -99,7 +107,9 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     const list = node('ul', 'talk-needs');
     if (quest.goal) {
       const got = Math.min(log.count(quest), quest.goal.count);
-      const row = node('li', got >= quest.goal.count ? 'talk-need talk-need-met' : 'talk-need', `${got}/${quest.goal.count} ${quest.goal.label}`);
+      const row = node('li', got >= quest.goal.count ? 'talk-need talk-need-met' : 'talk-need');
+      // What is asked for stands before the line as a picture: the thing as the bag shows it, the skill, the thing in the world.
+      row.append(...goalPictures(quest, host.art, 'goal-art'), node('span', 'talk-need-words', `${got}/${quest.goal.count} ${quest.goal.label}`));
       list.append(row);
     } else {
       list.append(node('li', 'talk-need', `Speak with ${NPCS[quest.turnIn].name}`));
@@ -107,9 +117,37 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     return list;
   }
 
+  /** One line of the way: the place in bold, a few words on where that is, and under it what is got or done there. */
+  function lead(line: Lead): HTMLElement {
+    const said = (words: (string | string[])[]): string => words.map((word) => (typeof word === 'string' ? tr(word) : word.map(tr).join(', '))).join(' · ');
+    const row = node('p', 'talk-lead');
+    row.append(node('strong', 'talk-lead-place', line.bold));
+    if (line.rest.length) row.append(` · ${said(line.rest)}`);
+    (line.gets ?? []).forEach((got, i) => {
+      // Already in the player's language: not put through the dictionary a second time.
+      const gets = node('span', 'talk-lead-gets');
+      gets.textContent = said(got);
+      // A thing of the bag shows as the bag shows it.
+      const item = line.art?.[i];
+      if (item) gets.prepend(itemArt(item, 'goal-art goal-art-small'));
+      row.append(gets);
+    });
+    return row;
+  }
+
+  /** Where to go for a quest: the land, the place in it, and what is got there. Nothing for a quest that only sends its taker to someone. */
+  function whereTo(quest: Quest): HTMLElement[] {
+    const lines = host.leads(quest);
+    return lines.length ? [node('h4', 'talk-head', 'Where to go'), ...lines.map(lead)] : [];
+  }
+
   function gives(quest: Quest, pick?: (reward: string) => void): HTMLElement[] {
     const parts: HTMLElement[] = [node('h4', 'talk-head', 'Rewards'), node('p', 'talk-xp', `${quest.xp} experience`)];
-    if (quest.coins) parts.push(node('p', 'talk-xp', `${quest.coins} glimmer`));
+    if (quest.coins) {
+      const pay = node('p', 'talk-xp');
+      pay.append(...withCoins(tr(`${quest.coins} glimmer`)));
+      parts.push(pay);
+    }
     const present = giftOf(quest, host.calling);
     if (present) {
       const gift = node('div', 'talk-reward');
@@ -145,7 +183,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
 
   function offer(npc: NpcId, quest: Quest): void {
     host.questOffered();
-    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'What to do'), needs(quest), ...gives(quest)], [
+    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'What to do'), needs(quest), ...whereTo(quest), ...gives(quest)], [
       ['Accept', () => {
         // What the work needs is handed over with it.
         if (quest.carries && !host.bag.holds(quest.carries) && !host.bag.add(quest.carries)) return host.toast('Your bag is full. Make room first.');
@@ -159,7 +197,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   }
 
   function waiting(npc: NpcId, quest: Quest): void {
-    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.waiting), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'Still needed'), needs(quest)], [['Back', () => greet(npc)]]);
+    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.waiting), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'Still needed'), needs(quest), ...whereTo(quest)], [['Back', () => greet(npc)]]);
   }
 
   function handIn(npc: NpcId, quest: Quest): void {
@@ -214,14 +252,22 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     const back = (): void => greet(npc);
     show(npc, parts, full ? [['Back', back]] : [[`Learn ${trade.name}`, () => {
       host.learn(id);
-      close();
+      // A teacher's first task is for whoever has learned from them: it is laid before the new pupil at once.
+      const first = log.at(npc).find((entry) => entry.mode === 'offer' && entry.quest.trade === id);
+      if (first) offer(npc, first.quest);
+      else close();
     }], ['Not yet', back]]);
   }
 
   function greet(npc: NpcId): void {
     const about = log.at(npc);
     const wares = NPCS[npc].wares;
-    if (about.length === 0 && !wares) {
+    // A teacher offers their trade until it is learned, an innkeeper a home until theirs is the wanderer's.
+    const teaches = NPCS[npc].teaches;
+    const teaching = !!teaches && ['yes', 'level', 'full'].includes(host.canLearn(teaches));
+    const lodging = NPCS[npc].role === 'Innkeeper' && !host.homeHere();
+    // Whoever has nothing to offer says one of their lines and that is all.
+    if (about.length === 0 && !wares && !teaching && !lodging) {
       const turn = barkTurn.get(npc) ?? 0;
       barkTurn.set(npc, turn + 1);
       show(npc, [node('p', 'talk-line', NPCS[npc].barks[turn % NPCS[npc].barks.length])], []);
@@ -239,8 +285,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       list.append(row);
     }
     // A teacher offers their trade in the same list, until it is learned.
-    const teaches = NPCS[npc].teaches;
-    if (teaches && ['yes', 'level', 'full'].includes(host.canLearn(teaches))) {
+    if (teaches && teaching) {
       const row = node('li', 'talk-list-row');
       const pick = node('button', 'talk-pick');
       pick.type = 'button';
@@ -253,7 +298,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       list.append(row);
     }
     // An innkeeper lets a wanderer make the inn their home: the homestone brings them back to it from anywhere.
-    if (NPCS[npc].role === 'Innkeeper' && !host.homeHere()) {
+    if (lodging) {
       const row = node('li', 'talk-list-row');
       const pick = node('button', 'talk-pick');
       pick.type = 'button';
@@ -295,35 +340,32 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   }
 
   return {
-    journal(questId) {
-      const quest = QUESTS.find((q) => q.id === questId);
-      if (!quest) return;
+    page(quest) {
       const ready = log.phase(quest) === 'ready';
-      show(
-        'journal',
-        [
-          node('h3', 'talk-quest', quest.title),
-          ...(ready ? [node('p', 'talk-done', 'Completed')] : []),
-          node('p', 'talk-hint', `Given by ${NPCS[quest.giver].name}`),
-          node('p', 'talk-line', quest.offer),
-          ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []),
-          node('h4', 'talk-head', ready ? 'Done' : 'What to do'),
-          needs(quest),
-          node('h4', 'talk-head', 'Hand in to'),
-          node('p', 'talk-line', NPCS[quest.turnIn].name),
-          ...gives(quest),
-        ],
-        [['Close', close]],
-      );
+      return [
+        node('h3', 'talk-quest', quest.title),
+        ...(ready ? [node('p', 'talk-done', 'Completed')] : []),
+        node('p', 'talk-hint', `Given by ${NPCS[quest.giver].name}`),
+        node('p', 'talk-line', quest.offer),
+        ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []),
+        node('h4', 'talk-head', ready ? 'Done' : 'What to do'),
+        needs(quest),
+        ...(ready ? [] : whereTo(quest)),
+        node('h4', 'talk-head', 'Hand in to'),
+        lead(host.handIn(quest) ?? { bold: NPCS[quest.turnIn].name, rest: [] }),
+        ...gives(quest),
+      ];
     },
     open(npc) {
       // Every visit starts with a short spoken greeting, a different one each time.
       const turn = voiceTurn.get(npc) ?? 0;
       voiceTurn.set(npc, turn + 1);
       // What is shown is what is heard: the same greeting in words and in the villager's voice.
-      const hail = (host.elvish?.(npc) ?? true) ? elvenGreeting() : -1;
-      hailed = GREETINGS[hail] ?? '';
-      host.greet(npc, turn % NPCS[npc].barks.length, hail);
+      // An elf greets in the elves' tongue, anyone else plainly, in the player's own: the same number shows the words and plays the voice.
+      const elven = host.elvish?.(npc) ?? true;
+      const hail = elven ? elvenGreeting() : plainGreeting();
+      hailed = elven ? GREETINGS[hail] : tr(PLAIN_GREETINGS[hail]);
+      host.greet(npc, turn % NPCS[npc].barks.length, hail, !elven);
       greet(npc);
     },
     close,

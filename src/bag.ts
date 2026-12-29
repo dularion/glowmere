@@ -1,6 +1,6 @@
 import { tr } from './lang.ts';
-import type { Garb } from './body.ts';
-import type { Trappings } from './attire.ts';
+import type { Cut, Garb } from './body.ts';
+import type { FullHelm, Trappings } from './attire.ts';
 
 /** Everything a player can carry, wear, eat, drink or sell, and the bag that holds it. */
 
@@ -57,8 +57,14 @@ export interface Item {
    * boots, wraps and gloves, metal for a ring, a circlet or a helm.
    */
   colour?: string;
-  /** A piece for the head that is a helm, not a circlet. */
-  helm?: boolean;
+  /** A piece for the head that is a helm, not a circlet: `true` is the open cap, a name one that covers the whole head (`FullHelm` in src/attire.ts). */
+  helm?: boolean | FullHelm;
+  /**
+   * How a piece for the chest is cut (`Cut` in src/body.ts): a long-sleeved `shirt`, a `gown` with the long skirt
+   * (a dress on a woman, a robe on a man), or armour of `leather`, `mail` or `plate`. Without it the piece is the
+   * short tunic. On leggings one of the three armours makes them leg armour of that make.
+   */
+  cut?: Cut;
   /** A staff that looks its own: the colour of its wood and of the light in its stone. Without it a staff is plain grey-brown with a green stone. */
   make?: [wood: string, stone: string];
 }
@@ -120,6 +126,10 @@ export const ITEMS: Record<string, Item> = {
   'heron-cutlass': { name: 'Heron Cutlass', kind: 'gear', slot: 'weapon', might: 0.34, worth: 120, carried: 'sword', art: 'iron-sword' },
   'saltglass-ring': { name: 'Saltglass Ring', kind: 'gear', slot: 'band', might: 0.16, worth: 60, colour: '#7fe8d8', art: 'moonstone-ring' },
   'pearl-pendant': { name: 'Pearl Pendant', kind: 'gear', slot: 'charm', health: 80, might: 0.05, worth: 90, colour: '#4a4a66', art: 'moonstone-pendant' },
+  // The Gathering in Pirate Cove (src/gathering.ts): what its quests hand out, and the ring at its end.
+  'beetle-jar': { name: 'Beetle Jar', kind: 'tool', worth: 0, note: "Nettie Thimblewick's jar. For lantern beetles, and for holding up where the light is taken.", art: 'glow-lantern' },
+  'four-banners': { name: 'Four Banners', kind: 'tool', worth: 0, note: 'The banners of the glade, the farms, the forge and the workshop. For the Landward Gate.', art: 'silk-bolt' },
+  'compact-signet': { name: 'Signet of the Four', kind: 'gear', slot: 'band', might: 0.17, health: 40, worth: 90, colour: '#e8c060', art: 'garnet-ring' },
   // What the other callings earn at the end of their own lines, and what their quests hand out for the work.
   'emberglass-staff': { name: 'Emberglass Staff', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'arcane', art: 'oak-staff' },
   oathblade: { name: 'Oathblade', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'sword', art: 'iron-sword' },
@@ -142,14 +152,22 @@ export const ITEMS: Record<string, Item> = {
   'pilgrim-staff': { name: "Pilgrim's Staff", kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'stick', art: 'oak-staff' },
   'worn-dagger': { name: 'Worn Dagger', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'dagger', art: 'dagger' },
   // Armour.
-  'leather-jerkin': { name: 'Leather Jerkin', kind: 'gear', slot: 'tunic', health: 30, worth: 16, colour: '#7a5230' },
-  'hardened-jerkin': { name: 'Hardened Jerkin', kind: 'gear', slot: 'tunic', health: 48, worth: 30, colour: '#5c3c22', art: 'leather-jerkin' },
-  'iron-cuirass': { name: 'Iron Cuirass', kind: 'gear', slot: 'tunic', health: 55, worth: 34, colour: '#8a9098' },
-  'acolyte-robe': { name: "Acolyte's Robe", kind: 'gear', slot: 'tunic', health: 25, might: 0.05, worth: 22, colour: '#e8dcb8', art: 'cloth-robe' },
+  'leather-jerkin': { name: 'Leather Jerkin', kind: 'gear', slot: 'tunic', health: 30, worth: 16, colour: '#7a5230', cut: 'leather' },
+  'hardened-jerkin': { name: 'Hardened Jerkin', kind: 'gear', slot: 'tunic', health: 48, worth: 30, colour: '#5c3c22', art: 'leather-jerkin', cut: 'leather' },
+  'iron-cuirass': { name: 'Iron Cuirass', kind: 'gear', slot: 'tunic', health: 55, worth: 34, colour: '#8a9098', cut: 'plate' },
+  'acolyte-robe': { name: "Acolyte's Robe", kind: 'gear', slot: 'tunic', health: 25, might: 0.05, worth: 22, colour: '#e8dcb8', art: 'cloth-robe', cut: 'gown' },
+  // Long sleeves (Antonia, 2026-12-29): a shirt, a dress and a mail shirt, sold in Amberford, Stagwall and Wheelbrook.
+  'linen-shirt': { name: 'Linen Shirt', kind: 'gear', slot: 'tunic', health: 10, worth: 5, colour: '#e4dcc6', art: 'silkweave-tunic', cut: 'shirt' },
+  'huntsman-shirt': { name: "Huntsman's Shirt", kind: 'gear', slot: 'tunic', health: 22, worth: 12, colour: '#4c5f38', art: 'moss-tunic', cut: 'shirt' },
+  'festival-gown': { name: 'Festival Gown', kind: 'gear', slot: 'tunic', health: 14, might: 0.03, worth: 14, colour: '#8c2f4e', art: 'cloth-robe', cut: 'gown' },
+  'mail-hauberk': { name: 'Mail Hauberk', kind: 'gear', slot: 'tunic', health: 44, worth: 26, colour: '#9a9ea6', art: 'iron-cuirass', cut: 'mail' },
   'iron-helm': { name: 'Iron Helm', kind: 'gear', slot: 'circlet', health: 30, worth: 20, colour: '#8a8f96', helm: true },
+  // Helms that cover the whole head (Antonia, 2026-12-29), sold by the armourers of Amberford and Stagwall.
+  'great-helm': { name: 'Great Helm', kind: 'gear', slot: 'circlet', health: 42, worth: 30, colour: '#8a8f96', helm: 'great', art: 'iron-helm' },
+  'visored-helm': { name: 'Visored Helm', kind: 'gear', slot: 'circlet', health: 38, worth: 27, colour: '#949aa3', helm: 'visored', art: 'iron-helm' },
   'hooded-cloak': { name: 'Hooded Cloak', kind: 'gear', slot: 'mantle', health: 25, worth: 16, colour: '#55632f' },
-  'iron-greaves': { name: 'Iron Greaves', kind: 'gear', slot: 'leggings', health: 35, worth: 22, colour: '#7c828a' },
-  'hide-leggings': { name: 'Hide Leggings', kind: 'gear', slot: 'leggings', health: 26, worth: 16, art: 'leather', colour: '#6a4a30' },
+  'iron-greaves': { name: 'Iron Greaves', kind: 'gear', slot: 'leggings', health: 35, worth: 22, colour: '#7c828a', cut: 'plate' },
+  'hide-leggings': { name: 'Hide Leggings', kind: 'gear', slot: 'leggings', health: 26, worth: 16, art: 'leather', colour: '#6a4a30', cut: 'leather' },
   'leather-boots': { name: 'Leather Boots', kind: 'gear', slot: 'boots', health: 20, worth: 12, colour: '#6a4a30' },
   'iron-gauntlets': { name: 'Iron Gauntlets', kind: 'gear', slot: 'gloves', health: 25, worth: 18, colour: '#8c9098' },
   'leather-gloves': { name: 'Leather Gloves', kind: 'gear', slot: 'gloves', health: 12, might: 0.04, worth: 12, colour: '#4e4034' },
@@ -243,10 +261,10 @@ export const ITEMS: Record<string, Item> = {
   'linen-wraps': { name: 'Linen Wraps', kind: 'gear', slot: 'wraps', health: 10, might: 0.02, worth: 8, colour: '#d8d2c0' },
   'linen-hood': { name: 'Linen Hood', kind: 'gear', slot: 'circlet', health: 14, might: 0.03, worth: 12 },
   'travel-mantle': { name: 'Travel Mantle', kind: 'gear', slot: 'mantle', health: 22, worth: 14 },
-  'linen-robe': { name: 'Linen Robe', kind: 'gear', slot: 'tunic', health: 30, might: 0.04, worth: 18, colour: '#d8d2c0' },
+  'linen-robe': { name: 'Linen Robe', kind: 'gear', slot: 'tunic', health: 30, might: 0.04, worth: 18, colour: '#d8d2c0', cut: 'gown' },
   'silk-sash': { name: 'Silk Sash', kind: 'gear', slot: 'sash', health: 18, might: 0.04, worth: 22 },
   'silk-gloves': { name: 'Silk Gloves', kind: 'gear', slot: 'gloves', health: 16, might: 0.06, worth: 26 },
-  'moonweave-robe': { name: 'Moonweave Robe', kind: 'gear', slot: 'tunic', health: 48, might: 0.08, worth: 40, colour: '#b9c4e6' },
+  'moonweave-robe': { name: 'Moonweave Robe', kind: 'gear', slot: 'tunic', health: 48, might: 0.08, worth: 40, colour: '#b9c4e6', cut: 'gown' },
   // Bandaging: dressings from the same cloth. They work at once, like a tonic.
   'linen-bandage': { name: 'Linen Bandage', kind: 'tonic', heals: 70, worth: 2, use: 'Click to bind your wounds.' },
   'leaf-poultice': { name: 'Leaf Poultice', kind: 'tonic', heals: 130, worth: 5, use: 'Click to bind your wounds.' },
@@ -323,9 +341,34 @@ export function icon(name: string, className: string): HTMLImageElement {
   return img;
 }
 
-/** A text in which every amount of glimmer shows the coin instead of the word: "8 glimmer" becomes 8 and a coin. */
+/**
+ * Money is one number, counted in copper, and is shown as coins (Antonia, 2026-12-29: "coins should turn into
+ * silver and gold, like conversion"): a hundred copper make one silver, a hundred silver one gold. The texts
+ * still write an amount as "N glimmer"; wherever one is put on the screen it turns into its coins.
+ */
+export const COINS: { metal: string; worth: number; art: string }[] = [
+  { metal: 'gold', worth: 10_000, art: 'coin' },
+  { metal: 'silver', worth: 100, art: 'coin-silver' },
+  { metal: 'copper', worth: 1, art: 'coin-copper' },
+];
+/** An amount of money as its coins, the largest first: a number and a coin for each metal there is some of. Nothing at all is a nought in copper. */
+export function coinsOf(amount: number): (string | HTMLImageElement)[] {
+  let left = Math.max(Math.floor(amount), 0);
+  const parts: (string | HTMLImageElement)[] = [];
+  for (const coin of COINS) {
+    const count = Math.floor(left / coin.worth);
+    left -= count * coin.worth;
+    if (count === 0 && (coin.worth > 1 || parts.length)) continue;
+    const picture = icon(coin.art, 'coin-inline');
+    picture.alt = tr(coin.metal);
+    parts.push(`${parts.length ? ' ' : ''}${count} `, picture);
+  }
+  return parts;
+}
+/** A text in which every amount of glimmer shows as coins instead of the word: "108 glimmer" becomes one silver and eight copper. */
 export function withCoins(text: string): (string | HTMLImageElement)[] {
-  return text.split(/(\d+) [Gg]limmer/).flatMap((part, i) => (i % 2 ? [`${part} `, icon('coin', 'coin-inline')] : part ? [part] : []));
+  // Glimmer dust is a thing and no money.
+  return text.split(/(\d+) [Gg]limmer(?!\w| dust)/).flatMap((part, i) => (i % 2 ? coinsOf(Number(part)) : part ? [part] : []));
 }
 
 /** How many different things fit in the bag; equal things share a place. */
@@ -402,6 +445,14 @@ export interface Attire {
   trappings: Trappings;
 }
 
+/** Puts everything a figure wears on it: the painted clothes, the charm, what it carries, and the shapes of their own. */
+export function clothe(figure: { charm(colour: string | undefined): void; dress(garb: Garb): void; wield(carried: Carried | null, shield: boolean): void; adorn(trappings: Trappings): void }, attire: Attire): void {
+  figure.charm(attire.charm);
+  figure.dress(attire.garb);
+  figure.wield(attire.carried, attire.shield);
+  figure.adorn(attire.trappings);
+}
+
 /** The colour a worn piece shows in when its item names none: plain linen, leather, wool, brass, silver. */
 const PLAIN: Partial<Record<Slot, string>> = { sash: '#9a8a66', gloves: '#6a5a48', mantle: '#4a4f6a', circlet: '#c9a94e', band: '#d9a93c', charm: '#cfd6e6' };
 
@@ -411,12 +462,14 @@ export function attireOf(worn: Readonly<Partial<Record<Slot, string>>>): Attire 
   const colour = (slot: Slot): string | undefined => (item(slot) ? item(slot)!.colour ?? PLAIN[slot] : undefined);
   const offhand = item('offhand')?.carried;
   const carried = item('weapon')?.carried ?? null;
+  // How the chest piece is cut, and whether the leggings are armour (a shirt or a gown is no make of leggings).
+  const cut = item('tunic')?.cut, legs = item('leggings')?.cut;
   return {
-    garb: { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps'), sash: colour('sash'), gloves: colour('gloves'), leggings: colour('leggings') },
+    garb: { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps'), sash: colour('sash'), gloves: colour('gloves'), leggings: colour('leggings'), cut, legs: legs === 'shirt' || legs === 'gown' ? undefined : legs },
     charm: colour('charm'),
     carried: carried === 'shield' || carried === 'lantern' ? null : carried,
     shield: offhand === 'shield',
-    trappings: { mantle: colour('mantle'), band: colour('band'), circlet: colour('circlet'), helm: item('circlet')?.helm, lantern: offhand === 'lantern', staff: item('weapon')?.make },
+    trappings: { mantle: colour('mantle'), band: colour('band'), circlet: colour('circlet'), helm: item('circlet')?.helm, lantern: offhand === 'lantern', staff: item('weapon')?.make, pauldrons: cut === 'plate' ? colour('tunic') : undefined },
   };
 }
 

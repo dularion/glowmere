@@ -1,7 +1,11 @@
 import type { ZoneId } from '../shared/protocol.ts';
 import { BARROW, CELLARS, INN, inLand, landChart } from './lands.ts';
+import { keepClear } from './isleplan.ts';
+import { GATHER_FOLK, GATHER_STORY, GATHER_THINGS } from './gathering.ts';
 import type { Quest } from './quests.ts';
 import { SHEAF_CHESTS, SHEAF_FOLK, SHEAF_STORY, SHEAF_THINGS } from './sheaflands.ts';
+import { STAG_FOLK, STAG_STORY, STAG_THINGS } from './stagwall.ts';
+import { CALLING_BESIDE } from './stagcallings.ts';
 
 /**
  * The second act: the people of the Willow Road and of Amberford, the things their quests ask for, and the quests
@@ -22,6 +26,8 @@ export interface Folk {
   wares?: string[];
   /** The trade they teach (see trades.ts). */
   teaches?: string;
+  /** They are no elf and speak plainly: no greeting in the elves' tongue, wherever they stand. */
+  plain?: boolean;
 }
 
 const on = (zone: ZoneId, dx: number, dz: number): { zone: ZoneId; x: number; z: number } => ({ zone, x: inLand(zone, dx, dz)[0], z: dz });
@@ -36,6 +42,8 @@ function citizen(id: string, name: string, role: string, x: number, z: number, g
 /** The quest ware that counts the trades a character has chosen: told by the trades (src/trades.ts), asked for by `trades-choice`. */
 export const CHOSEN = 'trade-chosen';
 /** The rule of two trades as it is put to the player, by the quest that asks for the choice and by every teacher. */
+/** Where the middle of Pirate Cove's land lies in the world. */
+const ISLE_AT = inLand('isle', 0, 0)[0];
 export const TWO_TRADES = 'Choose with care: you may hold only two trades at a time. Cooking and fishing do not count.';
 
 export const FOLK: Folk[] = [
@@ -58,7 +66,7 @@ export const FOLK: Folk[] = [
   { id: 'sorrel', name: 'Sorrel Finch', role: 'Wayfarer', ...inInn('taproom', 5.64, 3.7), greeting: 'Nothing for me, thank you. Tell me, which door did you come in by, and who held it open for you?', barks: ['Nothing for me, thank you.', 'And what makes you ask?'] },
   { id: 'hulda', name: 'Hulda Kettleby', role: 'Innkeeper', ...inInn('kitchen', -3.5, 1), greeting: 'Welcome to the Gilded Kettle! Best stew on the river. Do not ask about the cellar.', barks: ['Mind the third stair.', 'Supper at the bell!'], wares: ['honey-loaf', 'roast-meat', 'fish-stew', 'glade-tonic'] },
   { id: 'dorn', name: 'Dorn Ashhammer', role: 'Blacksmith', ...on('town', -65, -13), greeting: 'If it is iron and it is broken, I can mend it. If it is iron and it is not broken, give me a minute.', barks: ['Hot! Hot. Still hot.', 'Good steel sings.'], teaches: 'smithing' },
-  { id: 'mirela', name: 'Mirela Plate', role: 'Armourer', ...on('town', -93.5, -19), greeting: 'Stand straight. No, straighter. I can tell your size from here, and I can tell you are under-dressed.', barks: ['A dented helm is a helm that worked.', 'Leather breathes. Iron forgives.'], wares: ['leather-jerkin', 'iron-cuirass', 'acolyte-robe', 'iron-helm', 'hooded-cloak', 'iron-greaves', 'leather-boots', 'iron-gauntlets', 'leather-gloves', 'leather-belt', 'round-shield'] },
+  { id: 'mirela', name: 'Mirela Plate', role: 'Armourer', ...on('town', -93.5, -19), greeting: 'Stand straight. No, straighter. I can tell your size from here, and I can tell you are under-dressed.', barks: ['A dented helm is a helm that worked.', 'Leather breathes. Iron forgives.'], wares: ['leather-jerkin', 'mail-hauberk', 'iron-cuirass', 'acolyte-robe', 'iron-helm', 'visored-helm', 'great-helm', 'hooded-cloak', 'iron-greaves', 'leather-boots', 'iron-gauntlets', 'leather-gloves', 'leather-belt', 'round-shield'] },
   { id: 'kest', name: 'Kest Farrow', role: 'Weaponsmith', ...on('town', -83, -18), greeting: 'Axes on the left, blades on the right, regrets at the back. What suits your hand?', barks: ['Try the balance.', 'That one has a story. Mostly a short one.'], wares: ['iron-axe', 'iron-sword', 'iron-mace', 'iron-dagger', 'oak-staff', 'reed-bow'] },
   { id: 'pim', name: 'Pim Butterloaf', role: 'Baker and Cook', ...on('town', 71.5, -0.5), greeting: 'You are just in time, they are still warm! Everything is still warm. I never stop.', barks: ['Flour! I need flour!', 'Do not poke the dough.'], wares: ['honey-loaf', 'farm-pie'], teaches: 'cooking' },
   { id: 'zerah', name: 'Zerah Vialwright', role: 'Alchemist', ...on('town', 96.5, 0.5), greeting: 'Do not breathe in near the green jar. Or the blue one. Perhaps stand over there.', barks: ['It is supposed to smoke.', 'Fascinating. Unfortunate, but fascinating.'], wares: ['empty-vial', 'glade-tonic', 'healing-draught'], teaches: 'alchemy' },
@@ -90,7 +98,7 @@ export const FOLK: Folk[] = [
   // Market Bank
   citizen('sani', 'Sani Bloom', 'Tea Merchant', 65.5, -22.5, 'Steep the petals until the water turns violet.', ['petal-tea', 'honey-loaf']),
   citizen('davin', 'Davin Briar', 'Tea Drinker', 65.5, -18.5, 'I come for the tea and stay for the gossip.'),
-  citizen('eirin', 'Eirin Silk', 'Cloth Merchant', 106.5, 15.5, 'Two lengths of mooncloth make a fine cloak.', ['mooncloth', 'acolyte-robe']),
+  citizen('eirin', 'Eirin Silk', 'Cloth Merchant', 106.5, 15.5, 'Two lengths of mooncloth make a fine cloak.', ['mooncloth', 'acolyte-robe', 'linen-shirt', 'huntsman-shirt', 'festival-gown']),
   citizen('senn', 'Senn Knot', 'Bag Merchant', 106.5, 19.5, 'Double stitched, even along the lining.', ['coin-purse', 'leather-belt']),
   // (His id must not be `pell`: that is Pell Quillfeather, the merchant of the glade, whose name and wares he then wore.)
   citizen('pell-oak', 'Pell Oak', 'Porter', 111, -1, 'Those crates came upriver at dawn.'),
@@ -134,7 +142,9 @@ export const FOLK: Folk[] = [
 ];
 
 // The humans' starting land keeps its people, things and quests in a file of its own.
-FOLK.push(...SHEAF_FOLK);
+FOLK.push(...SHEAF_FOLK, ...STAG_FOLK);
+// The envoys of the four peoples in Pirate Cove (src/gathering.ts).
+FOLK.push(...GATHER_FOLK);
 
 // Nobody stands inside a house: whoever was placed within a building's terrace steps out to its edge.
 for (const one of FOLK) {
@@ -149,7 +159,7 @@ for (const one of FOLK) {
 
 /** What a thing a quest asks for looks like. */
 export type Shape = 'crate' | 'sack' | 'candle' | 'trap' | 'notice' | 'cask' | 'root' | 'rune' | 'apple' | 'cat' | 'steel'
-  | 'brazier' | 'mote' | 'post' | 'straw' | 'pot' | 'banner' | 'quartz' | 'spot' | 'book' | 'barrel' | 'board' | 'spade' | 'bottle' | 'idol' | 'cage' | 'cannon' | 'chart' | 'bell' | 'lantern' | 'ears';
+  | 'brazier' | 'mote' | 'post' | 'straw' | 'pot' | 'banner' | 'quartz' | 'spot' | 'book' | 'barrel' | 'board' | 'spade' | 'bottle' | 'idol' | 'cage' | 'cannon' | 'chart' | 'bell' | 'lantern' | 'ears' | 'pennon';
 
 /** The things quests ask the player to pick up or use: each kind with its shape and every place one lies. */
 export const THINGS: {
@@ -163,6 +173,10 @@ export const THINGS: {
   unseen?: boolean;
   /** Its spots count only in the order they are listed in. */
   inOrder?: boolean;
+  /** What was done to it stays for good, also after its quest is handed in (the banners on the Landward Gate). Only for shapes that change when worked. */
+  stays?: boolean;
+  /** All its pieces face this way (radians about the upright), instead of each its own. */
+  turn?: number;
   /** It can only be worked by someone who carries this item (a quest hands it out: `carries`). */
   needs?: string;
 }[] = [
@@ -243,6 +257,9 @@ export const THINGS: {
   { ware: 'isle-drift', shape: 'sack', work: 'Gathering driftwood', spots: [[60, -76], [93.5, -8], [-60, -78], [-20, 106], [40, 102]].map(([x, z]): [number, number] => inLand('isle', x, z)) },
   // The Sheaflands.
   ...SHEAF_THINGS,
+  ...STAG_THINGS,
+  // The Gathering in Pirate Cove.
+  ...GATHER_THINGS,
 ];
 
 /** Treasure chests beyond the glade. */
@@ -256,6 +273,10 @@ export const CHESTS_BEYOND: { id: string; x: number; z: number; coins: number; i
   ...SHEAF_CHESTS,
 ];
 
+// Pirate Cove plants its palms and its jungle by chance (src/isle.ts): it is told where its people stand and where
+// its quests' things lie, so that none of them ends up inside a tree.
+keepClear([...FOLK.filter((one) => one.zone === 'isle').map((one): [number, number] => [one.x, one.z]), ...THINGS.flatMap((thing) => thing.spots ?? [])].filter(([x]) => Math.abs(x - ISLE_AT) < 400).map(([x, z]): [number, number] => [x - ISLE_AT, z]));
+
 /**
  * People a skill can be worked on for a quest: one of these skills used while standing beside one of them counts
  * for the quest that asks for this ware, each person once. A priest mends them, a mage's Mend eases the lamp-sick,
@@ -267,6 +288,8 @@ export const BESIDE: Record<string, { skills: string[]; whom: string[] }> = {
   'weave-mended': { skills: ['mend'], whom: ['ilse', 'vessa', 'tobin'] },
   'oath-sparred': { skills: ['taunt'], whom: ['pike', 'renna', 'hask'] },
   'hush-purse': { skills: ['vanish'], whom: ['davin', 'orla', 'eirin'] },
+  // The humans' lines in Stagwall.
+  ...CALLING_BESIDE,
 };
 
 const kill = (ware: string, count: number, label: string): Quest['goal'] => ({ ware, count, label });
@@ -274,7 +297,7 @@ const kill = (ware: string, count: number, label: string): Quest['goal'] => ({ w
 export const STORY: Quest[] = [
   // The long chain, part one: the letter.
   {
-    id: 'letter', title: 'A Letter for Amberford', giver: 'maren', turnIn: 'alda', after: 'feast', unless: 'sheaf-letter', xp: 260, coins: 12,
+    id: 'letter', title: 'A Letter for Amberford', giver: 'maren', turnIn: 'alda', after: 'feast', xp: 260, coins: 12,
     offer: "The ring sings again, but thinly, like a voice through a wall. Something beyond the glade is drinking the glow before it reaches us.\n\nI have written to Magistrate Alda Vey in Amberford. She keeps the old ledgers, and the old ledgers remember things the stones have forgotten.\n\nTake the south way out of the glade and follow the Willow Road. It is a long walk and not a safe one. Help whoever asks on the way, but do not lose the letter.",
     waiting: 'Amberford lies at the end of the Willow Road, south of the glade. The magistrate sits in the Town Hall.',
     check: 'A letter? From the Dawnglade? Give it here.',
@@ -620,66 +643,66 @@ export const STORY: Quest[] = [
   },
   // The trades: one first task from every teacher.
   {
-    id: 'trade-mining', title: 'First Strike', giver: 'grum', turnIn: 'grum', level: 15, xp: 220, coins: 10, goal: { ware: 'got:copper-ore', count: 6, label: 'copper ore mined' },
-    offer: 'So you want to mine. Learn the trade from me first, buy a pick from Odalys, then find the copper veins: reddish rock, out on the Willow Road and in the corners of town. Bring up six lumps and we will talk.',
-    waiting: 'Learn mining, carry a pick, and break copper ore from the reddish veins on the Willow Road and around Amberford.',
+    id: 'trade-mining', title: 'First Strike', giver: 'grum', turnIn: 'grum', trade: 'mining', level: 15, xp: 220, coins: 10, goal: { ware: 'got:copper-ore', count: 6, label: 'copper ore mined' },
+    offer: 'So you are a miner now. Then mine. Buy a pick from Odalys and find the copper veins: reddish rock, out on the Willow Road and in the corners of town. Bring up six lumps and we will talk.',
+    waiting: 'Carry a pick and break copper ore from the reddish veins on the Willow Road and around Amberford.',
     check: 'Any copper?',
     thanks: 'Six lumps, and you still have all your fingers. You will do.',
   },
   {
-    id: 'trade-smithing', title: 'Nails for the Watch', giver: 'dorn', turnIn: 'dorn', level: 15, xp: 240, coins: 12, goal: { ware: 'made:copper-bar', count: 3, label: 'copper bars smelted' }, gift: 'iron-mace',
-    offer: 'Smithing starts with a bar. Learn the trade, get ore, from the miner or with your own pick, and smelt me three copper bars. The Watch needs nails, and nails need copper I do not have to dig myself.',
-    waiting: 'Learn blacksmithing and smelt three copper bars from copper ore at the forge beside Dorn.',
+    id: 'trade-smithing', title: 'Nails for the Watch', giver: 'dorn', turnIn: 'dorn', trade: 'smithing', level: 15, xp: 240, coins: 12, goal: { ware: 'made:copper-bar', count: 3, label: 'copper bars smelted' }, gift: 'iron-mace',
+    offer: 'Smithing starts with a bar. You have the trade now, so get ore, from Brin Cinder or with your own pick, and smelt me three copper bars at my forge. The Watch needs nails, and nails need copper I do not have to dig myself.',
+    waiting: 'Smelt three copper bars from copper ore at the forge beside Dorn: stand at the forge and open your Trades window (K), or click the forge. A bar takes two lumps of ore.',
     check: 'Bars?',
     thanks: 'Square, clean, no slag. That is a smith\'s bar. Here, one of my own. Mind your thumbs.',
   },
   // The seven trades that came later: one first task from each of their teachers too.
   {
-    id: 'trade-tailoring', title: 'A Bolt to Begin With', giver: 'nira', turnIn: 'nira', level: 15, xp: 240, coins: 12, goal: { ware: 'made:linen-bolt', count: 3, label: 'bolts of linen woven' }, gift: 'linen-sash',
-    offer: 'Thread is patience you can hold. Learn the trade from me, then search the robbers on the Willow Road once they have stopped objecting: their shirts are poor, but the linen is honest. Two scraps make a bolt. Weave me three.',
-    waiting: 'Learn tailoring, take linen scraps from fallen robbers when you search them, and weave three bolts of linen at the loom beside Nira.',
+    id: 'trade-tailoring', title: 'A Bolt to Begin With', giver: 'nira', turnIn: 'nira', trade: 'tailoring', level: 15, xp: 240, coins: 12, goal: { ware: 'made:linen-bolt', count: 3, label: 'bolts of linen woven' }, gift: 'linen-sash',
+    offer: 'Thread is patience you can hold. You are my pupil now, so search the robbers on the Willow Road once they have stopped objecting: their shirts are poor, but the linen is honest. Two scraps make a bolt. Weave me three.',
+    waiting: 'Take linen scraps from fallen robbers when you search them, and weave three bolts of linen at the loom beside Nira.',
     check: 'Let me feel the weave.',
     thanks: 'Tight, even, and only one thumb in it. That will do. Here, I sewed this one on a slow afternoon.',
   },
   {
-    id: 'trade-bandaging', title: 'Clean Linen', giver: 'maud', turnIn: 'maud', level: 15, xp: 220, coins: 10, goal: { ware: 'made:linen-bandage', count: 4, label: 'linen bandages rolled' },
-    offer: 'The Watch comes back from the road with more holes in it every week, and I have two hands. Learn bandaging from me, take the linen off the robbers that made the holes, and roll me four bandages.',
-    waiting: 'Learn bandaging, take linen scraps from fallen robbers when you search them, and roll four linen bandages.',
+    id: 'trade-bandaging', title: 'Clean Linen', giver: 'maud', turnIn: 'maud', trade: 'bandaging', level: 15, xp: 220, coins: 10, goal: { ware: 'made:linen-bandage', count: 4, label: 'linen bandages rolled' },
+    offer: 'The Watch comes back from the road with more holes in it every week, and I have two hands. Now there are four. Take the linen off the robbers that made the holes, and roll me four bandages.',
+    waiting: 'Take linen scraps from fallen robbers when you search them, and roll four linen bandages.',
     check: 'Bandages? Show me the rolls.',
     thanks: 'Tight and clean. Keep a few in your own bag. You will thank me, and you will not have the breath to say so.',
   },
   {
-    id: 'trade-gemcutting', title: 'The First Cut', giver: 'corin', turnIn: 'corin', level: 15, xp: 240, coins: 12, goal: { ware: 'made:moonstone', count: 2, label: 'moonstones cut' }, gift: 'copper-band',
-    offer: 'Learn the trade from me first. Rough moonstone comes out of the copper veins now and then, if you mine, and I sell a few to those who do not. Cut me two, and do not sneeze.',
-    waiting: 'Learn gemcutting and cut two rough moonstones at the bench beside Corin. They come out of copper veins now and then, and Corin sells them.',
+    id: 'trade-gemcutting', title: 'The First Cut', giver: 'corin', turnIn: 'corin', trade: 'gemcutting', level: 15, xp: 240, coins: 12, goal: { ware: 'made:moonstone', count: 2, label: 'moonstones cut' }, gift: 'copper-band',
+    offer: 'Your first stones, then. Rough moonstone comes out of the copper veins now and then, if you mine, and I sell a few to those who do not. Cut me two, and do not sneeze.',
+    waiting: 'Cut two rough moonstones at the bench beside Corin. They come out of copper veins now and then, and Corin sells them.',
     check: 'Hold them to the lamp.',
     thanks: 'Look at that. It was a pebble this morning. Take this band, it is waiting for a stone of your own.',
   },
   {
-    id: 'trade-runebinding', title: 'Dust to Begin With', giver: 'vesper', turnIn: 'vesper', level: 15, xp: 240, coins: 12, goal: { ware: 'unbound', count: 2, label: 'pieces of gear unbound' },
-    offer: 'Before you bind, you unbind. Learn the trade, then take two things you no longer wear, a sash, an old pair of gloves, and unbind them in your Trades window. What is left is glimmer dust, and a little regret.',
-    waiting: 'Learn runebinding and unbind two pieces of gear from your bag in the Trades window (K).',
+    id: 'trade-runebinding', title: 'Dust to Begin With', giver: 'vesper', turnIn: 'vesper', trade: 'runebinding', level: 15, xp: 240, coins: 12, goal: { ware: 'unbound', count: 2, label: 'pieces of gear unbound' },
+    offer: 'Before you bind, you unbind. Take two things you no longer wear, a sash, an old pair of gloves, and unbind them in your Trades window. What is left is glimmer dust, and a little regret.',
+    waiting: 'Unbind two pieces of gear from your bag in the Trades window (K).',
     check: 'Do your fingers still tingle?',
     thanks: 'Good. That tingle is the light looking for somewhere to go. Three pinches of dust make your first rune.',
   },
   {
-    id: 'trade-scribing', title: 'Ink Before Words', giver: 'syla', turnIn: 'syla', level: 15, xp: 220, coins: 10, goal: { ware: 'made:leaf-ink', count: 2, label: 'vials of leaf ink pressed' }, gift: 'parchment',
-    offer: 'A scribe who buys her ink is only a customer. Learn the trade, press silverleaf into a vial, Lin sells the leaves if you do not pick your own, and bring me two vials of leaf ink.',
-    waiting: 'Learn scribing and press two vials of leaf ink from silverleaf and empty vials at the writing desk beside Syla.',
+    id: 'trade-scribing', title: 'Ink Before Words', giver: 'syla', turnIn: 'syla', trade: 'scribing', level: 15, xp: 220, coins: 10, goal: { ware: 'made:leaf-ink', count: 2, label: 'vials of leaf ink pressed' }, gift: 'parchment',
+    offer: 'A scribe who buys her ink is only a customer. Press silverleaf into a vial, Lin sells the leaves if you do not pick your own, and bring me two vials of leaf ink.',
+    waiting: 'Press two vials of leaf ink from silverleaf and empty vials at the writing desk beside Syla.',
     check: 'Is it dark enough to read by?',
     thanks: 'It runs a little, but so did mine. Here is a sheet. Write something worth the ink.',
   },
   {
-    id: 'trade-tinkering', title: 'Teeth for a Wheel', giver: 'tamsin', turnIn: 'tamsin', level: 15, xp: 240, coins: 12, goal: { ware: 'made:copper-cog', count: 3, label: 'copper cogs cut' }, gift: 'spring-snare',
-    offer: 'Everything I build starts with a cog. Learn the trade, get copper bars, smelt them or buy mine, and cut me three cogs. Count the teeth twice.',
-    waiting: 'Learn tinkering and cut three copper cogs from copper bars at the bench beside Tamsin.',
+    id: 'trade-tinkering', title: 'Teeth for a Wheel', giver: 'tamsin', turnIn: 'tamsin', trade: 'tinkering', level: 15, xp: 240, coins: 12, goal: { ware: 'made:copper-cog', count: 3, label: 'copper cogs cut' }, gift: 'spring-snare',
+    offer: 'Everything I build starts with a cog. Get copper bars, smelt them or buy mine, and cut me three cogs. Count the teeth twice.',
+    waiting: 'Cut three copper cogs from copper bars at the bench beside Tamsin.',
     check: 'Do they turn?',
     thanks: 'They turn, and in the same direction. Better than my first. Take this snare, and mind which end you hold.',
   },
   {
-    id: 'trade-delving', title: 'What the Ground Kept', giver: 'lume', turnIn: 'lume', level: 15, xp: 260, coins: 12, goal: { ware: 'got:relic-shard', count: 5, label: 'relic shards dug up' },
-    offer: 'This land was lived in long before Amberford, and the ground has kept the pieces. Learn delving from me, take a trowel, and look along the Willow Road for turned earth with pegs and a cord round it. Bring me five shards.',
-    waiting: 'Learn delving, carry a trowel, and dig at the marked sites along the Willow Road.',
+    id: 'trade-delving', title: 'What the Ground Kept', giver: 'lume', turnIn: 'lume', trade: 'delving', level: 15, xp: 260, coins: 12, goal: { ware: 'got:relic-shard', count: 5, label: 'relic shards dug up' },
+    offer: 'This land was lived in long before Amberford, and the ground has kept the pieces. You know how to look now. Take a trowel, and search along the Willow Road for turned earth with pegs and a cord round it. Bring me five shards.',
+    waiting: 'Carry a trowel and dig at the marked sites along the Willow Road.',
     check: 'What did the ground give up?',
     thanks: 'Glazed on the inside, do you see? Somebody ate their supper out of this a thousand years ago. Four shards make an urn again, if you are patient.',
   },
@@ -707,7 +730,7 @@ export const STORY: Quest[] = [
     thanks: "Six out of six. She has never said that about mine.\n\nThen it is settled. Give me your hands. Here: this is silverleaf, and this is where you cut. Above the second leaf, so that it grows back. Duskbloom you take at dusk or in the dark, never in sunlight. And you always leave the root.\n\nThat is all of it, and it will take you years. You are a herbalist now.",
   },
   {
-    id: 'brew-leaves', title: 'First, the Leaves', giver: 'zerah', turnIn: 'zerah', after: 'herb-word', level: 15, xp: 260, coins: 10, goal: { ware: 'got:silverleaf', count: 8, label: 'silverleaf picked' },
+    id: 'brew-leaves', title: 'First, the Leaves', giver: 'zerah', turnIn: 'zerah', after: 'herb-word', trade: 'herbalism', level: 15, xp: 260, coins: 10, goal: { ware: 'got:silverleaf', count: 8, label: 'silverleaf picked' },
     offer: "So Lin took you on. Good. Nobody brews in my house who cannot tell a leaf from a weed.\n\nYou want the potions next, I can see it. Then start where every potion starts. Eight sprigs of silverleaf, picked by you, today. Not bought.",
     waiting: 'Pick eight sprigs of silverleaf in the meadows of the Willow Road and around Amberford.',
     check: 'Leaves?',
@@ -735,70 +758,70 @@ export const STORY: Quest[] = [
     thanks: "A crate. She wants a crate.\n\nThen you had better learn to do it without me standing over you. The still, the cold jar, the binder. One leaf to a vial, and you take it off the flame the moment it clears, not a breath later.\n\nHere is a vial to begin with. You are an alchemist now. Try not to burn down my street.",
   },
   {
-    id: 'trade-herbs', title: 'Greens for Lin', giver: 'lin', turnIn: 'lin', after: 'herb-word', level: 15, xp: 220, coins: 10, goal: { ware: 'got:silverleaf', count: 6, label: 'silverleaf picked' },
+    id: 'trade-herbs', title: 'Greens for Lin', giver: 'lin', turnIn: 'lin', after: 'herb-word', trade: 'herbalism', level: 15, xp: 220, coins: 10, goal: { ware: 'got:silverleaf', count: 6, label: 'silverleaf picked' },
     offer: 'Now you may call yourself a herbalist, so be one. Silverleaf grows wherever the grass is left alone: the meadows of the road, the edges of town. Bring six sprigs. Above the second leaf, remember.',
     waiting: 'Pick silverleaf in the meadows of the Willow Road and around Amberford.',
     check: 'Silverleaf?',
     thanks: 'Lovely. And you left the roots in! Somebody listened.',
   },
   {
-    id: 'trade-alchemy', title: 'A Tonic that Works', giver: 'zerah', turnIn: 'zerah', after: 'brew-verdict', level: 15, xp: 240, coins: 12, goal: { ware: 'made:glade-tonic', count: 2, label: 'glade tonics brewed' }, gift: 'healing-draught',
+    id: 'trade-alchemy', title: 'A Tonic that Works', giver: 'zerah', turnIn: 'zerah', after: 'brew-verdict', trade: 'alchemy', level: 15, xp: 240, coins: 12, goal: { ware: 'made:glade-tonic', count: 2, label: 'glade tonics brewed' }, gift: 'healing-draught',
     offer: 'Anybody can boil a leaf. An alchemist knows when to stop. Take silverleaf and a vial, and brew me two glade tonics that do not explode.',
     waiting: 'Brew two glade tonics from silverleaf and empty vials at the bench beside Zerah.',
     check: 'Tonics? Intact?',
     thanks: 'Clear, green and entirely unexploded. I am almost disappointed.',
   },
   {
-    id: 'trade-skinning', title: 'Clean Cuts', giver: 'tessa', turnIn: 'tessa', level: 15, xp: 220, coins: 10, goal: { ware: 'got:light-hide', count: 5, label: 'light hides skinned' },
-    offer: 'Learn the knife from me, buy one from Odalys, and go and practise on the road: wolves, boars, stags, hares. Once a beast is down and searched, skin it. Five hides, and no holes.',
-    waiting: 'Learn skinning, carry a knife, and skin beasts on the Willow Road once they have fallen.',
+    id: 'trade-skinning', title: 'Clean Cuts', giver: 'tessa', turnIn: 'tessa', trade: 'skinning', level: 15, xp: 220, coins: 10, goal: { ware: 'got:light-hide', count: 5, label: 'light hides skinned' },
+    offer: 'You know the knife now, so buy one from Odalys and go and practise on the road: wolves, boars, stags, hares. Once a beast is down and searched, skin it. Five hides, and no holes.',
+    waiting: 'Carry a knife and skin beasts on the Willow Road once they have fallen.',
     check: 'Hides?',
     thanks: 'One hole. I will allow one hole. You have the hands for it.',
   },
   {
-    id: 'trade-leather', title: 'A Proper Pair', giver: 'bodo', turnIn: 'bodo', level: 15, xp: 240, coins: 12, goal: { ware: 'made:hide-wraps', count: 1, label: 'hide wraps made' },
-    offer: 'Hides are not leather until somebody patient has been at them. Learn the trade, cure your hides, and make me a pair of hide wraps. If they fit, you may keep them.',
-    waiting: 'Learn leatherworking, cure light hides into leather and make a pair of hide wraps at the rack beside Bodo.',
+    id: 'trade-leather', title: 'A Proper Pair', giver: 'bodo', turnIn: 'bodo', trade: 'leatherworking', level: 15, xp: 240, coins: 12, goal: { ware: 'made:hide-wraps', count: 1, label: 'hide wraps made' },
+    offer: 'Hides are not leather until somebody patient has been at them. Cure your hides, and make me a pair of hide wraps. If they fit, you may keep them.',
+    waiting: 'Cure light hides into leather and make a pair of hide wraps at the rack beside Bodo.',
     check: 'Wraps?',
     thanks: 'They fit. They even match. Keep them, and keep at it.',
   },
   {
-    id: 'trade-fishing', title: 'First Catch', giver: 'marek', turnIn: 'marek', level: 15, xp: 220, coins: 10, goal: { ware: 'caught', count: 5, label: 'fish caught' },
-    offer: 'Learn the cast from me and buy a rod. Then find a place where the water rings, on my river or on the creek up the road, and wait for the second tug. Five fish.',
-    waiting: 'Learn fishing, carry a rod, and fish where the water rings: at the docks of Amberford or at the creek on the Willow Road.',
+    id: 'trade-fishing', title: 'First Catch', giver: 'marek', turnIn: 'marek', trade: 'fishing', level: 15, xp: 220, coins: 10, goal: { ware: 'caught', count: 5, label: 'fish caught' },
+    offer: 'You know the cast now, so buy a rod. Then stand at the water, on my river or at the creek up the road, and wait for the second tug. Five fish.',
+    waiting: 'Carry a rod and fish at any water: stand at the bank and use the rod from your bag.',
     check: 'Any bites?',
     thanks: 'Five! And none of them a boot. Joss will be jealous.',
   },
   {
-    id: 'trade-cooking', title: 'Supper Sorted', giver: 'pim', turnIn: 'pim', level: 15, xp: 240, coins: 12, goal: { ware: 'cooked', count: 4, label: 'meals cooked' },
-    offer: 'Cooking! The only trade you can eat. Learn it from me, bring meat or fish, and cook four meals. Anything. Surprise me. Do not poison me.',
-    waiting: 'Learn cooking and cook four meals from meat or fish at a fire: the one by the bakery, a camp fire, or the inn\'s hearth.',
+    id: 'trade-cooking', title: 'Supper Sorted', giver: 'pim', turnIn: 'pim', trade: 'cooking', level: 15, xp: 240, coins: 12, goal: { ware: 'cooked', count: 4, label: 'meals cooked' },
+    offer: 'Cooking! The only trade you can eat. Bring meat or fish, and cook four meals. Anything. Surprise me. Do not poison me.',
+    waiting: 'Cook four meals from meat or fish at a fire: the one by the bakery, a camp fire, or the inn\'s hearth.',
     check: 'Is that supper I smell?',
     thanks: 'Edible! Better than edible. You may stay.',
   },
   {
-    id: 'trade-iron', title: 'Iron for the Gate', giver: 'grum', turnIn: 'dorn', after: 'trade-mining', level: 15, xp: 280, coins: 14, goal: { ware: 'got:iron-ore', count: 5, label: 'iron ore mined' },
+    id: 'trade-iron', title: 'Iron for the Gate', giver: 'grum', turnIn: 'dorn', after: 'trade-mining', trade: 'mining', level: 15, xp: 280, coins: 14, goal: { ware: 'got:iron-ore', count: 5, label: 'iron ore mined' },
     offer: 'Copper is for learning. Iron is for earning. There are dark veins in the cellars under the Kettle and in the old barrow, if you dare. Five lumps, straight to Dorn at the smithy. The town gate wants new hinges.',
     waiting: 'Break five lumps of iron ore from the dark veins in the cellars or the barrow, and take them to Dorn Ashhammer.',
     check: 'Iron? From Grum?',
     thanks: 'Good dark ore. The gate will hang straight for another hundred years.',
   },
   {
-    id: 'trade-blades', title: 'Blades for the Watch', giver: 'dorn', turnIn: 'roderic', after: 'trade-smithing', level: 15, xp: 320, coins: 20, goal: { ware: 'made:iron-sword', count: 2, label: 'iron swords forged' },
+    id: 'trade-blades', title: 'Blades for the Watch', giver: 'dorn', turnIn: 'roderic', after: 'trade-smithing', trade: 'smithing', level: 15, xp: 320, coins: 20, goal: { ware: 'made:iron-sword', count: 2, label: 'iron swords forged' },
     offer: 'Captain Stane has twelve watchmen and nine swords. Forge two iron swords and take them to him yourself. A smith should see where the work ends up.',
     waiting: 'Forge two iron swords from iron bars at the forge beside Dorn and take them to Captain Stane.',
     check: 'Swords? From the smithy?',
     thanks: 'Straight and sharp. Eleven swords for twelve watchmen. We are nearly an army.',
   },
   {
-    id: 'trade-feast', title: 'A Feast for the Kettle', giver: 'pim', turnIn: 'hulda', after: 'trade-cooking', level: 15, xp: 300, coins: 16, goal: { ware: 'made:fish-stew', count: 3, label: 'fish stews cooked' },
+    id: 'trade-feast', title: 'A Feast for the Kettle', giver: 'pim', turnIn: 'hulda', after: 'trade-cooking', trade: 'cooking', level: 15, xp: 300, coins: 16, goal: { ware: 'made:fish-stew', count: 3, label: 'fish stews cooked' },
     offer: 'Hulda says her stew is the best on the river. Hulda is wrong: mine is, and you are going to prove it. Three fish stews, made by my pupil, on her counter.',
     waiting: 'Cook three fish stews at a fire or at the inn\'s hearth and take them to Hulda Kettleby.',
     check: 'Stew? From Pim\'s kitchen?',
     thanks: 'Hmph. It is good. It is very good. Do not tell Pim I said so.',
   },
   {
-    id: 'trade-draughts', title: 'Draughts for the Deep', giver: 'zerah', turnIn: 'zerah', after: 'trade-alchemy', level: 15, xp: 300, coins: 16, goal: { ware: 'made:healing-draught', count: 3, label: 'healing draughts brewed' },
+    id: 'trade-draughts', title: 'Draughts for the Deep', giver: 'zerah', turnIn: 'zerah', after: 'trade-alchemy', trade: 'alchemy', level: 15, xp: 300, coins: 16, goal: { ware: 'made:healing-draught', count: 3, label: 'healing draughts brewed' },
     offer: 'Whoever goes down into that barrow will want something stronger than a tonic. Duskbloom grows where the light is thin. Brew three healing draughts.',
     waiting: 'Brew three healing draughts from duskbloom, silverleaf and empty vials at the bench beside Zerah.',
     check: 'Draughts?',
@@ -1402,4 +1425,7 @@ export const STORY: Quest[] = [
   },
   // The Sheaflands, where the humans set out (src/sheaflands.ts).
   ...SHEAF_STORY,
+  ...STAG_STORY,
+  // The Gathering: the four peoples meet in Pirate Cove (src/gathering.ts).
+  ...GATHER_STORY,
 ];

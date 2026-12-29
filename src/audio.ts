@@ -502,13 +502,15 @@ export class GladeAudio {
    * (public/voice/hail-<f|m>-<hail>.mp3); only where that cannot be played is there the small chime. A new greeting
    * cuts off the one before.
    */
-  greet(who: string, line: number, hail: number, male: boolean): void {
+  greet(who: string, line: number, hail: number, male: boolean, plain = false): void {
     if (!this.ctx) return;
     this.speaking?.pause();
     const own = VOICED.includes(who);
     // Someone who has no voice of their own and does not greet in the elves' tongue (`hail` below nought) is only chimed in.
     if (!own && hail < 0) return this.greetingChime();
-    const clip = new Audio(`${import.meta.env.BASE_URL}voice/${own ? `${lang === 'de' ? 'de/' : ''}${who}-${line}` : `hail-${male ? 'm' : 'f'}-${hail}`}.mp3`);
+    // A plain greeting is in the player's language, so it has a recording for each; the elves' tongue is one for all.
+    const tongue = lang === 'de' ? 'de/' : '';
+    const clip = new Audio(`${import.meta.env.BASE_URL}voice/${own ? `${tongue}${who}-${line}` : plain ? `${tongue}plain-${male ? 'm' : 'f'}-${hail}` : `hail-${male ? 'm' : 'f'}-${hail}`}.mp3`);
     clip.volume = this.effectsLevel;
     clip.play().catch(() => {
       if (!own) this.greetingChime();

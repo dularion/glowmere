@@ -18,6 +18,7 @@
   <body>
     <canvas id="scene"></canvas>
     <div id="cross" class="cross" hidden></div>
+    <div id="pad-cursor" class="pad-cursor" hidden></div>
     <span id="over-word" class="over-word" hidden></span>
 
     <div id="loading" class="loading" role="status" aria-label="Loading">
@@ -61,37 +62,54 @@
         <p class="front-tag" data-tr>A village at dusk, and lamps to light</p>
         <button id="front-start" class="gate-enter" type="button" data-tr>Enter game</button>
       </div>
-      <nav class="front-menu" aria-label="Main menu" data-tr-label>
+      <div class="front-menu">
         <img class="front-logo-image front-menu-logo" src="/logo.png" alt="Glowmere" />
-        <p class="front-menu-user"><span data-tr>Signed in as</span> <strong id="menu-user"></strong></p>
-        <button id="menu-continue" class="gate-enter menu-button menu-continue" type="button" hidden>
-          <img id="menu-continue-face" class="menu-continue-face" alt="" />
-          <span class="menu-continue-text"><span data-tr>Continue playing</span><small id="menu-continue-note" class="menu-continue-note"></small></span>
-        </button>
-        <button id="menu-enter" class="gate-enter menu-button" type="button" data-tr>Enter the world</button>
-        <button id="menu-options" class="menu-button" type="button" data-tr>Options</button>
-        <button id="menu-admin" class="menu-button" type="button" hidden data-tr>Admin area</button>
-        <button id="menu-signout" class="menu-button" type="button" data-tr>Sign out</button>
-      </nav>
+        <nav class="front-tools" aria-label="Main menu" data-tr-label>
+          <button id="menu-options" class="talk-button" type="button" data-tr>Options</button>
+          <button id="menu-admin" class="talk-button" type="button" hidden data-tr>Admin area</button>
+          <button id="menu-signout" class="talk-button" type="button" data-tr>Sign out</button>
+        </nav>
+        <div id="roll-stage" class="roll-stage"></div>
+        <div id="chosen" class="chosen" hidden>
+          <h2 id="chosen-name" class="chosen-name"></h2>
+          <p id="chosen-rank" class="chosen-rank"></p>
+          <p class="chosen-place"><img id="chosen-scene" class="chosen-scene" alt="" /><span id="chosen-land"></span></p>
+          <button id="chosen-play" class="gate-enter chosen-play" type="button" data-tr>Play</button>
+        </div>
+        <aside class="roll">
+          <h2 class="roll-head" data-tr>Your characters</h2>
+          <p class="roll-user"><span data-tr>Signed in as</span> <strong id="menu-user"></strong></p>
+          <div id="roll-list" class="roll-list" role="listbox" aria-label="Your characters" data-tr-label></div>
+          <button id="roll-new" class="roll-new" type="button"><span class="roll-plus" aria-hidden="true">+</span><span data-tr>Create new character</span></button>
+        </aside>
+      </div>
       <div class="front-admin">
         <h2 class="front-head" data-tr>Admin area</h2>
         <div id="front-admin-body" class="front-admin-body"></div>
         <button id="front-admin-back" class="talk-button" type="button" data-tr>Back</button>
       </div>
       <div class="front-login">
-        <h2 class="front-head" data-tr>Sign in</h2>
-        <input id="login-user" class="gate-name" type="text" maxlength="16" autocomplete="username" placeholder="User name" aria-label="User name" data-tr-placeholder data-tr-label />
-        <input id="login-pin" class="gate-name" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="PIN (4 to 8 digits)" aria-label="PIN (4 to 8 digits)" data-tr-placeholder data-tr-label />
-        <p id="login-note" class="gate-note" hidden></p>
-        <button id="login-go" class="gate-enter" type="button" data-tr>Sign in</button>
-        <button id="login-new" class="talk-button" type="button" data-tr>Create a new account</button>
+        <div class="login-card">
+          <div class="login-tabs" role="tablist" aria-label="Account" data-tr-label>
+            <button id="login-tab-in" class="login-tab" type="button" role="tab" aria-selected="true" data-tr>Sign in</button>
+            <button id="login-tab-new" class="login-tab" type="button" role="tab" aria-selected="false" data-tr>Create account</button>
+          </div>
+          <p id="login-hint" class="login-hint"></p>
+          <input id="login-user" class="gate-name" type="text" maxlength="16" autocomplete="username" placeholder="User name" aria-label="User name" data-tr-placeholder data-tr-label />
+          <input id="login-pin" class="gate-name" type="password" inputmode="numeric" maxlength="8" autocomplete="current-password" placeholder="PIN (4 to 8 digits)" aria-label="PIN (4 to 8 digits)" data-tr-placeholder data-tr-label />
+          <p id="login-note" class="gate-note" hidden></p>
+          <button id="login-go" class="gate-enter" type="button"></button>
+        </div>
         <button id="login-back" class="talk-button" type="button" data-tr>Back</button>
       </div>
-      <div class="front-select">
-        <h2 class="front-head" data-tr>Who will you be tonight?</h2>
-        <div id="front-roster" class="roster"></div>
-        <p class="front-account"><span id="front-user"></span> <button id="front-signout" class="talk-button" type="button" data-tr>Sign out</button></p>
-        <button id="front-back" class="talk-button" type="button" data-tr>Back</button>
+    </section>
+
+    <section id="peoples" class="peoples" hidden>
+      <h1 class="peoples-title" data-tr>Choose your people</h1>
+      <div id="peoples-row" class="peoples-row"></div>
+      <div class="peoples-foot">
+        <button id="peoples-back" class="talk-button" type="button" data-tr>Back to your characters</button>
+        <button id="peoples-next" class="gate-enter" type="button" data-tr>Continue</button>
       </div>
     </section>
 
@@ -132,6 +150,7 @@
     <aside id="quests" class="quests" hidden aria-label="Quests">
       <h2 class="quests-head" data-tr>Quests</h2>
       <ul id="quests-list" class="quests-list"></ul>
+      <button id="quests-more" class="quests-more" type="button" hidden></button>
     </aside>
 
     <canvas id="minimap" class="minimap" width="216" height="216" hidden aria-label="Minimap"></canvas>
@@ -139,6 +158,12 @@
     <div id="minimap-zoom" class="minimap-zoom" hidden>
       <button id="minimap-in" class="minimap-button" type="button" aria-label="Zoom in" data-tr-label>+</button>
       <button id="minimap-out" class="minimap-button" type="button" aria-label="Zoom out" data-tr-label>−</button>
+    </div>
+    <div id="minimap-hour" class="minimap-hour" hidden>
+      <svg class="hour-sign" viewBox="0 0 24 24" aria-hidden="true">
+        <g class="hour-sun"><circle cx="12" cy="12" r="4.4"/><path d="M12 2.4v2.8M12 18.8v2.8M2.4 12h2.8M18.8 12h2.8M5.2 5.2l2 2M16.8 16.8l2 2M5.2 18.8l2-2M16.8 7.2l2-2"/></g>
+        <path class="hour-moon" d="M15.4 3.2a9 9 0 1 0 5.4 13.2A7.4 7.4 0 0 1 15.4 3.2z"/>
+      </svg>
     </div>
 
     <section id="frames" class="frames" hidden>
@@ -169,7 +194,7 @@
       <div class="bar-row">
         <div id="skills" class="bar-skills"></div>
         <div class="bar-menu">
-          <button id="menu-quests" class="bar-button" type="button" aria-pressed="true" aria-label="Quests"><img class="bar-icon" src="/icons/quests.png" alt="" /></button>
+          <button id="menu-quests" class="bar-button" type="button" aria-label="Quests"><img class="bar-icon" src="/icons/quests.png" alt="" /></button>
           <button id="menu-map" class="bar-button" type="button" aria-label="Map"><img class="bar-icon" src="/icons/map.png" alt="" /></button>
           <button id="menu-gear" class="bar-button" type="button" aria-label="Character"><img class="bar-icon" src="/icons/gear.png" alt="" /></button>
           <button id="menu-spells" class="bar-button" type="button" aria-label="Spellbook"><img class="bar-icon" src="/icons/spells.png" alt="" /></button>
@@ -200,7 +225,7 @@
         <header class="panel-head"><h2 class="panel-title" data-tr>Bag</h2><button id="gear-close" class="panel-close" type="button" aria-label="Close">×</button></header>
         <p id="gear-hint" class="panel-hint" hidden></p>
         <div id="gear-bag" class="tiles"></div>
-        <p class="panel-purse"><span id="bag-count" class="panel-count"></span><img class="bar-icon" src="/icons/coin.png" alt="" /> <span id="gear-coins"></span></p>
+        <p class="panel-purse"><span id="bag-count" class="panel-count"></span><span id="gear-coins"></span></p>
       </section>
     </nav>
 
@@ -229,6 +254,7 @@
 
     <section id="bigmap" class="panel panel-map" hidden aria-label="Map of the Dawnglade">
       <header class="panel-head"><h2 class="panel-title map-path"></h2><button id="bigmap-close" class="panel-close" type="button" aria-label="Close the map">×</button></header>
+      <p id="bigmap-hint" class="panel-hint map-hint" role="status" hidden></p>
       <canvas id="bigmap-canvas" class="bigmap-canvas" width="720" height="720"></canvas>
     </section>
 
@@ -240,17 +266,34 @@
 
     <section id="settings" class="panel panel-settings" hidden aria-label="Settings">
       <header class="panel-head"><h2 class="panel-title" data-tr>Menu</h2><button id="settings-close" class="panel-close" type="button" aria-label="Close">×</button></header>
-      <label class="setting"><span data-tr>Music</span> <input id="volume-music" class="setting-slider" type="range" min="0" max="100" step="5" /></label>
-      <label class="setting"><span data-tr>Sound effects</span> <input id="volume-effects" class="setting-slider" type="range" min="0" max="100" step="5" /></label>
-      <label class="setting"><span data-tr>Language</span> <select id="language" class="setting-select"><option value="en">English</option><option value="de">Deutsch</option></select></label>
+      <div class="setting-tabs" role="tablist">
+        <button id="tab-sound" class="setting-tab" type="button" role="tab" aria-controls="settings-sound" aria-selected="true" data-tr>Sound and language</button>
+        <button id="tab-graphics" class="setting-tab" type="button" role="tab" aria-controls="settings-graphics" aria-selected="false" data-tr>Graphics</button>
+        <button id="tab-play" class="setting-tab" type="button" role="tab" aria-controls="settings-play" aria-selected="false" data-tr>Gameplay</button>
+      </div>
+      <div id="settings-sound" class="setting-page" role="tabpanel" aria-labelledby="tab-sound">
+        <label class="setting"><span data-tr>Music</span> <input id="volume-music" class="setting-slider" type="range" min="0" max="100" step="5" /></label>
+        <label class="setting"><span data-tr>Sound effects</span> <input id="volume-effects" class="setting-slider" type="range" min="0" max="100" step="5" /></label>
+        <label class="setting"><span data-tr>Language</span> <select id="language" class="setting-select"><option value="en">English</option><option value="de">Deutsch</option></select></label>
+      </div>
+      <div id="settings-graphics" class="setting-page" role="tabpanel" aria-labelledby="tab-graphics" hidden>
+        <label class="setting"><span data-tr>Quality</span> <select id="graphics-quality" class="setting-select"><option value="low" data-tr>Low</option><option value="medium" data-tr>Medium</option><option value="high" data-tr>High</option></select></label>
+        <label class="setting"><span data-tr>View distance</span> <span class="setting-with"><input id="graphics-view" class="setting-slider" type="range" step="10" /><output id="graphics-view-says" class="setting-says" for="graphics-view"></output></span></label>
+        <label class="setting"><span data-tr>Interface size</span> <span class="setting-with"><input id="graphics-ui" class="setting-slider" type="range" step="10" /><output id="graphics-ui-says" class="setting-says" for="graphics-ui"></output></span></label>
+        <p class="setting setting-read"><span data-tr>Frames per second</span> <output id="graphics-fps" class="setting-says">–</output></p>
+        <div class="setting"><span data-tr>Full screen</span> <button id="settings-full" class="setting-switch" type="button" aria-pressed="false" hidden></button></div>
+        <p id="settings-full-hint" class="panel-hint" hidden data-tr>This browser cannot give the game the whole screen. Put it on the home screen (Share, then Add to Home Screen) and open it from there: then it has no bars.</p>
+      </div>
+      <div id="settings-play" class="setting-page" role="tabpanel" aria-labelledby="tab-play" hidden>
+        <div class="setting"><span data-tr>Look mode (V)</span> <button id="settings-look" class="setting-switch" type="button" aria-pressed="false"></button></div>
+        <p class="panel-hint" data-tr>For a trackpad: the picture holds the pointer, moving it turns the view, and a click acts on the middle of the screen. Escape frees the pointer.</p>
+      </div>
       <div class="setting-actions">
         <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
-        <button id="settings-look" class="talk-button" type="button" data-tr>Look mode (V)</button>
-        <button id="settings-opening" class="talk-button" type="button" data-tr>Watch the opening</button>
         <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
-        <button id="settings-new" class="talk-button" type="button" data-tr>Start a new character</button>
         <button id="settings-keep" class="talk-button" type="button" hidden data-tr>Keep your character safe</button>
         <button id="settings-admin" class="talk-button" type="button" hidden data-tr>Workshop</button>
+        <button id="settings-opening" class="talk-button" type="button" hidden data-tr>Watch the opening</button>
       </div>
     </section>
 
@@ -285,6 +328,24 @@
       <ul id="trades-list" class="talk-body book-list"></ul>
     </section>
 
+    <section id="questbook" class="talk questbook" hidden aria-label="Quest book">
+      <header class="talk-top"><h2 class="talk-name"><span data-tr>Quest book</span> <span id="questbook-count" class="questbook-count"></span></h2><button id="questbook-close" class="talk-close" type="button" aria-label="Close">×</button></header>
+      <div class="questbook-pages">
+        <div class="questbook-index">
+          <ul id="questbook-list" class="questbook-list"></ul>
+          <div class="questbook-foot"><span data-tr>List on the screen</span> <button id="questbook-onscreen" class="setting-switch" type="button" aria-pressed="true"></button></div>
+        </div>
+        <div class="questbook-page">
+          <div id="questbook-body" class="talk-body"></div>
+          <div id="questbook-actions" class="talk-actions questbook-actions"></div>
+        </div>
+      </div>
+    </section>
+
+    <div id="card-menu" class="card-menu" hidden role="menu" aria-labelledby="card-menu-name">
+      <p id="card-menu-name" class="card-menu-name"></p>
+      <button id="card-menu-leave" class="card-menu-item" type="button" role="menuitem" data-tr>Leave party</button>
+    </div>
     <section id="ask" class="ask" hidden role="dialog" aria-labelledby="ask-text">
       <p id="ask-text" class="ask-text"></p>
       <div class="ask-actions"><button id="ask-yes" class="talk-button talk-button-main" type="button"></button><button id="ask-more" class="talk-button" type="button" hidden></button><button id="ask-no" class="talk-button" type="button"></button></div>

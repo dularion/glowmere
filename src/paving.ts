@@ -16,10 +16,16 @@ const TILE = 5;
 /** The picture lies askew to every way, so that no way runs along a row of the same stones. */
 const ASKEW = 0.47;
 
-let stones: { map: THREE.Texture; normalMap: THREE.Texture } | undefined;
-/** The two pictures, loaded once. Until they have arrived the ways show plain; the material fills in by itself. */
-function stoneMaps(): { map: THREE.Texture; normalMap: THREE.Texture } {
-  if (stones) return stones;
+const stones = new Map<string, { map: THREE.Texture; normalMap: THREE.Texture }>();
+/**
+ * A photographed stone surface of `public/textures`, by its name: the colour picture `<name>.webp` and its normal
+ * map `<name>-normal.jpg`, loaded once. Until they have arrived the stone shows plain; the material fills in by
+ * itself. `glade-way` is the glade's field stones, `village-setts` the fan-laid setts of a human village's square,
+ * `field-wall` the coursed wall stones of human houses (both made by `_automatic_testing/stone-make.py`).
+ */
+export function stoneMaps(name: string): { map: THREE.Texture; normalMap: THREE.Texture } {
+  let made = stones.get(name);
+  if (made) return made;
   const load = (file: string, colour: boolean): THREE.Texture => {
     const texture = new THREE.TextureLoader().load(`${import.meta.env.BASE_URL}textures/${file}`);
     texture.wrapS = texture.wrapT = THREE.RepeatWrapping;
@@ -27,14 +33,33 @@ function stoneMaps(): { map: THREE.Texture; normalMap: THREE.Texture } {
     if (colour) texture.colorSpace = THREE.SRGBColorSpace;
     return texture;
   };
-  return (stones = { map: load('glade-way.webp', true), normalMap: load('glade-way-normal.jpg', false) });
+  stones.set(name, (made = { map: load(`${name}.webp`, true), normalMap: load(`${name}-normal.jpg`, false) }));
+  return made;
+}
+
+/**
+ * The height of a land's ground where it is drawn, not where a walker stands: between the corners of the ground's
+ * squares the picture is flat, and whatever is laid on it has to follow that or it dips under. The ground is a
+ * `PlaneGeometry` of `size` metres in `cells` squares a side, its middle at nought, raised by `heightAt`. (Each
+ * square is two triangles, split from its corner at low x and high z to the one at high x and low z.)
+ */
+export function drawnOn(heightAt: (x: number, z: number) => number, size: number, cells: number): (x: number, z: number) => number {
+  const cell = size / cells;
+  return (x, z) => {
+    const [i, k] = [Math.floor((x + size / 2) / cell), Math.floor((z + size / 2) / cell)];
+    const [x0, z0] = [i * cell - size / 2, k * cell - size / 2];
+    const [u, v] = [(x - x0) / cell, (z - z0) / cell];
+    const [near, far, across, beyond] = [heightAt(x0, z0), heightAt(x0, z0 + cell), heightAt(x0 + cell, z0), heightAt(x0 + cell, z0 + cell)];
+    return u + v <= 1 ? near + u * (across - near) + v * (far - near) : beyond + (1 - u) * (far - beyond) + (1 - v) * (across - beyond);
+  };
 }
 
 /**
  * The paving of a land's ways as one mesh. `ways` are straight pieces in the land's own coordinates, `half` is half
  * a way's width, `size` the side of the square the land's ground covers (its middle at nought), and `heightAt` the
  * height of the ground as it is drawn, so the paving lies on it and not through it. `places` are round paved
- * places, each a middle and a radius: the floor of a stone ring, a small square.
+ * places, each a middle and a radius: the floor of a stone ring, a small square. `picture` names the stone
+ * (`stoneMaps`) and `tile` says how many metres one repeat of it covers.
  */
 export function stoneWays(
   ways: [number, number, number, number][],
@@ -42,6 +67,8 @@ export function stoneWays(
   size: number,
   heightAt: (x: number, z: number) => number,
   places: [number, number, number][] = [],
+  picture = 'glade-way',
+  tile = TILE,
 ): THREE.Mesh {
   const spots: number[] = [];
   const uvs: number[] = [];
@@ -61,7 +88,7 @@ export function stoneWays(
       for (let k = 0; k <= cols; k++) {
         const [x, z] = at(i, k);
         spots.push(x, heightAt(x, z), z);
-        uvs.push((x * cos - z * sin) / TILE, (x * sin + z * cos) / TILE);
+        uvs.push((x * cos - z * sin) / tile, (x * sin + z * cos) / tile);
         spans.push(0.5 + x / size, 0.5 - z / size);
       }
     }
@@ -99,7 +126,7 @@ export function stoneWays(
   geometry.setIndex(index);
   geometry.computeVertexNormals();
   const material = new THREE.MeshStandardMaterial({
-    ...stoneMaps(),
+    ...stoneMaps(picture),
     normalScale: new THREE.Vector2(0.9, 0.9),
     alphaMap: verge.texture(1),
     alphaTest: FRAYED,

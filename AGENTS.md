@@ -7,6 +7,11 @@
 - For scenery, align visible openings, collision, and travel triggers. Check both arrival and departure.
 - Run bun run typecheck and inspect representative rendered views. Use development ports 5197/5198 for testing. Keep test characters out of the stable playtest world on 5199/5200.
 
+## Hair and beards
+
+- Build each hairstyle as a single mesh and each beard as a single mesh (Antonia, 2026-12-29). Sculpt the silhouette, hair flow and braided crossings into continuous surfaces. Use texture for fine strands. Avoid individual spikes, loose tubes and tufts stuck onto a cap.
+- Distinct forms such as buns and jewellery may have their own geometry. Fit clasps and bands to the hair they hold and move them with it. Check the front, profile and back at rest and in motion on both builds.
+
 ## Animal design
 
 Use the Glade Deer, Willow Stag and Dusk Sabercat as the visual standard for wildlife. Keep stylized, faceted silhouettes with natural proportions and recognizable species anatomy. Shape the chest, shoulder blades, haunches, neck and muzzle with tapered rings over a jointed skeleton (src/loft.ts). Add expressive eyes with catchlights, ear interiors, contrasting underfur, species-specific coat markings, and shaped paws or hooves. Check front, side and rear views at play distance.

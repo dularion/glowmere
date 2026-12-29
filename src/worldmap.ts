@@ -1,6 +1,6 @@
 import type { ZoneId } from '../shared/protocol.ts';
 import { hideTip, showTipAt, type TipLine } from './tip.ts';
-import { CELL, GRID, MASSES, SEA, SKULL, WORLD, areaAt, areaNear, areaOf, continentOf, oddsOf, sheetMark, world, type Area, type Ground, type Mass, type Odds, type People } from './worldplan.ts';
+import { CELL, GRID, MASSES, PEOPLES, SEA, SKULL, WORLD, areaAt, areaNear, areaOf, continentOf, oddsOf, sheetMark, world, type Area, type Ground, type Mass, type Odds } from './worldplan.ts';
 
 /**
  * The world as every map of the game shows it (src/worldplan.ts holds what lies where). This file paints it at any
@@ -22,10 +22,18 @@ import { CELL, GRID, MASSES, SEA, SKULL, WORLD, areaAt, areaNear, areaOf, contin
  * src/worldplan.ts). The picture is `public/maps/world/<id>.webp`, square, the whole sheet. A sheet that is not
  * listed, or whose plan has changed since, shows its concept. The ids: `world`, a continent's id, and
  * `region-<name>` for an area with lands of the game in it. How one is made: `glowmereMapDrafts()` in the
- * development copy gives every sheet's concept without lettering and its mark; the painting made from it goes in
- * with `python3 -I _automatic_testing/world/paint.py <painting> <id>`, and its mark here.
+ * development copy gives every sheet's concept without lettering and its mark; the painting made from it is first
+ * laid exactly onto the concept (`python3 -I _automatic_testing/world/fit.py <concept> <painting> <fitted>`: an image
+ * model draws a part of a sheet a little short or long now and then), then goes in with
+ * `python3 -I _automatic_testing/world/paint.py <fitted> <id>`, and its mark here.
  */
-export const PAINTED_SHEETS: Record<string, string> = { 'region-the-lantern-isle': '1ql6ung' };
+export const PAINTED_SHEETS: Record<string, string> = {
+  world: '1w5opha',
+  tideworld: '2zpfic',
+  emberreach: '1ta0bnf',
+  'region-the-lantern-isle': '1aq6dz8',
+  'region-the-hook-coast': '12i0kql',
+};
 /** The name a sheet's painting is kept under. */
 export const sheetId = (of: Mass | Area | null): string => (!of ? 'world' : 'coast' in of ? of.id : `region-${of.name.toLowerCase().replace(/[^a-z]+/g, '-')}`);
 
@@ -148,12 +156,15 @@ export function skullAt(pen: CanvasRenderingContext2D, x: number, y: number, tal
   pen.restore();
 }
 
-const HOMES: Record<People, string> = {
-  elves: 'The elves set out from here',
-  men: 'Men set out from here',
-  mountain: 'The mountain folk set out from here',
-  river: 'The river folk set out from here',
-};
+/**
+ * Whose an area is, as its card says it: the peoples that set out there (those a player can be already, and
+ * those still to come), or else that it is for all peoples together.
+ */
+function whoseOf(area: Area): string[] {
+  if (!area.peoples) return ['For all peoples together'];
+  const [open, coming] = [area.peoples.filter((one) => PEOPLES[one].open), area.peoples.filter((one) => !PEOPLES[one].open)];
+  return [...(open.length ? [`Setting out here: ${open.map((one) => PEOPLES[one].name).join(', ')}`] : []), ...(coming.length ? [`Yet to come: ${coming.map((one) => PEOPLES[one].name).join(', ')}`] : [])];
+}
 
 /** The corners of a ring of points: west, east, north, south. */
 function reach(points: [number, number][]): [number, number, number, number] {
@@ -191,6 +202,20 @@ function paintingOf(id: string, mark: string, arrived: () => void): HTMLImageEle
 /** The cells of the world's grid that belong to each area. */
 let grounds: Map<number, number[]> | undefined;
 const washes = new Map<string, HTMLCanvasElement>();
+/** A continent's ground with its islands' as a wash of plain light on the world's grid: stretched over the world's sheet while it is pointed at. */
+function lightOf(mass: Mass): HTMLCanvasElement {
+  const kept = washes.get(mass.id);
+  if (kept) return kept;
+  const canvas = Object.assign(document.createElement('canvas'), { width: GRID, height: GRID });
+  const pen = canvas.getContext('2d');
+  if (pen) {
+    const cells = pen.createImageData(GRID, GRID);
+    for (const area of world().areas) if (continentOf(area.mass) === mass) for (const cell of groundOf(area)) cells.data.set([255, 246, 206, 92], cell * 4);
+    pen.putImageData(cells, 0, 0);
+  }
+  washes.set(mass.id, canvas);
+  return canvas;
+}
 /** An area's ground as a wash of one colour on the world's grid: stretched over a sheet while the area is pointed at. */
 function washOf(area: Area, odds: Odds): HTMLCanvasElement {
   const kept = washes.get(`${area.id} ${odds}`);
@@ -577,9 +602,9 @@ function sheet(size: number, mass: Mass | null, inks: Inks, routes: { from: [num
       pen.lineWidth = Math.max(size * 0.0015, 0.9);
       pen.strokeStyle = ink(0.8);
       pen.fillStyle = '#e9dcb4';
-      inks.sign(pen, 'tower', x - (area.people ? tall * 0.6 : 0), head, tall * 1.25);
+      inks.sign(pen, 'tower', x - (area.peoples ? tall * 0.6 : 0), head, tall * 1.25);
     }
-    if (area.people) pennant(x + (area.city ? tall * 0.6 : 0), head, tall * 1.5);
+    if (area.peoples) pennant(x + (area.city ? tall * 0.6 : 0), head, tall * 1.5);
   }
   // On the world's sheet the continents are named in large letters across them, and the sea between them in the pen's own hand.
   if (!mass) {
@@ -600,7 +625,7 @@ function sheet(size: number, mass: Mass | null, inks: Inks, routes: { from: [num
   pen.font = `italic ${Math.round(tall * 1.1)}px 'Cormorant Garamond', Georgia, serif`;
   pen.textBaseline = 'middle';
   pen.fillStyle = 'rgba(52, 30, 10, 0.86)';
-  pen.fillText(inks.tr('A people sets out here'), size * 0.062, size * 0.962);
+  pen.fillText(inks.tr('The peoples set out here'), size * 0.062, size * 0.962);
   pen.restore();
 
   // The rose of the winds and the darkened rim belong to the concept's paper; a painting brings its own.
@@ -642,10 +667,13 @@ export function buildAtlas(host: AtlasHost): Atlas {
   /** The sheet that is shown: the world's, a continent's, or none of them. */
   let view: 'world' | Mass | null = null;
   let pointed: Area | null = null;
+  /** The continent under the pointer on the world's sheet, where only whole continents answer. */
+  let chosen: Mass | null = null;
   const massOf = (): Mass | null => (view === 'world' || !view ? null : view);
   const show = (next: 'world' | Mass | null): void => {
     view = next;
     pointed = null;
+    chosen = null;
     hideTip();
     big.classList.remove('map-opening', 'map-pointing');
     host.redraw();
@@ -706,6 +734,20 @@ export function buildAtlas(host: AtlasHost): Atlas {
     if (!view) return;
     event.stopImmediatePropagation();
     const area = under(event);
+    const beside = new DOMRect(event.clientX - 7, event.clientY - 7, 14, 14);
+    // On the world's sheet only a continent answers, as a whole, with its islands (Antonia, 2026-12-29: "first we
+    // only have continent selection"). Its areas answer one by one on its own sheet.
+    if (view === 'world') {
+      const home = area ? continentOf(area.mass) : null;
+      if (home !== chosen) {
+        chosen = home;
+        host.redraw();
+      }
+      big.classList.toggle('map-opening', !!home);
+      if (!home) return hideTip();
+      const levels = world().areas.filter((one) => continentOf(one.mass) === home).flatMap((one) => one.levels);
+      return showTipAt(beside, home.name, [`Levels ${Math.min(...levels)} to ${Math.max(...levels)}`, `Click to see ${home.name}`]);
+    }
     if (area !== pointed) {
       pointed = area;
       host.redraw();
@@ -713,17 +755,15 @@ export function buildAtlas(host: AtlasHost): Atlas {
     big.classList.toggle('map-opening', !!area && !!leadsTo(area));
     if (!area) return hideTip();
     const about: TipLine[] = [...oddsLook(area.levels, host.level()).lines];
-    if (area.people) about.push(HOMES[area.people]);
+    about.push(...whoseOf(area));
     if (area.city) about.push(`City: ${area.city}`);
-    const home = continentOf(area.mass);
-    if (view === 'world' && home) about.push(`Click to see ${home.name}`);
-    else if (!area.lands) about.push('Not open yet');
-    else about.push('Click to see its lands');
-    showTipAt(new DOMRect(event.clientX - 7, event.clientY - 7, 14, 14), area.name, about);
+    about.push(area.lands ? 'Click to see its lands' : 'Not open yet');
+    showTipAt(beside, area.name, about);
   }, true);
   big.addEventListener('pointerleave', () => {
-    if (!view || !pointed) return;
+    if (!view || (!pointed && !chosen)) return;
     pointed = null;
+    chosen = null;
     hideTip();
     host.redraw();
   });
@@ -810,6 +850,11 @@ export function buildAtlas(host: AtlasHost): Atlas {
       pen.drawImage(sheet(size, mass, inks, host.routes(), paintingOf(sheetId(mass), sheetMark(stretchOf(size, at)), host.redraw), host.level()), 0, 0);
       // The area under the pointer is laid under the colour that says how its levels stand to the player's own;
       // where one blow would fell them, a skull stands on it.
+      // On the world's sheet it is the whole continent under the pointer that lights up, in plain light.
+      if (chosen) {
+        pen.imageSmoothingEnabled = true;
+        pen.drawImage(lightOf(chosen), at.ox, at.oy, 1000 * at.k, 1000 * at.k);
+      }
       if (pointed) {
         const odds = oddsOf(pointed.levels, host.level());
         pen.imageSmoothingEnabled = true;

@@ -5,7 +5,7 @@ export const MAX_PLAYERS = 16;
 export const PARTY_SIZE = 4;
 export const WORLD_RADIUS = 130;
 /** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
-export const PROTOCOL = 12;
+export const PROTOCOL = 13;
 export const MOVE_SPEED = 6.5;
 export const SNAPSHOT_HZ = 12;
 export const NAME_MAX = 16;
@@ -143,7 +143,7 @@ export type KeepReply =
   | { t: 'kept'; ok: false; why: 'taken' | 'pin' | 'unknown' | 'wait' | 'stale' | 'bad' | 'denied'; rev?: number };
 
 /** The kinds of saved text a character has: `glimmerholt.<kind>.<name>` in the browser, `<kind>` on the server. */
-export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', 'bar', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary'].map((zone) => `rooms.${zone}`)];
+export const SAVED_KINDS = ['quests', 'bag', 'map', 'den', 'key', 'at', 'trades', 'home', 'bar', ...['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary', 'stagwall'].map((zone) => `rooms.${zone}`)];
 const SAVED_MOST = 300_000;
 
 export function isPin(raw: unknown): raw is string {
@@ -177,7 +177,7 @@ export function cleanName(raw: unknown): string {
  */
 /** The areas of the world lie far apart on the east-west line: one every `ZONE_SPAN` metres, each a disc. */
 export const ZONE_SPAN = 1000;
-export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary'] as const;
+export const ZONE_IDS = ['glade', 'cave', 'road', 'town', 'cellars', 'barrow', 'inn', 'sea', 'isle', 'grotto', 'fields', 'granary', 'stagwall'] as const;
 export type ZoneId = (typeof ZONE_IDS)[number];
 const zoneIndex = (x: number): number => Math.min(Math.max(Math.round(x / ZONE_SPAN), 0), ZONE_IDS.length - 1);
 /** The area a spot lies in. */
@@ -204,20 +204,27 @@ export const choices = {
   gaze: ['Amber','Ice','Pearl'],
   mark:['None','Thorn','Wing','Flame','Rain','Ivy'],
   dye:['#bc1237','#83af27','#288050','#184540','#583887','#a02778','#f2f0ea'],
-  style: ['Riverfall','High knot','Windswept','Bob','Twins','Ponytail','Mane','War braids','Topknot','Knot and braids','Swept crest'],
-  beard: ['None','Short','Full','Long','Braided'],
+  // Indices 10 through 15 are men's cuts. The braids after them fit both builds.
+  style: ['Riverfall','High knot','Windswept','Bob','Twins','Ponytail','Mane','War braids','Topknot','Knot and braids','Swept crest','Crop','Bristle','Spikes','Short fringe','High brow',
+    'Side braid','Crown braid','High braid','Twin coils'],
+  beard: ['None','Short','Full','Long','Braided','Horseshoe','Goatee','Boxed','Handlebar','Forked','Sideburns'],
   // Glowmere's own elves: birch-pale to bark-brown, then very soft fantasy tones (moss, lilac, rose, mist).
-  skin: ['#f3e6d4','#f0c4a0','#cc8b6a','#b99a6a','#975c46','#57353c','#b7c4ae','#d8cbe4','#f0d3da','#cdd8e4'],
-  hair: ['#e9e3fa','#202038','#075c71','#903838','#e2ad58','#684796','#374cb0','#159c66','#ac5831'],
+  // The last two are the deep browns of humans (2026-12-29); they come last so the older tones keep their numbers.
+  skin: ['#f3e6d4','#f0c4a0','#cc8b6a','#b99a6a','#975c46','#57353c','#b7c4ae','#d8cbe4','#f0d3da','#cdd8e4','#6b4530','#4a2f22'],
+  // From the tenth on: the hair colours people have (black, dark brown, brown, dark blond, grey, white), for humans.
+  hair: ['#e9e3fa','#202038','#075c71','#903838','#e2ad58','#684796','#374cb0','#159c66','#ac5831','#231f1d','#4a3324','#7a5636','#b08d5c','#9a9590','#e6e2da'],
   tunic: ['#126963','#566227','#344691','#793d87','#95354a','#84572b','#29303c','#ece1c3'],
   // Which folk the figure is of. Elves have the long ears; humans have the same body with small round ones. So
   // far robbers and some tavern folk are human. It comes last, so every
   // look that was kept before it existed is an elf.
   folk: ['Elf','Human'],
+  // Which of its people's eight faces the figure has: its age, what it wears on lips and lids, what life has left
+  // on it (`FACES` in src/portrait.ts, by people and body). It comes last, so every look kept before has the first.
+  face: ['1','2','3','4','5','6','7','8'],
 } as const;
 export type Look = Record<keyof typeof choices,number>;
 export function cleanLook(raw: unknown): Look {
-  const look = {calling:0,body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,beard:0,skin:0,hair:0,tunic:0,folk:0};
+  const look = {calling:0,body:0,outfit:0,mark:0,dye:0,gaze:0,style:0,beard:0,skin:0,hair:0,tunic:0,folk:0,face:0};
   for(const key of Object.keys(look) as (keyof Look)[]) {
     const n = (raw as Partial<Look> | null)?.[key];
     if(typeof n==='number' && Number.isInteger(n) && n>=0 && n<choices[key].length) look[key]=n;

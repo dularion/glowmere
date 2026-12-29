@@ -70,7 +70,12 @@ export function digSite(seed: number): THREE.Group {
   return site;
 }
 
-export function workshop(kind: Workshop, wood: THREE.Material, stone: THREE.Material): { group: THREE.Group; blocks: number } {
+/**
+ * `forge` is the smith's workplace and is built here like the others (Antonia, 2026-12-29: nobody found the forge,
+ * which was a grey block with a slab on it). It is no `Workshop`: in town it keeps its old part in the sowing of
+ * the trees, so none of them moved.
+ */
+export function workshop(kind: Workshop | 'forge', wood: THREE.Material, stone: THREE.Material): { group: THREE.Group; blocks: number } {
   const look = (shared ??= looks());
   const group = new THREE.Group();
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, turn: [number, number, number] = [0, 0, 0]): THREE.Mesh => {
@@ -116,6 +121,53 @@ export function workshop(kind: Workshop, wood: THREE.Material, stone: THREE.Mate
   };
   let blocks = 1;
   switch (kind) {
+    case 'forge': {
+      // The hearth: a block of stone with a kerb round a bed of coals, and an ash hole in its front.
+      box(1.5, 0.78, 1.1, stone, 0, 0.39, -0.2);
+      box(1.64, 0.12, 1.24, stone, 0, 0.84, -0.2);
+      box(1.2, 0.06, 0.78, look.ink, 0, 0.92, -0.16);
+      box(0.46, 0.34, 0.06, look.ink, 0.1, 0.3, 0.36);
+      for (const [x, z, r, a] of [[-0.3, -0.25, 0.15, 0.4], [0.02, -0.12, 0.19, 1.3], [0.33, -0.28, 0.14, 2.1], [-0.12, -0.42, 0.16, 0.9], [0.2, -0.46, 0.13, 2.8], [-0.4, 0.02, 0.11, 1.7], [0.36, 0.04, 0.1, 0.2]]) {
+        add(new THREE.DodecahedronGeometry(r, 0).scale(1, 0.6, 1), look.flame, x, 0.97, z, [0.3, a, 0.2]);
+      }
+      // A bar left in the fire, glowing at the end that lies in the coals.
+      box(0.34, 0.035, 0.05, look.flame, 0.02, 1.04, 0.02, [0, 1.25, 0.08]);
+      box(0.4, 0.035, 0.05, look.iron, 0.13, 1.04, 0.36, [0, 1.25, 0]);
+      // The back wall, the hood that gathers the smoke, and the chimney on it: what is seen from across the street.
+      box(1.64, 1.6, 0.26, stone, 0, 1.7, -0.69);
+      add(new THREE.CylinderGeometry(0.34, 1.04, 0.86, 4), look.iron, 0, 2.2, -0.24, [0, Math.PI / 4, 0]);
+      box(0.5, 1.3, 0.5, stone, 0, 3.25, -0.36);
+      box(0.66, 0.1, 0.66, stone, 0, 3.94, -0.36);
+      line([-0.74, 0.9, 0.34], [-0.72, 1.78, 0.42], 0.03, look.iron);
+      line([0.74, 0.9, 0.34], [0.72, 1.78, 0.42], 0.03, look.iron);
+      // The bellows at the hearth's side: two boards with leather between them, a nozzle into the coals, a pole to work them.
+      for (const z of [-0.5, 0.06]) tube(0.05, 0.06, 1.02, wood, -1.14, 0.51, z, 5, [0, 0, 0.03]);
+      box(0.5, 0.05, 0.74, wood, -1.14, 1.03, -0.22, [0, 0, -0.1]);
+      box(0.46, 0.22, 0.68, look.hide, -1.14, 1.17, -0.22);
+      box(0.5, 0.05, 0.74, wood, -1.14, 1.31, -0.22, [0, 0, 0.12]);
+      tube(0.03, 0.06, 0.4, look.iron, -0.78, 1.1, -0.22, 6, [0, 0, Math.PI / 2 - 0.15]);
+      line([-1.14, 1.34, 0.1], [-1.3, 1.82, 0.72], 0.026, wood);
+      // The anvil on its stump, with the hammer lying on it.
+      tube(0.29, 0.33, 0.52, wood, 0.95, 0.26, 0.78, 8);
+      box(0.36, 0.1, 0.24, look.iron, 0.95, 0.57, 0.78);
+      box(0.2, 0.16, 0.16, look.iron, 0.95, 0.7, 0.78);
+      box(0.58, 0.13, 0.22, look.iron, 0.93, 0.845, 0.78);
+      add(new THREE.ConeGeometry(0.1, 0.32, 6), look.iron, 1.37, 0.85, 0.78, [0, 0, -Math.PI / 2]);
+      box(0.16, 0.08, 0.08, look.iron, 0.82, 0.95, 0.8, [0, 0.5, 0]);
+      tube(0.018, 0.022, 0.36, wood, 0.97, 0.95, 0.72, 5, [0, 0.5, Math.PI / 2]);
+      // The quench tub with its hoops, and tongs leaning on the hearth.
+      tube(0.32, 0.28, 0.5, wood, -0.62, 0.25, 0.84, 9);
+      tube(0.285, 0.285, 0.02, look.glaze, -0.62, 0.47, 0.84, 9);
+      for (const y of [0.12, 0.4]) add(new THREE.TorusGeometry(0.31, 0.018, 4, 9), look.iron, -0.62, y, 0.84, [Math.PI / 2, 0, 0]);
+      line([-0.2, 0, 0.62], [-0.3, 0.92, 0.38], 0.016, look.iron);
+      line([-0.12, 0, 0.6], [-0.36, 0.92, 0.4], 0.016, look.iron);
+      // The fire lights whoever stands at it.
+      const fire = new THREE.PointLight('#ff9a4a', 5, 9, 2);
+      fire.position.set(0, 1.5, 0.3);
+      group.add(fire);
+      blocks = 1.5;
+      break;
+    }
     case 'still': {
       table(1.5, 0.75, 0.86);
       // The still: a copper pot over a small brazier, and its long neck running down into a glass.

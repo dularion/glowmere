@@ -1,14 +1,14 @@
 import { ITEMS, type Bag, type Carried } from './bag.ts';
 import { tr } from './lang.ts';
-import { LANDS, wakeSpot } from './lands.ts';
+import { LANDS, landWalkable, wakeSpot } from './lands.ts';
 import { NPCS, QUESTS, type NpcId, type QuestLog } from './quests.ts';
 import { overview } from './keep.ts';
-import { ZONE_IDS, choices, type ZoneId } from '../shared/protocol.ts';
+import { ZONE_IDS, choices, zoneDisc, type ZoneId } from '../shared/protocol.ts';
 
 /**
  * The workshop: a panel for trying things out without playing up to them, and for looking after the game. It
- * sets the level, travels to any land or person, starts any quest, hands out any item, plays every pose and
- * sound, and lists every account with its characters.
+ * sets the level, travels to any place picked on the map or to any person, starts any quest, hands out any item,
+ * plays every pose and sound, and lists every account with its characters.
  *
  * It is there for accounts with admin rights, which the server hands out (`bun run admin <user name>`). What the
  * tools change is the character saved on this device; the list of everyone's characters comes from the server,
@@ -22,6 +22,11 @@ export interface AdminHost {
   toast(text: string): void;
   /** Puts the player somewhere else, with the loading bar in between. */
   travel(x: number, z: number): void;
+  /**
+   * Opens the big map to pick a place on. `done` hears the spot that was clicked on a land's own map, or nothing
+   * when the map was closed without a choice.
+   */
+  pickPlace(done: (spot: { zone: ZoneId; x: number; z: number } | null) => void): void;
   /** Where a villager stands. */
   whereIs(npc: NpcId): { x: number; z: number } | undefined;
   /** After the level or the quests were changed: everything that shows them is drawn again. */
@@ -89,6 +94,31 @@ const levelField = (level: number): HTMLInputElement => {
 };
 const levelOf = (field: HTMLInputElement): number => Math.min(Math.max(Math.round(Number(field.value)) || 1, 1), 60);
 
+/** An open land ends in hills some metres inside its rim: nobody is set down in them. */
+const RIM = 10;
+/** Under ground, how far from the wall the nearest floor is taken: right at the rock the camera has no room. */
+const OFF_WALL = 1.5;
+/**
+ * Where a traveller is set down who picked a spot on a land's map: the spot itself where a walker can stand, else
+ * the nearest ground round it, else where the land is entered.
+ */
+export function landing(zone: ZoneId, x: number, z: number): [number, number] {
+  const disc = zoneDisc(zone);
+  const stands = (px: number, pz: number, slack = 0): boolean => Math.hypot(px - disc.x, pz - disc.z) <= disc.r - RIM && landWalkable(zone, px, pz, slack);
+  // A spot beyond the land's rim is drawn in to it first.
+  const out = Math.hypot(x - disc.x, z - disc.z);
+  const pull = Math.min(1, (disc.r - RIM) / (out || 1));
+  const [sx, sz] = [disc.x + (x - disc.x) * pull, disc.z + (z - disc.z) * pull];
+  if (stands(sx, sz)) return [sx, sz];
+  for (let away = 1; away <= 90; away++)
+    for (let k = 0; k < 32; k++) {
+      const a = (k / 32) * Math.PI * 2;
+      const [px, pz] = [sx + Math.sin(a) * away, sz + Math.cos(a) * away];
+      if (stands(px, pz, -OFF_WALL)) return [px, pz];
+    }
+  return wakeSpot(zone);
+}
+
 /**
  * For the admin area before the game: go to any land as a guest of a chosen calling and level. The guest is nobody's
  * elf: it lives on this device only and starts afresh each time.
@@ -140,7 +170,15 @@ export function buildAdmin(host: AdminHost): Admin {
       host.toast(`Level ${log.level}`);
     };
 
-    const lands = landSelect();
+    // Travelling goes by the map (Antonia, 2026-12-29): the workshop steps aside, the map opens, and a click on a
+    // land's own map sets the character down there. The workshop comes back when a place was picked or the map closed.
+    const pick = (): void => {
+      panel.hidden = true;
+      host.pickPlace((spot) => {
+        panel.hidden = false;
+        if (spot) host.travel(...landing(spot.zone, spot.x, spot.z));
+      });
+    };
     const people = select((Object.keys(NPCS) as NpcId[]).filter((id) => host.whereIs(id)).map((id): [string, string] => [id, tr(NPCS[id].name)]).sort((a, b) => a[1].localeCompare(b[1])));
     const toPerson = (id: NpcId): void => {
       const at = host.whereIs(id);
@@ -202,7 +240,7 @@ export function buildAdmin(host: AdminHost): Admin {
     body.replaceChildren(
       part('Players', row(button('Show everyone', () => void list())), players),
       part('Level', row(level, button('Set level', setLevel))),
-      part('Travel', row(lands, button('Go', () => host.travel(...wakeSpot(lands.value as (typeof ZONE_IDS)[number])))), row(people, button('Go', () => toPerson(people.value as NpcId)))),
+      part('Travel', row(button('Pick on the map', pick)), row(people, button('Go', () => toPerson(people.value as NpcId)))),
       part('Quest', row(quests), row(button('Start quest', () => start(false)), button('Ready to hand in', () => start(true)), button('Go to quest giver', () => toPerson(chosen().giver)), button('Go to hand-in', () => toPerson(chosen().turnIn)))),
       part('Item', row(items, button('Give', give), button('+100 glimmer', () => bag.earn(100)))),
       part(

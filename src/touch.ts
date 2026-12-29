@@ -57,7 +57,27 @@ export function buildTouch(act: { jump(): void; target(): void; use(): void }): 
       press();
     });
   }
-  // Safari zooms the whole page with two fingers whatever the page asks for. The game zooms its own picture, so that is taken away.
-  for (const kind of ['gesturestart', 'gesturechange', 'gestureend']) document.addEventListener(kind, (event) => event.preventDefault(), { passive: false });
+  // A tablet's browser zooms the whole page whatever the page asks for: with two fingers, or by itself when a text
+  // field is touched. A zoomed game lies half outside the screen. So whenever the page is found zoomed it is put back:
+  // the browser takes the page's scale anew when it is told again how wide the page is. Pinching is not forbidden
+  // (src/style.css), so if this should not work on some device, two fingers on the bar still bring the page back.
+  const eye = window.visualViewport;
+  const said = document.querySelector<HTMLMetaElement>('meta[name="viewport"]');
+  if (eye && said) {
+    const plain = said.content;
+    let busy = false;
+    const unzoom = (): void => {
+      if (busy || eye.scale < 1.02) return;
+      busy = true;
+      said.content = `${plain}, minimum-scale=1`;
+      window.setTimeout(() => {
+        said.content = plain;
+        busy = false;
+      }, 300);
+    };
+    eye.addEventListener('resize', unzoom);
+    window.addEventListener('pageshow', unzoom);
+    unzoom();
+  }
   return stick;
 }

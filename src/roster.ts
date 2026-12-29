@@ -51,10 +51,13 @@ export function loadRoster(): Character[] {
   return list.sort((a, b) => b.played - a.played);
 }
 
-/** Puts a character on the roster, or brings its look, portrait and last-played time up to date. */
-export function remember(name: string, look: Look): void {
+/**
+ * Puts a character on the roster, or brings its look, portrait and last-played time up to date. One that is only
+ * known from the server was not played here: it is remembered with `played` nought and stands after the others.
+ */
+export function remember(name: string, look: Look, played = Date.now()): void {
   const others = loadRoster().filter((c) => c.name !== name);
-  const mine: Character = { name, look: { ...look }, portrait: portraitOf(look), played: Date.now() };
+  const mine: Character = { name, look: { ...look }, portrait: portraitOf(look), played };
   localStorage.setItem(KEY, JSON.stringify([mine, ...others]));
   localStorage.removeItem(OLD_KEY);
 }

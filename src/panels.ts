@@ -1,4 +1,4 @@
-import { BAG_SIZE, ITEMS, SLOTS, buyPrice, icon, itemFacts, type Bag, type Slot } from './bag.ts';
+import { BAG_SIZE, ITEMS, SLOTS, buyPrice, coinsOf, icon, itemFacts, type Bag, type Slot } from './bag.ts';
 import { TRADES, type TradeId } from './trades.ts';
 import { tr } from './lang.ts';
 import { describe, hideTip, type Compared } from './tip.ts';
@@ -236,7 +236,7 @@ export function buildPanels(host: PanelsHost): Panels {
       return made;
     });
     byId('gear-bag').replaceChildren(...slots);
-    byId('gear-coins').textContent = String(bag.coins);
+    byId('gear-coins').replaceChildren(...coinsOf(bag.coins));
     byId('bag-count').textContent = tr(`${places.filter(Boolean).length} of ${BAG_SIZE} places`);
     const hint = byId('gear-hint');
     hint.hidden = giving === null;
@@ -250,8 +250,8 @@ export function buildPanels(host: PanelsHost): Panels {
         // What the character cannot use is red all over; what only costs too much has a red price.
         const why = unfit(id);
         row.className = `ware${bag.coins < buyPrice(id) ? ' ware-dear' : ''}${why ? ' ware-unfit' : ''}`;
-        const price = span('ware-price', String(buyPrice(id)));
-        price.prepend(icon('coin', 'ware-coin'));
+        const price = span('ware-price', '');
+        price.append(...coinsOf(buyPrice(id)));
         row.append(icon(id, 'tile-icon'), span('ware-name', ITEMS[id].name), price);
         describe(row, ITEMS[id].name, () => [...itemFacts(id), ...(why ? [why] : []), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id), true);
         row.addEventListener('click', () => {
@@ -266,8 +266,8 @@ export function buildPanels(host: PanelsHost): Panels {
     const repair = byId<HTMLButtonElement>('shop-repair');
     repair.disabled = cost <= 0;
     repair.className = cost > bag.coins ? 'shop-repair shop-repair-dear' : 'shop-repair';
-    const price = span('ware-price', String(cost));
-    price.prepend(icon('coin', 'ware-coin'));
+    const price = span('ware-price', '');
+    price.append(...coinsOf(cost));
     repair.replaceChildren(icon('anvil', 'shop-repair-icon'), span('shop-repair-word', tr(cost > 0 ? 'Repair gear' : 'Nothing to repair')), ...(cost > 0 ? [price] : []));
   }
 

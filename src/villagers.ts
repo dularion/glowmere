@@ -1,14 +1,16 @@
 import * as T from 'three';
 import { choices, type Look } from '../shared/protocol.ts';
 import { ranger } from './ranger.ts';
+import { attireOf, clothe, type Slot } from './bag.ts';
 import { batch, sweep } from './sculpt.ts';
 import type { NpcId } from './quests.ts';
 
 // Presets refer to the creator's actual options, so reordering swatches won't
 // change a villager's identity. Only the player protocol needs numeric indices.
-type Preset = { [K in Exclude<keyof Look, 'calling' | 'beard' | 'folk'>]: (typeof choices)[K][number] };
-function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None', folk: (typeof choices.folk)[number] = 'Elf'): Look {
-  const look = { calling: 0, folk: choices.folk.indexOf(folk), beard: choices.beard.indexOf(beard) } as Look;
+type Preset = { [K in Exclude<keyof Look, 'calling' | 'beard' | 'folk' | 'face'>]: (typeof choices)[K][number] };
+/** `face` is which of the people's eight faces they have (`FACES` in src/portrait.ts), counted from nought. */
+function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None', folk: (typeof choices.folk)[number] = 'Elf', face = 0): Look {
+  const look = { calling: 0, folk: choices.folk.indexOf(folk), beard: choices.beard.indexOf(beard), face } as Look;
   for (const key of Object.keys(values) as (keyof Preset)[]) {
     const options: readonly string[] = choices[key];
     look[key] = options.indexOf(values[key]);
@@ -66,15 +68,21 @@ export const villagers = {
   },
   // The people of Wheelbrook in the Sheaflands: humans, in the plain colours of farm country. Maerwen is an elf.
   hob: { height: 1.03, offset: 0.7, look: preset({body:'Male', style:'Ponytail', hair:'#ac5831', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Short', 'Human') },
-  aldith: { height: 1.0, offset: 2.3, look: preset({body:'Female', style:'High knot', hair:'#e9e3fa', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human') },
+  aldith: { height: 1.0, offset: 2.3, look: preset({body:'Female', style:'High knot', hair:'#e6e2da', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human') },
   osmund: { height: 1.09, offset: 3.1, look: preset({body:'Male', style:'Bob', hair:'#e2ad58', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Full', 'Human') },
-  hesper: { height: 0.98, offset: 4.4, look: preset({body:'Female', style:'Twins', hair:'#903838', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human') },
-  merrit: { height: 1.01, offset: 5.2, look: preset({body:'Male', style:'Windswept', hair:'#202038', skin:'#975c46', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Short', 'Human') },
-  edric: { height: 1.06, offset: 1.9, look: preset({body:'Male', style:'Topknot', hair:'#202038', skin:'#b99a6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Braided', 'Human') },
-  wyn: { height: 0.99, offset: 0.2, look: preset({body:'Male', style:'Mane', hair:'#e9e3fa', skin:'#cc8b6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Long', 'Human') },
+  hesper: { height: 0.98, offset: 4.4, look: preset({body:'Female', style:'Twins', hair:'#7a5636', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human') },
+  merrit: { height: 1.01, offset: 5.2, look: preset({body:'Male', style:'Windswept', hair:'#231f1d', skin:'#975c46', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Short', 'Human') },
+  edric: { height: 1.06, offset: 1.9, look: preset({body:'Male', style:'Topknot', hair:'#4a3324', skin:'#b99a6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Braided', 'Human') },
+  wyn: { height: 0.99, offset: 0.2, look: preset({body:'Male', style:'Mane', hair:'#9a9590', skin:'#cc8b6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Long', 'Human') },
   pip: { height: 0.74, offset: 3.6, look: preset({body:'Female', style:'Ponytail', hair:'#e2ad58', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
   maerwen: { height: 1.02, offset: 2.8, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Pearl', mark:'Ivy', dye:'#f2f0ea', outfit:'Robe', tunic:'#793d87'}) },
-} satisfies Record<string, {height:number; offset:number; look:Look}>;
+  // The envoys in Pirate Cove (src/gathering.ts). The dwarf and the gnome are something simple on purpose: a human's
+  // look, set shorter and broader by `height` and `girth`. Wat is a farmer of Wheelbrook, Faelan an elf of the glade.
+  ottar: { height: 0.74, girth: 1.24, offset: 1.3, look: preset({body:'Male', style:'War braids', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Braided', 'Human', 5) },
+  nettie: { height: 0.56, girth: 1.06, offset: 2.9, look: preset({body:'Female', style:'Twin coils', hair:'#e6e2da', skin:'#f3e6d4', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human', 2) },
+  faelan: { height: 1.03, offset: 4.7, look: preset({body:'Female', style:'Crown braid', hair:'#075c71', skin:'#b7c4ae', gaze:'Amber', mark:'Thorn', dye:'#83af27', outfit:'Robe', tunic:'#344691'}, 'None', 'Elf', 3) },
+  barleymow: { height: 1.05, offset: 0.9, look: preset({body:'Male', style:'Crop', hair:'#7a5636', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Short', 'Human', 1) },
+} satisfies Record<string, {height:number; girth?:number; offset:number; look:Look}>;
 
 /** Anyone without a preset gets a look of their own, always the same for the same id. */
 function lookFor(id:string){
@@ -87,10 +95,13 @@ function lookFor(id:string){
   const first=seed;
   for(const key of Object.keys(choices) as (keyof Look)[]){
     // Keep the fallback villagers and their random sequence unchanged.
-    if(key==='beard'||key==='folk')continue;
-    look[key]=Math.floor(rand()*(key==='style'?6:choices[key].length));
+    if(key==='beard'||key==='folk'||key==='face')continue;
+    // Skin and hair are drawn from the tones there were when these people were made: the ones added since for
+    // humans come after them and would give everyone else a new face.
+    look[key]=Math.floor(rand()*(key==='style'?6:key==='skin'?10:key==='hair'?9:choices[key].length));
   }
   look.folk=0;
+  look.face=0;
   // Most men wear a beard, and every third one of the men's hairstyles.
   look.beard=look.body?first%5:0;
   if(look.body&&first%3===0)look.style=6+(first>>3)%3;
@@ -146,17 +157,69 @@ function accessory(id: NpcId) {
   return prop;
 }
 
-const villagerOf=(id:string)=>(villagers as Record<string,{height:number;offset:number;look:Look}>)[id] ?? lookFor(id);
+/** `girth` makes a figure broader or slimmer for its height (the dwarf and the gnome among the envoys); most have none. */
+/** What a villager wears, by gear slot (items of src/bag.ts): it shows on them as it does on a player. */
+type Worn=Partial<Record<Slot,string>>;
+/** A knight of Stagwall's watch in full harness, and the lighter kit of someone who commands or trains. */
+const HARNESS:Worn={circlet:'iron-helm',tunic:'iron-cuirass',leggings:'iron-greaves',gloves:'iron-gauntlets',boots:'leather-boots',weapon:'iron-sword',offhand:'warden-shield',mantle:'dusk-mantle'};
+const HALF_HARNESS:Worn={tunic:'iron-cuirass',leggings:'iron-greaves',gloves:'iron-gauntlets',boots:'leather-boots',weapon:'iron-sword',mantle:'dusk-mantle'};
+type Human=Parameters<typeof preset>[0];
+/** One of Stagwall's people: human, in the colours people have, in trousers if they bear arms. */
+const townsman=(body:Human['body'],style:Human['style'],hair:Human['hair'],skin:Human['skin'],gaze:Human['gaze'],tunic:Human['tunic'],beard:Parameters<typeof preset>[1]='None',face=0,armed=false):Look=>({...preset({body,style,hair,skin,gaze,mark:'None',dye:'#184540',outfit:'Robe',tunic},beard,'Human',face),calling:armed?1:0});
+type Villager={height:number;girth?:number;offset:number;look:Look;worn?:Worn};
+const stagwall:Record<string,Villager>={
+  halric:{height:1.04,offset:1.3,look:townsman('Male','High brow','#9a9590','#f0c4a0','Ice','#344691','Boxed',6)},
+  garran:{height:1.1,offset:2.6,look:townsman('Male','Crop','#4a3324','#cc8b6a','Amber','#29303c','Short',4,true),worn:HALF_HARNESS},
+  alys:{height:1.02,offset:3.9,look:townsman('Female','Ponytail','#ac5831','#f0c4a0','Ice','#29303c','None',1,true),worn:HALF_HARNESS},
+  osric:{height:1.0,offset:0.6,look:townsman('Male','Short fringe','#7a5636','#b99a6a','Amber','#84572b','Sideburns',5)},
+  marda:{height:0.99,offset:5.2,look:townsman('Female','High knot','#b08d5c','#cc8b6a','Amber','#95354a','None',5)},
+  brom:{height:1.08,offset:4.5,look:townsman('Male','Bristle','#231f1d','#975c46','Amber','#29303c','Full',3)},
+  tibalt:{height:1.01,offset:2.1,look:townsman('Male','High brow','#e6e2da','#f3e6d4','Pearl','#ece1c3','None',6)},
+  wat:{height:0.97,offset:6.1,look:townsman('Male','Windswept','#e2ad58','#f0c4a0','Ice','#95354a','Goatee',1)},
+  hugh:{height:1.05,offset:3.3,look:townsman('Male','Crop','#7a5636','#b99a6a','Amber','#566227','Short',3)},
+  'gate-north':{height:1.07,offset:0.9,look:townsman('Male','Crop','#4a3324','#cc8b6a','Amber','#29303c','Short',0,true),worn:HARNESS},
+  'gate-south':{height:1.03,offset:4.8,look:townsman('Female','Ponytail','#231f1d','#975c46','Amber','#29303c','None',0,true),worn:HARNESS},
+  'keep-left':{height:1.09,offset:2.4,look:townsman('Male','Bristle','#b08d5c','#f0c4a0','Ice','#29303c','None',1,true),worn:HARNESS},
+  'keep-right':{height:1.05,offset:5.9,look:townsman('Male','Crop','#231f1d','#6b4530','Amber','#29303c','Full',2,true),worn:HARNESS},
+  'palace-left':{height:1.06,offset:1.6,look:townsman('Female','High knot','#7a5636','#cc8b6a','Amber','#29303c','None',2,true),worn:HARNESS},
+  'palace-right':{height:1.08,offset:3.7,look:townsman('Male','Short fringe','#ac5831','#f0c4a0','Ice','#29303c','Short',0,true),worn:HARNESS},
+  lettice:{height:0.98,offset:2.9,look:townsman('Female','Twins','#4a3324','#b99a6a','Amber','#566227','None',1)},
+  piers:{height:0.96,offset:5.5,look:townsman('Male','Spikes','#e2ad58','#f3e6d4','Ice','#344691','None',1)},
+  mabel:{height:0.95,offset:0.3,look:townsman('Female','High knot','#e6e2da','#f0c4a0','Pearl','#793d87','None',6)},
+  godric:{height:1.0,offset:4.1,look:townsman('Male','High brow','#9a9590','#cc8b6a','Amber','#84572b','Handlebar',5)},
+  // Who teaches the trades.
+  orwin:{height:1.06,offset:1.1,look:townsman('Male','Bristle','#9a9590','#975c46','Amber','#84572b','Full',5)},
+  ivo:{height:0.98,offset:3.4,look:townsman('Male','Short fringe','#231f1d','#f0c4a0','Ice','#793d87','Goatee',4)},
+  agnes:{height:1.01,offset:5.7,look:townsman('Female','Ponytail','#ac5831','#cc8b6a','Amber','#84572b','None',3)},
+  rolf:{height:1.07,offset:2.2,look:townsman('Male','Crop','#7a5636','#b99a6a','Amber','#566227','Sideburns',2)},
+  clarice:{height:0.99,offset:4.4,look:townsman('Female','High knot','#b08d5c','#f3e6d4','Ice','#95354a','None',4)},
+  perkin:{height:0.97,offset:0.7,look:townsman('Male','Windswept','#e2ad58','#f0c4a0','Ice','#344691','None',2)},
+  maribel:{height:1.0,offset:3.0,look:townsman('Female','Twins','#4a3324','#b99a6a','Amber','#ece1c3','None',2)},
+  edrik:{height:1.03,offset:5.0,look:townsman('Male','High brow','#e6e2da','#f0c4a0','Pearl','#566227','Boxed',6)},
+  bess:{height:1.0,offset:1.9,look:townsman('Female','High knot','#ac5831','#cc8b6a','Amber','#ece1c3','None',5)},
+  emmet:{height:0.98,offset:4.9,look:townsman('Male','Windswept','#e6e2da','#975c46','Ice','#344691','Full',7)},
+  symon:{height:1.02,offset:0.4,look:townsman('Male','Short fringe','#4a3324','#f3e6d4','Ice','#793d87','None',1)},
+  cuthbert:{height:0.99,offset:2.7,look:townsman('Male','High brow','#9a9590','#f0c4a0','Pearl','#84572b','Handlebar',6)},
+  gytha:{height:1.04,offset:5.3,look:townsman('Female','Ponytail','#231f1d','#6b4530','Amber','#29303c','None',3)},
+  odile:{height:1.0,offset:1.4,look:townsman('Female','High knot','#9a9590','#f0c4a0','Pearl','#ece1c3','None',6)},
+  // Who takes the callings in hand beside the Commander and the chaplain, and the squires of the tiltyard.
+  wystan:{height:1.03,offset:3.6,look:townsman('Male','High brow','#4a3324','#f3e6d4','Ice','#793d87','Goatee',4)},
+  quickpenny:{height:0.95,offset:6.0,look:townsman('Female','Twins','#7a5636','#cc8b6a','Amber','#84572b','None',1)},
+  wymer:{height:0.97,offset:2.5,look:townsman('Male','Spikes','#ac5831','#f0c4a0','Ice','#344691','None',0,true)},
+  hobkin:{height:1.04,offset:4.6,look:townsman('Male','Crop','#231f1d','#975c46','Amber','#566227','None',2,true)},
+};
+const villagerOf=(id:string):Villager=>(villagers as Record<string,Villager>)[id] ?? stagwall[id] ?? lookFor(id);
 
 /** What a villager looks like, for a portrait. */
 export const villagerLook=(id:NpcId):Look=>villagerOf(id).look;
 
 export function createVillager(id:NpcId) {
-  const {height,offset,look}=villagerOf(id);
+  const {height,girth=1,offset,look,worn}=villagerOf(id);
   const elf=ranger(look,false,Math.random()*14);
+  if(worn) clothe(elf,attireOf(worn));
   const {group,belt}=elf;
   group.name=id;
-  group.scale.setScalar(height);
+  group.scale.set(height*girth,height,height*girth);
   const prop=accessory(id);
   if(id==='maren'){
     elf.holdStaff(prop);

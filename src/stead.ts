@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import type { Stead } from './fieldplan.ts';
-import { grainTexture, stoneRelief, stoneTexture } from './textures.ts';
+import { stoneMaps } from './paving.ts';
+import { grainTexture } from './textures.ts';
 
 /**
  * The houses and small things of the Sheaflands. Humans build in field stone (Antonia, 2026-12-29: "the buildings
@@ -12,16 +13,22 @@ import { grainTexture, stoneRelief, stoneTexture } from './textures.ts';
  * A house's front is its own +z.
  */
 
-export const STEAD_PROPS = ['cross', 'trough', 'woodpile', 'scarecrow', 'hatch'] as const;
+export const STEAD_PROPS = ['cross', 'trough', 'woodpile', 'scarecrow', 'hatch', 'stonewell'] as const;
+/** How many metres one repeat of the wall stone covers: its courses come out about two hands high. */
+const TILE = 2.1;
 export type SteadProp = (typeof STEAD_PROPS)[number];
 
 let shared: ReturnType<typeof looks> | null = null;
+/** The looks every stone house shares, made once: the village's houses and the city's (src/castle.ts). */
+export const steadLooks = (): ReturnType<typeof looks> => (shared ??= looks());
 const looks = () => {
-  const [stoneMap, stoneBump, grain] = [stoneTexture(), stoneRelief(), grainTexture(false)];
+  // The walls are a photographed wall of large stones in courses (Antonia, 2026-12-29: "use better stone
+  // textures"), tinted the grey-gold of field stone; corner stones, chimneys and well heads are the same, darker.
+  const [stone, grain] = [stoneMaps('field-wall'), grainTexture(false)];
   const flat = (colour: string, both = false): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: 1, flatShading: true, side: both ? THREE.DoubleSide : THREE.FrontSide });
   return {
-    wall: new THREE.MeshStandardMaterial({ map: stoneMap, bumpMap: stoneBump, bumpScale: 2, color: '#d2c6ae', roughness: 0.95 }),
-    quoin: new THREE.MeshStandardMaterial({ map: stoneMap, bumpMap: stoneBump, bumpScale: 2, color: '#a89c88', roughness: 0.95 }),
+    wall: new THREE.MeshStandardMaterial({ ...stone, color: '#e4d8be', roughness: 0.95 }),
+    quoin: new THREE.MeshStandardMaterial({ ...stone, color: '#b3a792', roughness: 0.95 }),
     timber: new THREE.MeshStandardMaterial({ map: grain, color: '#6a4a30', roughness: 1 }),
     door: new THREE.MeshStandardMaterial({ map: grain, color: '#4f3a26', roughness: 1 }),
     glow: new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: '#ffc46a', emissiveIntensity: 1.5 }),
@@ -35,7 +42,7 @@ const looks = () => {
 };
 
 /** Joins every still mesh of a group into one mesh a material, so a house costs a handful of draws and not sixty. */
-function fuse(group: THREE.Group): void {
+export function fuse(group: THREE.Group): void {
   const sets = new Map<THREE.Material, THREE.BufferGeometry[]>();
   for (const child of [...group.children]) {
     if (!(child instanceof THREE.Mesh)) continue;
@@ -49,20 +56,34 @@ function fuse(group: THREE.Group): void {
   for (const [material, parts] of sets) group.add(new THREE.Mesh(mergeGeometries(parts), material));
 }
 
-/** A box whose stone runs at its own size over its broad sides: one repeat of the picture every 2.6 metres. */
+/** A box whose stone runs at its own size over its sides: one repeat of the picture every `TILE` metres. */
 function slab(w: number, h: number, d: number): THREE.BoxGeometry {
   const geometry = new THREE.BoxGeometry(w, h, d);
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
   // The six sides of a box come in this order: +x, -x, +y, -y, +z, -z, four corners each.
   const sizes: [number, number][] = [[d, h], [d, h], [w, d], [w, d], [w, h], [w, h]];
-  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * sizes[Math.floor(i / 4)][0]) / 2.6, (uv.getY(i) * sizes[Math.floor(i / 4)][1]) / 2.6);
+  for (let i = 0; i < uv.count; i++) uv.setXY(i, (uv.getX(i) * sizes[Math.floor(i / 4)][0]) / TILE, (uv.getY(i) * sizes[Math.floor(i / 4)][1]) / TILE);
+  return geometry;
+}
+
+/** A drum or a post whose stone runs at its own size round it and up it, and over its two ends. */
+function drum(top: number, bottom: number, h: number, sides: number): THREE.CylinderGeometry {
+  const geometry = new THREE.CylinderGeometry(top, bottom, h, sides);
+  const uv = geometry.attributes.uv as THREE.BufferAttribute;
+  const [round, wide] = [(Math.PI * (top + bottom)) / TILE, (top + bottom) / TILE];
+  // The wall's corners come first, two rings of them; the two ends follow, each drawn as a disc in the picture.
+  const wall = (sides + 1) * 2;
+  for (let i = 0; i < uv.count; i++) {
+    if (i < wall) uv.setXY(i, uv.getX(i) * round, (uv.getY(i) * h) / TILE);
+    else uv.setXY(i, (uv.getX(i) - 0.5) * wide, (uv.getY(i) - 0.5) * wide);
+  }
   return geometry;
 }
 
 interface Kit { wall: THREE.Material; wood: THREE.Material }
 
 /** The plain tools every house is built with. */
-function tools(group: THREE.Group) {
+export function tools(group: THREE.Group) {
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, turn: [number, number, number] = [0, 0, 0]): THREE.Mesh => {
     const mesh = new THREE.Mesh(geometry, material);
     mesh.position.set(x, y, z);
@@ -72,7 +93,7 @@ function tools(group: THREE.Group) {
   };
   const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, turn?: [number, number, number]): THREE.Mesh => add(slab(w, h, d), material, x, y, z, turn);
   const tube = (top: number, bottom: number, h: number, material: THREE.Material, x: number, y: number, z: number, sides = 8, turn?: [number, number, number]): THREE.Mesh =>
-    add(new THREE.CylinderGeometry(top, bottom, h, sides), material, x, y, z, turn);
+    add(drum(top, bottom, h, sides), material, x, y, z, turn);
   return { add, box, tube };
 }
 
@@ -80,7 +101,7 @@ function tools(group: THREE.Group) {
  * The stone shell of a house: four thick walls that go a little way into the ground (so they stand on a slope),
  * two stone gables, and a steep roof of two leaves that hangs over all round. Its ridge runs along x.
  */
-function shell(group: THREE.Group, w: number, d: number, h: number, rise: number, roof: THREE.Material, wall: THREE.Material): void {
+export function shell(group: THREE.Group, w: number, d: number, h: number, rise: number, roof: THREE.Material, wall: THREE.Material): void {
   const { add, box } = tools(group);
   const sunk = 0.7;
   box(w, h + sunk, 0.42, wall, 0, (h - sunk) / 2, d / 2 - 0.21);
@@ -96,7 +117,7 @@ function shell(group: THREE.Group, w: number, d: number, h: number, rise: number
     const uvs: number[] = [];
     for (const face of [1, -1]) for (const k of face * side > 0 ? [0, 1, 2] : [0, 2, 1]) {
       points.push(x + face * thick, corners[k][1], corners[k][0]);
-      uvs.push(corners[k][0] / 2.6, corners[k][1] / 2.6);
+      uvs.push(corners[k][0] / TILE, corners[k][1] / TILE);
     }
     gable.setAttribute('position', new THREE.Float32BufferAttribute(points, 3));
     gable.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
@@ -110,7 +131,7 @@ function shell(group: THREE.Group, w: number, d: number, h: number, rise: number
 }
 
 /** A door in a wall that faces +z at depth `z`: planks, a stone lintel and a step before it. */
-function doorway(group: THREE.Group, x: number, z: number, wide: number, high: number, look: ReturnType<typeof looks>): void {
+export function doorway(group: THREE.Group, x: number, z: number, wide: number, high: number, look: ReturnType<typeof looks>): void {
   const { box } = tools(group);
   box(wide, high, 0.12, look.door, x, high / 2, z + 0.04);
   box(wide + 0.5, 0.26, 0.34, look.quoin, x, high + 0.13, z + 0.06);
@@ -119,6 +140,7 @@ function doorway(group: THREE.Group, x: number, z: number, wide: number, high: n
 }
 
 /** A small window with the firelight in it: a lit pane, a wooden cross and a stone sill. `along` says which wall it sits in. */
+export { window as pane };
 function window(group: THREE.Group, x: number, y: number, z: number, along: 'x' | 'z', look: ReturnType<typeof looks>, wide = 0.7): void {
   const { box } = tools(group);
   const [w, d] = along === 'x' ? [wide, 0.1] : [0.1, wide];
@@ -138,7 +160,7 @@ function chimney(group: THREE.Group, x: number, z: number, top: number, look: Re
 
 /** A house of the Sheaflands. `blocks` is how wide it stands in a walker's way; a mill also turns its wheel. */
 export function stead(style: Stead, place: { r: number; h: number; roof: string }, _stone: THREE.Material, _wood: THREE.Material, seed: number): { group: THREE.Group; blocks: number; tick?: (time: number) => void } {
-  const look = (shared ??= looks());
+  const look = steadLooks();
   let roof = look.roofs.get(place.roof);
   if (!roof) look.roofs.set(place.roof, (roof = look.flat(place.roof, true)));
   const group = new THREE.Group();
@@ -304,6 +326,19 @@ export function steadProp(kind: SteadProp, _stone: THREE.Material, wood: THREE.M
       box(0.2, 0.6, 0.2, look.wall, 0, 3.5, 0);
       add(new THREE.OctahedronGeometry(0.16, 0), look.glow, 0, 2.62, 0.2);
       blocks = 1.7;
+      break;
+    }
+    case 'stonewell': {
+      // The village well: a head of wall stone with a coping, two posts, a little roof over the windlass, a bucket.
+      tube(1.32, 1.42, 0.86, look.wall, 0, 0.43, 0, 14);
+      add(new THREE.TorusGeometry(1.32, 0.11, 5, 14).rotateX(Math.PI / 2), look.quoin, 0, 0.88, 0);
+      tube(1.2, 1.2, 0.04, look.water, 0, 0.6, 0, 14);
+      for (const x of [-1.2, 1.2]) box(0.16, 2.3, 0.16, look.timber, x, 1.95, 0);
+      tube(0.07, 0.07, 2.5, look.timber, 0, 2.55, 0, 6, [0, 0, Math.PI / 2]);
+      for (const side of [-1, 1]) box(2.9, 0.07, 0.85, look.timber, 0, 3.22, side * 0.36, [side * 0.62, 0, 0]);
+      tube(0.012, 0.012, 1.3, look.sack, 0.25, 1.9, 0, 4);
+      tube(0.17, 0.14, 0.26, look.timber, 0.25, 1.2, 0, 8);
+      blocks = 1.6;
       break;
     }
     case 'trough': {

@@ -1,9 +1,11 @@
 import { thornling } from './thornling.ts';
+import { sightOf } from './graphics.ts';
+import { shown } from './still.ts';
 import { spider } from './spider.ts';
 import * as THREE from 'three';
 import { tr } from './lang.ts';
 import { blobShadow, nameplate } from './character.ts';
-import { ITEMS, icon, type Bag } from './bag.ts';
+import { COINS, ITEMS, icon, type Bag } from './bag.ts';
 import { QUESTS, type QuestLog } from './quests.ts';
 import { FOLK } from './story.ts';
 import { CAMP_SPOTS, SPIDER_HALLS, WAYS, groundHeight, pondAway, HALLS, waterLevel } from './world.ts';
@@ -135,9 +137,9 @@ const NAME_HOSTILE = '#ff6a55';
 
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
 /** How strong the creatures of each land are: the level a wanderer should have there. The strong ones stand two above it. */
-const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6 };
+const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8 };
 
-const KINDS: Record<Kind, KindOf> = {
+export const KINDS: Record<Kind, KindOf> = {
   ...BEASTS,
   thornling: { make: thornling, name: 'Thornling', level: 2, health: 68, hit: [8, 12], speed: 4.1, xp: 25, spoils: 'thorn', tall: 1.5, shadow: 0.5 },
   gloomcap: { name: 'Gloomcap', level: 4, health: 130, hit: [14, 20], speed: 2.9, xp: 40, spoils: 'gloom-spore', tall: 2, shadow: 0.8 },
@@ -216,6 +218,10 @@ const DEN_MOST = 3;
 /** How far from home a creature follows whoever it is after: one that saw a walker, and one that was struck. */
 const LEASH = 24, LEASH_STRUCK = 50;
 const SEEN_FROM = 46, NAMED_FROM = 20;
+/** How near a place the opening shows a creature has to live for its figure to be built ahead of the shot. */
+const FILM_NEAR = 30;
+/** How far off a creature is drawn: `SEEN_FROM` with the view at its widest, less as the player has drawn the view in (src/graphics.ts), and never so near that one could walk into it unseen. */
+const seenFrom = (): number => Math.max(sightOf(SEEN_FROM), 22);
 
 /** What a skill is called, for a hint that names it. */
 export const skillName = (id: string): string => SKILLS.find((skill) => skill.id === id)?.name ?? id;
@@ -375,6 +381,20 @@ function paintBar(bar: THREE.Sprite, share: number): void {
 }
 
 /** A sullen toadstool that hops: a dark cap with pale glowing spots over a stubby stalk. */
+/**
+ * One creature of a kind as it stands when calm, hanging nowhere: for a picture of it. Nothing while its shape
+ * cannot be made just now (people among the creatures are built one at a time): ask again a little later.
+ */
+export function effigy(kind: string): THREE.Object3D | null {
+  const own = KINDS[kind];
+  if (!own) return null;
+  const beast = own.make?.();
+  if (!beast) return gloomcap();
+  // A shape that is costly to build waits until somebody is near.
+  for (const time of [0, 0.02]) beast.pose(time, { moving: false, attack: 0, hurt: 0, near: true });
+  return beast.group.children.length ? beast.group : null;
+}
+
 export function gloomcap(): THREE.Group {
   const group = new THREE.Group();
   const stalk = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.42, 0.9, 7), new THREE.MeshStandardMaterial({ color: '#cfc6b4', roughness: 1, flatShading: true }));
@@ -413,6 +433,12 @@ export interface CombatHost {
   bag: Bag;
   /** The player's own position; combat turns the player towards a target and moves them when they fall. */
   me: { x: number; z: number; ry: number; moving: boolean };
+  /**
+   * While the picture is not the player's own view (the opening): the place it shows now (`at`, null while it comes
+   * back to the player) and every place it is going to show (`shows`). Else null. Creatures are drawn by how far
+   * they are from `at`, carry no names meanwhile, and those near a place in `shows` get their figures built.
+   */
+  viewed(): { at: { x: number; z: number } | null; shows: readonly { x: number; z: number }[] } | null;
   name: string;
   /** What the character is: mage, warrior, priest or rogue, as its place in `choices.calling`. */
   calling: number;
@@ -696,7 +722,7 @@ export function buildCombat(host: CombatHost): Combat {
   const dartShape = shaftShape();
   const dartLook = new THREE.MeshStandardMaterial({ color: '#7a5a3a', emissive: '#d8b070', emissiveIntensity: 0.5 });
   function loose(foe: Foe, to: number): void {
-    if (Math.hypot(foe.x - me.x, foe.z - me.z) > SEEN_FROM) return;
+    if (Math.hypot(foe.x - me.x, foe.z - me.z) > seenFrom()) return;
     const shaft = new THREE.Mesh(dartShape, dartLook);
     shaft.position.set(foe.x, floorAt(KINDS[foe.kind], foe.x, foe.z) + 1.4, foe.z);
     scene.add(shaft);
@@ -1049,7 +1075,9 @@ export function buildCombat(host: CombatHost): Combat {
     };
     const tiles: HTMLElement[] = [];
     if (loot.coins > 0) {
-      tiles.push(tile('coin', loot.coins, tr(`${loot.coins} glimmer`), () => {
+      // Coins of one metal show as that coin with their number; a mixed sum is a purse, told as coins once it is taken.
+      const metal = COINS.find((coin) => loot.coins % coin.worth === 0 && loot.coins / coin.worth < 100);
+      tiles.push(tile(metal ? metal.art : 'coin-purse', metal ? loot.coins / metal.worth : 1, tr(`${loot.coins} glimmer`), () => {
         if (foe) return takeFrom(foe, 'coins');
         bag.earn(loot.coins);
         loot.coins = 0;
@@ -1598,7 +1626,7 @@ export function buildCombat(host: CombatHost): Combat {
     },
     carries: (ray) => foes.some((f) => f.body.visible && !!f.loot && ray.intersectObject(f.body, true).length > 0),
     pick(ray, all = false) {
-      const hit = foes.find((f) => f.body.visible && (f.mood !== 'gone' || f.loot) && ray.intersectObject(f.body, true).length > 0);
+      const hit = foes.find((f) => f.shell.visible && f.body.visible && (f.mood !== 'gone' || f.loot) && ray.intersectObject(f.body, true).length > 0);
       if (!hit) return false;
       // A fallen creature is searched: what it carried goes into the bag.
       if (hit.loot) {
@@ -1663,16 +1691,24 @@ export function buildCombat(host: CombatHost): Combat {
       const lead = leads();
       const people = host.players();
       const peopled = new Set(people.map((p) => zoneAt(p.x)));
+      // What is drawn is counted from where the picture looks: the player, or the place the opening shows.
+      const film = host.viewed();
+      const seen = film?.at ?? me;
+      /** Whether the opening is going to show this creature: its figure is built although the player is far off. */
+      const filmed = (foe: Foe): boolean => !!film && film.shows.some((spot) => Math.hypot(foe.x - spot.x, foe.z - spot.z) < FILM_NEAR);
       // How many are already after each walker.
       const packs = new Map<number, number>();
       for (const foe of foes) if (foe.mood === 'angry' && foe.dying <= 0 && foe.prey) packs.set(foe.prey, (packs.get(foe.prey) ?? 0) + 1);
       for (const [place, foe] of foes.entries()) {
-        // A land nobody is in stands still.
-        if (!peopled.has(zoneAt(foe.home.x))) continue;
+        // A land nobody is in stands still, and nothing of it is drawn or even looked through for drawing.
+        if (!peopled.has(zoneAt(foe.home.x))) {
+          shown(foe.shell, false);
+          continue;
+        }
         const kind = KINDS[foe.kind];
         // From afar a creature is not drawn at all, and its name only shows from close by.
-        const away = Math.hypot(foe.x - me.x, foe.z - me.z);
-        foe.shell.visible = away < SEEN_FROM;
+        const away = Math.hypot(foe.x - seen.x, foe.z - seen.z);
+        shown(foe.shell, away < seenFrom());
         foe.wait -= dt;
         foe.flinch = Math.max(foe.flinch - dt * 2.2, 0);
         if (foe.taunt && (foe.taunt.left -= dt) <= 0) foe.taunt = null;
@@ -1689,7 +1725,7 @@ export function buildCombat(host: CombatHost): Combat {
         // In a fight, and while it is the chosen one, a creature shows how much life it has left.
         foe.bar.visible = foe.mood !== 'gone' && (foe.mood === 'angry' || foe === target || foe.health < kind.health);
         // A fallen creature carries no name: only the living are named.
-        foe.plate.visible = foe.mood !== 'gone' && (away < NAMED_FROM || foe === target || (foe.mood === 'angry' && foe.prey === mine()));
+        foe.plate.visible = !film && foe.mood !== 'gone' && (away < NAMED_FROM || foe === target || (foe.mood === 'angry' && foe.prey === mine()));
         if (foe.bar.visible && foe.painted !== foe.health) {
           paintBar(foe.bar, foe.health / kind.health);
           foe.painted = foe.health;
@@ -1701,7 +1737,7 @@ export function buildCombat(host: CombatHost): Combat {
             foe.body.rotation.z = Math.min((1 - foe.dying / DYING) * 2.2, 1) * 1.5;
           } else if (foe.body.visible) {
             // It lies where it fell, searched or not, until shortly before it comes back: then it sinks into the ground.
-            foe.glint.visible = foe.loot !== null && away < SEEN_FROM;
+            foe.glint.visible = foe.loot !== null && away < seenFrom();
             if (foe.glint.visible) {
               foe.glint.position.set(foe.x, floorAt(kind, foe.x, foe.z), foe.z);
               twinkle(foe.glint, time, away);
@@ -1834,7 +1870,7 @@ export function buildCombat(host: CombatHost): Combat {
         if (foe.mood === 'angry' && !goal) foe.body.rotation.y = toPrey;
         // A creature with a moving shape acts its attack out itself; the others tip forward as a whole.
         foe.body.rotation.x = foe.beast ? 0 : leap * 0.5 - foe.flinch * 0.35;
-        foe.beast?.pose(time + foe.phase, { moving: goal !== null, attack: foe.lunge > 0 ? 1 - foe.lunge / LUNGE : 0, hurt: foe.flinch, near: Math.hypot(foe.x - me.x, foe.z - me.z) < 90, speed: Math.hypot(foe.x - wasX, foe.z - wasZ) / Math.max(dt, 0.001), aim: !!kind.shoots && foe.mood === 'angry' && !goal });
+        foe.beast?.pose(time + foe.phase, { moving: goal !== null, attack: foe.lunge > 0 ? 1 - foe.lunge / LUNGE : 0, hurt: foe.flinch, near: Math.hypot(foe.x - me.x, foe.z - me.z) < 90 || filmed(foe), speed: Math.hypot(foe.x - wasX, foe.z - wasZ) / Math.max(dt, 0.001), aim: !!kind.shoots && foe.mood === 'angry' && !goal });
         // A bird's wings are heard beat by beat, fainter with every step away and not at all beyond twelve metres.
         if (foe.beast?.flaps !== undefined && foe.beast.flaps !== foe.flapped) {
           foe.flapped = foe.beast.flaps;

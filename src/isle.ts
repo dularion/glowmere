@@ -1,9 +1,10 @@
 import * as THREE from 'three';
-import { nameplate } from './character.ts';
+import { houseSign } from './character.ts';
 import { tr } from './lang.ts';
 import { grassTexture } from './textures.ts';
 import { ship } from './ship.ts';
-import { CRAG, DECK, ISLE_REACH, LAGOON, MAINLAND, MOORING, NECK, NECK_WAY, PIER, SEA, isleHeight, isleShore, mainlandHeight, mainlandShore, neckAt } from './isleplan.ts';
+import { CRAG, DECK, ISLE_REACH, MAINLAND, MOORING, NECK, NECK_WAY, PIER, SEA, WALKS, isleHeight, isleShore, keptClear, lagoonShore, mainlandHeight, mainlandShore, neckAt, seaShore, trailAway } from './isleplan.ts';
+import { PORCH, fernShape, frondTexture, harbourThings, jungleTree, palmShapes, plankHouse, sandTexture, seaSheet, shoreline, starShape, surf, tuftShape } from './cove.ts';
 
 /**
  * Pirate Cove's island, raised from its plan (isleplan.ts): sand, jungle floor and rock under one sheet of sea,
@@ -37,6 +38,25 @@ export const SHACKS: Shack[] = [
   { x: -2, z: -48, wide: 6, deep: 5, high: 3, label: 'Net Store', roof: '#6a5a8a' },
   { x: -52, z: -46, wide: 6, deep: 5, high: 3, label: 'Sail Loft', roof: '#8a4a4a' },
 ];
+/**
+ * Where people live: plank houses without a sign, crowded in between the named ones and stepping up the sand
+ * behind them, so the bay has a town round it and not six huts (the loading picture, Antonia 2026-12-29).
+ */
+export const HOMES: Omit<Shack, 'label'>[] = [
+  { x: -22, z: -78, wide: 5.6, deep: 4.6, high: 2.8, roof: '#6a4a3a', stilts: true },
+  { x: 26, z: -77, wide: 6.2, deep: 4.8, high: 2.9, roof: '#4a5a52', stilts: true },
+  { x: -22, z: -44, wide: 5.4, deep: 4.6, high: 2.7, roof: '#7a5a3a' },
+  { x: 13, z: -39, wide: 5.8, deep: 4.6, high: 3.7, roof: '#5a4658' },
+  { x: 36, z: -41, wide: 5.2, deep: 4.4, high: 2.7, roof: '#6a5236' },
+  { x: -45, z: -73, wide: 5.6, deep: 4.8, high: 2.8, roof: '#4e5a48', stilts: true },
+  { x: 55, z: -66, wide: 5.4, deep: 4.6, high: 2.8, roof: '#74483c' },
+];
+/** Lanterns on posts, each with the way its arm points: at the pier, along the ways through the town, and where a way leaves it. */
+const LAMP_POSTS: [x: number, z: number, turn: number][] = [
+  [-3.1, -74.8, 1.2], [6, -64, -2.2], [-31, -72, 0.6], [33.7, -69.1, -1.2], [41, -80.5, 2.6], [-33, -79, -0.4], [-5.5, -41.5, 1.9],
+  [-45, 20, -1.9], [-89, 29.5, 1.3], [-96.5, 30.5, -1.6], [-19.5, -57, 2.2], [20, -47, -2.8],
+];
+
 /** The Light on the bay's east horn, the Battery on its west horn, the wreck, the shrine, the cave's mouth. */
 export const SIGHTS = {
   light: { x: 47, z: -92 }, battery: { x: -41, z: -90 }, wreck: { x: 95, z: 8 }, shrine: { x: 6, z: 74 }, grotto: { x: -103, z: 36 }, grove: { x: 22, z: 8 }, hollow: { x: -48, z: 76 },
@@ -51,109 +71,6 @@ const smooth = (from: number, to: number, x: number): number => {
   const t = Math.min(Math.max((x - from) / (to - from), 0), 1);
   return t * t * (3 - 2 * t);
 };
-
-/** One sheet of sea, wide enough to reach the horizon. `drift` moves its ripples. */
-function sea(): { mesh: THREE.Mesh; drift(by: number): void } {
-  const ripples = grassTexture();
-  ripples.repeat.set(160, 160);
-  const mesh = new THREE.Mesh(
-    new THREE.CircleGeometry(900, 48).rotateX(-Math.PI / 2),
-    new THREE.MeshStandardMaterial({ color: '#2a7f8c', roughness: 0.22, metalness: 0.35, transparent: true, opacity: 0.9, bumpMap: ripples, bumpScale: 0.6 }),
-  );
-  mesh.position.y = SEA;
-  return { mesh, drift: (by) => void (ripples.offset.y += by) };
-}
-
-/** The low sun and a few far islands, all drawn without haze so they stand on the horizon. */
-function evening(): THREE.Group {
-  const group = new THREE.Group();
-  const sun = new THREE.Mesh(new THREE.CircleGeometry(34, 28), new THREE.MeshBasicMaterial({ color: '#ffe2b0', fog: false }));
-  sun.position.set(-620, 58, -330);
-  sun.lookAt(0, 20, 0);
-  const halo = new THREE.Mesh(new THREE.CircleGeometry(110, 28), new THREE.MeshBasicMaterial({ color: '#ffb074', fog: false, transparent: true, opacity: 0.22, depthWrite: false }));
-  halo.position.copy(sun.position).multiplyScalar(1.01);
-  halo.lookAt(0, 20, 0);
-  group.add(halo, sun);
-  const far = new THREE.MeshBasicMaterial({ color: '#5a5f8a', fog: false });
-  for (const [x, z, wide, high] of [[-520, 420, 150, 46], [610, -260, 120, 38], [380, 560, 190, 62], [-300, -640, 110, 30], [700, 220, 90, 26]]) {
-    const islet = new THREE.Mesh(new THREE.ConeGeometry(wide, high, 7), far);
-    islet.position.set(x, high / 2 - 2, z);
-    islet.scale.z = 0.6;
-    group.add(islet);
-  }
-  return group;
-}
-
-/** One palm, built once and drawn many times: a trunk that leans, a crown of drooping fronds, a few nuts. */
-function palmShapes(): { trunk: THREE.BufferGeometry; crown: THREE.BufferGeometry } {
-  const line = new THREE.CatmullRomCurve3([[0, -0.3, 0], [0.22, 2.1, 0.08], [0.5, 4.3, 0.05], [0.62, 6.1, -0.08]].map(([x, y, z]) => new THREE.Vector3(x, y, z)));
-  const trunk = new THREE.TubeGeometry(line, 7, 0.15, 6);
-  const fronds: THREE.BufferGeometry[] = [];
-  for (let i = 0; i < 8; i++) {
-    const frond = new THREE.PlaneGeometry(0.85, 3.3, 2, 5).translate(0, 1.65, 0);
-    const at = frond.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < at.count; k++) {
-      const along = at.getY(k) / 3.3;
-      // It rises from the crown, then droops, and narrows to a point; its two halves fold a little along the rib.
-      at.setXYZ(k, at.getX(k) * (1 - 0.85 * along), at.getY(k) * 0.9, 1.6 * along * along - 0.55 * along + Math.abs(at.getX(k)) * 0.35);
-    }
-    frond.rotateX(Math.PI / 2 - 0.5 - (i % 2) * 0.28).rotateY((i / 8) * Math.PI * 2 + (i % 3) * 0.2).translate(0.62, 6.05, -0.08);
-    fronds.push(frond.toNonIndexed());
-  }
-  const merged = new THREE.BufferGeometry();
-  const all = new Float32Array(fronds.reduce((sum, one) => sum + one.attributes.position.count * 3, 0));
-  let offset = 0;
-  for (const one of fronds) {
-    all.set(one.attributes.position.array as Float32Array, offset);
-    offset += one.attributes.position.count * 3;
-  }
-  merged.setAttribute('position', new THREE.BufferAttribute(all, 3));
-  merged.computeVertexNormals();
-  return { trunk, crown: merged };
-}
-
-/** A plank house under a pitched roof, with a door, a lit window, a lantern and its sign; on posts if `stilts`. */
-function shack(spec: Shack, towards: { x: number; z: number }): THREE.Group {
-  const group = new THREE.Group();
-  const boards = flat('#b8966a'), dark = flat('#4a3426'), roof = flat(spec.roof);
-  const lit = new THREE.MeshBasicMaterial({ color: '#ffcf8a' });
-  const lift = spec.stilts ? 0.9 : 0.15;
-  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
-    group.add(mesh);
-    return mesh;
-  };
-  if (spec.stilts) for (const sx of [-1, 1]) for (const sz of [-1, 1]) add(new THREE.CylinderGeometry(0.14, 0.18, lift + 1.2, 6), dark, sx * (spec.wide / 2 - 0.3), lift / 2 - 0.6, sz * (spec.deep / 2 - 0.3));
-  add(new THREE.BoxGeometry(spec.wide + 1.6, 0.18, spec.deep + 2.4), dark, 0, lift, 0.5);
-  add(new THREE.BoxGeometry(spec.wide, spec.high, spec.deep), boards, 0, lift + spec.high / 2, 0);
-  // The roof: two slopes that overhang, the one a little longer than the other, so no two houses match.
-  const run = spec.deep / 2 + 0.8, rise = spec.wide * 0.16 + 1;
-  for (const side of [-1, 1]) {
-    const slope = add(new THREE.BoxGeometry(spec.wide + 1.2, 0.16, Math.hypot(run, rise) + (side > 0 ? 0.5 : 0)), roof, 0, lift + spec.high + rise / 2, side * run * 0.5);
-    slope.rotation.x = side * Math.atan2(rise, run);
-  }
-  for (const side of [-1, 1]) {
-    const gable = new THREE.Shape();
-    gable.moveTo(-spec.deep / 2, 0);
-    gable.lineTo(spec.deep / 2, 0);
-    gable.lineTo(0, rise);
-    add(new THREE.ShapeGeometry(gable).rotateY(Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#a8865c', roughness: 1, flatShading: true, side: THREE.DoubleSide }), side * (spec.wide / 2 - 0.02), lift + spec.high, 0);
-  }
-  // Door and window look out of the +z wall; steps lead down from the porch.
-  add(new THREE.BoxGeometry(1.2, 2.1, 0.1), dark, -spec.wide * 0.18, lift + 1.05, spec.deep / 2 + 0.03);
-  add(new THREE.PlaneGeometry(1.1, 0.9), lit, spec.wide * 0.24, lift + 1.7, spec.deep / 2 + 0.06);
-  add(new THREE.BoxGeometry(1.8, lift, 1.0), dark, -spec.wide * 0.18, lift / 2, spec.deep / 2 + 2.0);
-  add(new THREE.CylinderGeometry(0.03, 0.03, 0.7, 5), dark, spec.wide / 2 - 0.4, lift + spec.high - 0.5, spec.deep / 2 + 0.7);
-  add(new THREE.OctahedronGeometry(0.17, 0), lit, spec.wide / 2 - 0.4, lift + spec.high - 0.95, spec.deep / 2 + 0.7);
-  const sign = nameplate(tr(spec.label), '#ffe3a3');
-  sign.scale.multiplyScalar(1.9);
-  sign.position.set(0, lift + spec.high + rise + 1.1, spec.deep / 2 + 0.6);
-  group.add(sign);
-  group.position.set(spec.x, isleHeight(spec.x, spec.z), spec.z);
-  group.rotation.y = Math.atan2(towards.x - spec.x, towards.z - spec.z);
-  return group;
-}
 
 /**
  * The continent behind the town: its coast across the channel to the east and south, a beach, jungle slopes and
@@ -208,11 +125,12 @@ function mainland(rand: () => number, palm: { trunk: THREE.BufferGeometry; crown
   };
   const dummy = new THREE.Object3D();
   const crowns: [number, number, number][] = [];
-  for (let tries = 0; tries < 3000 && crowns.length < 520; tries++) {
+  for (let tries = 0; tries < 3000 && crowns.length < 380; tries++) {
     const [sx, sz, coast] = within();
-    const into = 9 + rand() ** 1.7 * 330;
+    // Only its nearer slopes carry single crowns: far up, against the sky, they stood like the teeth of a wall.
+    const into = 9 + rand() ** 1.7 * 150;
     const [x, z] = [sx * (coast + into), sz * (coast + into)];
-    if (neckAt(x, z) > 0 || rand() > 1 - into / 520) continue;
+    if (neckAt(x, z) > 0 || rand() > 1 - into / 260) continue;
     crowns.push([x, z, 2.2 + rand() * 2.4 + into * 0.009]);
   }
   const canopy = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.72, 1), flat('#ffffff'), crowns.length);
@@ -226,7 +144,7 @@ function mainland(rand: () => number, palm: { trunk: THREE.BufferGeometry; crown
     canopy.setColorAt(i, green.set(i % 3 ? '#3a8442' : '#2f7340').offsetHSL(0, 0, ((i * 13) % 7) * 0.008));
   });
   const stood: [number, number, number, number, number][] = [];
-  for (let tries = 0; tries < 900 && stood.length < 90; tries++) {
+  for (let tries = 0; tries < 900 && stood.length < 64; tries++) {
     const [sx, sz, coast] = within();
     const into = 4 + rand() * 62;
     const [x, z] = [sx * (coast + into), sz * (coast + into)];
@@ -297,56 +215,131 @@ function landwardGate(): THREE.Group {
 }
 
 /** Raises the island. `cx` is where its middle lies in the world; obstacles and tall things are handed to `kit`. */
-export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; r: number }[]; occluder(thing: THREE.Object3D, x: number, z: number, r: number): void }): { group: THREE.Group; tick(time: number, dt: number): void } {
+export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; r: number }[]; occluder(thing: THREE.Object3D, x: number, z: number, r: number, more?: { x: number; z: number; r: number }[]): void }): { group: THREE.Group; tick(time: number, dt: number): void } {
   const group = new THREE.Group();
   const rand = seeded(4471);
 
-  // The ground, coloured by what it is: wet sand at the water, dry sand, jungle floor inland, grey rock on the crag.
+  // The ground is sand all over, wet and dark at the water and pale higher up the strand, grey rock on the crag;
+  // the sea bed carries on from it under the water.
   const size = (ISLE_REACH + 60) * 2;
-  const geometry = new THREE.PlaneGeometry(size, size, 240, 240).rotateX(-Math.PI / 2);
+  const cells = 240;
+  const geometry = new THREE.PlaneGeometry(size, size, cells, cells).rotateX(-Math.PI / 2);
   const position = geometry.attributes.position as THREE.BufferAttribute;
   const colours = new Float32Array(position.count * 3);
-  const [wet, sand, floor, moss, rock, bed] = ['#b89a6a', '#ecd9a6', '#5f8f4a', '#3f7a4a', '#7c7a84', '#3a6a6a'].map((hex) => new THREE.Color(hex));
+  /** The jungle's floor lies over the sand as a second skin: its colour at each corner, and how much of it there is. */
+  const turf = new Float32Array(position.count * 4);
+  const [wet, sand, dry, trail, rock, bed, deep, floor, moss] = ['#a98a5c', '#e2c794', '#f3e3ba', '#cfae7a', '#7c7a84', '#b9a273', '#2f5f62', '#5f9248', '#3a7a44'].map((hex) => new THREE.Color(hex));
   const tint = new THREE.Color();
+  /** Every house with the way it looks: all of them towards the head of the pier. */
+  const houses = [...SHACKS, ...HOMES].map((spec) => ({ spec, turn: Math.atan2(-spec.x, -80 - spec.z) }));
+  /**
+   * How much a spot lies in a house's shade, from 0 to 1: all of it under the house and its veranda, fading out a
+   * good step round them. Painted into the sand, it is what sets a house on the ground instead of over it.
+   */
+  const shadeAt = (x: number, z: number): number => {
+    let most = 0;
+    for (const { spec, turn } of houses) {
+      const [dx, dz] = [x - spec.x, z - spec.z];
+      if (Math.abs(dx) + Math.abs(dz) > 30) continue;
+      // The spot in the house's own measure: so far to its side, so far to its front.
+      const [aside, ahead] = [dx * Math.cos(turn) - dz * Math.sin(turn), dx * Math.sin(turn) + dz * Math.cos(turn)];
+      const out = Math.hypot(Math.max(Math.abs(aside) - spec.wide / 2, 0), Math.max(Math.abs(ahead - PORCH / 2) - spec.deep / 2 - PORCH / 2, 0));
+      most = Math.max(most, 1 - smooth(0.2, 2.6, out));
+    }
+    return most;
+  };
+  /** How bare the crag's rock lies at a spot, from 0 to 1. */
+  const cragAt = (x: number, z: number): number => 1 - smooth(CRAG.r * 0.55, CRAG.r + 3, Math.hypot(x - CRAG.x, z - CRAG.z));
+  const wanderAt = (x: number, z: number): number => 0.5 + 0.3 * Math.sin(x * 0.083 + Math.sin(z * 0.061) * 2.2) + 0.2 * Math.sin(z * 0.19 - x * 0.07);
+  /**
+   * How much of the jungle's floor lies at a spot, from 0 (bare sand) to 1. The strand is wide in one place and
+   * narrow in the next; beyond it the floor begins, thinly at first. The town stands on trodden sand, and so do
+   * the camp in the Hollow and the ground before the shrine; the ways are trodden bare.
+   */
+  const grownAt = (x: number, z: number, edge = isleShore(x, z)): number => {
+    const wander = wanderAt(x, z);
+    const strand = 12 + 9 * wander;
+    const trodden = Math.max(1 - smooth(30, 52, Math.hypot(x, z + 70)), 1 - smooth(9, 18, Math.hypot(x - SIGHTS.hollow.x, z - SIGHTS.hollow.z)), 1 - smooth(5, 11, Math.hypot(x - SIGHTS.shrine.x, z - SIGHTS.shrine.z)));
+    const way = 1 - smooth(0.9 + 0.5 * wander, 2.9 + wander, trailAway(x, z));
+    return smooth(strand, strand + 6, edge) * (1 - 0.96 * trodden) * (1 - 0.9 * way) * (1 - cragAt(x, z));
+  };
   for (let i = 0; i < position.count; i++) {
     const [x, z] = [position.getX(i), position.getZ(i)];
     const [edge, high] = [isleShore(x, z), isleHeight(x, z, true)];
     position.setY(i, high);
-    tint.copy(bed).lerp(wet, smooth(-6, 0.5, edge)).lerp(sand, smooth(0.5, 4, edge));
-    tint.lerp(floor, smooth(11, 24, edge) * (1 - 0.9 * (1 - smooth(LAGOON.r + 2, LAGOON.r + 12, Math.hypot(x - LAGOON.x, z - LAGOON.z)))));
-    tint.lerp(moss, smooth(24, 60, edge) * (0.35 + 0.35 * Math.sin(x * 0.17 + Math.sin(z * 0.13) * 2)));
-    // The town stands on trodden sand, and so do the camp in the Hollow and the ground before the shrine.
-    const trodden = Math.max(1 - smooth(30, 52, Math.hypot(x, z + 70)), 1 - smooth(9, 18, Math.hypot(x - SIGHTS.hollow.x, z - SIGHTS.hollow.z)), 1 - smooth(5, 11, Math.hypot(x - SIGHTS.shrine.x, z - SIGHTS.shrine.z)));
-    if (edge > 0.5) tint.lerp(sand, 0.85 * trodden);
-    tint.lerp(rock, 1 - smooth(CRAG.r * 0.55, CRAG.r + 3, Math.hypot(x - CRAG.x, z - CRAG.z)));
+    // Under the water the sand goes on, paler close inshore where the light reaches it, and is lost in the deep.
+    tint.copy(deep).lerp(bed, smooth(-16, -2, edge)).lerp(wet, smooth(-2.5, 0.2, edge)).lerp(sand, smooth(0.6, 5.5, edge)).lerp(dry, 0.7 * smooth(6, 15, edge));
+    tint.lerp(rock, cragAt(x, z));
     // The Neck is a bar of sand, wet where it goes down into the channel.
     const neck = neckAt(x, z);
     if (neck > 0 && edge < 6) tint.lerp(wet, smooth(0, 0.4, neck)).lerp(sand, smooth(0.45, 0.8, neck));
+    const shade = shadeAt(x, z);
+    tint.multiplyScalar(1 - 0.5 * shade);
     colours.set([tint.r, tint.g, tint.b], i * 3);
+
+    const grown = grownAt(x, z, edge);
+    tint.copy(floor).lerp(moss, smooth(26, 62, edge) * (0.45 + 0.4 * Math.sin(x * 0.17 + Math.sin(z * 0.13) * 2)));
+    // Where it thins out towards the sand it is drier and paler.
+    tint.lerp(trail, 0.35 * (1 - smooth(0.2, 0.9, grown))).multiplyScalar(1 - 0.5 * shade);
+    turf.set([tint.r, tint.g, tint.b, grown], i * 4);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   geometry.computeVertexNormals();
-  const grain = grassTexture();
-  grain.repeat.set(90, 90);
-  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: grain, vertexColors: true, roughness: 1 }));
+  // Far out the sea is closed over its bed: the ground is only made where it can be seen through the water.
+  const seen = (corner: number): boolean => {
+    const [x, z] = [position.getX(corner), position.getZ(corner)];
+    return isleShore(x, z) > -64 || neckAt(x, z) > 0;
+  };
+  const made: number[] = [];
+  const all = geometry.index as THREE.BufferAttribute;
+  for (let k = 0; k < all.count; k += 3) if (seen(all.getX(k)) || seen(all.getX(k + 1)) || seen(all.getX(k + 2))) made.push(all.getX(k), all.getX(k + 1), all.getX(k + 2));
+  geometry.setIndex(made);
+  const grains = sandTexture();
+  grains.repeat.set(size / 6.4, size / 6.4);
+  const ground = new THREE.Mesh(geometry, new THREE.MeshStandardMaterial({ map: grains, vertexColors: true, roughness: 1 }));
   ground.position.x = cx;
-  const water = sea();
+  // The second skin shares the ground's corners and is only made where something grows.
+  const grownCells: number[] = [];
+  const across = cells + 1;
+  for (let row = 0; row < cells; row++) {
+    for (let column = 0; column < cells; column++) {
+      const [a, b] = [row * across + column, (row + 1) * across + column];
+      if (turf[a * 4 + 3] + turf[(a + 1) * 4 + 3] + turf[b * 4 + 3] + turf[(b + 1) * 4 + 3] > 0.01) grownCells.push(a, b, a + 1, b, b + 1, a + 1);
+    }
+  }
+  const grownOver = new THREE.BufferGeometry();
+  for (const name of ['position', 'normal', 'uv']) grownOver.setAttribute(name, geometry.getAttribute(name));
+  grownOver.setAttribute('color', new THREE.BufferAttribute(turf, 4));
+  grownOver.setIndex(grownCells);
+  const blades = grassTexture();
+  blades.repeat.set(90, 90);
+  const jungleFloor = new THREE.Mesh(grownOver, new THREE.MeshStandardMaterial({ map: blades, vertexColors: true, roughness: 1, transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }));
+  jungleFloor.position.x = cx;
+
+  // The sea: clear over the sand, dark further out; the nearer of the two coasts decides how deep it looks.
+  const water = seaSheet(SEA, (x, z) => Math.max(isleShore(x, z), mainlandShore(x, z), neckAt(x, z) > 0.3 ? 0 : -Infinity));
   water.mesh.position.x = cx;
-  const far = evening();
-  far.position.x = cx;
-  group.add(ground, water.mesh, far);
+  // Surf runs up every strand that looks out on open water; in the lagoon the water only lies against its banks.
+  const shore = shoreline(isleShore, [0, 118]);
+  const breakers = surf(shore, SEA, (x, z) => isleHeight(x, z, true), (point) => lagoonShore(point.x, point.z) < 7 || neckAt(point.x, point.z) > 0);
+  breakers.group.position.x = cx;
+  group.add(ground, jungleFloor, water.mesh, breakers.group);
 
   // Where nothing grows: the town, the paths' ends, the camp, the shrine, the grove's middle, the pier head.
   const bare: { x: number; z: number; r: number }[] = [
-    ...SHACKS.map((one) => ({ x: one.x, z: one.z, r: Math.max(one.wide, one.deep) * 0.8 + 3 })),
+    ...[...SHACKS, ...HOMES].map((one) => ({ x: one.x, z: one.z, r: Math.max(one.wide, one.deep) * 0.8 + 3 })),
     { x: 0, z: -78, r: 12 }, { x: SIGHTS.light.x, z: SIGHTS.light.z, r: 7 }, { x: SIGHTS.battery.x, z: SIGHTS.battery.z, r: 9 }, { x: SIGHTS.shrine.x, z: SIGHTS.shrine.z, r: 8 },
-    { x: SIGHTS.hollow.x, z: SIGHTS.hollow.z, r: 13 }, { x: SIGHTS.grotto.x, z: SIGHTS.grotto.z, r: 7 }, { x: LAGOON.x, z: LAGOON.z, r: LAGOON.r + 3 }, { x: CRAG.x, z: CRAG.z, r: CRAG.r * 0.8 },
+    { x: SIGHTS.hollow.x, z: SIGHTS.hollow.z, r: 13 }, { x: SIGHTS.grotto.x, z: SIGHTS.grotto.z, r: 7 }, { x: CRAG.x, z: CRAG.z, r: CRAG.r * 0.8 },
+    ...LAMP_POSTS.map(([x, z]) => ({ x, z, r: 2 })),
   ];
-  const open = (x: number, z: number, room = 0): boolean => bare.every((spot) => Math.hypot(x - spot.x, z - spot.z) > spot.r + room);
+  // Nothing grows in the lagoon or on a trodden way either.
+  const open = (x: number, z: number, room = 0): boolean => bare.every((spot) => Math.hypot(x - spot.x, z - spot.z) > spot.r + room) && lagoonShore(x, z) > 2 + room && trailAway(x, z) > 1.6 + room * 0.5;
 
   // Palms: thick in the Chatter Grove and round the shrine, strung along the beaches, sparse elsewhere.
   const palm = palmShapes();
-  const spots: { x: number; z: number; size: number; turn: number; lean: number }[] = [];
+  // A palm or a tree that chance puts on a spot that has to stay clear keeps its place in the count and is left
+  // out when they are drawn: so every other one stands where it stood, whatever a quest adds later.
+  const spots: { x: number; z: number; size: number; turn: number; lean: number; left?: boolean }[] = [];
   for (let tries = 0; tries < 4200 && spots.length < 300; tries++) {
     const [x, z] = [(rand() * 2 - 1) * 132, (rand() * 2 - 1) * 132];
     const edge = isleShore(x, z);
@@ -355,44 +348,82 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     const beach = edge < 16 ? 0.5 : 0.16;
     if (rand() > Math.max(grove * 0.95, beach)) continue;
     if (spots.some((one) => Math.hypot(one.x - x, one.z - z) < 3.4)) continue;
-    spots.push({ x, z, size: 0.8 + rand() * 0.55, turn: rand() * 6.28, lean: (rand() - 0.5) * 0.24 });
+    // A palm on the strand leans out over the water, as they do; the trunk's own bend points along its +x.
+    const [ox, oz] = [isleShore(x - 1, z) - isleShore(x + 1, z), isleShore(x, z - 1) - isleShore(x, z + 1)];
+    const seaward = Math.atan2(-oz, ox);
+    spots.push({ x, z, size: 0.8 + rand() * 0.55, turn: edge < 16 ? seaward + (rand() - 0.5) * 1.3 : rand() * 6.28, lean: edge < 16 ? 0.05 + rand() * 0.16 : (rand() - 0.5) * 0.2, left: keptClear(x, z, 1.5) });
   }
-  const trunks = new THREE.InstancedMesh(palm.trunk, flat('#8a6a48'), spots.length);
-  const crowns = new THREE.InstancedMesh(palm.crown, new THREE.MeshStandardMaterial({ color: '#4f9a4a', roughness: 0.9, flatShading: true, side: THREE.DoubleSide }), spots.length);
+  const feathered = frondTexture();
+  const palms = spots.filter((one) => !one.left);
+  const trunks = new THREE.InstancedMesh(palm.trunk, flat('#8c7458'), palms.length);
+  const crowns = new THREE.InstancedMesh(palm.crown, new THREE.MeshStandardMaterial({ map: feathered, alphaTest: 0.42, roughness: 0.9, side: THREE.DoubleSide }), palms.length);
   const dummy = new THREE.Object3D();
-  spots.forEach((one, i) => {
+  palms.forEach((one, i) => {
     dummy.position.set(cx + one.x, isleHeight(one.x, one.z), one.z);
-    dummy.rotation.set(one.lean, one.turn, one.lean * 0.6);
+    // Leaning is tipping about the palm's own z, towards its bend.
+    dummy.rotation.set(0, one.turn, -one.lean, 'YXZ');
     dummy.scale.setScalar(one.size);
     dummy.updateMatrix();
     trunks.setMatrixAt(i, dummy.matrix);
     crowns.setMatrixAt(i, dummy.matrix);
   });
+  dummy.rotation.order = 'XYZ';
   group.add(trunks, crowns);
   const beyond = mainland(seeded(9241), palm, trunks.material as THREE.Material, crowns.material as THREE.Material);
   beyond.position.x = cx;
   group.add(beyond);
 
-  // Undergrowth inland and boulders along the coast and on the crag's flanks.
-  const bushes: [number, number, number][] = [], stones: [number, number, number][] = [];
-  for (let tries = 0; tries < 2600 && bushes.length < 330; tries++) {
+  // The jungle on the island's rise: tall trees whose crowns close over the ways. They stand in patches a stone's
+  // throw across, each patch one mesh, so that only the trees one walks under fade from the camera's way.
+  const patches = new Map<string, { x: number; z: number; size: number; turn: number }[]>();
+  const wooded: { x: number; z: number }[] = [];
+  for (let tries = 0; tries < 5200 && wooded.length < 150; tries++) {
+    const [x, z] = [(rand() * 2 - 1) * 126, (rand() * 2 - 1) * 126];
+    const edge = isleShore(x, z);
+    if (edge < 22 || grownAt(x, z, edge) < 0.85 || !open(x, z, 3) || trailAway(x, z) < 4.2) continue;
+    if (rand() > 0.3 + 0.7 * smooth(30, 80, edge)) continue;
+    if (wooded.some((one) => Math.hypot(one.x - x, one.z - z) < 5.6) || spots.some((one) => Math.hypot(one.x - x, one.z - z) < 2.6)) continue;
+    wooded.push({ x, z });
+    const key = `${Math.floor((x + 132) / 44)},${Math.floor((z + 132) / 44)}`;
+    const tree = { x, z, size: 0.85 + rand() * 0.4, turn: rand() * 6.28 };
+    if (!keptClear(x, z, 1.8)) patches.set(key, [...(patches.get(key) ?? []), tree]);
+  }
+  const leafy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
+  [...patches.values()].forEach((trees, patch) => {
+    const tree = jungleTree(patch % 4);
+    const stand = new THREE.InstancedMesh(tree.shape, leafy, trees.length);
+    trees.forEach((one, i) => {
+      dummy.position.set(cx + one.x, isleHeight(one.x, one.z), one.z);
+      dummy.rotation.set(0, one.turn, 0);
+      dummy.scale.setScalar(one.size);
+      dummy.updateMatrix();
+      stand.setMatrixAt(i, dummy.matrix);
+    });
+    group.add(stand);
+    const rings = trees.map((one) => ({ x: cx + one.x, z: one.z, r: tree.reach * one.size * 0.8 }));
+    kit.occluder(stand, rings[0].x, rings[0].z, rings[0].r, rings.slice(1));
+  });
+
+  // Undergrowth inland: clumps of broad leaves. And boulders along the coast and on the crag's flanks.
+  const ferns: [number, number, number][] = [], stones: [number, number, number][] = [];
+  for (let tries = 0; tries < 3200 && ferns.length < 380; tries++) {
     const [x, z] = [(rand() * 2 - 1) * 128, (rand() * 2 - 1) * 128];
-    if (isleShore(x, z) > 14 && open(x, z, 2) && rand() < 0.5) bushes.push([x, z, 0.6 + rand() * 0.9]);
+    if (grownAt(x, z) > 0.35 && open(x, z, 1.2) && rand() < 0.6 && !keptClear(x, z, 1)) ferns.push([x, z, 0.7 + rand() * 0.9]);
   }
   for (let tries = 0; tries < 2600 && stones.length < 150; tries++) {
     const [x, z] = [(rand() * 2 - 1) * 132, (rand() * 2 - 1) * 132];
     const [edge, crag] = [isleShore(x, z), Math.hypot(x - CRAG.x, z - CRAG.z)];
-    if (((edge > -3 && edge < 3 && rand() < 0.22) || (crag < CRAG.r + 6 && crag > CRAG.r * 0.5)) && open(x, z)) stones.push([x, z, 0.5 + rand() * 1.5]);
+    if (((edge > -3 && edge < 3 && rand() < 0.22) || (crag < CRAG.r + 6 && crag > CRAG.r * 0.5)) && open(x, z) && !keptClear(x, z, 2.2)) stones.push([x, z, 0.5 + rand() * 1.5]);
   }
-  const bush = new THREE.InstancedMesh(new THREE.IcosahedronGeometry(1, 0).scale(1, 0.62, 1), flat('#3f8a44'), bushes.length);
-  bushes.forEach(([x, z, big], i) => {
-    dummy.position.set(cx + x, isleHeight(x, z) + big * 0.3, z);
+  const fern = new THREE.InstancedMesh(fernShape(), new THREE.MeshStandardMaterial({ map: feathered, color: '#c8e6b4', alphaTest: 0.42, roughness: 0.9, side: THREE.DoubleSide }), ferns.length);
+  ferns.forEach(([x, z, big], i) => {
+    dummy.position.set(cx + x, isleHeight(x, z) - 0.03, z);
     dummy.rotation.set(0, x * 3.1, 0);
-    dummy.scale.set(big, big * (0.8 + ((i * 7) % 5) * 0.08), big);
+    dummy.scale.set(big, big * (0.85 + ((i * 7) % 5) * 0.07), big);
     dummy.updateMatrix();
-    bush.setMatrixAt(i, dummy.matrix);
+    fern.setMatrixAt(i, dummy.matrix);
   });
-  const boulder = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), flat('#77767e'), stones.length);
+  const boulder = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1, 0), flat('#6f6c70'), stones.length);
   stones.forEach(([x, z, big], i) => {
     dummy.position.set(cx + x, isleHeight(x, z, true) + big * 0.25, z);
     dummy.rotation.set(x * 1.3, z * 2.1, x * 0.7);
@@ -400,35 +431,114 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     dummy.updateMatrix();
     boulder.setMatrixAt(i, dummy.matrix);
   });
-  group.add(bush, boulder);
+  group.add(fern, boulder);
 
-  // The town: every house looks to the head of the pier.
+  /** Many of one small thing, each set down where `place` says: its spot, its size, its turn, and how it is tipped. */
+  const strewn = (shape: THREE.BufferGeometry, look: THREE.Material, places: { x: number; z: number; size: number; turn: number; tip?: number; sunk?: number }[]): void => {
+    const many = new THREE.InstancedMesh(shape, look, places.length);
+    places.forEach((one, i) => {
+      dummy.position.set(cx + one.x, Math.max(isleHeight(one.x, one.z, true), SEA) - (one.sunk ?? 0), one.z);
+      dummy.rotation.set(one.tip ?? 0, one.turn, 0);
+      dummy.scale.setScalar(one.size);
+      dummy.updateMatrix();
+      many.setMatrixAt(i, dummy.matrix);
+    });
+    group.add(many);
+  };
+  /** Spots up the strand from the water's edge, so many paces inland of points of the shore that `where` lets through. */
+  const alongShore = (count: number, from: number, to: number, where: (point: (typeof shore)[number]) => boolean): { x: number; z: number; size: number; turn: number }[] => {
+    const made: { x: number; z: number; size: number; turn: number }[] = [];
+    for (let tries = 0; tries < count * 8 && made.length < count; tries++) {
+      const point = shore[Math.floor(rand() * shore.length)];
+      const inland = from + rand() * (to - from);
+      const [x, z] = [point.x + point.nx * inland + (rand() - 0.5), point.z + point.nz * inland + (rand() - 0.5)];
+      if (!where(point) || isleShore(x, z) < Math.min(from, 0) - 0.5 || (inland > 0 && !open(x, z, -1)) || keptClear(x, z, 0.9)) continue;
+      made.push({ x, z, size: 0.7 + rand() * 0.7, turn: rand() * 6.28 });
+    }
+    return made;
+  };
+  const openStrand = (point: (typeof shore)[number]): boolean => lagoonShore(point.x, point.z) > 7 && neckAt(point.x, point.z) === 0;
+  const lagoonBank = (point: (typeof shore)[number]): boolean => lagoonShore(point.x, point.z) < 1 && seaShore(point.x, point.z) > 14 && WALKS.every((walk) => Math.hypot(point.x - (walk.from[0] + walk.to[0]) / 2, point.z - (walk.from[1] + walk.to[1]) / 2) > 5 && Math.hypot(point.x - walk.from[0], point.z - walk.from[1]) > 4.5 && Math.hypot(point.x - walk.to[0], point.z - walk.to[1]) > 4.5);
+  // What the tide leaves: shells and starfish on the wet sand, weed at the high-water line, driftwood above it.
+  strewn(new THREE.ConeGeometry(0.09, 0.13, 6).rotateX(-1.2), new THREE.MeshStandardMaterial({ color: '#f4e4d6', roughness: 0.6, flatShading: true }), alongShore(240, 0.6, 6, openStrand).map((one) => ({ ...one, sunk: 0.01 })));
+  strewn(starShape(), new THREE.MeshStandardMaterial({ color: '#e0683c', roughness: 0.8, flatShading: true }), alongShore(70, 0.5, 4, openStrand).map((one) => ({ ...one, size: one.size * 1.2 })));
+  const weed = new THREE.PlaneGeometry(0.15, 1.7, 1, 6).rotateX(-Math.PI / 2).translate(0, 0.022, 0);
+  const strand = weed.attributes.position as THREE.BufferAttribute;
+  for (let k = 0; k < strand.count; k++) strand.setX(k, strand.getX(k) * (1 - Math.abs(strand.getZ(k)) * 0.7) + 0.16 * Math.sin(strand.getZ(k) * 4.2));
+  strewn(weed, new THREE.MeshStandardMaterial({ color: '#3a4630', roughness: 1, side: THREE.DoubleSide }), alongShore(100, 1.2, 3.4, openStrand));
+  strewn(new THREE.CylinderGeometry(0.09, 0.13, 2.2, 6).rotateZ(Math.PI / 2), flat('#b9ab98'), alongShore(46, 3.5, 9, openStrand).map((one) => ({ ...one, size: one.size * 1.1, sunk: -0.05, tip: (rand() - 0.5) * 0.2 })));
+  strewn(new THREE.DodecahedronGeometry(0.14, 0), flat('#5f5c5e'), alongShore(160, -1.5, 4, openStrand).map((one) => ({ ...one, sunk: 0.03 })));
+  // Tufts of dry grass where the sand begins to hold, and reeds in the lagoon's shallows.
+  const grass = new THREE.MeshStandardMaterial({ color: '#b7b166', roughness: 1, side: THREE.DoubleSide });
+  const tufts: { x: number; z: number; size: number; turn: number }[] = [];
+  for (let tries = 0; tries < 6000 && tufts.length < 460; tries++) {
+    const [x, z] = [(rand() * 2 - 1) * 128, (rand() * 2 - 1) * 128];
+    const [edge, grown] = [isleShore(x, z), grownAt(x, z)];
+    if (edge > 5 && grown < 0.55 && (grown > 0.01 || rand() < 0.07) && open(x, z)) tufts.push({ x, z, size: 0.7 + rand() * 0.8, turn: rand() * 6.28 });
+  }
+  strewn(tuftShape(0.62, 7, 2), grass, tufts);
+  strewn(tuftShape(1.7, 7, 9), new THREE.MeshStandardMaterial({ color: '#7f9c4c', roughness: 1, side: THREE.DoubleSide }), alongShore(190, -1.4, 1.6, lagoonBank).map((one) => ({ ...one, sunk: 0.12 })));
+
+  // The town: every house looks to the head of the pier. The named ones carry their sign over the ridge.
   const lights: [number, number, number][] = [];
-  for (const spec of SHACKS) {
-    const house = shack(spec, { x: 0, z: -80 });
-    house.position.x += cx;
+  houses.forEach(({ spec, turn }, at) => {
+    const built = plankHouse(spec, at + 1);
+    const house = built.group;
+    if ('label' in spec && typeof spec.label === 'string') {
+      const sign = houseSign(tr(spec.label), 1.9);
+      sign.position.set(0, built.ridge + 1.1, spec.deep / 2 + 0.6);
+      house.add(sign);
+    }
+    house.position.set(cx + spec.x, isleHeight(spec.x, spec.z), spec.z);
+    house.rotation.y = turn;
     group.add(house);
+    // From the house's own place (so far to its right, so far to its front) to the island's.
+    const out = (aside: number, ahead: number): [number, number] => [spec.x + Math.cos(turn) * aside + Math.sin(turn) * ahead, spec.z - Math.sin(turn) * aside + Math.cos(turn) * ahead];
     kit.obstacles.push({ x: cx + spec.x, z: spec.z, r: Math.max(spec.wide, spec.deep) * 0.5 + 0.4 });
+    // The veranda and its steps stand in the way as the house does.
+    for (const aside of [-spec.wide * 0.27, spec.wide * 0.27]) {
+      const [x, z] = out(aside, spec.deep / 2 + 0.9);
+      kit.obstacles.push({ x: cx + x, z, r: spec.wide * 0.3 });
+    }
     kit.occluder(house, cx + spec.x, spec.z, Math.max(spec.wide, spec.deep) * 0.75);
-    lights.push([spec.x + Math.sin(house.rotation.y) * (spec.deep / 2 + 1.6), isleHeight(spec.x, spec.z) + 3, spec.z + Math.cos(house.rotation.y) * (spec.deep / 2 + 1.6)]);
-  }
+    const [lx, lz] = out(built.lantern[0], built.lantern[2]);
+    lights.push([lx, isleHeight(spec.x, spec.z) + built.lantern[1], lz]);
+  });
 
-  // The pier on its posts, and the Brine Lark moored at its end with her sail furled.
-  const timber = flat('#6a4a30'), deckWood = flat('#a8885a');
-  const long = PIER.from - PIER.to;
-  const pier = new THREE.Mesh(new THREE.BoxGeometry(PIER.half * 2, 0.16, long), deckWood);
-  pier.position.set(cx + PIER.x, PIER.top - 0.08, (PIER.from + PIER.to) / 2);
-  group.add(pier);
-  for (let z = PIER.from - 1; z > PIER.to; z -= 3.2) for (const side of [-1, 1]) {
-    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.13, 0.16, 3.6, 6), timber);
-    post.position.set(cx + PIER.x + side * (PIER.half - 0.1), PIER.top - 1.5, z);
-    group.add(post);
-  }
+  // What the harbour has standing and lying about, gathered into a few meshes.
+  const harbour = harbourThings();
+  const bedAt = (x: number, z: number): number => isleHeight(x, z, true);
+  // The walks of planks: the pier, and the walk over the lagoon. Ropes hang between the pier's mooring posts on
+  // the side away from the ship.
+  for (const walk of WALKS) harbour.walk(walk.from, walk.to, walk.half, walk.top, walk.ramps, bedAt);
+  for (let z = PIER.from - 3; z > PIER.to + 4; z -= 6.2) harbour.rope([PIER.x - PIER.half + 0.02, PIER.top + 0.62, z], [PIER.x - PIER.half + 0.02, PIER.top + 0.62, z - 6.2], 0.34);
+  // The Brine Lark moored at the pier's end with her sail furled, made fast fore and aft.
   const lark = ship({ furled: true });
   lark.position.set(cx + MOORING.x, 0, MOORING.z);
   group.add(lark);
   kit.occluder(lark, cx + MOORING.x, MOORING.z, 9);
-  lights.push([PIER.x + 1.4, PIER.top + 2.4, PIER.from - 2]);
+  harbour.rope([PIER.x + PIER.half, PIER.top + 0.5, PIER.to + 1], [MOORING.x - 1.6, DECK.top + 0.5, MOORING.z - 5], 0.3);
+  harbour.rope([PIER.x + PIER.half, PIER.top + 0.5, PIER.to + 9], [MOORING.x - 2.2, DECK.top + 0.5, MOORING.z + 4.5], 0.3);
+  // Lanterns on posts along the ways, and two on the pier itself.
+  for (const [x, z, turn] of LAMP_POSTS) {
+    const [lx, ly, lz] = harbour.lampPost(x, isleHeight(x, z), z, turn);
+    lights.push([lx, ly, lz]);
+    kit.obstacles.push({ x: cx + x, z, r: 0.35 });
+  }
+  for (const z of [PIER.from - 11, PIER.to + 0.5]) lights.push(harbour.lampPost(PIER.x - PIER.half + 0.05, PIER.top - 0.7, z, Math.PI / 2));
+  // Crates and barrels where goods are landed and where they are sold; boats drawn up on the sand; nets hung to dry.
+  const stood = (x: number, z: number, r: number): number => {
+    kit.obstacles.push({ x: cx + x, z, r });
+    return isleHeight(x, z);
+  };
+  for (const [x, z, size, turn] of [[-9.4, -74.6, 1.0, 0.3], [-9.1, -72.9, 0.8, 1.1], [-8.4, -75.9, 0.7, 0.5], [11.1, -73.6, 0.95, 0.7], [-41.6, -66.4, 0.9, 0.2], [-42.9, -65.3, 0.75, 1.3], [25.6, -66.2, 0.9, 0.9], [44.6, -62.5, 1.0, 0.4], [45.8, -61.2, 0.7, 1.0], [-48.6, 21.8, 0.8, 0.6]] as const) harbour.crate(x, stood(x, z, size * 0.62), z, size, turn);
+  harbour.crate(-9.3, isleHeight(-9.4, -74.6) + 0.8, -74.4, 0.7, 0.9);
+  for (const [x, z, lying] of [[-10.8, -73.8, 0], [10.2, -75.1, 0], [12.2, -74.9, 0], [26.8, -65.2, 0], [26.3, -67.4, 2.2], [-40.4, -67.6, 0], [3.4, -51.5, 0], [4.3, -50.9, 0], [46.3, -63.6, 1.2], [-17.2, -62.3, 0], [-49.8, 22.6, 0]] as const) harbour.barrel(x, stood(x, z, 0.45), z, lying);
+  for (const [x, z, turn, tip] of [[-18, -81.4, 0.5, 0.22], [15.6, -80.6, -0.4, -0.2], [-104.5, 16, 1.5, 0.25], [-57.5, 37.5, 2.5, -0.18], [97, -31, 1.9, 0.2], [-28, 104.5, 0.4, -0.22]] as const) harbour.boat(x, stood(x, z, 1.3), z, turn, tip);
+  for (const [x, z, turn] of [[21, -83.6, 0.5], [-27, -86, -0.7], [-62, -80.5, 0.2]] as const) harbour.netRack(x, stood(x, z, 0.5), z, turn);
+  const harbourMade = harbour.build();
+  harbourMade.position.x = cx;
+  group.add(harbourMade);
 
   // The Light: a tall tapering tower, banded, with its lamp room under a cap.
   const tower = new THREE.Group();
@@ -521,7 +631,15 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     group.add(light);
   }
 
-  return { group, tick: (_time, dt) => water.drift(dt * 0.012) };
+  // Where a trunk stands, for the check that nothing a quest needs has a tree growing through it (_automatic_testing/cove-page.ts).
+  group.userData.stems = [...palms, ...[...patches.values()].flat()].map((one) => [one.x, one.z]);
+  return {
+    group,
+    tick(_time, dt) {
+      water.drift(dt * 0.012);
+      breakers.tick(dt);
+    },
+  };
 }
 
 /**
@@ -530,13 +648,11 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
  */
 export function raiseCrossing(cx: number, kit: { obstacles: { x: number; z: number; r: number }[] }): { group: THREE.Group; tick(time: number, dt: number): void } {
   const group = new THREE.Group();
-  const water = sea();
+  const water = seaSheet(SEA, () => -200);
   water.mesh.position.x = cx;
-  const far = evening();
-  far.position.x = cx;
   const lark = ship();
   lark.position.x = cx;
-  group.add(water.mesh, far, lark);
+  group.add(water.mesh, lark);
   // The mast stands in the way; so do the casks and the hatch.
   kit.obstacles.push({ x: cx, z: -1, r: 0.5 }, { x: cx - 1.75, z: 3.9, r: 0.9 }, { x: cx, z: 2.6, r: 0.9 }, { x: cx, z: DECK.stern - 1.2, r: 0.6 });
   // What passes: a few rocks close by, low islands further off.

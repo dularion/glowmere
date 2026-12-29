@@ -7,6 +7,22 @@ import type { ZoneId } from '../shared/protocol.ts';
  * are Glowmere's own: nothing here is taken from another game's map. Only an area that names `lands` exists in
  * the game so far; all the others say what is planned, and are data to be changed.
  *
+ * Who plays where (Antonia, 2026-12-29: "most things on mainland should be collective - so after a class
+ * questline all ... (good ppl) folk should meet there. We need dwarves and gnomes too"): the good peoples are
+ * elves, humans, dwarves and gnomes. Each sets out in a land of its own and stays among its kind until its
+ * calling's quest line ends, about level 18. Those lands lie in the areas that name `peoples`. The Lantern Isle
+ * is the elves' alone (Antonia, 2026-12-29: "shaefland shouldnt be in lantern isle - that is for elves only"):
+ * the glade, the Willow Road and Amberford. The humans' homeland is Hearthmoor on Tideworld: the Sheaflands and
+ * their own city, Stagwall ("eigene Stadt, groß wie amberford, mit burg und schloss und rittern und so").
+ * Emberreach is the other side's, the undead's and the evil peoples' (the same day: "emberreah is supposed to
+ * be for the undead and evil side"), so no good people sets out there. The dwarves and the gnomes have their
+ * homelands side by side in Tideworld's south-western mountains (she showed a map of dwarven and gnomish lands
+ * together in the mountains of a continent: "maybe like this"; only the idea is taken): the Greystair Highlands
+ * with the city Hammerdeep for the dwarves, the Hollow Hills with the city Brasswick for the gnomes. Neither is
+ * built, and neither people can be played. Every other area belongs to no one people: it is for all of a side
+ * together, from level 18 up. With three homelands on Tideworld, what touches one is levelled for whoever steps
+ * out of it (19 to 30), and the levels rise from there towards the south-east and the southern tip.
+ *
  * The sheet is a square of 1000 by 1000, x to the east and y to the south. A landmass is a ring of points its
  * coast runs through. Its areas are listed row by row from the north, each row from west to east, and find their
  * places by themselves, so that they share the land out evenly; an area that names `at` stands exactly there.
@@ -36,7 +52,14 @@ export const SKULL = 'M12 2C7 2 3.5 5.6 3.5 10.2c0 2.6 1.2 4.7 3 6v2.3c0 .8.7 1.
 /** How many metres of a land of the game one unit of the sheet stands for: the one scale every map of the world is drawn to. */
 export const METRES = 10.5;
 
-export type People = 'elves' | 'men' | 'mountain' | 'river';
+export type People = 'elves' | 'humans' | 'dwarves' | 'gnomes';
+/** The good peoples, and which of them a player can be so far (the creator's `folk`, shared/protocol.ts). */
+export const PEOPLES: Record<People, { name: string; open: boolean }> = {
+  elves: { name: 'the elves', open: true },
+  humans: { name: 'the humans', open: true },
+  dwarves: { name: 'the dwarves', open: false },
+  gnomes: { name: 'the gnomes', open: false },
+};
 export type Ground = 'wood' | 'willow' | 'jungle' | 'fen' | 'grass' | 'rock' | 'sand' | 'peaks' | 'snow' | 'ash' | 'fields';
 
 export interface Plan {
@@ -44,8 +67,8 @@ export interface Plan {
   /** The levels the area is meant for, from and to. */
   levels: [number, number];
   ground: Ground;
-  /** The people whose characters set out from here. */
-  people?: People;
+  /** The peoples whose characters set out from here, each in a land of its own. An area without any is for all peoples together. */
+  peoples?: People[];
   /** Its city: a city keeps its name in every language. */
   city?: string;
   /** The lands of the game that lie in it, the one whose map a click opens first. Without any, the area is only planned. */
@@ -82,7 +105,7 @@ export const MASSES: Mass[] = [
     of: 'tideworld',
     across: 1,
     coast: [[98, 93], [124, 97], [142, 116], [155, 138], [153, 163], [138, 180], [126, 198], [102, 208], [75, 201], [53, 188], [43, 164], [41, 138], [55, 116], [73, 98]],
-    areas: [{ name: 'The Lantern Isle', levels: [1, 18], ground: 'wood', wild: 'peaks', people: 'elves', city: 'Amberford', lands: ['glade', 'road', 'town', 'fields', 'cave', 'cellars', 'barrow', 'inn', 'granary'], at: [94, 150], heart: [126, 124] }],
+    areas: [{ name: 'The Lantern Isle', levels: [1, 18], ground: 'wood', wild: 'peaks', peoples: ['elves'], city: 'Amberford', lands: ['glade', 'road', 'town', 'cave', 'cellars', 'barrow', 'inn'], at: [94, 150], heart: [126, 124] }],
   },
   {
     id: 'tideworld',
@@ -105,24 +128,26 @@ export const MASSES: Mass[] = [
       { name: 'Redmesa', levels: [34, 38], ground: 'rock' },
       { name: 'Vinegloom', levels: [26, 30], ground: 'jungle' },
       { name: 'Orchid Falls', levels: [27, 31], ground: 'jungle' },
-      { name: 'Saltfen', levels: [28, 32], ground: 'fen' },
-      { name: 'Bonewhite Dunes', levels: [38, 42], ground: 'sand' },
+      { name: 'Saltfen', levels: [19, 23], ground: 'fen' },
+      { name: 'Bonewhite Dunes', levels: [22, 26], ground: 'sand' },
       { name: 'The Goldgrass', levels: [30, 34], ground: 'grass' },
-      { name: 'Tawny Plains', levels: [32, 36], ground: 'grass' },
-      { name: 'Harrowfield', levels: [16, 22], ground: 'fields' },
-      { name: 'Drywind Flats', levels: [36, 40], ground: 'rock' },
-      { name: 'Stonecircle Downs', levels: [33, 37], ground: 'grass' },
-      { name: 'Millrace Meadows', levels: [8, 14], ground: 'fields' },
-      { name: 'Reedwater', levels: [1, 10], ground: 'fen', people: 'river' },
-      { name: 'The Hollow Hills', levels: [40, 44], ground: 'rock' },
-      { name: 'Owlwood', levels: [38, 42], ground: 'wood' },
-      { name: 'Heron Lakes', levels: [41, 45], ground: 'fen' },
-      { name: 'Lilymere', levels: [12, 18], ground: 'willow', city: 'Mossbridge' },
-      { name: 'Greystair Highlands', levels: [46, 50], ground: 'peaks' },
-      { name: 'Mistmarsh', levels: [42, 46], ground: 'fen' },
-      { name: 'Windharp Moor', levels: [48, 52], ground: 'grass' },
-      { name: 'Frostfern Vale', levels: [50, 54], ground: 'wood' },
-      { name: 'The Splinter Coast', levels: [54, 58], ground: 'rock' },
+      { name: 'Tawny Plains', levels: [20, 24], ground: 'grass' },
+      // The humans' homeland: the Sheaflands, and east of them their city behind its wall.
+      { name: 'Hearthmoor', levels: [1, 18], ground: 'fields', peoples: ['humans'], city: 'Stagwall', lands: ['fields', 'stagwall', 'granary'], heart: [362, 385] },
+      { name: 'Drywind Flats', levels: [19, 23], ground: 'rock' },
+      { name: 'Stonecircle Downs', levels: [21, 25], ground: 'grass' },
+      { name: 'Millrace Meadows', levels: [22, 26], ground: 'fields' },
+      { name: 'Reedwater', levels: [24, 28], ground: 'fen' },
+      // The gnomes' homeland, and south-west of it the dwarves': side by side in the mountains of the west.
+      { name: 'The Hollow Hills', levels: [1, 18], ground: 'rock', peoples: ['gnomes'], city: 'Brasswick' },
+      { name: 'Owlwood', levels: [24, 28], ground: 'wood' },
+      { name: 'Heron Lakes', levels: [36, 40], ground: 'fen' },
+      { name: 'Lilymere', levels: [44, 48], ground: 'willow', city: 'Mossbridge' },
+      { name: 'Greystair Highlands', levels: [1, 18], ground: 'peaks', peoples: ['dwarves'], city: 'Hammerdeep' },
+      { name: 'Mistmarsh', levels: [26, 30], ground: 'fen' },
+      { name: 'Windharp Moor', levels: [40, 44], ground: 'grass' },
+      { name: 'Frostfern Vale', levels: [48, 52], ground: 'wood' },
+      { name: 'The Splinter Coast', levels: [30, 34], ground: 'rock' },
       { name: 'Stormhorn', levels: [56, 60], ground: 'peaks' },
       { name: 'Elkwater', levels: [52, 56], ground: 'wood' },
     ],
@@ -139,15 +164,15 @@ export const MASSES: Mass[] = [
       [600, 330], [574, 297], [562, 257], [566, 215], [582, 177],
     ],
     areas: [
-      { name: 'Frostkettle', levels: [1, 10], ground: 'snow', people: 'mountain', city: 'Hammerdeep' },
-      { name: 'Ironroot Pass', levels: [8, 14], ground: 'peaks' },
-      { name: 'Coldtarn', levels: [12, 18], ground: 'peaks' },
+      { name: 'Frostkettle', levels: [18, 22], ground: 'snow' },
+      { name: 'Ironroot Pass', levels: [21, 25], ground: 'peaks' },
+      { name: 'Coldtarn', levels: [24, 28], ground: 'peaks' },
       { name: 'Glasswind Peaks', levels: [56, 60], ground: 'snow' },
-      { name: 'Hearthmoor', levels: [1, 10], ground: 'fields', people: 'men' },
-      { name: 'Barleydown', levels: [8, 14], ground: 'fields' },
+      { name: 'Harrowfield', levels: [19, 23], ground: 'fields' },
+      { name: 'Barleydown', levels: [20, 24], ground: 'fields' },
       { name: 'Pinebarrow', levels: [22, 26], ground: 'wood' },
       { name: 'Snowgoose Shore', levels: [18, 22], ground: 'snow' },
-      { name: 'The Applewolds', levels: [12, 18], ground: 'fields', city: 'Stagwall' },
+      { name: 'The Applewolds', levels: [22, 26], ground: 'fields' },
       { name: 'The Greywold', levels: [20, 24], ground: 'wood' },
       { name: 'Ravenmere', levels: [24, 28], ground: 'willow' },
       { name: 'Whalebone Strand', levels: [26, 30], ground: 'sand' },

@@ -30,7 +30,7 @@ export const NPCS: Record<NpcId, { name: string; greeting: string; barks: string
     name: 'Pell Quillfeather',
     greeting: 'Thorns, spores, anything odd you find out there: I pay in glimmer. And I have a few things you will not find in the grass.',
     barks: ['Fair prices, mostly.', 'Everything here fell off a very honest cart.'],
-    wares: ['forest-bread', 'dew-tonic', 'moss-tunic', 'reed-boots', 'birch-wand', 'reed-bow', 'peddler-gloves', 'reed-circlet', 'dusk-mantle', 'weaver-gloves', 'cord-sash', 'moss-leggings', 'glow-lantern'],
+    wares: ['forest-bread', 'dew-tonic', 'moss-tunic', 'linen-shirt', 'reed-boots', 'birch-wand', 'reed-bow', 'peddler-gloves', 'reed-circlet', 'dusk-mantle', 'weaver-gloves', 'cord-sash', 'moss-leggings', 'glow-lantern'],
   },
 };
 
@@ -41,10 +41,6 @@ export interface Quest {
   turnIn: NpcId;
   /** The quest that has to be finished first. */
   after?: string;
-  /** Another road into the same story: it is never offered to someone who has taken or finished that other quest. */
-  unless?: string;
-  /** Handing it in also counts that other quest as done, so whatever follows that one follows this one too. */
-  counts?: string;
   /** The quest that starts by itself the moment this one's work is done, without going back first. */
   then?: string;
   offer: string;
@@ -74,6 +70,8 @@ export interface Quest {
   gift?: string | [string, string, string, string];
   /** A trade from trades.ts that is learned by handing this quest in. */
   teaches?: string;
+  /** A trade from trades.ts that has to be held before this is offered: a teacher's task is for whoever has learned from them. */
+  trade?: string;
   /** An item from bag.ts that is handed over when the quest is taken, for the work it asks, and given back at the end. */
   carries?: string;
 }
@@ -328,9 +326,11 @@ export const giftOf = (quest: Quest, calling: number): string | undefined => (ty
 export type Phase = 'locked' | 'open' | 'active' | 'ready' | 'done';
 interface Saved {
   xp: number;
-  /** `day` is the day a daily quest was last handed in on. */
-  quests: Record<string, { phase: 'active' | 'ready' | 'done'; got: string[]; day?: number }>;
+  /** `day` is the day a daily quest was last handed in on. `listed` says whether a running quest stands in the list on the screen. */
+  quests: Record<string, { phase: 'active' | 'ready' | 'done'; got: string[]; day?: number; listed?: boolean }>;
 }
+/** How many quests the list on the screen takes by itself. Every running quest stands in the quest book. */
+export const LISTED_MOST = 6;
 
 /** Today, as a number that grows by one at each local midnight. */
 const today = (): number => Math.floor((Date.now() - new Date().getTimezoneOffset() * 60000) / 86400000);
@@ -341,6 +341,8 @@ export class QuestLog {
   private saved: Saved = { xp: 0, quests: {} };
   /** The player's calling, as its place in `choices.calling`: quests of another calling stay locked. Set once the character is known. */
   calling = -1;
+  /** Whether a trade is held, for the tasks that belong to one (`trade`). Set once the character's trades are known. */
+  knows: (trade: string) => boolean = () => true;
 
   constructor(
     private readonly key: string,
@@ -372,8 +374,8 @@ export class QuestLog {
     const own = entry?.phase === 'done' && quest.daily && entry.day !== today() ? undefined : entry?.phase;
     if (own) return own;
     if (quest.calling !== undefined && quest.calling !== this.calling) return 'locked';
+    if (quest.trade && !this.knows(quest.trade)) return 'locked';
     if (quest.level && this.level < quest.level) return 'locked';
-    if (quest.unless && this.saved.quests[quest.unless]) return 'locked';
     return quest.after && this.saved.quests[quest.after]?.phase !== 'done' ? 'locked' : 'open';
   }
 
@@ -423,8 +425,37 @@ export class QuestLog {
 
   /** `own` is false when another player took the quest and it is passed on. */
   accept(quest: Quest, own = true): void {
-    this.saved.quests[quest.id] = { phase: quest.goal ? 'active' : 'ready', got: [] };
+    // The list on the screen takes a new quest while it has room; the quest book holds every one.
+    const listed = this.tracker().filter((entry) => entry.listed).length < LISTED_MOST;
+    this.saved.quests[quest.id] = { phase: quest.goal ? 'active' : 'ready', got: [], listed };
     if (own) this.onTake(quest.id);
+    this.changed();
+  }
+
+  /** A running quest is given up: it is as if it had never been taken, what was done for it is lost, and its giver offers it again. */
+  abandon(quest: Quest): void {
+    const phase = this.saved.quests[quest.id]?.phase;
+    if (phase !== 'active' && phase !== 'ready') return;
+    delete this.saved.quests[quest.id];
+    this.changed();
+  }
+
+  /**
+   * The running tasks of trades that are not held go back to their teachers: nobody without the trade can work
+   * them. Returns the ones that went.
+   */
+  shed(): Quest[] {
+    const gone = QUESTS.filter((q) => q.trade && !this.knows(q.trade) && this.saved.quests[q.id]?.phase === 'active');
+    for (const quest of gone) delete this.saved.quests[quest.id];
+    if (gone.length) this.changed();
+    return gone;
+  }
+
+  /** Puts a running quest into the list on the screen or takes it out. */
+  list(quest: Quest, on: boolean): void {
+    const entry = this.saved.quests[quest.id];
+    if (!entry || entry.phase === 'done') return;
+    entry.listed = on;
     this.changed();
   }
 
@@ -455,7 +486,6 @@ export class QuestLog {
 
   complete(quest: Quest): void {
     this.saved.quests[quest.id].phase = 'done';
-    if (quest.counts) this.saved.quests[quest.counts] = { phase: 'done', got: [] };
     if (quest.daily) this.saved.quests[quest.id].day = today();
     this.saved.xp += quest.xp;
     this.changed();
@@ -505,15 +535,16 @@ export class QuestLog {
   }
 
   /** The running quests, as lines for the quest list. */
-  tracker(): { id: string; title: string; line: string; ready: boolean }[] {
+  tracker(): { id: string; title: string; line: string; ready: boolean; listed: boolean }[] {
     // A quest that came into the log through a party mate, before quest taking became each player's own, may run
     // here although the one before it in its chain was never handed in. The player could not have taken it yet,
     // so it is not listed until they have; what was done for it meanwhile is kept.
     const mine = (q: Quest): boolean => !q.after || this.saved.quests[q.after]?.phase === 'done';
-    return QUESTS.filter((q) => ['active', 'ready'].includes(this.phase(q)) && mine(q)).map((q) => {
+    return QUESTS.filter((q) => ['active', 'ready'].includes(this.phase(q)) && mine(q)).map((q, i) => {
       const ready = this.phase(q) === 'ready';
       const line = ready ? `Return to ${NPCS[q.turnIn].name}` : q.goal ? `${this.count(q)}/${q.goal.count} ${q.goal.label}` : '';
-      return { id: q.id, title: q.title, line, ready };
+      // In the list on the screen as it was set; of the quests from before there was a choice, the first few.
+      return { id: q.id, title: q.title, line, ready, listed: this.saved.quests[q.id]?.listed ?? i < LISTED_MOST };
     });
   }
 }

@@ -1,4 +1,5 @@
 import { innHeight, porchHeight } from './tavern.ts';
+import { sightOf } from './graphics.ts';
 import { ridge, uplands } from './ridge.ts';
 import * as THREE from 'three';
 import { WORLD_RADIUS, zoneDisc } from '../shared/protocol.ts';
@@ -7,11 +8,14 @@ import { plant, type Spot } from './flora.ts';
 import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
 import { DOORS, LANDS, roadHeight, roadWater, buildLands, raise, tickLand, whenEntered } from './lands.ts';
+import { TURNING, airAt, hourNow, skyAt } from './daylight.ts';
 import { seat } from './seats.ts';
-import { stoneWays } from './paving.ts';
+import { drawnOn, stoneWays } from './paving.ts';
+import { LAMP_POOL, fernLamp, lantern, wayLampLight, wayLampLooks, type LampLooks } from './lamps.ts';
 import { WATER_LEVEL, townHeight, shore } from './townplan.ts';
 import { SEA, deckHeight, isleHeight, isleWater } from './isleplan.ts';
 import { fieldsHeight, fieldsWater } from './fieldplan.ts';
+import { stagwallHeight } from './stagwallplan.ts';
 import { rim } from './rim.ts';
 import type { ZoneId } from '../shared/protocol.ts';
 import { grainTexture, grassTexture, scaleTexture, softDot, stoneRelief, stoneTexture } from './textures.ts';
@@ -34,6 +38,8 @@ const smooth = (lo: number, hi: number, v: number): number => {
 
 /** The colour everything far away fades into. */
 const HAZE = '#17525c';
+/** The top of the sky at night over a land that names no sky of its own. */
+const ZENITH = '#04121c';
 
 // The pond lies a good walk west of the village, at the end of its own way.
 export const POND = { x: -58, z: 30, r: 9 };
@@ -125,9 +131,9 @@ export const WAYS: [number, number, number, number][] = [
 const RING_FLOOR = 7.3;
 
 /** Big things that can get between the camera and the player. Whatever does, turns see-through for as long as it is in the way. */
-const OCCLUDERS: { x: number; z: number; r: number; materials: THREE.Material[] }[] = [];
+const OCCLUDERS: { x: number; z: number; r: number; more?: { x: number; z: number; r: number }[]; materials: THREE.Material[] }[] = [];
 /** Registers a thing as an occluder; its materials become its own, so it fades alone. */
-function occluder(thing: THREE.Object3D, x: number, z: number, r: number): void {
+function occluder(thing: THREE.Object3D, x: number, z: number, r: number, more?: { x: number; z: number; r: number }[]): void {
   const own = new Map<THREE.Material, THREE.Material>();
   thing.traverse((part) => {
     if (!(part instanceof THREE.Mesh) || Array.isArray(part.material)) return;
@@ -135,7 +141,7 @@ function occluder(thing: THREE.Object3D, x: number, z: number, r: number): void 
     own.set(part.material, copy);
     part.material = copy;
   });
-  OCCLUDERS.push({ x, z, r, materials: [...own.values()] });
+  OCCLUDERS.push({ x, z, r, more, materials: [...own.values()] });
 }
 
 /** What a walker cannot pass through: circles on the ground. */
@@ -147,7 +153,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
 
 const townCentre = zoneDisc('town').x, innCentre = zoneDisc('inn').x;
 const roadCentre = zoneDisc('road').x;
-const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x;
+const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x, stagwallCentre = zoneDisc('stagwall').x;
 /** Where the glade's rim stays level: the gate in the south, where the way leaves for the Willow Road. */
 const GLADE_GATES = [{ x: 0, z: 126, r: 7 }];
 
@@ -168,6 +174,7 @@ export function groundHeight(x: number, z: number, afloat = false): number {
   if (Math.abs(x - innCentre) < 500) return innHeight(x - innCentre, z);
   if (Math.abs(x - roadCentre) < 500) return roadHeight(x - roadCentre, z);
   if (Math.abs(x - fieldsCentre) < 500) return fieldsHeight(x - fieldsCentre, z);
+  if (Math.abs(x - stagwallCentre) < 500) return stagwallHeight(x - stagwallCentre, z);
   if (x > 500) return 0;
   const d = Math.hypot(x, z);
   const fromPond = pondAway(x, z);
@@ -212,18 +219,20 @@ function sky(): THREE.Mesh {
     depthWrite: false,
     fog: false,
     uniforms: {
-      zenith: { value: new THREE.Color('#04121c') },
+      zenith: { value: new THREE.Color(ZENITH) },
       horizon: { value: new THREE.Color(HAZE) },
       sun: { value: new THREE.Vector3(-0.6, 0.07, -0.8).normalize() },
+      // The colour and strength of that light's glow: the sun's by day, the moon's by night (src/daylight.ts).
+      glow: { value: new THREE.Color(1, 0.55, 0.3) },
     },
     vertexShader: 'varying vec3 dir; void main(){ dir = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
     fragmentShader: `
-      uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sun; varying vec3 dir;
+      uniform vec3 zenith; uniform vec3 horizon; uniform vec3 sun; uniform vec3 glow; varying vec3 dir;
       void main(){
         float h = clamp(dir.y, 0.0, 1.0);
         vec3 c = mix(horizon, zenith, pow(h, 0.6));
         float s = max(dot(normalize(dir), sun), 0.0);
-        c += vec3(1.0, 0.55, 0.3) * (pow(s, 8.0) * 0.22 + pow(s, 60.0) * 0.3 + pow(s, 900.0) * 2.0);
+        c += glow * (pow(s, 8.0) * 0.22 + pow(s, 60.0) * 0.3 + pow(s, 900.0) * 2.0);
         gl_FragColor = vec4(c, 1.0);
       }`,
   });
@@ -252,19 +261,8 @@ const GROUND = { size: (WORLD_RADIUS + 40) * 2, cells: 230 };
 /** Half the width of a way of the glade. */
 const WAY_HALF = 1.3;
 
-/**
- * The height of the ground where it is drawn, not where a walker stands: between the corners of the ground's
- * squares the picture is flat, and whatever is laid on it has to follow that or it dips under. (Each square is two
- * triangles, split from its corner at low x and high z to the one at high x and low z, as `PlaneGeometry` does.)
- */
-function drawnHeight(x: number, z: number): number {
-  const cell = GROUND.size / GROUND.cells;
-  const [i, k] = [Math.floor((x + GROUND.size / 2) / cell), Math.floor((z + GROUND.size / 2) / cell)];
-  const [x0, z0] = [i * cell - GROUND.size / 2, k * cell - GROUND.size / 2];
-  const [u, v] = [(x - x0) / cell, (z - z0) / cell];
-  const [near, far, across, beyond] = [groundHeight(x0, z0), groundHeight(x0, z0 + cell), groundHeight(x0 + cell, z0), groundHeight(x0 + cell, z0 + cell)];
-  return u + v <= 1 ? near + u * (across - near) + v * (far - near) : beyond + (1 - u) * (far - beyond) + (1 - v) * (across - beyond);
-}
+/** The height of the glade's ground where it is drawn, for whatever is laid on it (`drawnOn` in src/paving.ts). */
+const drawnHeight = drawnOn((x, z) => groundHeight(x, z), GROUND.size, GROUND.cells);
 
 function ground(): THREE.Mesh {
   const size = GROUND.size;
@@ -459,52 +457,6 @@ function cobbles(rand: () => number): THREE.Mesh {
   return stoneWays(WAYS, WAY_HALF, GROUND.size, (x, z) => drawnHeight(x, z) + 0.03, [[0, 0, RING_FLOOR]]);
 }
 
-interface LampLooks {
-  wood: THREE.Material;
-  gold: THREE.Material;
-  flames: THREE.MeshStandardMaterial[];
-}
-
-/** The lantern itself: a glowing drop inside two thin rings, hanging from y = 0 downwards. */
-function lantern(looks: LampLooks, flame: number): THREE.Group {
-  const group = new THREE.Group();
-  const drop = new THREE.Mesh(new THREE.OctahedronGeometry(0.15, 1), looks.flames[flame % looks.flames.length]);
-  drop.scale.set(1, 1.6, 1);
-  drop.position.y = -0.36;
-  const cap = new THREE.Mesh(new THREE.ConeGeometry(0.17, 0.16, 6), looks.gold);
-  cap.position.y = -0.06;
-  group.add(drop, cap);
-  for (const turn of [0, Math.PI / 2]) {
-    const cage = new THREE.Mesh(new THREE.TorusGeometry(0.2, 0.014, 4, 12), looks.gold);
-    cage.scale.y = 1.45;
-    cage.rotation.y = turn;
-    cage.position.y = -0.36;
-    group.add(cage);
-  }
-  return group;
-}
-
-/** A post that curls over like a young fern, with a lantern hanging from its tip. */
-function fernLamp(looks: LampLooks, flame: number): THREE.Group {
-  const group = new THREE.Group();
-  const curve = new THREE.CatmullRomCurve3([
-    new THREE.Vector3(0, 0, 0),
-    new THREE.Vector3(0.05, 1.5, 0),
-    new THREE.Vector3(0.0, 2.7, 0),
-    new THREE.Vector3(-0.3, 3.25, 0),
-    new THREE.Vector3(-0.75, 3.2, 0),
-    new THREE.Vector3(-0.85, 2.9, 0),
-  ]);
-  const post = new THREE.Mesh(new THREE.TubeGeometry(curve, 18, 0.055, 5), looks.wood);
-  post.castShadow = true;
-  const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.1, 0.2, 0.3, 6), looks.wood);
-  foot.position.y = 0.15;
-  const hung = lantern(looks, flame);
-  hung.position.set(-0.85, 2.9, 0);
-  group.add(post, foot, hung);
-  return group;
-}
-
 /** A fern lamp that is out. kindle() lights it for good. */
 export function darkLamp(): { group: THREE.Group; kindle(): void } {
   const flame = new THREE.MeshStandardMaterial({ color: '#2b3840', emissive: '#8ff5e4', emissiveIntensity: 0 });
@@ -533,11 +485,7 @@ const UP = new THREE.Vector3(0, 1, 0);
 /** Every fixed light of the village. Returns the flames so they can breathe. */
 function lights(rand: () => number, stone: THREE.Material): { group: THREE.Group; flames: THREE.MeshStandardMaterial[] } {
   const group = new THREE.Group();
-  const looks: LampLooks = {
-    wood: new THREE.MeshStandardMaterial({ color: '#5a4030', roughness: 1 }),
-    gold: new THREE.MeshStandardMaterial({ color: '#c9a25a', roughness: 0.5, metalness: 0.5 }),
-    flames: ['#ffc061', '#8ff5e4', '#ffd9a0'].map((c) => new THREE.MeshStandardMaterial({ color: '#201408', emissive: c, emissiveIntensity: 1.5 })),
-  };
+  const looks: LampLooks = wayLampLooks();
 
   // Fern lamps along the ways, left and right in turn and a good way apart: pools of light with dusk between them.
   let index = 0;
@@ -554,8 +502,8 @@ function lights(rand: () => number, stone: THREE.Material): { group: THREE.Group
       // The curl of the post points at the way (the post's own curl runs towards -x).
       lamp.rotation.y = Math.atan2(nz * side, -nx * side) + Math.PI;
       group.add(lamp);
-      const pool = new THREE.PointLight(index % 3 === 1 ? '#8ff5e4' : '#ffc061', 11, 16, 2);
-      pool.position.set(x - nx * side * 0.8, groundHeight(x, z) + 2.5, z - nz * side * 0.8);
+      const pool = wayLampLight(index);
+      pool.position.set(x - nx * side * LAMP_POOL.out, groundHeight(x, z) + LAMP_POOL.up, z - nz * side * LAMP_POOL.out);
       group.add(pool);
       index++;
       side = -side;
@@ -648,6 +596,8 @@ export interface World {
   awaken(): void;
   /** Sets air and light for the area the player is in: dusk outside, near darkness in the cave. */
   enter(zone: ZoneId): void;
+  /** The view was changed in the settings: the haze of the land the player is in is drawn in or let out. */
+  sight(): void;
 }
 
 export function buildWorld(scene: THREE.Scene): World {
@@ -713,6 +663,42 @@ export function buildWorld(scene: THREE.Scene): World {
   let here: ZoneId = 'glade';
   let ticked = performance.now() / 1000;
 
+  /** The air of the land the player is in at this hour of the world's day, and when it was last laid over the scene. */
+  let look = airAt(LANDS[here].air, hourNow(), HAZE, ZENITH);
+  let lit = 0;
+  /** How far one sees in the land the player is in: its own haze, cut to the view chosen in the settings (src/graphics.ts). */
+  const haze = (): void => {
+    const fog = scene.fog as THREE.Fog;
+    fog.near = sightOf(look.near, look.sky);
+    fog.far = sightOf(look.far, look.sky);
+  };
+  /**
+   * Lays the hour over the scene: sky, haze, the light from all around and the one directed light, the sun or the
+   * moon in the sky and the stars. Called when a land is entered and a few times a second, so the day turns evenly.
+   */
+  const relight = (): void => {
+    const hour = hourNow();
+    look = airAt(LANDS[here].air, hour, HAZE, ZENITH);
+    const dome = (heaven[0] as THREE.Mesh).material as THREE.ShaderMaterial;
+    (dome.uniforms.zenith.value as THREE.Color).set(look.heaven[0]);
+    (dome.uniforms.horizon.value as THREE.Color).set(look.heaven[1]);
+    const fog = scene.fog as THREE.Fog;
+    fog.color.set(look.fog);
+    haze();
+    air.intensity = look.light;
+    air.color.set(look.tint);
+    sun.intensity = look.sun;
+    if (!look.sky || !TURNING) return;
+    const sky = skyAt(hour);
+    (dome.uniforms.sun.value as THREE.Vector3).copy(sky.body);
+    (dome.uniforms.glow.value as THREE.Color).copy(sky.glow);
+    ((heaven[1] as THREE.Points).material as THREE.PointsMaterial).opacity = 0.85 * sky.stars;
+    // The light travels with the walker like the sky does, so it shines from the same side in every land.
+    sun.position.copy(sky.from).multiplyScalar(90).setX(sky.from.x * 90 + zoneDisc(here).x);
+    sun.target.position.set(zoneDisc(here).x, 0, 0);
+    sun.target.updateMatrixWorld();
+    sun.color.copy(sky.shine);
+  };
   return {
     ground: floor,
     awaken() {
@@ -722,42 +708,48 @@ export function buildWorld(scene: THREE.Scene): World {
     enter(zone) {
       raise(zone);
       here = zone;
-      const look = LANDS[zone].air;
-      // A land may have a sky of its own; elsewhere it is the glade's teal dusk.
-      const dome = (heaven[0] as THREE.Mesh).material as THREE.ShaderMaterial;
-      (dome.uniforms.zenith.value as THREE.Color).set(look.heaven?.[0] ?? '#04121c');
-      (dome.uniforms.horizon.value as THREE.Color).set(look.heaven?.[1] ?? HAZE);
-      const fog = scene.fog as THREE.Fog;
-      fog.color.set(look.fog || HAZE);
-      fog.near = look.near;
-      fog.far = look.far;
+      // A land may have a sky of its own; elsewhere it is the glade's teal dusk. What hour it is decides the rest.
+      relight();
       scene.background = look.sky ? null : new THREE.Color(look.fog);
       for (const part of heaven) {
         part.visible = look.sky;
         // The sky travels with the walker from land to land.
         part.position.x = zoneDisc(zone).x;
       }
-      air.intensity = look.light;
-      air.color.set(look.tint);
-      sun.intensity = look.sun;
     },
+    sight: () => haze(),
     // Lamps and runes burn steadily: nothing in the village flickers.
     update(eye, focus) {
       ring.runes.emissiveIntensity = awake ? 2.4 : 1.2;
       const now = performance.now() / 1000;
       tickLand(here, now, Math.min(now - ticked, 0.1), focus);
       ticked = now;
+      // The day turns slowly: a few times a second is even enough.
+      if (now - lit > 0.25) {
+        lit = now;
+        relight();
+      }
       // Whatever stands on the line from the camera to the player, or around the camera itself, fades.
       const ax = focus.x - eye.x;
       const az = focus.z - eye.z;
       const length = ax * ax + az * az || 1;
       for (const thing of OCCLUDERS) {
-        const t = Math.min(Math.max(((thing.x - eye.x) * ax + (thing.z - eye.z) * az) / length, 0), 1);
-        const inWay = Math.hypot(thing.x - (eye.x + ax * t), thing.z - (eye.z + az * t)) < thing.r;
+        // A long thing has several rings: it is in the way where the line crosses any of them.
+        const crossed = (ring: { x: number; z: number; r: number }): boolean => {
+          const t = Math.min(Math.max(((ring.x - eye.x) * ax + (ring.z - eye.z) * az) / length, 0), 1);
+          return Math.hypot(ring.x - (eye.x + ax * t), ring.z - (eye.z + az * t)) < ring.r;
+        };
+        const inWay = crossed(thing) || (thing.more?.some(crossed) ?? false);
         for (const material of thing.materials) {
           const next = material.opacity + ((inWay ? 0.22 : 1) - material.opacity) * 0.2;
           material.opacity = next > 0.99 ? 1 : next;
-          material.transparent = material.opacity < 1;
+          // A material that was first drawn solid is drawn solid for good unless it is told that this has changed:
+          // without it some parts of a house faded and others, its walls, stayed as they were.
+          const fading = material.opacity < 1;
+          if (material.transparent !== fading) {
+            material.transparent = fading;
+            material.needsUpdate = true;
+          }
         }
       }
     },

@@ -1,5 +1,6 @@
-import {hairstyle} from './hair.ts';
-import {armOut,bodyMap,inTrousers,rigBody,shoulderX,SHOULDER,type Garb} from './body.ts';
+import {coversEars,hairstyle} from './hair.ts';
+import {faceOf} from './portrait.ts';
+import {armOut,bodyMap,rigBody,shoulderX,SHOULDER,trousered,wearMap,type Garb} from './body.ts';
 import {fabric} from './fabric.ts';
 import {robe} from './robe.ts';
 import {createHand,type HandPose} from './hand.ts';
@@ -10,7 +11,7 @@ import type { Carried } from './bag.ts';
 import { LEGS, seated, type Perch } from './seats.ts';
 import { longbow, quiver, shield as roundShield, sword as leafSword } from './arms.ts';
 import { spellOrb } from './sparks.ts';
-import { circlet, cloak, fingerRing, helm, lantern, sling, type Trappings } from './attire.ts';
+import { circlet, cloak, fingerRing, fullHelm, helm, lantern, pauldron, sling, type Trappings } from './attire.ts';
 
 /** `startAt` is where in its 14-second idle routine the figure begins; figures that stand together get different ones. */
 /**
@@ -20,6 +21,40 @@ import { circlet, cloak, fingerRing, helm, lantern, sling, type Trappings } from
 export type Channel='spell'|'bow'|'self'|'hold'|'stoop';
 /** One short move of the figure. */
 export type Strike='swing'|'throw'|'loose'|'flinch'|'self';
+
+/**
+ * How far a man holds his arms out from his sides when they hang. His skin is shaped with them at `armOut` (.4), and
+ * he stood like that too, which read as arms spread wide (Antonia, 2026-12-29); they hang nearer now, as far in
+ * as they go without lying in the ribs.
+ */
+const MAN_ARMS=.25;
+/** A human beside an elf: how much broader, how much less tall, how much deeper. */
+export const HUMAN_BUILD:[number,number,number]=[1.09,.93,1.07];
+
+/** Project the iris, pupil and glint onto the white of an eye, clipping at the lid. */
+function onEye(w:number,h:number,d:number,rx:number,ry:number,lift:number,cx=0,cy=0){
+  const rings=3, steps=20, at:number[]=[], faces:number[]=[];
+  const put=(x:number,y:number)=>{
+    const out=Math.hypot(x/w,y/h);
+    if(out>.95){x*=.95/out;y*=.95/out;}
+    at.push(x,y,.001+d*Math.sqrt(Math.max(1-(x/w)**2-(y/h)**2,0))+lift);
+  };
+  put(cx,cy);
+  for(let i=1;i<=rings;i++) for(let j=0;j<steps;j++){
+    const turn=j/steps*Math.PI*2;
+    put(cx+Math.cos(turn)*rx*i/rings,cy+Math.sin(turn)*ry*i/rings);
+  }
+  for(let j=0;j<steps;j++) faces.push(0,1+j,1+(j+1)%steps);
+  for(let i=1;i<rings;i++) for(let j=0;j<steps;j++){
+    const a=1+(i-1)*steps+j, b=1+(i-1)*steps+(j+1)%steps, c=1+i*steps+j, e=1+i*steps+(j+1)%steps;
+    faces.push(a,c,e,a,e,b);
+  }
+  const patch=new T.BufferGeometry();
+  patch.setAttribute('position',new T.Float32BufferAttribute(at,3));
+  patch.setIndex(faces);
+  patch.computeVertexNormals();
+  return patch;
+}
 
 export function ranger(l: Look, showcase=false, startAt=0) {
   function joint(parent:T.Object3D,x:number,y:number,z=0){
@@ -35,11 +70,16 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const skin=material(choices.skin[l.skin]), cloth=new T.Color(choices.tunic[l.tunic]);
   const gold=material('#efb854'), ink=material('#181426'), lip=material('#392338');
   const pearl=material('#322546');
-  // Eyes have a colour and a soft shine of their own; they are not lamps.
-  const eyeColour=['#d9962e','#5fb7c9','#cfd6e6'][l.gaze];
+  // An elf's eyes have a colour and a soft shine of their own; they are not lamps. A human's are plain eyes: the
+  // white, an iris in brown, blue or green, a dark pupil, and no light in them.
+  const human=l.folk===1;
+  const eyeColour=(human?['#6b4423','#3f76a8','#5f8a5c']:['#d9962e','#5fb7c9','#cfd6e6'])[l.gaze];
   pearl.color.set(eyeColour);
-  pearl.emissive.set(eyeColour);
+  pearl.emissive.set(human?'#000000':eyeColour);
   pearl.emissiveIntensity=.3;
+  const white=material('#ece6dc');
+  white.roughness=.45;
+  const {eyes:eyeSize=1,apart=0,high=0,slant=0,lines:age=0,cheeks=0,hollow=0}=faceOf(l);
   gold.metalness=.45;
   const gem=new T.MeshStandardMaterial({emissive:'#65ffea',emissiveIntensity:1.55});
   const sphere=new T.SphereGeometry(1,16,12);
@@ -66,26 +106,55 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const earSkin=skin.clone();
   earSkin.vertexColors=true;
   const limbs=[-1,1].map(s=>{
-    const line=(parent:T.Object3D,m:T.Material,...pts:number[][])=>
+    const line=(parent:T.Object3D,m:T.Material,...pts:[number,number,number,number][])=>
       detail(parent,m,sweep(pts.map(([x,y,z,r])=>[x*s,y,z,r])));
-    detail(head,earSkin,ear(s,l.folk===1));
-    // Earrings are a woman's ornament here.
-    if(!male){
-      shape(head,gold,s*.162,-.075,-.039,.013,.013,.013);
-      shape(head,gem,s*.162,-.1,-.039,.009,.021,.009,jewel);
+    // A human's small ear lies under hair that is let down; shown, it would poke through it (Antonia, 2026-12-29).
+    const eared=!(human&&coversEars(l.style));
+    if(eared) detail(head,earSkin,ear(s,human));
+    // Earrings are a woman's ornament here: a gold bead, and for an elf a glowing stone under it.
+    // A human's bead hangs at the lobe of the small round ear, close to the head.
+    if(!male&&eared){
+      if(human) shape(head,gold,s*.123,-.061,-.017,.01,.01,.01);
+      else{
+        shape(head,gold,s*.162,-.075,-.039,.013,.013,.013);
+        shape(head,gem,s*.162,-.1,-.039,.009,.021,.009,jewel);
+      }
     }
-    const eye=joint(head,s*.055,-.015,.115);
+    // Where the eyes sit, how large they are and how they slant is the face's (`FACES` in src/portrait.ts).
+    const eye=joint(head,s*(.055+apart/1000),-.015+high/1000,.115-.00044*apart);
+    eye.scale.setScalar(eyeSize);
     eye.rotation.y=s*.42;
-    // A man's eyes are narrower and sit level, without the long line drawn out past the corner.
-    eye.rotation.z=s*(male?.11:.214);
-    shape(eye,pearl,0,0,.001,male?.029:.033,male?.0105:.014,.007);
-    if(male) line(eye,ink,[-.029,-.001,.002,.001],[-.014,.0095,.006,.0035],[.011,.011,.006,.004],[.03,.004,.003,.0005]);
+    eye.rotation.z=s*((human?(male?.04:.075):male?.11:.214)+slant);
+    if(human){
+      // Keep pupils round after head scaling and rotation.
+      const [w,h]=male?[.0245,.0108]:[.026,.012];
+      const round=(.687*HUMAN_BUILD[1])/((male?.64:.574)*HUMAN_BUILD[0]*Math.cos(.42));
+      const r=h*.92;
+      shape(eye,white,0,0,.001,w,h,.007);
+      detail(eye,pearl,onEye(w,h,.007,r*round,r,.0012));
+      detail(eye,ink,onEye(w,h,.007,r*.4*round,r*.4,.0022));
+      detail(eye,white,onEye(w,h,.007,r*.15*round,r*.15,.003,-r*.34*round,r*.34));
+    }else shape(eye,pearl,0,0,.001,male?.029:.033,male?.0105:.014,.007);
+    if(human&&male) line(eye,ink,[-.0245,-.001,.002,.001],[-.012,.0093,.006,.0032],[.009,.0106,.006,.0035],[.0255,.004,.003,.0005]);
+    else if(male) line(eye,ink,[-.029,-.001,.002,.001],[-.014,.0095,.006,.0035],[.011,.011,.006,.004],[.03,.004,.003,.0005]);
+    else if(human) line(eye,ink,[-.027,-.001,.002,.001],[-.013,.0108,.006,.0027],[.009,.0124,.006,.0033],[.028,.004,.003,.001]);
     else line(eye,ink,[-.033,-.001,.002,.001],[-.016,.012,.006,.003],[.011,.014,.006,.004],[.031,.006,.003,.004],[.049,.012,0,.0001]);
-    if(!male) for(let i=0;i<3;i++) line(eye,ink,[.02+i*.004,.011-i*.003,.006,.0025],[.034+i*.006,.02-i*.004,.002,.0001]);
-    line(eye,lip,[-.026,-.006,.002,.0003],[0,-.014,.003,.001],[.032,.002,.002,.001]);
-    // His brows are heavy and nearly straight, low over the eyes; hers are fine and sweep up and out.
-    if(male) line(head,lock,[.012,.012,.14,.004],[.04,.017,.14,.017],[.09,.028,.134,.014],[.128,.03,.128,.007],[.152,.02,.118,.0002]);
-    else line(head,lock,[.014,.009,.137,.002],[.042,.028,.136,.01],[.095,.045,.13,.009],[.144,.059,.146,.005],[.195,.044,.119,.0002]);
+    // The long lashes drawn out past the corner are an elf woman's.
+    if(!male&&!human) for(let i=0;i<3;i++) line(eye,ink,[.02+i*.004,.011-i*.003,.006,.0025],[.034+i*.006,.02-i*.004,.002,.0001]);
+    if(human) line(eye,lip,[-.021,-.005,.002,.0003],[0,male?-.0104:-.0114,.003,.001],[male?.025:.027,.002,.002,.001]);
+    else line(eye,lip,[-.026,-.006,.002,.0003],[0,-.014,.003,.001],[.032,.002,.002,.001]);
+    // His brows are heavy and nearly straight, low over the eyes; hers are fine and sweep up and out. That sweep,
+    // far out past the temple, is an elf's: a human's brow follows the bone over the eye and ends at its corner.
+    // The brow goes with the eye it lies over: as much higher, as much further out.
+    const brow=(...pts:[number,number,number,number][])=>line(head,lock,...pts.map(([x,y,z,r]):[number,number,number,number]=>{
+      const arch=Math.sin(Math.PI*T.MathUtils.clamp((x-.014)/.105,0,1));
+      const lift=high*.001+(x-.055)*slant-.005*age+arch*(.00045*cheeks-.006*hollow);
+      return [x+apart*.001,y+lift,z-.00044*apart,r*(1-.23*age-.021*cheeks-.28*hollow)];
+    }));
+    if(human&&male) brow([.014,.014,.141,.004],[.042,.022,.141,.014],[.085,.029,.135,.011],[.12,.021,.124,.0004]);
+    else if(human) brow([.018,.017,.139,.002],[.045,.031,.138,.008],[.085,.037,.133,.007],[.118,.027,.123,.0004]);
+    else if(male) brow([.012,.012,.14,.004],[.04,.017,.14,.017],[.09,.028,.134,.014],[.128,.03,.128,.007],[.152,.02,.118,.0002]);
+    else brow([.014,.009,.137,.002],[.042,.028,.136,.01],[.095,.045,.13,.009],[.144,.059,.146,.005],[.195,.044,.119,.0002]);
     // The arm turns about the middle of the shoulder ball, not about its top: then the ball stays where it is when
     // the arm swings forward, as a real shoulder does.
     const arm=joint(chest,s*shoulderX(l.body),SHOULDER,-.012), elbow=joint(arm,0,.069-SHOULDER);
@@ -116,13 +185,13 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     hand.add(made.group);
     return made;
   });
-  const hair=hairstyle(head,l);
   const bodyMesh=rigBody(chest,[...limbs.map(a=>a.arm),...limbs.map(a=>a.leg),...limbs.map(a=>a.knee),...limbs.map(a=>a.elbow),...limbs.map(a=>a.foot),head],l);
+  const hair=hairstyle(head,l,bodyMesh.geometry);
   // Women's first clothing is a robe with a long skirt. Men start in a laced vest and trousers,
   // which are painted onto the body, so they get no skirt.
-  // Only those who wear the long robe have a skirt that swings.
-  const robed=!inTrousers(l);
-  let drape=l.outfit||!robed?null:robe(hips,cloth,bodyMesh);
+  // Only those who wear the long robe have a skirt that swings: by their calling, until the cut of what they put
+  // on says otherwise (`skirt`).
+  let drape=l.outfit||trousered(l)?null:robe(hips,cloth,bodyMesh);
   const sparks=showcase?limbs.map(({mount})=>{
     const palm=joint(mount,0,-.353,.083);
     const fire=new T.MeshBasicMaterial({color:new T.Color(4,2.4,.28)});
@@ -243,15 +312,29 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // What is worn over the look: gear changes the colours of the painted clothes and of the skirt.
   let garb:Garb={}, garbKey='{}', outfitNow=l.outfit;
   // What is worn beyond the painted clothes (attire.ts), each built when first worn.
-  let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Group|undefined, lamp:T.Group|undefined;
+  let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Object3D|undefined, lamp:T.Group|undefined;
+  // The shoulder plates of plate armour, one for each arm in the order of `limbs`, and how far they turn with it.
+  let shoulders:T.Mesh[]=[];
+  const SHOULDER_FOLLOWS=.55;
   const lampHold=joint(limbs[0].mount,.022,-.278,.036), upright=new T.Vector3();
   let staffMake:Trappings['staff'], tintStaff:(()=>void)|undefined;
   function repaint(){
-    const m=bodyMesh.material;
-    m.map?.dispose();
-    m.map=bodyMap({...l,outfit:outfitNow},{...garb,charm:charmWorn,cord:cordWorn});
+    wearMap(bodyMesh.material,bodyMap({...l,outfit:outfitNow},{...garb,charm:charmWorn,cord:cordWorn}));
   }
-  return {group,bodyMesh,belt,
+  // The long skirt comes and goes with what is worn: a gown has it on anyone, a shirt or armour on nobody.
+  function skirt(){
+    const on=!outfitNow&&!trousered(l,garb);
+    if(on&&!drape)drape=robe(hips,cloth,bodyMesh);
+    if(!drape)return;
+    drape.mesh.visible=on;
+    if(on)drape.update(time,run,phase);
+  }
+  // What others move, turn and size is `whole`; the figure itself stands inside it at its people's build. Humans
+  // are less tall than elves and more stout (Antonia, 2026-12-29).
+  const whole=new T.Group();
+  whole.add(group);
+  if(human) group.scale.set(...HUMAN_BUILD);
+  return {group:whole,bodyMesh,belt,
     /** Shows worn gear on the clothes. Painting is slow, so the same gear twice does nothing. */
     dress(next:Garb){
       const key=JSON.stringify(next);
@@ -259,17 +342,14 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       garb=next; garbKey=key;
       repaint();
       mitt.color.copy(garb.gloves?new T.Color(garb.gloves):skin.color);
+      skirt();
       if(drape)drape.mesh.material=fabric(new T.Color(garb.tunic??choices.tunic[l.tunic]),true);
     },
     setOutfit(outfit:number){
       // Changing cloth must not restart the pose or replace the skeleton.
       outfitNow=outfit;
       repaint();
-      if(!outfit&&robed&&!drape)drape=robe(hips,cloth,bodyMesh);
-      if(drape){
-        drape.mesh.visible=!outfit;
-        if(!outfit)drape.update(time,run,phase);
-      }
+      skirt();
     },
     /** Opens both hands for casting, or lets them hang relaxed. */
     /** Shows the charm that is worn round the neck, by the colour of its stone, or none. */
@@ -308,8 +388,20 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       ring=next.band?fingerRing(next.band):undefined;
       if(ring)palms[0].group.add(ring);
       if(crown)drop(crown);
-      crown=next.circlet?(next.helm?helm:circlet)(next.circlet):undefined;
+      crown=!next.circlet?undefined:typeof next.helm==='string'?fullHelm(next.circlet,next.helm):(next.helm?helm:circlet)(next.circlet);
       if(crown)head.add(crown);
+      // Under a helm that covers the whole head, whatever would stick out of it is put away: hair, ears, beard,
+      // and with them the eyes and brows nobody sees.
+      const covered=typeof next.helm==='string';
+      for(const part of head.children)if(part!==crown&&!(part instanceof T.Bone))part.visible=!covered;
+      shoulders.forEach(drop);
+      shoulders=next.pauldrons?limbs.map(({s,arm})=>{
+        const plate=pauldron(next.pauldrons!,s,!male);
+        plate.position.copy(arm.position);
+        plate.quaternion.identity().slerp(arm.quaternion,SHOULDER_FOLLOWS);
+        chest.add(plate);
+        return plate;
+      }):[];
       if(!!next.lantern!==!!lamp){
         if(lamp)drop(lamp);
         lamp=next.lantern?lantern():undefined;
@@ -611,7 +703,9 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     // There is one bow: while it is in the hand it is not on the back as well (the first thing slung there; the quiver stays).
     if(carried)carried.slung.children[0].visible=!bow.visible;
     const touch=idle*ease(beat,3.05,4.02)*(1-ease(beat,4.93,5.98));
-    const cast=showcase?idle*ease(beat,8,9.3)*(1-ease(beat,10.45,11.8)):0;
+    // The show of light in the creator is a mage's and a priest's: a warrior or a rogue does not conjure while
+    // standing about (Antonia, 2026-12-29).
+    const cast=showcase&&(l.calling===0||l.calling===2)?idle*ease(beat,8,9.3)*(1-ease(beat,10.45,11.8)):0;
     sparks.forEach((p,i)=>{
       p.visible=cast>.28;
       p.scale.setScalar(Math.max(.001,(cast-.28)*1.36*(1+.11*Math.sin(time*8+i))));
@@ -686,9 +780,9 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     grip.rotation.x=st*guard[1][4];
     hair.stream(.38*run+.03*Math.sin(time*2)+.05*run*Math.sin(phase*2));
     for(const {s,arm,elbow,leg,knee,foot,eye} of limbs){
-      eye.scale.y=Math.min(1,Math.abs(time%4.7-3)*13+.05);
+      eye.scale.y=eyeSize*(1-.2*age)*Math.min(1,Math.abs(time%4.7-3)*13+.05);
       arm.position.y=SHOULDER+.0035*breath;
-      arm.rotation.set(s*swing*.74+.15*run+(.127+.033*s*Math.sin(time*1.28))*idle*(1-cast),0,s*((male?.41-.12*run:.202)+.015*breath+cast*(.83+.082*Math.sin(time*2+s))));
+      arm.rotation.set(s*swing*.74+.15*run+(.127+.033*s*Math.sin(time*1.28))*idle*(1-cast),0,s*((male?MAN_ARMS-.06*run:.202)+.015*breath+cast*(.83+.082*Math.sin(time*2+s))));
       elbow.rotation.set(-.258-run*.862-cast*.342,0,s*(-.09*(1-run)+cast*(.75+.12*Math.sin(time*2))));
       if(s<0){
         elbow.rotation.x-=speech*(.84+.25*Math.sin(time*3.4));
@@ -851,6 +945,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       seat:perch.top-hips.position.y,edge:perch.edge-full.back-hips.position.z,floor:-hips.position.y}:undefined);
     satDrawn=sit;
     stDrawn=st;
+    shoulders.forEach((plate,i)=>plate.quaternion.identity().slerp(limbs[i].arm.quaternion,SHOULDER_FOLLOWS));
     if(cape){
       // The cloak hangs by its own weight however the chest leans, streams out behind a runner and lifts in a fall.
       // In the water it lies along the back.

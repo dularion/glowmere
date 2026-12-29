@@ -3,6 +3,8 @@ import { createVillager } from './villagers.ts';
 import { blobShadow, nameplate } from './character.ts';
 import { NPCS, QUESTS, type NpcId, type QuestLog, type Ware } from './quests.ts';
 import { sparkle, twinkle } from './sparks.ts';
+import { level } from './graphics.ts';
+import { shown } from './still.ts';
 import { tr } from './lang.ts';
 import { zoneAt, zoneDisc } from '../shared/protocol.ts';
 import { CHESTS_BEYOND, FOLK, BESIDE, THINGS, type Shape } from './story.ts';
@@ -60,6 +62,8 @@ export interface Target {
   /** For a figure: the quest sign over their head, if any. */
   marked?: 'offer' | 'turnIn' | 'waiting' | null;
   kindle?: () => void;
+  /** Once worked it stays as it was left, also after its quest is handed in. */
+  stays?: boolean;
   /** A treasure chest: what it holds, and how its lid swings open. */
   chest?: { coins: number; item: string };
   unlock?: () => void;
@@ -89,7 +93,7 @@ const locations: Record<NpcId, {x:number; z:number}> = {
 };
 
 /** The shape of a thing a quest asks for: a few plain forms, enough to tell a cask from a candle. */
-function thing(shape: Shape): { object: THREE.Group; kindle?: () => void } {
+function thing(shape: Shape, nth = 0): { object: THREE.Group; kindle?: () => void } {
   const object = new THREE.Group();
   const plain = (colour: string): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: 0.9, flatShading: true });
   const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0): THREE.Mesh => {
@@ -251,6 +255,18 @@ function thing(shape: Shape): { object: THREE.Group; kindle?: () => void } {
       add(new THREE.OctahedronGeometry(0.075, 0), flame, 0.42, 1.5, 0);
       return { object, kindle: () => (flame.emissiveIntensity = 2.8) };
     }
+    case 'pennon': {
+      // A bare pole with a cross arm; the banner hangs from it once it is worked. Four colours, by its place in the row:
+      // the glade's, the farms', the forge's, the workshop's.
+      const cloth = new THREE.Mesh(new THREE.PlaneGeometry(0.86, 1.5), new THREE.MeshStandardMaterial({ color: ['#6a4f9a', '#c9a23a', '#9a3a2a', '#3f7a8a'][nth % 4], roughness: 1, side: THREE.DoubleSide }));
+      cloth.position.set(0, 2.05, 0.03);
+      cloth.visible = false;
+      object.add(cloth);
+      add(new THREE.CylinderGeometry(0.045, 0.06, 3.1, 6), plain('#5a4030'), 0, 1.55, 0);
+      add(new THREE.BoxGeometry(1.04, 0.07, 0.07), plain('#5a4030'), 0, 2.86, 0);
+      add(new THREE.OctahedronGeometry(0.09, 0), plain('#c9a94e'), 0, 3.16, 0);
+      return { object, kindle: () => (cloth.visible = true) };
+    }
     case 'ears':
       // A handful of ears on their stalks, grey where they should be gold, with a faint light of their own.
       for (let i = 0; i < 5; i++) {
@@ -310,11 +326,35 @@ export interface Village {
   update(time: number, dt: number, listener: {x:number; z:number}, speaker: NpcId | null, attending?: NpcId | null): void;
   /** Where a villager stands. */
   whereIs(npc: NpcId): {x:number; z:number} | undefined;
+  /**
+   * A thing a quest asks for, as it is found, to take a picture of: hanging nowhere and standing at nought. `spare`
+   * says it was made for the picture and can be thrown away after; else it shares its shapes with the one in the
+   * world. Nothing for what has no shape of its own (a place to stand, a creature).
+   */
+  likeness(ware: Ware): { object: THREE.Object3D; spare: boolean } | null;
 }
 
 export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: string) => boolean): Village {
   const targets: Target[] = [];
-  const folk: { id: NpcId; elf: ReturnType<typeof createVillager>; facing:number; marker: THREE.Sprite }[] = [];
+  const folk: { id: NpcId; elf: ReturnType<typeof createVillager>; facing:number; marker: THREE.Sprite; /** Name, trade and shadow: shown with the figure. */ signs: THREE.Object3D[]; /** What stays when the figure is not drawn: the quest mark and the column a click lands on. */ keeps: THREE.Object3D[]; drawn: boolean }[] = [];
+  /** A layer no camera looks at: a figure that is not drawn has its parts put there, which leaves alone whatever the figure itself shows and hides. */
+  const UNSEEN = 5;
+  /**
+   * Draws a person's figure or leaves it out. A figure has about 110,000 triangles, so only the nearest are drawn
+   * (as many as the chosen quality allows, and nobody beyond the haze); the others keep their quest mark, so that
+   * whoever has something for the player is still found from afar.
+   */
+  const draw = (person: (typeof folk)[number], on: boolean): void => {
+    if (person.drawn === on) return;
+    person.drawn = on;
+    for (const part of person.elf.group.children) {
+      if (person.keeps.includes(part)) continue;
+      if (person.signs.includes(part)) part.visible = on;
+      else part.traverse((piece) => piece.layers.set(on ? 0 : UNSEEN));
+    }
+  };
+  let crowdAt = -1;
+  let crowdIn: string | null = null;
   const spinning: THREE.Object3D[] = [];
   const signs = { offer: sign('?'), turnIn: sign('!'), waiting: sign('?', true) };
 
@@ -331,8 +371,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     elf.group.rotation.y = facing;
     // Whoever has no part to play is one of the crowd: neither name nor trade stands over their head.
     const known = hasPart(id);
-    if (known) elf.group.add(nameplate(NPCS[id].name, '#ffe3a3'));
-    elf.group.add(blobShadow(0.55));
+    const plates: THREE.Object3D[] = [blobShadow(0.55)];
+    if (known) plates.push(nameplate(NPCS[id].name, '#ffe3a3'));
     const role = known ? (NPCS[id].role ?? (NPCS[id].wares ? 'Merchant' : undefined)) : undefined;
     // An unseen column around the figure, so a click near them still lands on them.
     const reach = new THREE.Mesh(new THREE.CylinderGeometry(0.75, 0.75, 2.4, 8), new THREE.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
@@ -346,16 +386,20 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
       const trade = nameplate(tr(role), '#9fe8d8');
       trade.scale.multiplyScalar(0.62);
       trade.position.y = 2.42;
-      elf.group.add(trade);
+      plates.push(trade);
     }
     if (NPCS[id].wares) {
       const trade = new THREE.Sprite(tradeSign());
       trade.scale.setScalar(0.55);
       trade.position.y = 2.92;
-      elf.group.add(trade);
+      plates.push(trade);
     }
+    elf.group.add(...plates);
+    // A figure set broader than it is tall (the dwarf among the envoys) would pull its plates and its mark wide with it.
+    const girth = elf.group.scale.x / elf.group.scale.y;
+    if (Math.abs(girth - 1) > 0.001) for (const plate of [...plates, marker]) if (plate instanceof THREE.Sprite) plate.scale.x /= girth;
     scene.add(elf.group);
-    folk.push({ id, elf, facing, marker });
+    folk.push({ id, elf, facing, marker, signs: plates, keeps: [reach, marker], drawn: true });
     targets.push({ id, npc:id, object:elf.group, x,z, range:2.6, live:true });
     if (id !== 'maren') OBSTACLES.push({ x,z, r:0.7 });
   };
@@ -467,10 +511,10 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
   // The things the quests beyond the glade ask for.
   for (const kind of THINGS) {
     kind.spots.forEach(([x, z], i) => {
-      const made = thing(kind.shape);
-      made.object.rotation.y = i * 1.7;
+      const made = thing(kind.shape, i);
+      made.object.rotation.y = kind.turn ?? i * 1.7;
       place(`${kind.ware}-${i}`, kind.ware, made.object, x, z, 1.6, made.kindle, kind.work, kind.rite);
-      Object.assign(targets[targets.length - 1], { unseen: kind.unseen, order: kind.inOrder ? i : undefined, needs: kind.needs });
+      Object.assign(targets[targets.length - 1], { unseen: kind.unseen, order: kind.inOrder ? i : undefined, needs: kind.needs, stays: kind.stays });
     });
   }
 
@@ -573,7 +617,8 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         if (target.sparks) target.sparks.visible = target.live;
         if (target.kindle) {
           // A quest's lamps stand there only while the quest runs: not before it is taken, not after it is handed in.
-          target.object.visible = log.running(target.ware);
+          // What `stays` is still there afterwards, as it was left: the banners someone hung on the gate.
+          target.object.visible = log.running(target.ware) || (!!target.stays && log.has(target.ware, target.id));
           if (target.object.visible && log.has(target.ware, target.id)) target.kindle();
         } else {
           target.object.visible = target.live;
@@ -581,6 +626,25 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
       }
     },
     whereIs: (npc) => locations[npc],
+    likeness(ware) {
+      // One of the common shapes is made anew, as it is found: a candle not yet lit, a bare pole.
+      const kind = THINGS.find((one) => one.ware === ware);
+      if (kind) return kind.shape === 'spot' ? null : { object: thing(kind.shape).object, spare: true };
+      // The glade's own things are built where they lie: a copy of one that still waits, without its sparks and lights.
+      const lying = targets.filter((one) => one.ware === ware && !one.npc);
+      const one = lying.find((target) => target.live) ?? lying[0];
+      if (!one) return null;
+      const copy = one.object.clone(true);
+      copy.position.set(0, 0, 0);
+      // What no quest wants just now is put away in the world; its picture shows it all the same.
+      copy.visible = true;
+      const extras: THREE.Object3D[] = [];
+      copy.traverse((part) => {
+        if (part instanceof THREE.Points || part instanceof THREE.Sprite || part instanceof THREE.Light) extras.push(part);
+      });
+      for (const part of extras) part.removeFromParent();
+      return { object: copy, spare: false };
+    },
     update(time, dt, listener, speaker, attending = speaker) {
       for (const target of targets) if (target.sparks?.visible && target.object.visible) twinkle(target.sparks, time, Math.hypot(target.x - listener.x, target.z - listener.z));
       const here = zoneAt(listener.x);
@@ -590,10 +654,24 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         arriving.forEach(settle);
         village.refresh();
       }
+      // Who of this land's people is drawn is settled a few times a second: the nearest, whoever is spoken with first.
+      if (time - crowdAt > 0.3 || crowdIn !== here) {
+        crowdAt = time;
+        crowdIn = here;
+        const reach = ((scene.fog as THREE.Fog | null)?.far ?? 100) * 0.92;
+        const near = folk
+          .filter((person) => zoneAt(person.elf.group.position.x) === here)
+          .map((person) => ({ person, away: person.id === speaker || person.id === attending ? -1 : Math.hypot(person.elf.group.position.x - listener.x, person.elf.group.position.z - listener.z) }))
+          .sort((a, b) => a.away - b.away);
+        near.forEach(({ person, away }, place) => draw(person, away <= reach && place < level().crowd));
+      }
       for (const person of folk) {
         // Only the folk of the land the player is in are drawn and move.
-        person.elf.group.visible = zoneAt(person.elf.group.position.x) === here;
+        shown(person.elf.group, zoneAt(person.elf.group.position.x) === here);
         if (!person.elf.group.visible) continue;
+        // A merchant's quest mark floats above the bag sign instead of on it. It floats on whether its owner is drawn or not.
+        person.marker.position.y = (NPCS[person.id].wares ? 4.05 : 3.35) + Math.sin(time * 2) * 0.1;
+        if (!person.drawn) continue;
         const speaking = speaker === person.id;
         const { position, rotation } = person.elf.group;
         // Whoever speaks with the listener, or was just spoken to and still has them near, looks at them.
@@ -601,8 +679,6 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
         const delta = yaw-rotation.y;
         rotation.y += Math.atan2(Math.sin(delta),Math.cos(delta)) * (1-Math.exp(-dt*5));
         person.elf.update(dt, speaking);
-        // A merchant's quest mark floats above the bag sign instead of on it.
-        person.marker.position.y = (NPCS[person.id].wares ? 4.05 : 3.35) + Math.sin(time * 2) * 0.1;
       }
       for (const thing of spinning) thing.rotation.y = time * 1.2;
     },

@@ -65,6 +65,17 @@ Die umgedrehte Lampe ohne Flamme ist neu und noch nicht aufgelöst: ein Zeichen 
 | Der alte Kornspeicher | Die Elfen haben einen Namen für das, was in diese Felder greift. Sie nennen es das Verglimmen, und es macht an keiner Hecke halt. |
 | Von oben herab zur eigenen Figur am Karren | Eben ist ein Karren durch das Osttor gekommen. Hier beginnt dein Teil. |
 
+## Die Zusammenkunft: vier Völker an einem Tisch
+
+Seit dem 29.12.2026 (Antonia: „after a class questline all … (good ppl) folk should meet there. We need dwarves and gnomes too“, und zum Bau der Zwerge: „no dont build darves, or do something simple so that u can build the storyline“). Namen und Figuren sind mein Vorschlag.
+
+- **Der Ort**: Pirate Cove, die erste Stadt des Festlands, ab Stufe 18. Dort fragt niemand, woher man kommt, deshalb treffen sich dort alle.
+- **Wer kommt**: je eine Gesandtschaft, weil das Verglimmen die eigene Heimat erreicht hat. Die Elfe Faelan Reedlight aus der Dämmerlichtung (dort gingen die Lampen aus), der Bauer Wat Barleymow aus Wheelbrook (dort wurde ein Feld grau), der Zwerg Ottar Kettlebrand aus Hammerdeep (dort brennen die Essen kalt) und die Gnomin Nettie Thimblewick aus Brasswick (dort verlieren die Lampen ihr Licht, und sie hat es gemessen).
+- **Was geschieht** (sechs Quests `pact-*`): Die Hafenmeisterin schickt die Spielfigur zu den vier Streithähnen. Für den Zwerg holt sie seine Kisten kalter Herzkohle von den Rotflut-Piraten zurück, für die Gnomin fängt sie Laternenkäfer und hält das Glas über die Ertrunkene Treppe, wo die Käfer einer nach dem anderen ausgehen. Die Elfe erkennt es wieder: ein Durst mit vielen Mündern. Am Landtor, hinter dem das Festland liegt, hängen danach die vier Banner nebeneinander, und die Hafenmeisterin trägt den Bund in ihr Hafenbuch ein, das einzige Buch, dem auf der Insel alle glauben.
+- **Was offen bleibt**: Das Tor bleibt zu, bis die vier bereit sind. Dahinter beginnt das nächste Land.
+- **Zwerge und Gnome sind mit Absicht einfach**: dieselbe Figur wie die Menschen, kleiner und breiter. Spielbar sind sie nicht, ein eigenes Land haben sie nicht. Ihre Heimat steht nur im Weltplan, nebeneinander im Gebirge im Südwesten von Flutwelt.
+- **Der Bund hat keinen Namen**: Die Texte sagen nur „Bund“. Ob das der Morgenbund von oben ist, entscheidet Antonia.
+
 ## Offen
 
 - Die Namen der Bünde und der dunklen Magie (Vorschlag oben).

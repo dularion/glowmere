@@ -1,11 +1,12 @@
 import { FIELDS } from './fieldplan.ts';
 import { innRooms, innScale } from './tavern.ts';
 import { WORLD_RADIUS, ZONE_IDS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
-import { DOORS, LANDS, landChart, planMark } from './lands.ts';
+import { DOORS, LANDS, doorToward, landChart, planMark } from './lands.ts';
 import { ISLE, ISLETS, LAKE, QUARTERS, RUNS, isleRim, lakeRim, riverBank } from './townplan.ts';
 import { MAINLAND, NECK, NECK_WAY, isleShore, mainlandShore } from './isleplan.ts';
 import { tr } from './lang.ts';
-import { hideTip, showTipAt } from './tip.ts';
+import { describe, hideTip, showTipAt } from './tip.ts';
+import { TURNING, hourNow, phaseAt, type Phase } from './daylight.ts';
 import { buildAtlas, oddsLook, sheetId, type View } from './worldmap.ts';
 import { METRES, areaOf, world, type Area } from './worldplan.ts';
 import { CAMPS, levelsIn } from './combat.ts';
@@ -30,6 +31,7 @@ const REALM_LOOKS: Partial<Record<ZoneId, { tint: string; sign: 'trees' | 'willo
   town: { tint: '#c4936a', sign: 'town' },
   isle: { tint: '#dcc070', sign: 'palms' },
   fields: { tint: '#d2b55c', sign: 'trees' },
+  stagwall: { tint: '#c9b48a', sign: 'town' },
 };
 /** How each crop of the Sheaflands is inked on that land's map. */
 const CROP_INK = { corn: '#b9a23e', wheat: '#d9bd62', stubble: '#c2a878', blight: '#5a4c60' } as const;
@@ -41,7 +43,45 @@ const SPANS = [18, 32, 56, 95];
 const SPAN_KEY = 'glimmerholt.minimap';
 
 /** A running quest's letter, by its place in the list: A for the first. The map and the quest list use the same. */
-export const questLetter = (n: number): string => String.fromCharCode(64 + ((n - 1) % 26) + 1);
+/** The type of the number on a quest's mark: figures of one height. The quest list's badges use the same (`.quest-gem`). */
+const BADGE_TYPE = "'Times New Roman', Times, serif";
+/**
+ * A quest's mark, drawn round the pen's origin: its number from the list on a round badge of radius `r`. The quest
+ * the player picked out is bright gold in a glow and a little larger; the others are dark with a golden rim and
+ * a golden number (Antonia, 2026-12-29: golden and numbered, and the picked one highlighted).
+ */
+function badge(pen: CanvasRenderingContext2D, text: string, active: boolean, r: number): void {
+  if (active) {
+    r *= 1.15;
+    const glow = pen.createRadialGradient(0, 0, r * 0.9, 0, 0, r * 2.4);
+    glow.addColorStop(0, 'rgba(255, 214, 80, 0.8)');
+    glow.addColorStop(1, 'rgba(255, 214, 80, 0)');
+    pen.fillStyle = glow;
+    pen.beginPath();
+    pen.arc(0, 0, r * 2.4, 0, Math.PI * 2);
+    pen.fill();
+  }
+  // A dark disc under it, so the badge stands out from the land.
+  pen.beginPath();
+  pen.arc(0, 0, r * 1.43, 0, Math.PI * 2);
+  pen.fillStyle = 'rgba(6, 14, 17, 0.88)';
+  pen.fill();
+  pen.beginPath();
+  pen.arc(0, 0, r, 0, Math.PI * 2);
+  pen.fillStyle = active ? '#ffd23a' : '#3b2508';
+  pen.strokeStyle = active ? '#fff1b8' : '#e2b04e';
+  pen.lineWidth = r * 0.25;
+  pen.fill();
+  pen.stroke();
+  // The game's own type has figures of uneven height, some hanging under the line: in a small disc they sit
+  // askew. So the number is set in figures of one height, and by its own ink, not by the font's line.
+  pen.font = `700 ${Math.round(r * 1.5)}px ${BADGE_TYPE}`;
+  pen.textAlign = 'center';
+  pen.textBaseline = 'alphabetic';
+  pen.fillStyle = active ? '#2a1a00' : '#ffd98a';
+  const ink = pen.measureText(text);
+  pen.fillText(text, (ink.actualBoundingBoxLeft - ink.actualBoundingBoxRight) / 2, (ink.actualBoundingBoxAscent - ink.actualBoundingBoxDescent) / 2);
+}
 
 /** The room round the small map, in canvas dots, for marks of what lies out of view. */
 const MINI_MARGIN = 16;
@@ -79,8 +119,14 @@ export interface MapsHost {
   level(): number;
   /** The other players, each with the hue of their party frame. */
   others(): { x: number; z: number; hue: number; friend: boolean; name: string; level: number }[];
-  /** Where the running quests want the player to go: the quest's number in the list, a spot, and whether it is ready to hand in. */
-  objectives(): { n: number; x: number; z: number; ready: boolean }[];
+  /**
+   * Where the running quests want the player to go: the quest's number in the list, the spot itself in whichever
+   * land it lies, and whether it is ready to hand in. How a map shows a spot that is not in its land is the map's
+   * own affair (`inSight`).
+   */
+  objectives(): { n: number; x: number; z: number; ready: boolean; /** The quest the player has picked out: its mark is the bright one. */ active: boolean }[];
+  /** A quest's mark was clicked: the quest with this number in the list is picked out, or let go again. */
+  pick(n: number): void;
   /** The card of the quest with this number in the list, shown when its mark on a map is pointed at. */
   about(n: number): { title: string; lines: string[] } | null;
   toast(text: string): void;
@@ -92,7 +138,16 @@ export interface Maps {
   toggleBig(): void;
   /** Closes the big map. True when it was open. */
   closeBig(): boolean;
+  /**
+   * For whoever may travel by the map (the workshop): opens the big map to pick a place on. The map is walked
+   * through as ever; the first click on a land's own map is handed to `done` as a spot of the world, and the map
+   * closes. Closed without a choice, it hands on nothing.
+   */
+  pickPlace(done: (spot: Place | null) => void): void;
 }
+
+/** A spot of the world that was picked on a land's map. */
+export type Place = { zone: ZoneId; x: number; z: number };
 
 export function buildMaps(host: MapsHost): Maps {
   const mini = document.getElementById('minimap') as HTMLCanvasElement;
@@ -637,12 +692,81 @@ export function buildMaps(host: MapsHost): Maps {
   }
 
   /** `reach` is how far the map shows around the player; what lies further is marked at the rim, in its direction. */
-  /** Where the running quests send the player, as far as it may be shown. */
-  function inSight(): ReturnType<MapsHost['objectives']> {
-    const here = host.zone();
-    const warren = LANDS[here].warren;
-    // Inside the cave a badge only shows in a chamber the player has found: the rest has to be explored.
-    return host.objectives().filter((goal) => !warren || roomsOf(here).has(warren.roomAt(goal.x, goal.z)?.id ?? warren.rooms[0].id));
+  /**
+   * Where the running quests send the player, as the map of one land shows it. A quest in that land stands at its
+   * own place. The small map leads the walker (`guide`): there a quest elsewhere stands at the door that leads
+   * towards it. The big map shows a land as it is: a quest under it or behind one of its doors stands at that
+   * door, but a quest in another land is on that land's own map and not at the gate towards it (Antonia,
+   * 2026-12-29). The map of an inside marks the way out for whatever lies outside.
+   */
+  function inSight(land: ZoneId, guide: boolean): ReturnType<MapsHost['objectives']> {
+    const warren = LANDS[land].warren;
+    /** The open land an inside lies in, however deep. */
+    const landOf = (zone: ZoneId): ZoneId => {
+      let at = zone;
+      for (let over = above(at); over; over = above(over)) at = over;
+      return at;
+    };
+    return host.objectives()
+      .flatMap((goal) => {
+        const at = zoneAt(goal.x);
+        if (at === land) return [goal];
+        if (!guide && !warren && landOf(at) !== land) return [];
+        const door = doorToward(land, at);
+        return door ? [{ ...goal, x: door.x, z: door.z }] : [];
+      })
+      // Inside the cave a badge only shows in a chamber the player has found: the rest has to be explored.
+      .filter((goal) => !warren || roomsOf(land).has(warren.roomAt(goal.x, goal.z)?.id ?? warren.rooms[0].id));
+  }
+
+  type Goal = ReturnType<typeof inSight>[number];
+  /**
+   * The quest marks that stand on a map itself, in world metres. Marks that would lie on one another (two quests
+   * handed in to one person, three behind one door) are set side by side in the order of their numbers. `unit` is
+   * how many metres one dot of the map is, `reach` how far the map shows round the player. The picked quest's
+   * comes last, so it is drawn over the others.
+   */
+  function goalsOn(land: ZoneId, guide: boolean, unit: number, reach: number): Goal[] {
+    const gap = unit * 24;
+    const placed: Goal[] = [];
+    for (const goal of inSight(land, guide).filter((one) => Math.hypot(one.x - host.me.x, one.z - host.me.z) <= reach).sort((a, b) => a.n - b.n)) {
+      let x = goal.x;
+      while (placed.some((other) => Math.hypot(other.x - x, other.z - goal.z) < gap)) x += gap;
+      placed.push({ ...goal, x });
+    }
+    return placed.sort((a, b) => Number(a.active) - Number(b.active));
+  }
+
+  /** As an angle, how far apart two marks on the small map's rim are set that point the same way. */
+  const RIM_GAP = 0.25;
+  /**
+   * The quest marks on the small map's rim, for what lies out of view, in the canvas's own dots. Two that point the
+   * same way stand beside each other; a mark that would lie under the land's name tag or a zoom button is set
+   * further in, where it can be seen.
+   */
+  function onRim(): { goal: Goal; x: number; y: number }[] {
+    const size = mini.width - 2 * MINI_MARGIN;
+    const mid = MINI_MARGIN + size / 2;
+    const out = size / 2 - 3;
+    const reach = SPANS[span] * 0.875;
+    const box = mini.getBoundingClientRect();
+    const k = box.width ? mini.width / box.width : 1;
+    const covers = [here, document.getElementById('minimap-in'), document.getElementById('minimap-out'), document.getElementById('minimap-hour')].flatMap((part) => {
+      const rect = part && !part.hidden ? part.getBoundingClientRect() : null;
+      return rect?.width ? [{ left: (rect.left - box.left) * k - 10, right: (rect.right - box.left) * k + 10, top: (rect.top - box.top) * k - 10, bottom: (rect.bottom - box.top) * k + 10 }] : [];
+    });
+    const placed: { goal: Goal; angle: number; x: number; y: number }[] = [];
+    for (const goal of inSight(host.zone(), true).filter((one) => Math.hypot(one.x - host.me.x, one.z - host.me.z) > reach).sort((a, b) => a.n - b.n)) {
+      let angle = Math.atan2(goal.z - host.me.z, goal.x - host.me.x);
+      const taken = (): boolean => placed.some((other) => Math.abs(Math.atan2(Math.sin(other.angle - angle), Math.cos(other.angle - angle))) < RIM_GAP);
+      for (let tries = 0; taken() && tries < 24; tries++) angle += RIM_GAP;
+      let r = out;
+      const at = (): { x: number; y: number } => ({ x: mid + Math.cos(angle) * r, y: mid + Math.sin(angle) * r });
+      const hidden = (): boolean => covers.some((cover) => at().x > cover.left && at().x < cover.right && at().y > cover.top && at().y < cover.bottom);
+      while (hidden() && r > out - 44) r -= 2;
+      placed.push({ goal, angle, ...at() });
+    }
+    return placed.sort((a, b) => Number(a.goal.active) - Number(b.goal.active));
   }
 
   /** Where the quest marks are on a map's canvas, in its own dots: the small map's or the big one's. */
@@ -652,6 +776,8 @@ export function buildMaps(host: MapsHost): Maps {
     y: number;
     r: number;
     card(): { title: string; lines: string[] } | null;
+    /** What a click on it does, where it does anything. */
+    act?(): void;
   }
   /**
    * Everything on a map that tells something when it is pointed at, the foremost first: quest marks, other
@@ -690,10 +816,12 @@ export function buildMaps(host: MapsHost): Maps {
     }
     const list: Spot[] = [];
     const rim = (mini.width - 2 * MINI_MARGIN) / 2;
-    for (const goal of inSight()) {
-      const at = place(goal.x, goal.z, rim - 3);
-      if (at) list.push({ x: at.x, y: at.y, r: at.far ? 9.5 : 15, card: () => host.about(goal.n) });
+    // The quest marks, where they are drawn: on the map itself, and on the small map's rim for what is out of view.
+    for (const goal of goalsOn(zone, small, small ? (SPANS[span] * 2) / (mini.width - 2 * MINI_MARGIN) : (spanOf(zone) * 2) / big.width, small ? SPANS[span] * 0.875 : Infinity)) {
+      const at = place(goal.x, goal.z);
+      if (at) list.push({ x: at.x, y: at.y, r: 15, card: () => host.about(goal.n), act: () => host.pick(goal.n) });
     }
+    if (small) for (const mark of onRim()) list.push({ x: mark.x, y: mark.y, r: 9.5, card: () => host.about(mark.goal.n), act: () => host.pick(mark.goal.n) });
     for (const other of host.others()) {
       if (zoneAt(other.x) !== zone) continue;
       // A party mate too far off sits on the small map's rim; anyone else shows only while in view.
@@ -711,12 +839,22 @@ export function buildMaps(host: MapsHost): Maps {
     return list;
   }
   // Pointing at anything marked, on either map, shows a card about it.
+  /** Where a pointer is on a map's canvas, in the canvas's own dots, and the marked thing under it. */
+  const under = (canvas: HTMLCanvasElement, small: boolean, event: MouseEvent): { box: DOMRect; k: number; x: number; y: number; hit: Spot | undefined } => {
+    const box = canvas.getBoundingClientRect();
+    const k = canvas.width / box.width;
+    const [x, y] = [(event.clientX - box.left) * k, (event.clientY - box.top) * k];
+    return { box, k, x, y, hit: spots(small).find((spot) => Math.hypot(spot.x - x, spot.y - y) <= spot.r + 2) };
+  };
   for (const [canvas, small] of [[mini, true], [big, false]] as const) {
+    // A click on a quest's mark picks that quest out.
+    canvas.addEventListener('click', (event) => {
+      // While a place to travel to is picked on the big map, a click there means the place, not the mark on it.
+      if (!small && picking) return;
+      under(canvas, small, event).hit?.act?.();
+    });
     canvas.addEventListener('pointermove', (event) => {
-      const box = canvas.getBoundingClientRect();
-      const k = canvas.width / box.width;
-      const [x, y] = [(event.clientX - box.left) * k, (event.clientY - box.top) * k];
-      const hit = spots(small).find((spot) => Math.hypot(spot.x - x, spot.y - y) <= spot.r + 2);
+      const { box, k, x, y, hit } = under(canvas, small, event);
       const card = hit ? hit.card() : null;
       // On the realm's sheet the lands themselves are pointed at: the one under the pointer lights up and says how much of it is known.
       const land = !small && realm ? landAt(x, y, canvas.width) : null;
@@ -796,37 +934,22 @@ export function buildMaps(host: MapsHost): Maps {
       dot(ox, oz, unit * 7.6, '#ffffff');
       dot(ox, oz, unit * 5.4, `hsl(${other.hue} 90% 60%)`);
     }
-    // Where to go for each running quest: a round badge with the quest's letter from the list, on a dark disc so
-    // it stands out from the land under it.
-    for (const goal of inSight()) {
+    // Where to go for each running quest: a round badge with the quest's number from the list.
+    // The small map has a reach and leads the walker; the big map, which has none, shows the land as it is.
+    // What lies beyond the small map's rim is not drawn on it: it gets a small mark on the rim (`onRim`).
+    for (const goal of goalsOn(here, Number.isFinite(reach), unit, reach)) {
       const gx = goal.x;
       const gz = goal.z;
-      // What lies beyond the small map's rim is not drawn on it: it gets a small mark outside the rim (`beyond`).
-      if (Math.hypot(gx - x, gz - z) > reach) continue;
-      // A quest that is ready to hand in shows as the golden `!`.
+      // A quest that is ready to hand in shows as the golden `!`, in a glow if it is the picked one.
       if (goal.ready) {
+        if (goal.active) dot(gx, gz, unit * 15, 'rgba(255, 214, 80, 0.45)');
         sign(gx, gz, '!', false);
         continue;
       }
       pen.save();
       pen.translate(gx, gz);
       pen.scale(unit, unit);
-      pen.beginPath();
-      pen.arc(0, 0, 15, 0, Math.PI * 2);
-      pen.fillStyle = 'rgba(6, 14, 17, 0.88)';
-      pen.fill();
-      pen.beginPath();
-      pen.arc(0, 0, 10.5, 0, Math.PI * 2);
-      pen.fillStyle = '#9ff7e6';
-      pen.strokeStyle = '#f2c06b';
-      pen.lineWidth = 2.6;
-      pen.fill();
-      pen.stroke();
-      pen.font = "700 16px 'Cormorant Garamond', Georgia, serif";
-      pen.textAlign = 'center';
-      pen.textBaseline = 'middle';
-      pen.fillStyle = '#07161a';
-      pen.fillText(questLetter(goal.n), 0, 1);
+      badge(pen, String(goal.n), goal.active, 10.5);
       pen.restore();
     }
     pen.save();
@@ -909,27 +1032,11 @@ export function buildMaps(host: MapsHost): Maps {
     pen.fillText('N', size / 2, 15);
     // What a quest wants that is not in view yet: a smaller mark across the rim, in its direction. It moves
     // onto the map once the place comes into view.
-    for (const goal of inSight()) {
-      const away = Math.hypot(goal.x - host.me.x, goal.z - host.me.z);
-      if (away <= reach) continue;
-      // The mark sits on the gold rim, half on the map and half outside it.
-      const out = size / 2 - 3;
+    // The mark sits on the gold rim, half on the map and half outside it.
+    for (const mark of onRim()) {
       pen.save();
-      pen.translate(size / 2 + ((goal.x - host.me.x) / away) * out, size / 2 + ((goal.z - host.me.z) / away) * out);
-      pen.beginPath();
-      pen.arc(0, 0, 9.5, 0, Math.PI * 2);
-      pen.fillStyle = 'rgba(6, 14, 17, 0.9)';
-      pen.fill();
-      pen.beginPath();
-      pen.arc(0, 0, 6.8, 0, Math.PI * 2);
-      pen.fillStyle = goal.ready ? '#ffd23a' : '#9ff7e6';
-      pen.strokeStyle = '#f2c06b';
-      pen.lineWidth = 1.6;
-      pen.fill();
-      pen.stroke();
-      pen.font = "700 11px 'Cormorant Garamond', Georgia, serif";
-      pen.fillStyle = '#07161a';
-      pen.fillText(goal.ready ? '!' : questLetter(goal.n), 0, 0.5);
+      pen.translate(mark.x - MINI_MARGIN, mark.y - MINI_MARGIN);
+      badge(pen, mark.goal.ready ? '!' : String(mark.goal.n), mark.goal.active, 6.8);
       pen.restore();
     }
   }
@@ -1046,6 +1153,8 @@ export function buildMaps(host: MapsHost): Maps {
   const shown = (): ZoneId => looking ?? host.zone();
   /** The land of the realm's sheet that the pointer is over. */
   let pointed: ZoneId | null = null;
+  /** Who waits for a place to be picked on the map (`pickPlace`), while someone does. */
+  let picking: ((spot: Place | null) => void) | null = null;
   /** The land whose region's sheet is shown. */
   let regional: ZoneId | null = null;
   /** The land the map is about: the one whose region's sheet is shown, or the one whose own map is. */
@@ -1650,11 +1759,43 @@ export function buildMaps(host: MapsHost): Maps {
     up();
   });
   big.addEventListener('click', (event) => {
-    if (!realm) return;
     const { x, y } = onBig(event);
+    // On a land's own map a click only means something while a place is picked: that place.
+    if (!realm) return picking ? picked(placeAt(x, y)) : undefined;
     const zone = opens(x, y);
     if (zone) lookAt(zone);
   });
+  /** The spot of the world under a dot of a land's own map: the other way round from how `drawBig` lays the land out. */
+  const placeAt = (x: number, y: number): Place => {
+    const zone = shown();
+    const disc = zoneDisc(zone);
+    const scale = big.width / (spanOf(zone) * 2);
+    return { zone, x: disc.x + (x - big.width / 2) / scale, z: disc.z + (y - big.height / 2) / scale };
+  };
+  /** The picking of a place ends: with the place, or with nothing when the map was closed first. */
+  function picked(spot: Place | null): void {
+    const done = picking;
+    if (!done) return;
+    picking = null;
+    if (spot) panel.hidden = true;
+    hideTip();
+    aim();
+    done?.(spot);
+  }
+  const hint = document.getElementById('bigmap-hint');
+  /**
+   * While a place is picked, the map says so in a line over itself, and the pointer over a land's own map, where
+   * a click travels, is a cross.
+   */
+  function aim(): void {
+    const here = !!picking && !realm && !atlas.shown();
+    big.classList.toggle('map-picking', here);
+    panel.classList.toggle('map-travel', !!picking);
+    if (!hint) return;
+    const line = !picking ? '' : tr(here ? 'Click where you want to go.' : 'Click a land to open its map, then click where you want to go.');
+    if (hint.textContent !== line) hint.textContent = line;
+    hint.hidden = !picking;
+  }
   big.addEventListener('wheel', (event) => {
     event.preventDefault();
     if (event.deltaY > 0) up();
@@ -1668,6 +1809,7 @@ export function buildMaps(host: MapsHost): Maps {
     const pen = big.getContext('2d');
     if (!pen) return;
     const size = big.width;
+    aim();
     if (atlas.shown()) {
       crumbs();
       return atlas.draw(pen, size);
@@ -1754,11 +1896,24 @@ export function buildMaps(host: MapsHost): Maps {
     here.hidden = false;
   };
   nameLand();
+  // The sign of the hour on the minimap's rim: sun or moon, and on its card the time of day. Only where the day turns.
+  const hourMark = document.getElementById('minimap-hour');
+  const HOURS: Record<Phase, string> = { night: 'It is night', dawn: 'Day is breaking', day: 'It is day', dusk: 'Evening is falling' };
+  const clock = (hour: number): string => `${String(Math.floor(hour)).padStart(2, '0')}:${String(Math.floor((hour % 1) * 60)).padStart(2, '0')}`;
+  const hourSign = (): void => {
+    if (!hourMark || !TURNING) return;
+    hourMark.hidden = false;
+    const phase = phaseAt(hourNow());
+    if (hourMark.dataset.hour !== phase) hourMark.dataset.hour = phase;
+  };
+  if (hourMark) describe(hourMark, 'Time of day', () => [HOURS[phaseAt(hourNow())], clock(hourNow())]);
+  hourSign();
   explore();
   let frame = 0;
   return {
     update() {
       nameLand();
+      hourSign();
       const changed = explore();
       // The minimap follows the player; a few redraws a second are enough.
       if (frame++ % 6 === 0 || changed) drawMini();
@@ -1770,12 +1925,20 @@ export function buildMaps(host: MapsHost): Maps {
       if (!panel.hidden) {
         looking = null;
         setRealm(false);
-      }
+      } else picked(null);
     },
     closeBig() {
       const open = !panel.hidden;
       panel.hidden = true;
+      picked(null);
       return open;
+    },
+    pickPlace(done) {
+      picked(null);
+      picking = done;
+      panel.hidden = false;
+      looking = null;
+      setRealm(false);
     },
   };
 }

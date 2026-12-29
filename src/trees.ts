@@ -28,7 +28,7 @@ export function rooted(height: (x: number, z: number) => number, x: number, z: n
 }
 
 /** A sheet of small leaves on a clear background. It is white to grey, so each tree can tint it. */
-function leafTexture(): THREE.CanvasTexture {
+export function leafTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = canvas.height = 256;
   const pen = canvas.getContext('2d');

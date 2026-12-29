@@ -1,5 +1,7 @@
 import * as T from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fabric } from './fabric.ts';
+import { PLATE_SHINE } from './body.ts';
 
 /**
  * Worn things that are shapes of their own and not paint on the body: a cloak, a lantern in the off hand, a ring,
@@ -7,19 +9,28 @@ import { fabric } from './fabric.ts';
  * boots and the charm are painted (`bodyMap` in body.ts).
  */
 
+/**
+ * The helms that cover the whole head (Antonia, 2026-12-29: "there should also be helmets that cover the whole
+ * head"): `great` is the flat-topped pot with an eye slit and a cross of brass, `visored` the rounded helm with a
+ * comb and a visor. Under either the figure puts its hair, ears and beard away.
+ */
+export type FullHelm = 'great' | 'visored';
+
 /** What a figure wears beyond its painted clothes: a colour for each piece that is there. */
 export interface Trappings {
   /** A hooded cloak of this colour. */
   mantle?: string;
   /** A ring of this metal on the hand that holds no weapon. */
   band?: string;
-  /** A circlet round the brow in this colour, or a helm of it. */
+  /** A circlet round the brow in this colour, or a helm of it: the open cap, or one that covers the whole head. */
   circlet?: string;
-  helm?: boolean;
+  helm?: boolean | FullHelm;
   /** A lit lantern hanging from the hand that holds no weapon. */
   lantern?: boolean;
   /** A staff of a make of its own: the colour of its wood and of the light in its stone. */
   staff?: [wood: string, stone: string];
+  /** Plate armour is worn: a plate of this metal on each shoulder. */
+  pauldrons?: string;
 }
 
 const COLS = 9, ROWS = 12;
@@ -223,6 +234,97 @@ export function helm(colour: string): T.Group {
   nose.position.set(0, -0.018, 0.172);
   group.add(cap, rim, ridge, nose);
   return group;
+}
+
+/**
+ * A shape for a piece made of one metal, with a colour at each corner that the metal's own is multiplied by: 1 leaves
+ * it, less darkens it, and three unlike numbers turn steel to brass. So a whole piece is one mesh of one material.
+ */
+function tinted(shape: T.BufferGeometry, red: number, green = red, blue = red): T.BufferGeometry {
+  const flat = shape.index ? shape.toNonIndexed() : shape;
+  const colours = new Float32Array(flat.attributes.position.count * 3);
+  for (let i = 0; i < colours.length; i += 3) colours.set([red, green, blue], i);
+  flat.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
+  return flat;
+}
+const DARK = 0.05, BRASS: [number, number, number] = [1.9, 1.35, 0.45];
+
+/**
+ * A helm that covers the whole head, in the head's own space like the open one: the head reaches 0.135 to each
+ * side and to the back, 0.17 forward at the nose, from -0.18 at the chin to 0.16 at the crown
+ * (`bun _automatic_testing/garb/head-bounds.ts`). It is open below, where the neck comes out.
+ */
+export function fullHelm(colour: string, kind: FullHelm): T.Mesh {
+  // A helm is a little longer from front to back than from side to side.
+  const deep = 1.1;
+  // A band round the helm at a height, a little outside a wall of radius `r`: `half` is how far round it reaches
+  // to each side of the front, `high` how tall it is.
+  const band = (r: number, y: number, high: number, half: number, lift = 0.003): T.BufferGeometry =>
+    new T.CylinderGeometry(r + lift, r + lift, high, 12, 1, true, -half, 2 * half).scale(1, 1, deep).translate(0, y, 0);
+  // A small upright slot on a wall of radius `r`, `turn` round from the front.
+  const slot = (r: number, y: number, turn: number, wide = 0.007, high = 0.036): T.BufferGeometry =>
+    new T.BoxGeometry(wide, high, 0.006).translate(0, y, r + 0.002).rotateY(turn).scale(1, 1, deep);
+  const shapes: T.BufferGeometry[] = [];
+  if (kind === 'great') {
+    // The pot: a wall that widens a little downwards, under a low flat top.
+    const top = 0.168, foot = 0.186, from = -0.197, to = 0.173, at = (y: number): number => foot + (top - foot) * (y - from) / (to - from);
+    shapes.push(
+      tinted(new T.CylinderGeometry(top, foot, to - from, 14, 1, true).scale(1, 1, deep).translate(0, (from + to) / 2, 0), 1),
+      tinted(new T.CylinderGeometry(0.075, top, 0.046, 14, 1, false).scale(1, 1, deep).translate(0, to + 0.023, 0), 0.9),
+      // The eye slit, and the cross of brass that strengthens the front: one arm along the slit above and below
+      // it, the other down the middle.
+      tinted(band(at(-0.012), -0.012, 0.017, 1.02), DARK),
+      tinted(band(at(0.012), 0.012, 0.02, 1.12, 0.0045), ...BRASS),
+      tinted(band(at(-0.036), -0.036, 0.02, 1.12, 0.0045), ...BRASS),
+      tinted(new T.CylinderGeometry(top + 0.0045, foot + 0.0045, to - from, 3, 1, true, -0.075, 0.15).scale(1, 1, deep).translate(0, (from + to) / 2, 0), ...BRASS),
+      // A darker rim at the foot.
+      tinted(band(foot, from + 0.011, 0.022, Math.PI, 0.004), 0.5),
+    );
+    // Breathing holes low on both cheeks.
+    for (const side of [-1, 1]) for (const [turn, y] of [[0.3, -0.085], [0.45, -0.085], [0.6, -0.085], [0.375, -0.125], [0.525, -0.125]]) shapes.push(tinted(slot(at(y), y, side * turn, 0.011, 0.011), DARK));
+  } else {
+    // The rounded helm: a skull with a comb over it, a wall round jaw and neck that flares out at the foot, and a
+    // visor before the face with a slit for the eyes and slots to breathe through.
+    const skull = 0.172, jaw = 0.158, seam = 0.02, foot = -0.18, at = (y: number): number => jaw + (skull - jaw) * (y - foot) / (seam - foot);
+    shapes.push(
+      tinted(new T.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(skull, 0.178, skull * deep).translate(0, seam, 0), 1),
+      tinted(new T.CylinderGeometry(skull, jaw, seam - foot, 12, 1, true).scale(1, 1, deep).translate(0, (seam + foot) / 2, 0), 1),
+      tinted(new T.CylinderGeometry(jaw, 0.19, 0.04, 12, 1, true).scale(1, 1, deep).translate(0, foot - 0.02, 0), 0.82),
+      tinted(new T.TorusGeometry(skull + 0.004, 0.009, 4, 14, Math.PI).rotateY(Math.PI / 2).scale(1, 0.178 / skull, deep).translate(0, seam, 0), 0.7),
+      // The visor stands a little off the helm, from the brow down to the chin.
+      tinted(new T.CylinderGeometry(at(0.035) + 0.014, at(-0.125) + 0.012, 0.16, 10, 1, true, -1.08, 2.16).scale(1, 1, deep).translate(0, -0.045, 0), 0.94),
+      tinted(band(at(-0.012) + 0.0135, -0.012, 0.015, 0.86), DARK),
+      // The ridge down the visor's middle, and the pins it turns on.
+      tinted(new T.BoxGeometry(0.012, 0.15, 0.012).translate(0, -0.047, (at(-0.045) + 0.016) * deep), 0.7),
+    );
+    for (const side of [-1, 1]) {
+      shapes.push(tinted(new T.SphereGeometry(0.016, 6, 4).translate(side * (at(0.01) + 0.012), 0.012, 0.03), ...BRASS));
+      for (const turn of [0.28, 0.42, 0.56]) shapes.push(tinted(slot(at(-0.085) + 0.0125, -0.085, side * turn), DARK));
+    }
+  }
+  const helm = new T.Mesh(mergeGeometries(shapes), new T.MeshStandardMaterial({ color: colour, ...PLATE_SHINE, vertexColors: true, flatShading: true, side: T.DoubleSide }));
+  helm.castShadow = true;
+  return helm;
+}
+
+/**
+ * A shoulder plate for plate armour: three lames one over the other, the top one a dome over the shoulder, each
+ * lower one a little further out and down the arm. Built round the shoulder's joint in the chest's own space, for
+ * the side `side` (-1 or 1); `slight` makes it smaller for a slighter frame. The figure turns it part of the way
+ * with the arm, as a plate strapped to the shoulder goes.
+ */
+export function pauldron(colour: string, side: number, slight: boolean): T.Mesh {
+  const lames: [out: number, up: number, wide: number, high: number, deep: number][] = [[0.014, 0.004, 0.09, 0.06, 0.083], [0.031, -0.03, 0.088, 0.05, 0.081], [0.042, -0.064, 0.08, 0.046, 0.077]];
+  // One mesh for the whole plate: a figure in armour should not cost a dozen more things to draw. A dark edge
+  // under each lame sets it off from the next; it is the same metal, darkened by a colour at each corner.
+  const shapes = lames.flatMap(([out, up, wide, high, deep]) => [
+    tinted(new T.SphereGeometry(1, 9, 3, 0, Math.PI * 2, 0, Math.PI / 2).scale(wide, high, deep).translate(side * out, up, 0), 1),
+    tinted(new T.TorusGeometry(1, 0.045, 4, 18).rotateX(Math.PI / 2).scale(wide, 0.1, deep).translate(side * out, up, 0), 0.3),
+  ]);
+  const plate = new T.Mesh(mergeGeometries(shapes), new T.MeshStandardMaterial({ color: colour, ...PLATE_SHINE, vertexColors: true, flatShading: true, side: T.DoubleSide }));
+  plate.castShadow = true;
+  if (slight) plate.scale.setScalar(0.86);
+  return plate;
 }
 
 /**

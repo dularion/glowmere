@@ -1,14 +1,19 @@
 /**
  * Playing with a controller (the standard layout of an Xbox pad, which browsers also give other pads):
  *
- *   left stick   walk                      right stick   look around
+ *   left stick   walk; pushed forward twice in quick succession: walk on by itself (once more, or pulled back, ends it)
+ *   right stick  look around
  *   A            jump, or press the chosen button of an open window
  *   B            close what is open, break off a cast, let go of the target (it never opens anything)
  *   X, RT        use the chosen skill      LB, RB        choose the skill before or after it
- *   Y            search a fallen creature at your feet (takes everything), else talk to or use what is nearest
+ *   Y            what the d-pad's pointer is on (as a click would), else search a fallen creature at your feet
+ *                (takes everything), else talk to or use what is nearest
  *   LT           next target (the creature in the middle of the view is the target by itself)
- *   Back         map
- *   Start        menu                      d-pad         bag (up), character (down); in a window: move the choice
+ *   Back         map                       left stick pressed   character
+ *   Start        menu                      right stick pressed  bag
+ *   d-pad        moves a pointer over the picture, as a mouse would: what it is on is named, a creature near it
+ *                becomes the target, and Y acts there, on the world and on the bars' buttons alike. In a window
+ *                it moves the choice instead.
  *
  * Every window works the same way, before the game and in it: the d-pad moves the choice by where things stand on
  * the page, A presses it, B goes back. On a list or a slider LB and RB change the value. A on a field for text
@@ -28,8 +33,18 @@ export interface PadHost {
   key(key: string): void;
   /** Turns the camera by so much, in radians. */
   look(yaw: number, pitch: number): void;
-  /** Talks to or uses whoever or whatever is nearest. */
+  /** Acts on what the pointer is on, or else talks to or uses whoever or whatever is nearest. */
   interact(): void;
+  /**
+   * The left stick was pushed forward or pulled back from rest. It counts as a tap on the key that walks that way:
+   * two quick pushes forward walk on by themselves, one more or a pull back ends it.
+   */
+  flick(way: 'forward' | 'back'): void;
+  /**
+   * The d-pad while the world is in front: the way it is held (each -1, 0 or 1; right and down are positive), for the
+   * game's pointer. Told every frame, with noughts while the d-pad is at rest or a window is open.
+   */
+  cursor(dx: number, dy: number, dt: number): void;
   toast(text: string): void;
   /** Starts the sound, if it has not started yet. */
   wake(): void;
@@ -47,12 +62,14 @@ export interface Pad {
 }
 
 const DEAD = 0.18;
-const BUTTONS = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, up: 12, down: 13, left: 14, right: 15 } as const;
+/** How far the left stick has to be pushed for it to count as a push, and how near its rest it has to come back before the next one counts. */
+const PUSHED = 0.6, RESTED = 0.3;
+const BUTTONS = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, start: 9, l3: 10, r3: 11, up: 12, down: 13, left: 14, right: 15 } as const;
 /**
  * Every window of the game, the foremost first: the pad works in the first one that is open. The screens before
  * the game (title, sign-in, menu, characters) and the creator come last: they fill the page.
  */
-export const WINDOWS = ['.pad-keys', '#ask', '#settings', '#keep', '#admin', '#talk', '#loot', '#levelup', '#shop', '#trades', '#spells', '#gear', '#sheet', '#bigmap', '#gate', '#front'];
+export const WINDOWS = ['.pad-keys', '#ask', '#settings', '#keep', '#admin', '#talk', '#loot', '#levelup', '#shop', '#trades', '#questbook', '#spells', '#gear', '#sheet', '#bigmap', '#gate', '#peoples', '#front'];
 /** These stand side by side (a merchant's wares beside the bag, the bag beside the character): the pad walks all that are open. */
 const SIDE_BY_SIDE = ['#shop', '#trades', '#spells', '#gear', '#sheet', '#bigmap'];
 /** What a pad can choose in a window. */
@@ -121,6 +138,7 @@ export function buildPad(host: PadHost): Pad {
     if (!seen) return;
     seen = false;
     held.clear();
+    pushed = null;
     pad.x = pad.y = 0;
     ask.hidden = true;
     if (mode === 'asking') mode = null;
@@ -131,6 +149,8 @@ export function buildPad(host: PadHost): Pad {
   }
   let chosen = 0;
   let focus = 0;
+  /** Which way the left stick is held pushed, until it has come back to rest. */
+  let pushed: 'forward' | 'back' | null = null;
 
   const skills = (): HTMLButtonElement[] => [...document.querySelectorAll<HTMLButtonElement>('#skills .skill')].filter((button) => !button.hidden);
   /** Marks the chosen skill on the bar. */
@@ -277,12 +297,13 @@ export function buildPad(host: PadHost): Pad {
     else if (button === BUTTONS.start) host.key('escape');
     else if (button === BUTTONS.x || button === BUTTONS.rt) skills()[chosen]?.click();
     else if (button === BUTTONS.y) host.interact();
-    else if (button === BUTTONS.lb || button === BUTTONS.left) chosen--;
-    else if (button === BUTTONS.rb || button === BUTTONS.right) chosen++;
+    else if (button === BUTTONS.lb) chosen--;
+    else if (button === BUTTONS.rb) chosen++;
     else if (button === BUTTONS.lt) host.key('tab');
     else if (button === BUTTONS.back) host.key('m');
-    else if (button === BUTTONS.up) host.key('b');
-    else if (button === BUTTONS.down) host.key('c');
+    // The d-pad is the pointer here (see `update`): bag and character are on the sticks' own buttons.
+    else if (button === BUTTONS.r3) host.key('b');
+    else if (button === BUTTONS.l3) host.key('c');
     mark();
   }
 
@@ -303,6 +324,9 @@ export function buildPad(host: PadHost): Pad {
     }
     pad.x = eased(now.axes[0] ?? 0);
     pad.y = eased(now.axes[1] ?? 0);
+    // A push of the left stick from rest is told once, as a key's press is: forward (up) or back.
+    if (Math.abs(pad.y) < RESTED) pushed = null;
+    else if (!pushed && Math.abs(pad.y) > PUSHED) host.flick((pushed = pad.y < 0 ? 'forward' : 'back'));
     const [rx, ry] = [eased(now.axes[2] ?? 0), eased(now.axes[3] ?? 0)];
     if (rx || ry) host.look(-rx * 2.8 * dt, ry * 1.7 * dt);
     now.buttons.forEach((button, i) => {
@@ -318,6 +342,9 @@ export function buildPad(host: PadHost): Pad {
     });
     // A window that opened or closed since: its choice starts at the top, and the mark follows what is there.
     const list = choices();
+    // With the world in front the d-pad moves the game's pointer for as long as it is held.
+    const held1 = (button: number): number => (now.buttons[button]?.pressed ? 1 : 0);
+    host.cursor(list.length ? 0 : held1(BUTTONS.right) - held1(BUTTONS.left), list.length ? 0 : held1(BUTTONS.down) - held1(BUTTONS.up), dt);
     if (!list.some((button) => button.classList.contains('pad-choice'))) {
       focus = 0;
       point(list);

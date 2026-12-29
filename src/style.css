@@ -396,6 +396,42 @@ kbd {
   color: var(--amber);
 }
 
+/* The small pictures beside what a quest asks for: a thing as the bag shows it, a skill, a thing of the world. */
+.goal-art {
+  flex: none;
+  width: 2.3rem;
+  height: 2.3rem;
+  border: 1px solid #8a6a3c;
+  border-radius: 0.4rem;
+  background: #030f13;
+}
+
+/* A picture taken of a thing or a creature has no ground of its own: a faint light behind it lifts dark shapes off the tile. */
+.goal-art-thing {
+  background: radial-gradient(circle at 50% 46%, #21434c 0%, #0a1f26 62%, #030f13 100%);
+}
+
+.goal-art-small {
+  width: 1.5rem;
+  height: 1.5rem;
+  margin-right: 0.4rem;
+  border-radius: 0.3rem;
+  vertical-align: -0.35rem;
+}
+
+.quest-line:has(.goal-art) {
+  display: flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.quest-line .goal-art {
+  width: 1.6rem;
+  height: 1.6rem;
+  border-color: var(--edge);
+  border-radius: 0.3rem;
+}
+
 .toast {
   position: fixed;
   top: 22%;
@@ -436,8 +472,6 @@ kbd {
 .gate-name {width:100%}
 .gate-naming {display:grid;gap:12px}
 .gate-naming[hidden],#options[hidden],.gate-enter[hidden],.gate-back[hidden] {display:none}
-.roster-draft {border-style:dashed}
-.roster-draft .roster-name {color:var(--ink-soft);font-style:italic}
 #options fieldset {border:none;border-top:1px solid #deb67155;margin:0;padding:8px 0 12px;display:flex;justify-content:center;gap:6px;min-width:0}
 #options legend {padding:0 10px;color:var(--ink-soft);font-size:17px}
 #options button,#view-controls button {
@@ -484,16 +518,54 @@ kbd {
 }
 
 /* The quest list: numbered, like a to-do list. The Quests button in the bar folds it away. */
-.quests-folded {
-  display: none;
+/* The list on the screen never grows past the bars under it: it scrolls, and what does not stand in it is in the quest book. */
+.quests:not([hidden]) {
+  display: flex;
+  flex-direction: column;
+  max-height: calc(100% - 23rem);
 }
 
-.quests-list {
-  counter-reset: quest;
+.quests .quests-list {
+  min-height: 0;
+  /* Room for the rings and the glow round the numbers, which would be cut off at a scrolling edge. */
+  margin: 0 -0.5rem 0 -0.55rem;
+  padding: 0.35rem 0.5rem 0.35rem 0.55rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
 }
 
-.quest {
-  counter-increment: quest;
+.quests .quests-list::-webkit-scrollbar {
+  width: 6px;
+}
+
+.quests .quests-list::-webkit-scrollbar-thumb {
+  border-radius: 3px;
+  background: var(--edge);
+}
+
+.quests .quests-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.quests-more {
+  margin-top: 0.5rem;
+  padding: 0.3rem 0.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.5rem;
+  background: rgba(0, 0, 0, 0.3);
+  font: inherit;
+  font-size: 1rem;
+  color: var(--ink-soft);
+  text-align: left;
+  cursor: pointer;
+}
+
+.quests-more:hover,
+.quests-more:focus-visible {
+  border-color: var(--glow);
+  color: var(--ink);
+  outline: none;
 }
 
 .quest-gem {
@@ -501,20 +573,45 @@ kbd {
   place-items: center;
   width: 1.45rem;
   height: 1.45rem;
-  margin: 0.2rem 0 0;
+  margin: 0.45rem 0 0 0.35rem;
+  padding: 0;
   rotate: none;
-  border: 2px solid var(--amber);
+  border: 2px solid #e2b04e;
   border-radius: 50%;
-  background: #9ff7e6;
-  /* The same badge as on the map: a bright disc with the quest's letter, on a dark ring. */
+  background: #3b2508;
+  /* The same badge as on the map: a dark disc with a golden rim and the quest's number, on a dark ring. */
   box-shadow: 0 0 0 0.28rem rgba(6, 14, 17, 0.88);
+  /* Figures of one height, as on the maps' marks: the game's own type has figures that hang under the line. */
+  font-family: 'Times New Roman', Times, serif;
+  font-variant-numeric: lining-nums;
   font-size: 1rem;
   font-weight: 700;
-  color: #07161a;
+  line-height: 1;
+  color: #ffd98a;
+  cursor: pointer;
 }
 
+/* A quest's number is the one it has in the quest book, also where the list on the screen shows only a few. */
 .quest-gem::before {
-  content: counter(quest, upper-alpha);
+  content: attr(data-n);
+}
+
+.quest-gem:hover,
+.quest-gem:focus-visible {
+  border-color: #fff1b8;
+  outline: none;
+}
+
+/* The quest picked out of the list: bright gold in a glow, as its mark on the maps. */
+.quest-active .quest-gem {
+  border-color: #fff1b8;
+  background: #ffd23a;
+  box-shadow: 0 0 0 0.28rem rgba(6, 14, 17, 0.88), 0 0 0.9rem 0.3rem rgba(255, 214, 80, 0.7);
+  color: #2a1a00;
+}
+
+.quest-active .quest-title {
+  color: #ffe08a;
 }
 
 .quest {
@@ -697,11 +794,13 @@ button.talk-reward {
   gap: 0.15rem 0.55rem;
 }
 
+/* The steps before the one shown are smaller than it: the eye lands on where the map is. */
 .map-crumb {
   padding: 0;
   border: 0;
   background: none;
   font: inherit;
+  font-size: 0.76em;
   color: var(--ink-soft);
   text-decoration: underline;
   text-decoration-color: rgba(240, 205, 140, 0.45);
@@ -718,6 +817,7 @@ button.talk-reward {
 }
 
 .map-crumb-gap {
+  font-size: 0.76em;
   color: var(--ink-soft);
   opacity: 0.7;
 }
@@ -725,6 +825,25 @@ button.talk-reward {
 /* The pointer is over a land of the realm's sheet, or a door on it: a click opens its own map. */
 .map-opening {
   cursor: pointer;
+}
+
+/* A place to travel to is picked on the map (the workshop): over a land's own map, where a click travels, the
+   pointer is a cross, also over a mark. */
+.bigmap-canvas.map-picking {
+  cursor: crosshair;
+}
+
+/* The line over the map that says so. */
+.panel-hint.map-hint {
+  color: var(--amber);
+}
+
+/* The map gives up the height that line takes, so the panel still never needs to scroll, and stands in the
+   middle under a head that is wider than it. */
+.map-travel .bigmap-canvas {
+  width: min(calc(100vh - 21rem), 44rem, calc(100vw - 4rem));
+  width: min(calc(100dvh - 21rem), 44rem, calc(100vw - 4rem));
+  margin-inline: auto;
 }
 
 /* Whoever is chosen, creature or villager, has a frame beside the player's own: the same card, turned round. */
@@ -1152,12 +1271,6 @@ button.talk-reward {
   align-items: center;
   gap: 0.3rem;
   font-size: 1.05rem;
-}
-
-.ware-coin {
-  width: 1.05rem;
-  height: 1.05rem;
-  border-radius: 50%;
 }
 
 .ware-dear .ware-price {
@@ -1608,14 +1721,25 @@ body [hidden] {
 #view-controls button{padding:6px 9px}
 
 /* Dragging to look around must not mark the labels of the interface. On a tablet a long press must not call up the
-   browser's own menu either, a tap shows no grey flash, and two fingers or a double tap do not zoom the page: lists
-   still scroll under a finger. */
+   browser's own menu either, a tap shows no grey flash, and a double tap does not zoom the page. Pinching the page
+   itself is not forbidden: a page that did get zoomed must be something a player can undo by hand (on 2026-12-29
+   it was forbidden for an hour, and a zoomed page then lay half outside the screen for good). */
 body {
   user-select: none;
   -webkit-user-select: none;
   -webkit-touch-callout: none;
   -webkit-tap-highlight-color: transparent;
-  touch-action: pan-x pan-y;
+  touch-action: manipulation;
+}
+
+/* A tablet zooms the page in on any text field whose letters are smaller than 16 pixels, and does not zoom back out.
+   So on a touched device no field is smaller than that, however small the interface is set. */
+@media (pointer: coarse) {
+  input:not([type='range']),
+  select,
+  textarea {
+    font-size: max(16px, 1em);
+  }
 }
 
 input,
@@ -1849,6 +1973,26 @@ textarea {
   color: #2f6a2a;
 }
 
+/* Where a quest leads: the place in bold, and under it, smaller and set in, what is got or done there. */
+.talk .talk-lead {
+  margin: 0.35rem 0 0;
+  font-size: 1.2rem;
+  line-height: 1.3;
+  color: #4a3a1f;
+}
+
+.talk .talk-lead-place {
+  font-weight: 700;
+  color: #33240f;
+}
+
+.talk .talk-lead-gets {
+  display: block;
+  padding-left: 0.9rem;
+  font-size: 1.05rem;
+  color: #6a5230;
+}
+
 .talk .talk-pick {
   padding-left: 0.3rem;
   background: none;
@@ -1960,9 +2104,14 @@ textarea {
 
 /* The same tick in the quest list once a quest is ready to hand in. */
 .quest-ready .quest-gem {
+  border-color: #b6f5a8;
   background: #3fae4c;
   box-shadow: 0 0 8px #3fae4c;
   color: #ffffff;
+}
+
+.quest-active.quest-ready .quest-gem {
+  box-shadow: 0 0 0.9rem 0.3rem rgba(255, 214, 80, 0.7);
 }
 
 .quest-ready .quest-gem::before {
@@ -2026,7 +2175,8 @@ textarea {
 .panel-shop .wares {
   flex: 1;
   min-height: 0;
-  grid-template-rows: repeat(6, minmax(0, 1fr));
+  /* A row never gets lower than its ware needs: where the window is too low for all of them, the list scrolls. */
+  grid-template-rows: repeat(6, minmax(3.1rem, 1fr));
   grid-auto-rows: 3.1rem;
   overflow-y: auto;
   scrollbar-width: thin;
@@ -2072,9 +2222,24 @@ textarea {
   left: 50%;
   translate: -50% -50%;
   z-index: 40;
-  width: min(28rem, calc(100% - 2rem));
+  box-sizing: border-box;
+  width: min(30rem, calc(100% - 2rem));
+  /* Never taller than the screen: on a low one its rows scroll. */
+  max-height: calc(100% - 1.5rem);
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
   padding: 1.4rem 1.8rem 1.6rem;
   box-shadow: 0 0 0 100vmax rgba(3, 10, 12, 0.6), 0 18px 60px rgba(0, 0, 0, 0.7);
+}
+
+.panel-settings::-webkit-scrollbar {
+  width: 0.4rem;
+}
+
+.panel-settings::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--edge);
 }
 
 .panel-settings .panel-title {
@@ -2082,8 +2247,78 @@ textarea {
 }
 
 .panel-settings .setting {
-  margin-top: 1rem;
-  font-size: 1.35rem;
+  margin-top: 0.8rem;
+  font-size: 1.3rem;
+}
+
+/* The menu's pages: sound and language, graphics, gameplay. The chosen one's tab is joined to the page under it. */
+.setting-tabs {
+  display: flex;
+  gap: 0.3rem;
+  margin-top: 0.9rem;
+  border-bottom: 1px solid var(--edge);
+}
+
+.setting-tab {
+  flex: 1 1 auto;
+  margin-bottom: -1px;
+  padding: 0.4rem 0.7rem;
+  border: 1px solid transparent;
+  border-bottom: 0;
+  border-radius: 0.6rem 0.6rem 0 0;
+  background: none;
+  font: inherit;
+  font-size: 1.1rem;
+  font-weight: 600;
+  white-space: nowrap;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.setting-tab:hover,
+.setting-tab:focus-visible {
+  color: #fff3c4;
+  outline: none;
+}
+
+.setting-tab[aria-selected='true'] {
+  border-color: var(--edge);
+  background: rgba(0, 0, 0, 0.3);
+  color: #ffe3a3;
+}
+
+/* Every page is as tall as the tallest, so the menu does not jump when another page is chosen. */
+.setting-page {
+  min-height: 15.6rem;
+}
+
+.setting-page .panel-hint {
+  margin-top: 0.7rem;
+}
+
+/* A setting that is on or off: a small button that says which. */
+.setting-switch {
+  min-width: 4.6rem;
+  padding: 0.2rem 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.4);
+  font: inherit;
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.setting-switch:hover,
+.setting-switch:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.setting-switch[aria-pressed='true'] {
+  border-color: #ffe3a3;
+  background: rgba(240, 190, 90, 0.22);
+  color: #ffe3a3;
 }
 
 .panel-settings .setting-actions {
@@ -2213,23 +2448,112 @@ body.touch .minimap-button {
   font-size: 1.4rem;
 }
 
+/* A quest's number in the list is pressed with a finger there: larger, with its column. */
+body.touch .quests .quest {
+  grid-template-columns: 2.7rem 1fr;
+}
+
+body.touch .quest-gem {
+  width: 2.1rem;
+  height: 2.1rem;
+  margin-top: 0.25rem;
+  font-size: 1.3rem;
+}
+
 body.touch .panel-close {
   min-width: 2.6rem;
   min-height: 2.6rem;
   font-size: 1.6rem;
 }
 
-/* A tablet held upright, or a small one, is narrower than the bar with its skills, menus and bag is wide (67rem).
-   Everything in the game is measured in rem, so there the whole interface is made smaller in one step until the bar
-   fits; nothing is cut off or pushed about. Only on a touched device: a mouse has no need of it. */
-@media (max-width: 70rem) and (pointer: coarse) {
-  html {
-    font-size: calc(100vw / 70);
-  }
+/* The size of the whole interface is the player's choice, and never more than fits the screen across and down
+   (src/graphics.ts works the step out and marks the page with it). Everything in the game is measured in rem, so
+   one number makes all of it larger or smaller. The sizes are plain pixels on purpose: no unit here depends on the
+   width of the screen or on how far the page is zoomed. */
+html[data-ui='30'] {
+  font-size: 4.8px;
 }
 
-/* Look mode holds the pointer of a mouse or a trackpad: a touch screen has none. */
-body.touch #settings-look {
+html[data-ui='35'] {
+  font-size: 5.6px;
+}
+
+html[data-ui='40'] {
+  font-size: 6.4px;
+}
+
+html[data-ui='45'] {
+  font-size: 7.2px;
+}
+
+html[data-ui='50'] {
+  font-size: 8px;
+}
+
+html[data-ui='55'] {
+  font-size: 8.8px;
+}
+
+html[data-ui='60'] {
+  font-size: 9.6px;
+}
+
+html[data-ui='65'] {
+  font-size: 10.4px;
+}
+
+html[data-ui='70'] {
+  font-size: 11.2px;
+}
+
+html[data-ui='75'] {
+  font-size: 12px;
+}
+
+html[data-ui='80'] {
+  font-size: 12.8px;
+}
+
+html[data-ui='85'] {
+  font-size: 13.6px;
+}
+
+html[data-ui='90'] {
+  font-size: 14.4px;
+}
+
+html[data-ui='95'] {
+  font-size: 15.2px;
+}
+
+html[data-ui='105'] {
+  font-size: 16.8px;
+}
+
+html[data-ui='110'] {
+  font-size: 17.6px;
+}
+
+html[data-ui='115'] {
+  font-size: 18.4px;
+}
+
+html[data-ui='120'] {
+  font-size: 19.2px;
+}
+
+html[data-ui='125'] {
+  font-size: 20px;
+}
+
+html[data-ui='130'] {
+  font-size: 20.8px;
+}
+
+/* Look mode holds the pointer of a mouse or a trackpad: a touch screen has none, and before the game there is nothing
+   to look round in. It is all the gameplay page holds, so there the whole page is left out. */
+body.touch #tab-play,
+.front-options #tab-play {
   display: none;
 }
 
@@ -2324,6 +2648,25 @@ body.touch #settings-look {
   accent-color: var(--amber);
 }
 
+/* A slider with the number it stands at beside it, and a row that only shows a number. */
+.setting-with {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+}
+
+.setting-says {
+  min-width: 3.4rem;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  color: var(--ink-soft);
+}
+
+.setting-read {
+  margin-bottom: 0;
+  color: var(--ink-soft);
+}
+
 .setting-actions {
   display: flex;
   justify-content: space-between;
@@ -2347,17 +2690,17 @@ body.touch #settings-look {
   animation: talk-in 0.2s ease-out;
 }
 
-/* A quest in the list is a button that opens its page in the journal. */
+/* A quest in the list is two buttons: its number picks it out on the maps, the rest opens its page in the journal. */
 .quests .quest {
-  display: block;
+  display: grid;
+  /* The badge and the dark ring round it have a column of their own, clear of the text. */
+  grid-template-columns: 2rem 1fr;
+  column-gap: 0.45rem;
+  align-items: start;
 }
 
 .quest-open {
   display: grid;
-  /* The badge and the dark ring round it have a column of their own, clear of the text. */
-  grid-template-columns: 1.6rem 1fr;
-  column-gap: 0.75rem;
-  align-items: start;
   width: 100%;
   padding: 0.25rem 0.3rem 0.25rem 0.4rem;
   border: 1px solid transparent;
@@ -2367,6 +2710,11 @@ body.touch #settings-look {
   color: inherit;
   text-align: left;
   cursor: pointer;
+}
+
+/* Title and progress stand under each other in the button's one column. */
+.quest-open .quest-line {
+  grid-column: 1;
 }
 
 .quest-open:hover,
@@ -2386,8 +2734,7 @@ body.touch #settings-look {
   background: radial-gradient(ellipse at center, rgba(6, 16, 20, 0.25) 0%, rgba(6, 16, 20, 0.82) 100%);
 }
 
-.front-title,
-.front-select {
+.front-title {
   display: grid;
   justify-items: center;
   gap: 0.9rem;
@@ -2395,98 +2742,480 @@ body.touch #settings-look {
 }
 
 .front:not([data-screen='title']) .front-title,
-.front:not([data-screen='select']) .front-select,
 .front:not([data-screen='login']) .front-login,
 .front:not([data-screen='menu']) .front-menu,
 .front:not([data-screen='admin']) .front-admin {
   display: none;
 }
 
-/* The main menu: the logo over a column of buttons of one width, as on a game's title screen. */
+/*
+ * After signing in: the player's characters. The list stands on the right, whoever is chosen stands in the picture
+ * to its left with name, level and place under them and the way into the game; the logo and the small buttons
+ * (options, admin area, signing out) lie along the top. The dark veil of the other screens would hide the figure:
+ * here the picture only darkens behind the list and under the words.
+ */
+.front[data-screen='menu'] {
+  place-items: stretch;
+  padding: 0;
+  background:
+    linear-gradient(to left, rgba(6, 16, 20, 0.8) 0, rgba(6, 16, 20, 0) 36rem),
+    linear-gradient(to top, rgba(6, 16, 20, 0.78) 0, rgba(6, 16, 20, 0) 17rem),
+    linear-gradient(to bottom, rgba(6, 16, 20, 0.6) 0, rgba(6, 16, 20, 0) 9rem);
+}
+
 .front-menu {
   display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(18rem, 25rem);
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  grid-template-areas: 'top roll' 'stage roll' 'chosen roll';
+  gap: 0 1.5rem;
+  box-sizing: border-box;
+  min-height: 0;
+  padding: 1.1rem 1.4rem 1.3rem;
+}
+
+/* Smaller than on the title screen (`.front-logo-image`, further down, sets that size for every logo). */
+.front-menu .front-menu-logo {
+  grid-area: top;
+  justify-self: start;
+  width: min(17rem, 42vw);
+}
+
+.front-tools {
+  grid-area: top;
+  justify-self: end;
+  align-self: start;
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.6rem;
+}
+
+/* The free part of the picture, where the chosen character stands: drawing across it turns the figure. */
+.roll-stage {
+  grid-area: stage;
+  min-height: 8rem;
+  cursor: grab;
+  touch-action: none;
+}
+
+.roll-stage:active {
+  cursor: grabbing;
+}
+
+.chosen {
+  grid-area: chosen;
+  display: grid;
   justify-items: center;
-  gap: 0.75rem;
+  gap: 0.15rem;
+  text-align: center;
+  text-shadow: 0 2px 6px #000;
+}
+
+.chosen[hidden] {
+  display: none;
+}
+
+.chosen-name {
+  margin: 0;
+  font-size: clamp(2rem, 4vw, 2.8rem);
+  font-weight: 600;
+  line-height: 1.1;
+  color: #ffe3a3;
+}
+
+.chosen-rank {
+  margin: 0;
+  font-size: 1.25rem;
+  color: var(--glow);
+}
+
+.chosen-place {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0.25rem 0 0.7rem;
+  font-size: 1.25rem;
+  color: var(--ink);
+}
+
+.chosen-scene {
+  width: 4.8rem;
+  height: 2.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.4rem;
+  object-fit: cover;
+}
+
+.front .chosen-play {
+  min-width: 14rem;
+  text-shadow: none;
+}
+
+.roll {
+  grid-area: roll;
+  display: grid;
+  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 1rem;
+  border: 1px solid var(--edge);
+  border-radius: 1rem;
+  background: rgba(12, 22, 26, 0.88);
+}
+
+.roll-head {
+  margin: 0;
+  font-size: 1.7rem;
+  font-weight: 600;
+  color: #ffe3a3;
+}
+
+.roll-user {
+  margin: 0 0 0.3rem;
+  font-size: 1rem;
+  color: var(--ink-soft);
+}
+
+.roll-user strong {
+  color: #ffe3a3;
+  font-weight: 600;
+}
+
+.roll-list {
+  display: grid;
+  align-content: start;
+  gap: 0.5rem;
+  min-height: 0;
+  padding: 0.2rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.roll-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.roll-list::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: var(--edge);
+}
+
+/* One character: the face, and beside it name, level and calling, the land it is in, and when it was played. */
+.roll-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 0.8rem;
+  padding: 0.5rem 0.7rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.8rem;
+  background: rgba(0, 0, 0, 0.3);
+  font: inherit;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.roll-row:hover,
+.roll-row:focus-visible {
+  border-color: var(--amber);
+  outline: none;
+}
+
+.roll-row[aria-selected='true'] {
+  border-color: var(--amber);
+  background: rgba(242, 192, 107, 0.13);
+  box-shadow: 0 0 18px rgba(242, 192, 107, 0.35);
+}
+
+.roll-face {
+  grid-row: 1 / span 4;
+  width: 4.2rem;
+  height: 4.2rem;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  background: radial-gradient(ellipse at 50% 60%, rgba(127, 240, 220, 0.22), rgba(0, 0, 0, 0.45) 75%);
+  object-fit: cover;
+}
+
+.roll-row > span {
+  grid-column: 2;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  line-height: 1.25;
+}
+
+.roll-name {
+  font-size: 1.35rem;
+  font-weight: 600;
+  color: #ffe3a3;
+}
+
+.roll-rank {
+  font-size: 1.02rem;
+  color: var(--glow);
+}
+
+.roll-place {
+  font-size: 1rem;
+}
+
+.roll-when {
+  font-size: 0.92rem;
+  color: var(--ink-soft);
+}
+
+/* What was begun in the creator and not named yet. */
+.roll-draft {
+  border-style: dashed;
+}
+
+.roll-draft .roll-name {
+  color: var(--ink-soft);
+  font-style: italic;
+}
+
+.roll-empty {
+  margin: 0.6rem 0.3rem;
+  font-size: 1.1rem;
+  color: var(--ink-soft);
+}
+
+.roll-new {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.6rem;
+  margin: 0 0.2rem;
+  padding: 0.55rem 0.8rem;
+  border: 1px dashed var(--edge);
+  border-radius: 0.8rem;
+  background: rgba(0, 0, 0, 0.3);
+  font: inherit;
+  font-size: 1.2rem;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.roll-new:hover,
+.roll-new:focus-visible {
+  border-color: var(--amber);
+  box-shadow: 0 0 18px rgba(242, 192, 107, 0.35);
+  outline: none;
+}
+
+.roll-plus {
+  font-size: 1.9rem;
+  line-height: 1;
+  color: var(--amber);
+}
+
+/* Upright and narrow, as a phone is held: the figure above, the list below it. */
+@media (max-width: 45rem) and (orientation: portrait) {
+  .front[data-screen='menu'] {
+    background: linear-gradient(to top, rgba(6, 16, 20, 0.85) 0, rgba(6, 16, 20, 0.2) 70%);
+  }
+
+  .front-menu {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto minmax(0, 1fr) auto minmax(12rem, 40%);
+    grid-template-areas: 'top' 'stage' 'chosen' 'roll';
+    gap: 0.6rem 0;
+  }
+}
+
+/*
+ * The creator's first step: every people as a card with its painted face, the cards of a league together under
+ * the league's name; below them the way on. A face is sepia until
+ * the pointer rests on its card or the card is chosen (src/peoples.ts). `--people` is a face's side, the one
+ * measure here: as large as the window lets four stand in a row and the two leagues under each other.
+ */
+.peoples {
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  justify-items: center;
+  gap: 0.7rem;
+  padding: 1.2rem 1.4rem 1.4rem;
+  background:
+    linear-gradient(to bottom, rgba(6, 16, 20, 0.74) 0, rgba(6, 16, 20, 0) 11rem),
+    linear-gradient(to top, rgba(6, 16, 20, 0.8) 0, rgba(6, 16, 20, 0) 13rem),
+    linear-gradient(rgba(6, 16, 20, 0.5), rgba(6, 16, 20, 0.5));
+}
+
+.peoples[hidden] {
+  display: none;
+}
+
+.peoples-title {
+  margin: 0;
+  font-size: clamp(1.9rem, 4vw, 2.7rem);
+  font-weight: 600;
+  color: #ffe3a3;
+  text-shadow: 0 2px 6px #000;
+}
+
+.peoples-row {
+  --people: max(5.5rem, min(16rem, calc((100vw - 5.4rem) / 4), calc((100vh - 13.5rem) / 2 - 8.6rem)));
+  display: grid;
+  align-content: safe center;
+  justify-content: center;
+  gap: 1rem 2.6rem;
+  align-self: stretch;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: var(--edge) transparent;
+}
+
+.peoples-row::-webkit-scrollbar {
+  width: 0.5rem;
+}
+
+.peoples-row::-webkit-scrollbar-thumb {
+  border-radius: 999px;
+  background: var(--edge);
+}
+
+.peoples-row::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.league {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  gap: 0.45rem;
+}
+
+.league-name {
+  margin: 0;
+  font-size: 1.3rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-soft);
+  text-shadow: 0 2px 6px #000;
+}
+
+.league-peoples {
+  display: grid;
+  grid-template-columns: repeat(4, var(--people));
+  gap: 0.8rem;
+}
+
+.people-card {
+  display: grid;
+  align-content: start;
+  justify-items: center;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid rgba(242, 192, 107, 0.28);
+  border-radius: 0.9rem;
+  background: rgba(10, 18, 22, 0.88);
+  font: inherit;
+  color: var(--ink);
+  cursor: pointer;
+  transition:
+    border-color 0.25s,
+    box-shadow 0.25s;
+}
+
+.people-card:hover,
+.people-card:focus-visible {
+  border-color: rgba(242, 192, 107, 0.75);
+  outline: none;
+}
+
+.people-card[aria-pressed='true'] {
+  border-color: var(--amber);
+  box-shadow:
+    0 0 0 1px var(--amber),
+    0 0 1.4rem rgba(242, 192, 107, 0.4);
+}
+
+/* A people nobody can play yet shows its face like the others, and is not chosen. */
+.people-waiting {
+  cursor: default;
+}
+
+.people-art {
+  display: block;
+  width: 100%;
+  aspect-ratio: 1;
+  object-fit: cover;
+  filter: sepia(1) saturate(0.8) brightness(0.92);
+  transition: filter 0.4s ease;
+}
+
+.people-card:hover .people-art,
+.people-card:focus-visible .people-art,
+.people-card[aria-pressed='true'] .people-art,
+.people-looked .people-art {
+  filter: none;
+}
+
+.people-label {
+  display: grid;
+  justify-items: center;
+  gap: 0.05rem;
+  padding: 0.4rem 0.5rem 0.55rem;
   text-align: center;
 }
 
-.front-menu-logo {
-  width: min(40rem, 88vw);
+.people-name {
+  font-size: clamp(1.15rem, calc(var(--people) / 8), 1.6rem);
+  font-weight: 600;
+  color: #ffe3a3;
+}
+
+.people-waiting .people-name {
+  color: var(--ink-soft);
+}
+
+.people-line {
+  font-size: clamp(0.85rem, calc(var(--people) / 13), 1rem);
+}
+
+/* On a window twice as wide as high the two leagues stand side by side. */
+@media (min-aspect-ratio: 2/1) {
+  .peoples-row {
+    --people: max(5.5rem, min(16rem, calc((100vw - 10.4rem) / 8), calc(100vh - 22.1rem)));
+    grid-auto-flow: column;
+  }
+}
+
+/* Held upright, a screen shows two faces to a row. */
+@media (max-aspect-ratio: 3/4) {
+  .peoples-row {
+    --people: max(5.5rem, min(16rem, calc((100vw - 3.8rem) / 2)));
+  }
+
+  .league-peoples {
+    grid-template-columns: repeat(2, var(--people));
+  }
+}
+
+.peoples-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 1rem;
+}
+
+.peoples .gate-enter {
+  padding: 0.65rem 2.6rem;
+  font-size: 1.5rem;
 }
 
 /* The corner's language choice is for the screens before signing in; after that it is in the options. */
 .front:not([data-screen='title']):not([data-screen='login']) .front-language {
   display: none;
-}
-
-.front-menu-user {
-  margin: 0 0 0.6rem;
-  color: var(--ink-soft);
-  font-size: 1.15rem;
-}
-
-.front-menu-user strong {
-  color: #ffe3a3;
-  font-weight: 600;
-}
-
-.menu-button {
-  width: min(24rem, 84vw);
-  padding: 0.65rem 1.5rem;
-  border: 1px solid var(--edge);
-  border-radius: 999px;
-  background: rgba(12, 22, 26, 0.88);
-  font: inherit;
-  font-size: 1.45rem;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.menu-button:hover,
-.menu-button:focus-visible {
-  border-color: var(--amber);
-  box-shadow: 0 0 24px rgba(242, 192, 107, 0.45);
-  outline: none;
-}
-
-/* The menu's first button keeps its dark face when pointed at: the bright one of other main buttons would swallow its pale words. */
-.menu-button.gate-enter:hover {
-  background: rgba(22, 36, 40, 0.94);
-}
-
-.menu-button[hidden] {
-  display: none;
-}
-
-/* "Continue playing": the face of the character played last, the words, and a line about when and with whom. */
-.menu-continue {
-  display: grid;
-  grid-template-columns: auto 1fr;
-  align-items: center;
-  gap: 0.9rem;
-  padding: 0.5rem 1.6rem 0.5rem 0.6rem;
-  text-align: left;
-}
-
-.menu-continue-face {
-  width: 3.4rem;
-  height: 3.4rem;
-  border-radius: 50%;
-  border: 1px solid var(--edge);
-  object-fit: cover;
-}
-
-.menu-continue-text {
-  display: grid;
-  gap: 0.1rem;
-}
-
-.menu-continue-note {
-  font-size: 0.95rem;
-  font-weight: 400;
-  opacity: 0.8;
-  white-space: pre-line;
-  line-height: 1.25;
 }
 
 .front-admin {
@@ -2529,8 +3258,74 @@ body.touch #settings-look {
 .front-login {
   display: grid;
   justify-items: center;
-  gap: 0.9rem;
+  gap: 1rem;
   text-align: center;
+}
+
+/* Signing in: one card, two tabs of one size ("Sign in", "Create account"), the chosen one in gold. */
+.login-card {
+  display: grid;
+  gap: 0.9rem;
+  width: min(27rem, calc(100vw - 2rem));
+  padding: 1.2rem 1.5rem 1.6rem;
+  border: 1px solid var(--edge);
+  border-radius: 1.4rem;
+  background: rgba(12, 20, 24, 0.86);
+  box-shadow: 0 18px 60px rgba(0, 0, 0, 0.6);
+  backdrop-filter: blur(6px);
+}
+
+.login-tabs {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0.3rem;
+  padding: 0.3rem;
+  border: 1px solid var(--edge);
+  border-radius: 999px;
+  background: rgba(0, 0, 0, 0.35);
+}
+
+.login-tab {
+  padding: 0.6rem 0.6rem;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  font: inherit;
+  font-size: 1.5rem;
+  font-weight: 600;
+  color: var(--ink-soft);
+  cursor: pointer;
+}
+
+.login-tab:hover {
+  color: var(--ink);
+}
+
+.login-tab[aria-selected='true'] {
+  color: #2a1c08;
+  background: linear-gradient(180deg, #ffe3a3, var(--amber));
+  box-shadow: 0 0 18px rgba(242, 192, 107, 0.45);
+}
+
+.login-tab:focus-visible {
+  outline: 2px solid var(--glow);
+  outline-offset: 2px;
+}
+
+.login-hint {
+  min-height: 2.7em;
+  margin: 0.2rem 0 0;
+  font-size: 1.15rem;
+  line-height: 1.35;
+  color: var(--ink-soft);
+}
+
+.login-card .gate-note {
+  margin: 0;
+}
+
+.login-card .gate-enter {
+  margin-top: 0.3rem;
 }
 
 /* The language can be chosen on every screen before the game, in the corner opposite the account. */
@@ -2538,19 +3333,6 @@ body.touch #settings-look {
   position: absolute;
   top: 1rem;
   left: 1.2rem;
-}
-
-/* Who is signed in, and the way out of the account: up in the corner, out of the way of the characters. */
-.front-account {
-  position: absolute;
-  top: 1rem;
-  right: 1.2rem;
-  display: flex;
-  align-items: center;
-  gap: 0.8rem;
-  margin: 0;
-  color: var(--ink-soft);
-  font-size: 1.15rem;
 }
 
 .front-logo {
@@ -2583,88 +3365,6 @@ body.touch #settings-look {
   font-weight: 600;
   color: #ffe3a3;
   text-shadow: 0 2px 6px #000;
-}
-
-.roster {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 1rem;
-  max-width: min(64rem, 100%);
-  max-height: 68vh;
-  overflow-y: auto;
-  padding: 0.4rem;
-  scrollbar-width: thin;
-  scrollbar-color: var(--edge) transparent;
-}
-
-.roster::-webkit-scrollbar {
-  width: 8px;
-}
-
-.roster::-webkit-scrollbar-thumb {
-  border-radius: 4px;
-  background: var(--edge);
-}
-
-.roster-tile {
-  display: grid;
-  align-content: start;
-  justify-items: center;
-  gap: 0.15rem;
-  width: 13.5rem;
-  padding: 0.7rem 0.8rem 0.9rem;
-  border: 1px solid var(--edge);
-  border-radius: 1rem;
-  background: rgba(12, 22, 26, 0.88);
-  font: inherit;
-  color: var(--ink);
-  cursor: pointer;
-}
-
-.roster-tile:hover,
-.roster-tile:focus-visible {
-  border-color: var(--amber);
-  box-shadow: 0 0 24px rgba(242, 192, 107, 0.45);
-  outline: none;
-}
-
-.roster-portrait {
-  width: 11rem;
-  height: 13rem;
-  border-radius: 0.7rem;
-  background: radial-gradient(ellipse at 50% 60%, rgba(127, 240, 220, 0.22), rgba(0, 0, 0, 0.45) 75%);
-  object-fit: cover;
-}
-
-.roster-name {
-  margin-top: 0.35rem;
-  font-size: 1.6rem;
-  font-weight: 600;
-  color: #ffe3a3;
-}
-
-.roster-level {
-  font-size: 1.15rem;
-  color: var(--glow);
-}
-
-.roster-places {
-  font-size: 1rem;
-  line-height: 1.2;
-  color: var(--ink-soft);
-}
-
-.roster-new {
-  align-content: center;
-  border-style: dashed;
-  min-height: 19rem;
-}
-
-.roster-plus {
-  font-size: 5rem;
-  line-height: 1;
-  color: var(--amber);
 }
 
 .gate-back {
@@ -3106,6 +3806,48 @@ body.touch #settings-look {
   gap: 0.2rem;
 }
 
+/* The hour of the world's day, on the round map's upper right rim: a sun by day, low and red at dawn and dusk, a moon by night. */
+.minimap-hour {
+  position: fixed;
+  top: 1.6rem;
+  right: 1.6rem;
+  display: grid;
+  place-items: center;
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 1px solid #c9a25a;
+  border-radius: 50%;
+  background: #10181c;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.5);
+}
+
+.hour-sign {
+  width: 1.4rem;
+  height: 1.4rem;
+}
+
+.hour-sun {
+  fill: #ffd23a;
+  stroke: #ffd23a;
+  stroke-width: 1.7;
+  stroke-linecap: round;
+}
+
+.hour-moon {
+  fill: #cfe0ff;
+}
+
+.minimap-hour[data-hour='dawn'] .hour-sun,
+.minimap-hour[data-hour='dusk'] .hour-sun {
+  fill: #ff9a4a;
+  stroke: #ff9a4a;
+}
+
+.minimap-hour[data-hour='night'] .hour-sun,
+.minimap-hour:not([data-hour='night']) .hour-moon {
+  display: none;
+}
+
 .minimap-button {
   display: grid;
   place-items: center;
@@ -3239,6 +3981,55 @@ body.touch #settings-look {
   text-align: center;
 }
 
+/* The menu of a party frame: opened by a right click (or a tap) on a frame, beside the pointer. */
+.card-menu {
+  position: fixed;
+  z-index: 21;
+  display: grid;
+  gap: 0.15rem;
+  min-width: 10.5rem;
+  padding: 0.3rem;
+  border: 1px solid var(--amber);
+  border-radius: 0.6rem;
+  background: rgba(16, 24, 28, 0.96);
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+}
+
+.card-menu[hidden] {
+  display: none;
+}
+
+.card-menu-name {
+  margin: 0 0 0.15rem;
+  padding: 0.2rem 0.6rem 0.3rem;
+  border-bottom: 1px solid var(--edge);
+  font-size: 1.05rem;
+  color: #ffe3a3;
+  white-space: nowrap;
+}
+
+.card-menu-item {
+  padding: 0.3rem 0.6rem;
+  border: 0;
+  border-radius: 0.4rem;
+  background: none;
+  font: inherit;
+  font-size: 1.1rem;
+  text-align: left;
+  color: var(--ink);
+  cursor: pointer;
+}
+
+.card-menu-item:hover,
+.card-menu-item:focus-visible {
+  background: rgba(242, 192, 107, 0.18);
+  outline: none;
+}
+
+body.touch .card-menu-item {
+  padding: 0.6rem 0.8rem;
+}
+
 .ask-text {
   margin: 0;
   font-size: 1.2rem;
@@ -3332,6 +4123,47 @@ body.touch #settings-look {
   border-radius: 50%;
   box-shadow: 0 0 0 1px rgb(0 0 0 / 45%);
   pointer-events: none;
+}
+
+/* The controller's pointer, moved with the d-pad: a ring with a dot, gold over what Y would act on. Nothing can be
+   clicked through it: it is only a mark. */
+.pad-cursor {
+  position: fixed;
+  z-index: 45;
+  width: 1.8rem;
+  height: 1.8rem;
+  margin: -0.9rem 0 0 -0.9rem;
+  border: 2px solid rgb(255 255 255 / 90%);
+  border-radius: 50%;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%), inset 0 0 0 1px rgb(0 0 0 / 60%);
+  pointer-events: none;
+}
+
+.pad-cursor::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 0.3rem;
+  height: 0.3rem;
+  margin: -0.15rem 0 0 -0.15rem;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 0 1px rgb(0 0 0 / 60%);
+}
+
+.pad-cursor[data-over] {
+  border-color: #ffd76a;
+}
+
+.pad-cursor[data-over]::after {
+  background: #ffd76a;
+}
+
+/* A button of the bars that the controller's pointer is on. */
+.pad-over {
+  outline: 2px solid #ffd76a;
+  outline-offset: 2px;
 }
 
 .cross[data-over] {
@@ -3432,8 +4264,159 @@ body.opening .quests,
 body.opening .minimap,
 body.opening .minimap-name,
 body.opening .minimap-zoom,
+body.opening .minimap-hour,
 body.opening .frames,
 body.opening .bar,
 body.opening .toast {
   visibility: hidden;
+}
+
+/* The quest book: every running quest on the left, by the land it was given in, the chosen one's page on the right. */
+.questbook {
+  width: min(58rem, calc(100% - 2rem));
+}
+
+.questbook-count {
+  margin-left: 0.3rem;
+  font-size: 1rem;
+  color: #c9a25a;
+}
+
+.questbook-pages {
+  flex: 1;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: 20rem 1fr;
+  gap: 0.5rem;
+  padding: 0 0.5rem;
+}
+
+.questbook-index,
+.questbook-page {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.questbook-list {
+  flex: 1;
+  min-height: 0;
+  list-style: none;
+  margin: 0;
+  padding: 0.2rem 0.4rem 0.3rem 0.1rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #8a6a3c transparent;
+}
+
+.questbook-list::-webkit-scrollbar {
+  width: 8px;
+}
+
+.questbook-list::-webkit-scrollbar-thumb {
+  border-radius: 4px;
+  background: #8a6a3c;
+}
+
+.questbook-list::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.questbook-land {
+  margin: 0.8rem 0 0.25rem 0.4rem;
+  font-size: 0.95rem;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  color: #c9a25a;
+}
+
+.questbook-land:first-child {
+  margin-top: 0.2rem;
+}
+
+.questbook-pick {
+  display: grid;
+  grid-template-columns: 2rem 1fr 0.8rem;
+  column-gap: 0.45rem;
+  align-items: start;
+  width: 100%;
+  padding: 0.3rem 0.5rem 0.35rem 0.1rem;
+  border: 1px solid transparent;
+  border-radius: 0.5rem;
+  background: none;
+  font: inherit;
+  color: #f1e4bf;
+  text-align: left;
+  cursor: pointer;
+}
+
+.questbook-pick .quest-title {
+  font-size: 1.1rem;
+}
+
+.questbook-pick .quest-line {
+  grid-column: 2 / 4;
+  font-size: 1rem;
+  color: #c8b48a;
+}
+
+.questbook-pick:hover,
+.questbook-pick:focus-visible {
+  border-color: #8a6a3c;
+  background: rgba(255, 255, 255, 0.05);
+  outline: none;
+}
+
+.questbook-chosen .questbook-pick {
+  border-color: #c9a25a;
+  background: rgba(240, 190, 90, 0.16);
+}
+
+/* A lit dot: the quest also stands in the list on the screen. A ring: it does not. */
+.questbook-eye {
+  width: 0.6rem;
+  height: 0.6rem;
+  margin-top: 0.5rem;
+  border: 1px solid #7ff0dc;
+  border-radius: 50%;
+  background: #7ff0dc;
+  box-shadow: 0 0 6px rgba(127, 240, 220, 0.7);
+}
+
+.questbook-eye-off {
+  border-color: #7a6644;
+  background: none;
+  box-shadow: none;
+}
+
+.questbook-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  padding: 0.5rem 0.5rem 0.6rem;
+  font-size: 1rem;
+  color: #c8b48a;
+}
+
+.questbook .questbook-page .talk-body {
+  margin: 0;
+}
+
+.questbook .questbook-actions {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: 0.5rem;
+  padding-inline: 0;
+}
+
+.questbook-ask {
+  flex: 1 1 100%;
+  margin: 0;
+  font-size: 1.05rem;
+  color: #ffd98a;
+}
+
+body.touch .questbook-pick {
+  padding-block: 0.55rem;
 }

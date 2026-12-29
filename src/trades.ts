@@ -67,6 +67,29 @@ export const TRADES: Record<TradeId, { name: string; art: string; tool?: string;
   delving: { name: 'Delving', art: 'delver-trowel', tool: 'delver-trowel', about: 'Dig where old things lie buried, and piece them together. Needs a trowel.', start: 'Teacher: Lume Vale, the scholar on the Fountain Isle. Buy her trowel and dig at the pegged sites along the Willow Road.' },
 };
 
+/**
+ * Where a human learns each trade and what it takes to begin (Antonia, 2026-12-29: "und in Stagwall sind alle
+ * Berufe?"): humans cannot reach Amberford, their teachers stand in Stagwall and what they gather lies in the
+ * pasture outside its wall and in the Sheaflands. An elf reads the trade's own `start`.
+ */
+export const STARTS_HUMAN: Record<TradeId, string> = {
+  mining: "Teacher: Orwin Pickard at the Miners' Lodge, Guild Row, Stagwall. He sells picks. Copper veins are reddish rock in the pasture outside the city wall.",
+  smithing: "Teacher: Brom Anvilhand at the Castle Forge, Smiths' Row, Stagwall. Needs ore from a miner's veins; Perkin Latch sells copper bars. Goes well with mining.",
+  herbalism: "Earned from Sister Maribel at the Apothecary's Shop, Guild Row, Stagwall: do her task first. Herbs grow in the pasture outside the city wall.",
+  alchemy: "Earned from Edrik Alembic at the Apothecary's Shop, Guild Row, Stagwall: do his task first. Needs herbs and empty vials. Goes well with herbalism.",
+  skinning: 'Teacher: Agnes Flay at the Tannery, Guild Row, Stagwall. She sells knives. Then search the beasts you fell.',
+  leatherworking: 'Teacher: Rolf Tanner at the Tannery, Guild Row, Stagwall. Needs hides from a skinner. Goes well with skinning.',
+  fishing: 'Teacher: Old Emmet Creel on the market of Stagwall. He sells rods. Stand at any water, the ponds of Wheelbrook for one, and use it.',
+  cooking: 'Teacher: Bess Ladle at the cook fire behind the Stag and Lantern, Stagwall. Needs meat or fish, and a fire to cook at.',
+  tailoring: 'Teacher: Clarice Threadgold at her loom, Guild Row, Stagwall. Take linen off the Magpies when you search them.',
+  bandaging: "Teacher: Sister Odile at the chapel's infirmary, Stagwall. Needs linen scraps from the Magpies. Rolled anywhere, no workplace needed.",
+  gemcutting: "Teacher: Ivo Garnet at the Miners' Lodge, Guild Row, Stagwall. Rough stones come out of ore veins now and then, and Ivo sells some. Goes well with mining.",
+  runebinding: 'Teacher: Gytha Markwright at the rune stone by the chapel, Stagwall. Unbind gear you no longer wear for the dust.',
+  scribing: 'Teacher: Herald Symon Vellum at the Hall of Heralds, Stagwall. Needs silverleaf (Sister Maribel sells it), empty vials and parchment.',
+  tinkering: "Teacher: Perkin Latch at the Tinker's Workshop, Guild Row, Stagwall. Needs copper bars: smelt them or buy his.",
+  delving: 'Teacher: Master Cuthbert Loam by the Hall of Heralds, Stagwall. Buy his trowel and dig at the pegged sites in the pasture outside the city wall.',
+};
+
 export interface Recipe {
   id: string;
   trade: TradeId;
@@ -161,6 +184,7 @@ export interface Node {
 const spread = (trade: TradeId, item: string, skill: number, shape: Node['shape'], work: string, spots: [number, number][]): Node[] => spots.map(([x, z]) => ({ trade, item, skill, shape, work, x, z }));
 const road = (spots: [number, number][]): [number, number][] => spots.map(([x, z]) => inLand('road', x, z));
 const town = (spots: [number, number][]): [number, number][] => spots.map(([x, z]) => inLand('town', x, z));
+const stagwall = (spots: [number, number][]): [number, number][] => spots.map(([x, z]) => inLand('stagwall', x, z));
 
 /**
  * Fishing has no spots of its own: whoever has learned it and carries a rod fishes wherever they stand at water,
@@ -177,6 +201,13 @@ export const NODES: Node[] = [
   // Dig sites for delvers: along the Willow Road, and richer ones in the old ground under Amberford and in the barrow.
   ...spread('delving', 'relic-shard', 1, 'dig', 'Digging', road([[-78, -50], [18, -96], [88, 24], [-46, 56], [102, -74], [-96, 74]])),
   ...spread('delving', 'relic-shard', 25, 'dig', 'Digging', [CELLARS.inRoom('bone-store', 2, -3), CELLARS.inRoom('west-store', -3, 2), BARROW.inRoom('west-crypt', 2, 2), BARROW.inRoom('east-crypt', -2, 2), BARROW.inRoom('sunken-shrine', 3, -2), BARROW.inRoom('ember-pit', 3, 3)]),
+  // The humans' ground: the pasture round Stagwall, outside the city wall, reached through the West Gate. They stand
+  // after all others, so every older place keeps its number.
+  ...spread('mining', 'copper-ore', 1, 'copper', 'Mining', stagwall([[118, -45], [60, -118], [-35, -124], [-118, -62], [-110, 72], [-20, 128], [75, 108]])),
+  ...spread('mining', 'iron-ore', 25, 'iron', 'Mining', stagwall([[125, 30], [20, -130], [-95, -95], [30, 130]])),
+  ...spread('herbalism', 'silverleaf', 1, 'silverleaf', 'Picking', stagwall([[100, -70], [0, -122], [-70, -100], [-125, -35], [-122, 40], [-60, 112], [48, 116], [122, 58]])),
+  ...spread('herbalism', 'duskbloom', 25, 'duskbloom', 'Picking', stagwall([[-12, -126], [128, -12], [-90, 100]])),
+  ...spread('delving', 'relic-shard', 1, 'dig', 'Digging', stagwall([[-124, -48], [88, -96], [106, 80], [-45, 120], [40, -120]])),
 ];
 
 interface Saved {
@@ -187,6 +218,8 @@ export interface TradesHost {
   key: string;
   bag: Bag;
   level(): number;
+  /** The character's people, as its place in `choices.folk`: where a trade is learned differs by it. */
+  folk(): number;
   /** Where the character stands, for the workplaces. */
   at(): { x: number; z: number };
   toast(text: string): void;
@@ -196,6 +229,8 @@ export interface TradesHost {
   earned(trade: TradeId): boolean;
   /** The sound of something learned, made or gathered in a trade. */
   sound(trade?: TradeId): void;
+  /** A trade was learned or given up: its teacher's tasks are open now, or go back. */
+  changed(): void;
 }
 
 export interface Trades {
@@ -216,6 +251,13 @@ export interface Trades {
   /** Searching someone fallen who wore cloth: a tailor or a bandager takes it. */
   rags(cloth: string): void;
   toggle(): void;
+  /**
+   * A click on a workplace: opens the window at the trade worked there. Says why not when the trade is not learned
+   * or the character stands too far off.
+   */
+  workAt(trade: TradeId): void;
+  /** The trade whose workplace is nearest within reach of the hands, if any: for the key that uses what is near. */
+  atHand(): TradeId | null;
   close(): boolean;
   /** Keeps an open window current while the character walks to or from a workplace. Call once a frame. */
   tick(): void;
@@ -262,6 +304,7 @@ export function buildTrades(host: TradesHost): Trades {
     host.sound();
     host.toast(`You have given up ${TRADES[trade].name}`);
     draw();
+    host.changed();
   }
 
   /** Practice makes better: always while the work is still hard, less and less often once it is easy. */
@@ -333,13 +376,14 @@ export function buildTrades(host: TradesHost): Trades {
       const here = atWork(id);
       const head = document.createElement('li');
       head.className = skill ? 'book-spell' : 'book-spell book-locked';
+      head.dataset.trade = id;
       head.append(
         icon(trade.art, 'book-icon'),
         part('book-name', tr(trade.name)),
         part('book-key', skill ? `${skill} / ${SKILL_MOST}` : ''),
         part('book-line', tr(trade.about)),
         part('book-line book-power', skill ? (station ? `${tr(station.where)}${here ? '' : ` · ${tr('Go there to make something')}`}` : '') : host.level() < TRADE_LEVEL ? tr(trade.earned ? `Earned through tasks for its teacher in Amberford, from level ${TRADE_LEVEL}` : `Learned in Amberford from level ${TRADE_LEVEL}`) : ''),
-        part('book-line', skill ? (FREE.includes(id) ? tr('Does not count towards your two trades') : '') : `${tr(trade.start)}${FREE.includes(id) ? ` ${tr('Does not count towards your two trades')}.` : ''}`),
+        part('book-line', skill ? (FREE.includes(id) ? tr('Does not count towards your two trades') : '') : `${tr(host.folk() === 1 ? STARTS_HUMAN[id] : trade.start)}${FREE.includes(id) ? ` ${tr('Does not count towards your two trades')}.` : ''}`),
       );
       rows.push(head);
       if (!skill) continue;
@@ -416,6 +460,7 @@ export function buildTrades(host: TradesHost): Trades {
       host.toast(`You have learned ${TRADES[trade].name}`);
       announce();
       draw();
+      host.changed();
     },
     refuses(node) {
       const trade = TRADES[node.trade];
@@ -467,6 +512,21 @@ export function buildTrades(host: TradesHost): Trades {
       panel.hidden = !panel.hidden;
       parting = null;
       draw();
+    },
+    workAt(trade) {
+      if (!skillOf(trade)) return host.toast(`You have not learned ${TRADES[trade].name}`);
+      if (!atWork(trade)) return host.toast('Too far away');
+      panel.hidden = false;
+      parting = null;
+      draw();
+      list.querySelector<HTMLElement>(`[data-trade='${trade}']`)?.scrollIntoView({ block: 'start' });
+    },
+    atHand() {
+      const { x, z } = host.at();
+      const near = (Object.keys(STATIONS) as TradeId[]).flatMap((trade) =>
+        skillOf(trade) > 0 ? standing(zoneAt(x), STATIONS[trade]?.kinds ?? []).map(([sx, sz]) => ({ trade, far: Math.hypot(sx - x, sz - z) })) : [],
+      ).filter((one) => one.far < AT_HAND).sort((a, b) => a.far - b.far)[0];
+      return near?.trade ?? null;
     },
     tick() {
       // Looked at a few times a second is enough: nobody walks to a forge faster than that.

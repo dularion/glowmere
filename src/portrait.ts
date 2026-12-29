@@ -11,13 +11,162 @@ const paint:number[][][]=[
  [[31,-40,48,-34,59,-19,62,-34,87,-24,75,-40,89,-49,66,-47,55,-84,48,-47,25,-57],[31,22,47,37,44,74,68,43,82,63,74,21]]
 ];
 
+/**
+ * A face beyond its shape: how old it is, what it wears on lips and lids, what life has left on it. Every people
+ * has eight for its women and eight for its men (Antonia, 2026-12-29: "for every race, produce 8 faces of different
+ * ages and styles (more or less makeup for example for women, wrinkles in the face, etc)"). All of it is painted:
+ * the face's picture is drawn from these numbers in `facePixels`.
+ */
+interface Face {
+  /** What the creator calls it. */
+  name:string;
+  /** The lips' colour and how strongly it is laid on. Without it a woman's lips are the dusk plum of the elves and a man's are near the colour of his skin. */
+  lips?:[string,number];
+  /** How much colour the cheeks carry. Without it: a woman's a good deal, a man's hardly any. */
+  blush?:number;
+  /** Colour on the lids, and how much of it. */
+  lids?:[string,number];
+  /** Dark drawn round the eyes. */
+  kohl?:number;
+  freckles?:number;
+  /** Age, from nought to one: lines across the forehead, between the brows, at the corners of the eyes, from the nose to the mouth, under the eyes. */
+  lines?:number;
+  /** Hollow cheeks. */
+  hollow?:number;
+  /** Sun and wind on the nose and cheeks. */
+  ruddy?:number;
+  /** The shadow of a beard on the jaw and the lip. */
+  stubble?:number;
+  /** Spots of age. */
+  spots?:number;
+  /** Dark rings under the eyes. */
+  rings?:number;
+  /** A scar on one side: 1 across the cheek, 2 from the forehead down through the brow. */
+  scar?:1|2;
+  // The face's shape (Antonia, 2026-12-29: "what we need for faces is not just makeup, its mouth size, nostril
+  // size, eye size and positioning, jaw width, wrinkles / age"). Each is 1 for the people's own measure, or
+  // nought for the offsets, when it is left out.
+  /** How large the eyes are. */
+  eyes?:number;
+  /** Fullness below the cheekbone, in thousandths. */
+  cheeks?:number;
+  /** How much further apart the eyes stand, and how much higher they sit, in thousandths of the head's measure. */
+  apart?:number;
+  high?:number;
+  /** How much more the eyes slant up and out, in radians. */
+  slant?:number;
+  /** How wide the mouth is, and how full the lips. */
+  mouth?:number;
+  full?:number;
+  /** How broad the nose is at its wings, and with them the nostrils. */
+  nose?:number;
+  /** How broad the jaw is, and how far the chin stands out. */
+  jaw?:number;
+  chin?:number;
+}
+/** The faces by people (elf, human) and body (woman, man). The first of each is the face there was before there were several. */
+const FACES:Face[][][]=[
+  [
+    // Elf women: fine-boned, the eyes large and slanted. The first is the face every elf woman had.
+    [
+      {name:'Dusk'},
+      {name:'Bare',cheeks:7,nose:1.16,high:3,lips:['#b47a7c',.55],blush:.12,eyes:1.06,apart:2,mouth:.9,full:.85,jaw:.95},
+      {name:'Rose',cheeks:10,apart:-3,high:-3,lips:['#a8455c',.95],blush:.42,lids:['#b06a8a',.3],eyes:1.04,mouth:1.08,full:1.2,nose:.92,jaw:.97,chin:.95},
+      {name:'Kohl',cheeks:-7,lips:['#5a1f33',1],blush:.14,lids:['#2a2238',.5],kohl:.8,eyes:.93,slant:.07,high:1.5,mouth:1.1,full:.9,jaw:1.03,chin:1.08},
+      {name:'Freckled',cheeks:8,lips:['#b06a6c',.6],blush:.2,freckles:.85,eyes:1.1,apart:3,high:-1,slant:-.05,mouth:.88,nose:.9,jaw:.93,chin:.92},
+      {name:'Moonlit',cheeks:-9,lips:['#8f8fb8',.8],blush:.08,lids:['#3fb8a8',.45],eyes:.98,apart:-2,slant:.04,mouth:.95,full:.8,nose:.88,jaw:.92,chin:1.1},
+      {name:'Elder',lips:['#8a5560',.7],blush:.1,lines:.45,eyes:.95,high:-1,mouth:1.02,full:.8,nose:1.06,jaw:1.02},
+      {name:'Ancient',lips:['#7a5a60',.6],blush:0,lines:.9,hollow:.5,spots:.3,eyes:.9,high:-2,slant:-.04,mouth:.92,full:.65,nose:1.14,jaw:.96,chin:1.1},
+    ],
+    // Elf men.
+    [
+      {name:'Plain'},
+      {name:'Young',cheeks:11,blush:.16,eyes:1.08,apart:2,mouth:.92,nose:.92,jaw:.93,chin:.9},
+      {name:'Kohl',cheeks:-7,apart:-3,nose:.82,lids:['#2a2238',.32],kohl:.75,eyes:.94,slant:.06,high:1,mouth:1.06,jaw:1,chin:1.08},
+      {name:'Freckled',cheeks:8,blush:.1,freckles:.8,eyes:1.04,apart:3,slant:-.03,mouth:1.1,full:1.15,nose:1.08,jaw:.97},
+      {name:'Scarred',cheeks:-5,scar:2,eyes:.92,apart:-2,mouth:1.04,full:.85,nose:1.1,jaw:1.1,chin:1.12},
+      {name:'Gaunt',hollow:.65,rings:.45,eyes:.96,high:1.5,mouth:.9,full:.75,nose:.9,jaw:.9,chin:1.08},
+      {name:'Elder',lines:.5,eyes:.95,high:-1,mouth:1.02,full:.85,nose:1.08,jaw:1.04},
+      {name:'Ancient',lines:.95,hollow:.5,spots:.3,eyes:.88,high:-2,slant:-.04,mouth:.94,full:.7,nose:1.18,jaw:.95,chin:1.12},
+    ],
+  ],
+  [
+    // Human women: eight people, from a girl with freckles to an old woman.
+    [
+      {name:'Fresh',lips:['#b05a5e',.75],blush:.3},
+      {name:'Freckled',cheeks:8,lips:['#b87070',.5],blush:.2,freckles:1,eyes:1.1,apart:3,high:-1,mouth:.88,full:.9,nose:.9,jaw:.92,chin:.9},
+      {name:'Rouged',cheeks:8,lips:['#a02634',1],blush:.5,lids:['#8a5a3a',.32],eyes:1.03,slant:.05,mouth:1.1,full:1.25,nose:.94,jaw:.97},
+      {name:'Smoky',cheeks:-9,lips:['#963e31',.92],blush:.2,lids:['#3a2c34',.5],kohl:.7,eyes:.92,apart:-2,slant:.07,high:1.5,mouth:1.12,full:.9,nose:1.04,jaw:1.04,chin:1.1},
+      {name:'Weathered',cheeks:4,lips:['#a86a64',.5],blush:.1,ruddy:.6,lines:.3,freckles:.3,eyes:.94,apart:2,mouth:1.06,full:.85,nose:1.18,jaw:1.1,chin:1.05},
+      {name:'Mature',cheeks:9,lips:['#a04a52',.8],blush:.25,lines:.55,rings:.3,eyes:.97,high:-1,mouth:1.02,full:.85,nose:1.08,jaw:1.05},
+      {name:'Old',lips:['#9a6a68',.5],blush:.1,lines:1,hollow:.4,spots:.5,eyes:.88,high:-2.5,slant:-.05,mouth:.9,full:.65,nose:1.22,jaw:.96,chin:1.12},
+      {name:'Scarred',cheeks:-5,lips:['#a8706a',.45],blush:.1,rings:.3,scar:1,eyes:.95,apart:-3,mouth:.96,full:.8,nose:1.1,jaw:1.12,chin:1.1},
+    ],
+    // Human men.
+    [
+      {name:'Plain'},
+      {name:'Young',cheeks:11,blush:.14,freckles:.5,eyes:1.1,apart:3,mouth:.92,full:1.1,nose:.9,jaw:.92,chin:.9},
+      {name:'Stubbled',cheeks:6,high:3,apart:-2,stubble:.85,eyes:.96,slant:.03,mouth:1.08,nose:1.06,jaw:1.08,chin:1.1},
+      {name:'Weathered',cheeks:4,ruddy:.6,lines:.3,stubble:.4,eyes:.92,apart:2,high:-1,mouth:1.1,full:.85,nose:1.2,jaw:1.12,chin:1.04},
+      {name:'Scarred',cheeks:-5,scar:2,stubble:.3,eyes:.94,apart:-3,mouth:1.02,full:.8,nose:1.12,jaw:1.06,chin:1.14},
+      {name:'Mature',cheeks:9,lines:.55,stubble:.5,rings:.2,eyes:.97,high:-1,mouth:1.04,full:.9,nose:1.1,jaw:1.04},
+      {name:'Old',lines:1,hollow:.4,spots:.5,eyes:.88,high:-2.5,slant:-.05,mouth:.92,full:.7,nose:1.24,jaw:.95,chin:1.12},
+      {name:'Grim',cheeks:-6,lines:.35,hollow:.3,rings:.7,stubble:.6,eyes:.9,apart:-2,high:1,slant:.05,mouth:1.14,full:.75,nose:1.02,jaw:1.1,chin:1.16},
+    ],
+  ],
+];
+/** The face a look has. */
+export const faceOf=(look:Look):Face=>FACES[look.folk]?.[look.body]?.[look.face]??FACES[0][0][0];
+/** What the eight faces of a look's people and body are called, in their order. */
+export const faceNames=(look:Look):string[]=>(FACES[look.folk]?.[look.body]??FACES[0][0]).map(face=>face.name);
+
+/** A number between nought and one for a pair of whole numbers: always the same for the same pair. */
+const speck=(a:number,b:number)=>{const s=Math.sin(a*127.1+b*311.7)*43758.5453;return s-Math.floor(s);};
+/** How near a spot lies to a straight line from one point to another, as a bell `w` wide. */
+function near(x:number,y:number,ax:number,ay:number,bx:number,by:number,w:number){
+  const dx=bx-ax,dy=by-ay,t=Math.min(Math.max(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy),0),1);
+  const px=x-ax-dx*t,py=y-ay-dy*t;
+  return Math.exp(-(px*px+py*py)/(w*w));
+}
+/** Where age shows on a face, at a spot of it: a share of darkness, for `lines` from nought to one. */
+function creases(x:number,y:number,lines:number){
+  let dark=0;
+  // Three lines across the forehead, sagging a little towards the temples; the middle one is the deepest.
+  if(y>44&&y<92&&x<80) for(const [at,deep] of [[54,.22],[66,.3],[78,.22]]) dark+=deep*Math.exp(-(((y-at+.0009*x*x)/2)**2))*(1-T.MathUtils.smoothstep(x,52,76));
+  // Two short ones between the brows.
+  if(y>8&&y<46&&x<16) dark+=.32*near(x,y,6,15,8.5,40,1.9);
+  // Crow's feet at the corner of the eye.
+  if(x>80&&x<116&&y>-38&&y<8) dark+=.3*(near(x,y,88,-9,106,0,1.7)+near(x,y,89,-15,109,-16,1.7)+near(x,y,88,-21,104,-31,1.7));
+  // The fold from the wing of the nose to the corner of the mouth.
+  if(x>10&&x<50&&y>-108&&y<-56) dark+=.32*Math.max(near(x,y,19,-63,31,-82,2.5),near(x,y,31,-82,41,-100,2.5));
+  // The bag under the eye.
+  if(x>32&&x<86&&y>-44&&y<-22) dark+=.26*Math.exp(-(((y+31+.012*(x-58)**2)/2.3)**2));
+  // In an old face the corners of the mouth run on downwards, and the upper lip is lined.
+  if(lines>.5){
+    if(x>32&&x<52&&y>-128&&y<-96) dark+=.5*(lines-.5)*near(x,y,40,-103,44,-121,2.1);
+    if(x<34&&y>-92&&y<-74) for(const at of [9,18,27]) dark+=.3*(lines-.5)*near(x,y,at,-78,at+1,-88,1.3);
+  }
+  return dark*lines;
+}
+/** The spots of age on one half of a face: where, and how large. */
+const SPOTS=[[96,-28,5.5],[72,62,6.5],[38,78,4.5],[104,-58,4],[58,88,5.5],[30,-128,4]];
+
 export function facePixels(look:Look){
   const n=512, data=new Uint8Array(n*n*4);
   const base=new T.Color(choices.skin[look.skin]), dye=new T.Color(choices.dye[look.dye]);
   const c=new T.Color(), blush=new T.Color('#b04062');
-  const lips=new T.Color('#462940');
+  const face=faceOf(look);
+  const lips=new T.Color(face.lips?.[0]??'#462940'), lipHold=face.lips?.[1]??1;
   // A man's lips are close to the colour of his skin, and his cheeks carry no blush.
-  if(look.body) lips.lerp(base,.62).multiplyScalar(.74);
+  if(look.body&&!face.lips) lips.lerp(base,.62).multiplyScalar(.74);
+  const rosy=face.blush??(look.body?.05:.26);
+  const {kohl=0,freckles=0,lines=0,hollow=0,ruddy=0,stubble=0,spots=0,rings=0,mouth=1,full=1,nose=1}=face;
+  // The mouth is as wide as the face says, and the nostrils lie as far apart as the nose is broad.
+  const wide=37*mouth, wing=13*(1+.26*(nose-1));
+  const lidColour=new T.Color(face.lids?.[0]??'#000000'), lidHold=face.lids?.[1]??0;
+  const sunburn=new T.Color('#b8503c'), freckle=base.clone().lerp(new T.Color('#7a4226'),.6), spot=base.clone().lerp(new T.Color('#5e4030'),.55);
+  const bristle=base.clone().lerp(new T.Color('#3d4048'),.8);
+  const smooth=T.MathUtils.smoothstep;
   const bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
   // A face is painted on one side and mirrored onto the other.
   for(let j=0;j<n;j++)for(let i=n/2;i<n;i++){
@@ -30,26 +179,70 @@ export function facePixels(look:Look){
       return inside;
     });
     const shadow=bell((x-58)/55,(y+7)/30);
-    c.copy(base).lerp(blush,(look.body?.05:.26)*bell((x-78)/38,(y+49)/23));
+    c.copy(base).lerp(blush,rosy*bell((x-78)/38,(y+49)/23));
+    // Sun and wind redden the cheeks and the nose.
+    if(ruddy) c.lerp(sunburn,ruddy*(.6*bell((x-76)/36,(y+50)/22)+.55*bell(x/15,(y+52)/17)));
+    // Freckles lie across the nose and the cheeks: one to a small square of skin, or none, each where it likes.
+    if(freckles&&y<-12&&y>-74&&x<108){
+      const gx=Math.floor(x/6.5), gy=Math.floor((y+200)/6.5);
+      if(speck(gx+5,gy+71)<.72*freckles){
+        const size=1.9+1.3*speck(gx,gy), d=((x-(gx+.2+.6*speck(gx,gy))*6.5)**2+(y+200-(gy+.2+.6*speck(gx+17,gy+31))*6.5)**2)/(size*size);
+        if(d<4) c.lerp(freckle,.85*Math.min(1,bell((x-62)/40,(y+42)/21)+bell(x/22,(y+40)/17))*Math.exp(-d));
+      }
+    }
+    if(spots) for(const [sx,sy,size] of SPOTS){
+      const d=((x-sx)**2+(y-sy)**2)/(size*size);
+      if(d<4) c.lerp(spot,.7*spots*Math.exp(-d));
+    }
+    // The shadow of a beard: over the lip, round the mouth and along the jaw, with a grain of its own. It ends
+    // before the picture's rim, which is the skin of the whole back of the head.
+    if(stubble&&y<-64&&x<150){
+      const jaw=smooth(-y,70,88)*(1-smooth(x,112,148))*(1-smooth(-y,150,174)), lip=bell(x/36,(y+81)/7);
+      c.lerp(bristle,.58*stubble*Math.min(1,jaw+lip)*(.7+.3*speck(i,j)));
+    }
     if(painted)c.lerp(dye,.96);
-    c.multiplyScalar(1-.97*shadow-.13*bell(x/22,(y+70)/6)-.31*bell(x/32,(y+117)/9)
-      -.68*bell((x-13)/6,(y+65)/2.6)+.18*bell(x/10,(y+54)/7)
-      -.19*bell((x-90)/23,(y+66)/19)+.13*bell((x-65)/24,(y+43)/14));
+    // Colour on the lid, over the eye.
+    if(lidHold&&y>-16&&y<24) c.lerp(lidColour,lidHold*bell((x-58)/27,(y-3)/9));
+    let dark=.97*shadow+.13*bell(x/22,(y+70)/6)+.31*bell(x/32,(y+117)/9)
+      +.68*bell((x-wing)/(6*nose),(y+65)/(2.6*Math.sqrt(nose)))-.18*bell(x/10,(y+54)/7)
+      +.19*bell((x-90)/23,(y+66)/19)-.13*bell((x-65)/24,(y+43)/14);
+    if(kohl) dark+=.5*kohl*bell((x-58)/33,(y+8)/12)*(1-shadow);
+    if(rings) dark+=.38*rings*bell((x-56)/21,(y+30)/7);
+    if(hollow) dark+=.34*hollow*bell((x-84)/19,(y+76)/24);
+    if(lines) dark+=creases(x,y,lines);
+    c.multiplyScalar(Math.max(1-dark,0));
     // A soft cupid's bow and a narrow highlight along the lower lip.
-    if(x<37){
-      const taper=1-(x/37)**2;
+    if(x<wide){
+      const taper=1-(x/wide)**2;
       const seam=-97+4*(1-taper);
-      const upper=seam+taper*(look.body?6+2*bell((x-10)/8,0):9+5*bell((x-10)/8,0));
-      const lower=seam-taper*(look.body?8:17);
+      const upper=seam+taper*full*(look.body?6+2*bell((x-10)/8,0):9+5*bell((x-10)/8,0));
+      const lower=seam-taper*full*(look.body?8:17);
       const edge=Math.min(upper-y,y-lower);
       if(edge>-2){
         const shade=.77+.54*bell(x/26,(y+104)/4)-.52*bell(x/47,(y-seam)/1.8);
-        c.lerp(lips,T.MathUtils.smoothstep(edge,-2,1)).multiplyScalar(T.MathUtils.lerp(1,shade,T.MathUtils.smoothstep(edge,-2,0)));
+        c.lerp(lips,T.MathUtils.smoothstep(edge,-2,1)*lipHold).multiplyScalar(T.MathUtils.lerp(1,shade,T.MathUtils.smoothstep(edge,-2,0)));
       }
     }
     const k=(j*n+i)*4,h=c.getHex();
     data[k]=h>>16;data[k+1]=h>>8;data[k+2]=h;data[k+3]=255;
     data.copyWithin((j*n+n-1-i)*4,k,k+4);
+  }
+  // A scar is on one side only, so it is drawn after the one half was copied onto the other: a pale seam with a
+  // darker rim, across the cheek or from the forehead down through the brow.
+  if(face.scar){
+    const [ax,ay,bx,by]=face.scar===1?[50,-34,88,-80]:[42,56,62,-44];
+    const pale=base.clone().lerp(new T.Color('#f6d6cc'),.55);
+    for(let j=0;j<n;j++)for(let i=n/2;i<n;i++){
+      const x=(i/n-.5)*360,y=(j/n-.5)*360;
+      if(x<Math.min(ax,bx)-9||x>Math.max(ax,bx)+9||y<Math.min(ay,by)-9||y>Math.max(ay,by)+9)continue;
+      // It wavers a little along its way, as a wound that closed by itself does.
+      const seam=near(x+1.2*Math.sin(y*.21),y,ax,ay,bx,by,2.3), rim=near(x+1.2*Math.sin(y*.21),y,ax,ay,bx,by,4.6);
+      if(rim<.02)continue;
+      const k=(j*n+i)*4;
+      c.setRGB(data[k]/255,data[k+1]/255,data[k+2]/255,T.SRGBColorSpace).multiplyScalar(1-.38*(rim-seam)).lerp(pale,.88*seam);
+      const h=c.getHex();
+      data[k]=h>>16;data[k+1]=h>>8;data[k+2]=h;
+    }
   }
   return data;
 }
@@ -176,5 +369,61 @@ export function joinHead(g:T.BufferGeometry, rim:number[], male:boolean, head:T.
   g.setAttribute('uv',new T.Float32BufferAttribute(uv,2));
   g.setAttribute('skinIndex',new T.Uint16BufferAttribute(bones,4));
   g.setAttribute('skinWeight',new T.Float32BufferAttribute(weights,4));
+  g.computeVertexNormals();
+  // Which corners are the head's, and where the head lies: a face shapes them afterwards (`shapeHead`).
+  g.userData.head={first:start,count:rings*sides+1,place:head.matrix.toArray()};
+}
+
+/**
+ * Gives a body's head the shape of its face: the breadth of the jaw, the chin, the breadth of the nose. The body
+ * is the same for everyone of its build and comes out of a store; this moves the head's own corners on the copy a
+ * figure gets, and leaves everything below the jaw where it is, so head and neck still meet.
+ */
+export function shapeHead(g:T.BufferGeometry,look:Look){
+  const {jaw=1,chin=1,nose=1,eyes=1,apart=0,high=0,slant=0,lines:age=0,hollow=0,cheeks=0,mouth=1,full=1}=faceOf(look);
+  const head=g.userData.head as {first:number;count:number;place:number[]}|undefined;
+  if(!head||!look.face)return;
+  const place=new T.Matrix4().fromArray(head.place), back=place.clone().invert();
+  const p=g.attributes.position as T.BufferAttribute, at=new T.Vector3();
+  const smooth=T.MathUtils.smoothstep, bell=(x:number,y:number)=>Math.exp(-x*x-y*y);
+  for(let i=head.first;i<head.first+head.count;i++){
+    at.fromBufferAttribute(p,i).applyMatrix4(back);
+    // Leave the two blended neck rings and the seam with the shoulders intact.
+    const blend=g.attributes.skinWeight.getY(i);
+    if(!blend)continue;
+    const {x,y,z}=at, ax=Math.abs(x), side=Math.sign(x);
+    // The jaw: broadest change at its corner and along it, none at the cheekbone, none where the neck begins.
+    at.x*=1+1.42*(jaw-1)*blend*(1-smooth(y,-.115,-.047));
+    // Full cheeks round the silhouette. With age the volume settles at the jaw.
+    const cheek=(cheeks*.001-.014*hollow-.005*age)*bell((ax-.084)/.041,(y+.073)/.031);
+    const jowl=age*bell((ax-.072)/.033,(y+.119)/.027);
+    const front=smooth(z,-.025,.07);
+    at.x+=side*(cheek+.009*jowl)*front;
+    at.z+=(cheek+.007*jowl)*front;
+    at.y-=blend*(.012*jowl+.014*age*bell(x/.064,(y+.159)/.024)*smooth(z,.01,.065));
+    if(z>0){
+      // Carry the recessed socket and its UVs together, fading out before the nose and hairline.
+      const dx=ax-.055, dy=y+.015;
+      const socket=front*smooth(ax,.006,.029)*(1-smooth(ax,.084,.116))*(1-smooth(Math.abs(dy),.016,.046));
+      at.x+=side*socket*(apart*.001+dx*(eyes-1)-dy*slant);
+      at.y+=socket*(high*.001+dy*(eyes-1)+dx*slant);
+      at.z+=socket*(.004*age*bell(dx/.03,(dy-.014)/.009)-.00044*apart);
+      // The nose's wings stand further apart and a little further out.
+      const wings=bell(x/.034,(y+.058)/.02);
+      at.x*=1+(nose-1)*.9*wings;
+      at.z+=((nose-1)*.031+.006*age)*wings;
+      at.y-=.008*age*wings;
+      // Lip relief follows the painted mouth. Keep the texture in face coordinates here.
+      const lip=bell(x/.043,(y+.098)/.014);
+      at.z+=lip*((full-1)*.016+(mouth-1)*.02*bell((ax-.024)/.014,0));
+      // The chin stands further out and reaches a little lower.
+      const tip=bell(x/.04,(y+.152)/.024);
+      at.z+=(chin-1)*.07*tip;
+      at.y-=(chin-1)*.048*tip;
+    }
+    at.applyMatrix4(place);
+    p.setXYZ(i,at.x,at.y,at.z);
+  }
+  p.needsUpdate=true;
   g.computeVertexNormals();
 }
