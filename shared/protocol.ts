@@ -5,7 +5,7 @@ export const MAX_PLAYERS = 16;
 export const PARTY_SIZE = 4;
 export const WORLD_RADIUS = 130;
 /** Raised when the server starts passing on a new kind of message. A client that has not been reloaded keeps the old number. */
-export const PROTOCOL = 14;
+export const PROTOCOL = 15;
 /**
  * How many seconds a gathering place stays empty once someone has taken what was there. The server keeps the time,
  * so a place is empty for everyone and a reload brings nothing back.

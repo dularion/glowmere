@@ -74,6 +74,8 @@ export interface AtlasHost {
 export interface Atlas {
   /** Whether the world's sheet or a continent's is shown in place of the map. */
   shown(): boolean;
+  /** Puts the sheets away, for whoever opens a land's own map from elsewhere (the map's search). */
+  leave(): void;
   /** The painting of a sheet: only if there is one, it was painted from the plan as `mark` says it is now, and it has arrived. */
   painting(id: string, mark: string): HTMLImageElement | null;
   /** The mark of what a view shows of the world, with whatever `more` the sheet shows besides. */
@@ -781,6 +783,9 @@ export function buildAtlas(host: AtlasHost): Atlas {
   };
   return {
     shown: () => view !== null,
+    leave() {
+      view = null;
+    },
     above(zone) {
       const home = homeOf(zone);
       return [{ name: WORLD, go: () => show('world') }, ...(home ? [{ name: home.name, go: () => show(home) }] : [])];

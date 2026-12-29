@@ -1,7 +1,7 @@
 import { tr } from './lang.ts';
 import { HERBS } from './herbs.ts';
 import type { Cut, Garb } from './body.ts';
-import type { FullHelm, Trappings } from './attire.ts';
+import type { FullHelm, Hat, Trappings } from './attire.ts';
 
 /** Everything a player can carry, wear, eat, drink or sell, and the bag that holds it. */
 
@@ -23,7 +23,7 @@ export const SLOTS: { slot: Slot; label: string; side: 'left' | 'right' | 'hands
 ];
 
 /** How a weapon or a shield shows on the figure. */
-export type Carried = 'staff' | 'stick' | 'branch' | 'crosier' | 'arcane' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'mace' | 'sling' | 'shield' | 'lantern';
+export type Carried = 'staff' | 'stick' | 'branch' | 'crosier' | 'arcane' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'saber' | 'mace' | 'sling' | 'shield' | 'lantern';
 
 export interface Item {
   name: string;
@@ -63,12 +63,17 @@ export interface Item {
   colour?: string;
   /** A piece for the head that is a helm, not a circlet: `true` is the open cap, a name one that covers the whole head (`FullHelm` in src/attire.ts). */
   helm?: boolean | FullHelm;
+  /** A piece for the head that is a hat (`Hat` in src/attire.ts), and whether it comes with a patch over one eye. A piece with `patch` alone is the patch and nothing else. */
+  hat?: Hat;
+  patch?: boolean;
   /**
    * How a piece for the chest is cut (`Cut` in src/body.ts): a long-sleeved `shirt`, a `gown` with the long skirt
    * (a dress on a woman, a robe on a man), or armour of `leather`, `mail` or `plate`. Without it the piece is the
    * short tunic. On leggings one of the three armours makes them leg armour of that make.
    */
   cut?: Cut;
+  /** Leggings with stripes of this colour down them. */
+  stripe?: string;
   /** A staff that looks its own: the colour of its wood and of the light in its stone. Without it a staff is plain grey-brown with a green stone. */
   make?: [wood: string, stone: string];
 }
@@ -127,7 +132,7 @@ export const ITEMS: Record<string, Item> = {
   'corsair-sash': { name: 'Corsair Sash', kind: 'gear', slot: 'sash', health: 40, might: 0.05, worth: 40, colour: '#a8382c', art: 'silk-sash' },
   'tidewalker-boots': { name: 'Tidewalker Boots', kind: 'gear', slot: 'boots', health: 44, worth: 40, colour: '#3f6a6a', art: 'leather-boots' },
   'reef-buckler': { name: 'Reef Buckler', kind: 'gear', slot: 'offhand', health: 110, worth: 60, carried: 'shield', art: 'round-shield' },
-  'heron-cutlass': { name: 'Heron Cutlass', kind: 'gear', slot: 'weapon', might: 0.34, worth: 120, carried: 'sword', art: 'iron-sword' },
+  'heron-cutlass': { name: 'Heron Cutlass', kind: 'gear', slot: 'weapon', might: 0.34, worth: 120, carried: 'saber', art: 'iron-sword' },
   'saltglass-ring': { name: 'Saltglass Ring', kind: 'gear', slot: 'band', might: 0.16, worth: 60, colour: '#7fe8d8', art: 'moonstone-ring' },
   'pearl-pendant': { name: 'Pearl Pendant', kind: 'gear', slot: 'charm', health: 80, might: 0.05, worth: 90, colour: '#4a4a66', art: 'moonstone-pendant' },
   // The Gathering in Pirate Cove (src/gathering.ts): what its quests hand out, and the ring at its end.
@@ -169,6 +174,15 @@ export const ITEMS: Record<string, Item> = {
   // Helms that cover the whole head (Antonia, 2026-12-29), sold by the armourers of Amberford and Stagwall.
   'great-helm': { name: 'Great Helm', kind: 'gear', slot: 'circlet', health: 42, worth: 30, colour: '#8a8f96', helm: 'great', art: 'iron-helm' },
   'visored-helm': { name: 'Visored Helm', kind: 'gear', slot: 'circlet', health: 38, worth: 27, colour: '#949aa3', helm: 'visored', art: 'iron-helm' },
+  // The pirates' outfit (Antonia, 2026-12-29: "add pirate outfits - with hat and eye patch and a bigger saber sword"), sold in Pirate Cove.
+  'tricorn-hat': { name: 'Tricorn Hat', kind: 'gear', slot: 'circlet', health: 18, worth: 14, colour: '#2b2623', hat: 'tricorn', art: 'linen-hood' },
+  'eye-patch': { name: 'Eye Patch', kind: 'gear', slot: 'circlet', might: 0.03, worth: 8, patch: true, art: 'linen-hood' },
+  'corsair-hat': { name: "Corsair's Hat", kind: 'gear', slot: 'circlet', health: 26, might: 0.03, worth: 30, colour: '#4a1f1e', hat: 'tricorn', patch: true, art: 'linen-hood' },
+  'buccaneer-coat': { name: 'Buccaneer Coat', kind: 'gear', slot: 'tunic', health: 28, worth: 20, colour: '#27364e', cut: 'coat', art: 'cloth-robe' },
+  'captain-coat': { name: "Captain's Coat", kind: 'gear', slot: 'tunic', health: 40, might: 0.03, worth: 34, colour: '#7a2230', cut: 'coat', art: 'cloth-robe' },
+  'striped-breeches': { name: 'Striped Breeches', kind: 'gear', slot: 'leggings', health: 18, worth: 12, colour: '#e6dfcc', stripe: '#a8382c', art: 'moss-leggings' },
+  'boarding-saber': { name: 'Boarding Saber', kind: 'gear', slot: 'weapon', might: 0.3, worth: 80, carried: 'saber', art: 'iron-sword' },
+  'duskwatch-helm': { name: 'Duskwatch Helm', kind: 'gear', slot: 'circlet', health: 46, worth: 38, colour: '#4c4a6c', helm: 'barbute', art: 'iron-helm' },
   'hooded-cloak': { name: 'Hooded Cloak', kind: 'gear', slot: 'mantle', health: 25, worth: 16, colour: '#55632f' },
   'iron-greaves': { name: 'Iron Greaves', kind: 'gear', slot: 'leggings', health: 35, worth: 22, colour: '#7c828a', cut: 'plate' },
   'hide-leggings': { name: 'Hide Leggings', kind: 'gear', slot: 'leggings', health: 26, worth: 16, art: 'leather', colour: '#6a4a30', cut: 'leather' },
@@ -204,6 +218,21 @@ export const ITEMS: Record<string, Item> = {
   'glade-tonic': { name: 'Glade Tonic', kind: 'tonic', heals: 90, worth: 4, art: 'green-potion' },
   'healing-draught': { name: 'Healing Draught', kind: 'tonic', heals: 160, worth: 8, art: 'red-potion' },
   'strong-draught': { name: 'Strong Draught', kind: 'tonic', heals: 300, worth: 16, art: 'blue-potion' },
+  // The alchemist's wider shelf (Antonia, 2026-12-29: "add way more potions"): four more that mend, three that give
+  // strength for a while, two that harden the skin, and three flasks to throw. A drink with an `effect` works like
+  // a scroll of that effect; a flask is a gadget.
+  'lampwort-cordial': { name: 'Lampwort Cordial', kind: 'tonic', heals: 125, worth: 6 },
+  'emberwarm-draught': { name: 'Emberwarm Draught', kind: 'tonic', heals: 230, worth: 12 },
+  'tidewater-draught': { name: 'Tidewater Draught', kind: 'tonic', heals: 420, worth: 22 },
+  'saltrose-restorative': { name: 'Saltrose Restorative', kind: 'tonic', heals: 560, worth: 30 },
+  'lantern-elixir': { name: 'Lantern Elixir', kind: 'tonic', effect: 'bless', power: 60, worth: 7, note: 'Drink it: for a minute you strike and mend a fifth harder.' },
+  'ember-elixir': { name: 'Ember Elixir', kind: 'tonic', effect: 'bless', power: 150, worth: 12, note: 'Drink it: for two and a half minutes you strike and mend a fifth harder.' },
+  'tidefire-elixir': { name: 'Tidefire Elixir', kind: 'tonic', effect: 'bless', power: 300, worth: 24, note: 'Drink it: for five minutes you strike and mend a fifth harder.' },
+  'wardleaf-draught': { name: 'Wardleaf Draught', kind: 'tonic', effect: 'guard', power: 8, worth: 8, note: 'Drink it: for 8 seconds blows hurt you far less.' },
+  'saltskin-draught': { name: 'Saltskin Draught', kind: 'tonic', effect: 'guard', power: 14, worth: 18, note: 'Drink it: for 14 seconds blows hurt you far less.' },
+  'thistlefire-flask': { name: 'Thistlefire Flask', kind: 'gadget', effect: 'burn', power: 130, worth: 11, note: 'Throw it: the flask bursts on the creature you have chosen and burns it.' },
+  'brine-flask': { name: 'Brine Flask', kind: 'gadget', effect: 'slow', power: 8, worth: 14, note: 'Throw it: the creature you have chosen is slowed for 8 seconds.' },
+  'dusk-smoke': { name: 'Dusk Smoke', kind: 'gadget', effect: 'stun', power: 4, worth: 18, note: 'Throw it: the creature you have chosen stands dazed for 4 seconds.' },
   'roast-meat': { name: 'Roast Meat', kind: 'food', heals: 180, worth: 4 },
   'fish-stew': { name: 'Fish Stew', kind: 'food', heals: 280, worth: 7 },
   'farm-pie': { name: 'Hollowheel Pie', kind: 'food', heals: 220, worth: 5, art: 'pie' },
@@ -426,7 +455,7 @@ export function itemFacts(id: string): string[] {
     item.health ? `+${item.health} health` : '',
     item.might ? `+${Math.round(item.might * 100)}% damage and mending` : '',
     item.kind === 'food' ? `Restores ${item.heals} health over a few moments. Not while fighting.` : '',
-    item.kind === 'tonic' ? `Restores ${item.heals} health at once.` : '',
+    item.kind === 'tonic' && item.heals ? `Restores ${item.heals} health at once.` : '',
     item.note ?? '',
     item.kind === 'spoils' ? 'A merchant will buy this.' : '',
     `Sells for ${item.worth} glimmer`,
@@ -507,11 +536,11 @@ export function attireOf(worn: Readonly<Partial<Record<Slot, string>>>): Attire 
   // How the chest piece is cut, and whether the leggings are armour (a shirt or a gown is no make of leggings).
   const cut = item('tunic')?.cut, legs = item('leggings')?.cut;
   return {
-    garb: { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps'), sash: colour('sash'), gloves: colour('gloves'), leggings: colour('leggings'), cut, legs: legs === 'shirt' || legs === 'gown' ? undefined : legs },
+    garb: { tunic: colour('tunic'), boots: colour('boots'), wraps: colour('wraps'), sash: colour('sash'), gloves: colour('gloves'), leggings: colour('leggings'), cut, legs: legs === 'shirt' || legs === 'gown' || legs === 'coat' ? undefined : legs, stripe: item('leggings')?.stripe },
     charm: colour('charm'),
     carried: carried === 'shield' || carried === 'lantern' ? null : carried,
     shield: offhand === 'shield',
-    trappings: { mantle: colour('mantle'), band: colour('band'), circlet: colour('circlet'), helm: item('circlet')?.helm, lantern: offhand === 'lantern', staff: item('weapon')?.make, pauldrons: cut === 'plate' ? colour('tunic') : undefined },
+    trappings: { mantle: colour('mantle'), band: colour('band'), circlet: colour('circlet'), helm: item('circlet')?.helm, lantern: offhand === 'lantern', staff: item('weapon')?.make, pauldrons: cut === 'plate' ? colour('tunic') : undefined, hat: item('circlet')?.hat, patch: item('circlet')?.patch },
   };
 }
 
@@ -527,7 +556,9 @@ export const showHelm = (on: boolean): void => localStorage.setItem(HELM_KEY, on
  * and still counts; it is only left out of what the figure shows, here and in the other players' games.
  */
 export function shownOf<Worn extends Readonly<Partial<Record<Slot, string>>>>(worn: Worn): Worn {
-  if (helmShown() || !ITEMS[worn.circlet ?? '']?.helm) return worn;
+  // A hat goes the way of a helm; a patch over the eye alone stays.
+  const head = ITEMS[worn.circlet ?? ''];
+  if (helmShown() || !(head?.helm || head?.hat)) return worn;
   return { ...worn, circlet: undefined };
 }
 

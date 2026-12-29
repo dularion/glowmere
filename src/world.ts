@@ -6,6 +6,7 @@ import { WORLD_RADIUS, zoneDisc } from '../shared/protocol.ts';
 import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
 import { plant, type Spot } from './flora.ts';
 import { GROVES } from './treekinds.ts';
+import { horizonsAt } from './horizon.ts';
 import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
 import { DOORS, LANDS, roadHeight, roadWater, buildLands, raise, tickLand, whenEntered } from './lands.ts';
@@ -689,7 +690,10 @@ export function buildWorld(scene: THREE.Scene): World {
     air.intensity = look.light;
     air.color.set(look.tint);
     sun.intensity = look.sun;
-    if (!look.sky || !TURNING) return;
+    const turning = look.sky && TURNING;
+    // What stands beyond a land's rim is drawn without the haze: it is told the hour itself, or it keeps the night's colours by day.
+    horizonsAt(fog.color, turning ? 1 - skyAt(hour).stars : 0);
+    if (!turning) return;
     const sky = skyAt(hour);
     (dome.uniforms.sun.value as THREE.Vector3).copy(sky.body);
     (dome.uniforms.glow.value as THREE.Color).copy(sky.glow);

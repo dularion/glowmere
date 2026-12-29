@@ -10,7 +10,7 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { choices, MOVE_SPEED, SAVED_KINDS, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, zoneAt, zoneDisc, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
+import { choices, MOVE_SPEED, SAVED_KINDS, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, xpFor, zoneAt, zoneDisc, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
 import { GladeAudio } from './audio.ts';
 import { OPENINGS, playOpening, type Playing } from './opening.ts';
 import { buildNodes, type Nodes } from './nodes.ts';
@@ -27,6 +27,7 @@ import { CAMPS, KINDS, LUNGE, SKILLS, buildCombat, effigy, levelNews, skillName,
 import { buildDialogue, type Dialogue } from './dialogue.ts';
 import { buildQuestBook, type QuestBook } from './questbook.ts';
 import { BEARINGS, handInOf, leadsOf, stepsFrom, type LeadsHost } from './leads.ts';
+import { findAll } from './finder.ts';
 import { goalPictures, type GoalArtHost } from './questart.ts';
 import { likeness } from './likeness.ts';
 import { holdHour } from './daylight.ts';
@@ -269,10 +270,10 @@ function showBanner(text: string | null): void {
  * had, what comes later and what is done. A task set in a land the character cannot walk or sail to from where it
  * stands (another people's teachers) is left out unless it was taken.
  */
-function tradeTasks(trade: string, log: QuestLog): { title: string; from: string; state: Phase }[] {
+function tradeTasks(trade: string, log: QuestLog): { title: string; from: string; state: Phase; skill?: number }[] {
   const reach = stepsFrom(zone), rank: Phase[] = ['ready', 'active', 'open', 'locked', 'done'];
   return QUESTS.filter((quest) => quest.trade === trade)
-    .map((quest) => ({ title: quest.title, from: NPCS[quest.giver].name, state: log.phase(quest), at: village?.whereIs(quest.giver) }))
+    .map((quest) => ({ title: quest.title, from: NPCS[quest.giver].name, state: log.phase(quest), skill: quest.skill, at: village?.whereIs(quest.giver) }))
     .filter((task) => !['open', 'locked'].includes(task.state) || !task.at || reach.has(zoneAt(task.at.x)))
     .sort((a, b) => rank.indexOf(a.state) - rank.indexOf(b.state));
 }
@@ -864,6 +865,9 @@ function showProgress(): void {
   questbook?.draw();
   const xp = el<HTMLProgressElement>('level-bar');
   xp.value = log.levelProgress;
+  // The medallions at the bar's ends: the level now and the one to come.
+  el('level-now').textContent = String(log.level);
+  el('level-next').textContent = String(log.level + 1);
   // The level bar changes colour the further it fills.
   for (let far = 0; far < 4; far++) xp.classList.toggle(`xp-far-${far}`, far === Math.min(Math.floor(log.levelProgress * 4), 3));
   if (log.isDone('stones')) world.awaken();
@@ -1356,7 +1360,6 @@ function beginLook(folk: number, body: number): Look {
  * body is chosen there. A character that was begun before opens at its look.
  */
 const peoples = choosingPeople({
-  line: (folk) => (folk === 1 ? 'Sets out in the Sheaflands' : 'Sets out in the Dawnglade'),
   next: (folk) => showCreator({ look: beginLook(folk, 0) }),
   spot: stageOf(0),
 });
@@ -1664,10 +1667,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         const questLog = log;
-        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, folk: () => editor.look.folk, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), changed: () => { wentBack(questLog.shed()); showProgress(); }, tasks: (trade) => tradeTasks(trade, questLog) });
+        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, folk: () => editor.look.folk, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), changed: () => { wentBack(questLog.shed()); showProgress(); }, grown: () => showProgress(), tasks: (trade) => tradeTasks(trade, questLog) });
         // A teacher's tasks are for whoever holds the trade. The ones taken without it go back; said once the land is on the screen.
         const held = trades;
-        log.knows = (trade) => held.knows(trade as TradeId);
+        log.knows = (trade, skill = 1) => held.skill(trade as TradeId) >= skill;
         const back = log.shed();
         if (back.length) window.setTimeout(() => wentBack(back), 6000);
         village = buildVillage(scene, log, (chest) => bag.opened(chest));
@@ -1762,6 +1765,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             return entry ? { title: entry.title, lines: questCard(entry) } : null;
           },
           // The places gathered at before show what grows there, for as long as the trade is held.
+          search: (query) => findAll(query, { person: (id) => village?.whereIs(id) }),
           finds: () => (nodes?.finds() ?? []).filter((find) => held.knows(find.node.trade)).map((find) => ({ x: find.x, z: find.z, item: find.item, name: ITEMS[find.item].name, away: find.away })),
           zone: () => zone,
           level: () => log?.level ?? 1,
@@ -1947,6 +1951,11 @@ el('settings-admin').addEventListener('click', () => {
   admin?.toggle();
 });
 el('admin-close').addEventListener('click', () => admin?.close());
+describe(el('level-row'), 'Experience', () => {
+  if (!log) return [];
+  const need = xpFor(log.level), into = Math.round(log.levelProgress * need);
+  return [`Level ${log.level}`, `${into} of ${need} experience`, `${need - into} more to level ${log.level + 1}`];
+});
 describe(el('menu-quests'), 'Quests', () => ['Opens your quest book: every quest you have taken. Key L.']);
 describe(el('menu-map'), 'Map', () => ['Opens the map of the Dawnglade. Key M.']);
 describe(el('menu-gear'), 'Character', () => ['Your character, the gear you wear and your numbers. Key C.']);

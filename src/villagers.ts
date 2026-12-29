@@ -18,6 +18,8 @@ function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None
   return look;
 }
 
+// Three of Pirate Cove's people go in the pirates' outfit (`worn`: items of src/bag.ts by slot): the harbourmaster in
+// the captain's coat and hat, the gunner with a patch over his eye and a saber, the lookout in the hat that has both.
 export const villagers = {
   nell: { height: 0.97, offset: 1.2, look: preset({body:'Female', style:'High knot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human') },
   orren: { height: 1.07, offset: 3.8, look: preset({body:'Male', style:'Windswept', hair:'#e9e3fa', skin:'#975c46', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full', 'Human') },
@@ -34,7 +36,7 @@ export const villagers = {
   brannoch: { height: 1.1, offset: 4.1, look: { ...preset({body:'Male', style:'War braids', hair:'#ac5831', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full'), calling: 1 } },
   nix: { height: 0.98, offset: 5.9, look: { ...preset({body:'Female', style:'Twins', hair:'#075c71', skin:'#b7c4ae', gaze:'Amber', mark:'Wing', dye:'#184540', outfit:'Robe', tunic:'#29303c'}), calling: 3 } },
   kett: { height: 1.04, offset: 1.4, look: { ...preset({body:'Female', style:'War braids', hair:'#202038', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human'), calling: 1 } },
-  ondra: { height: 1.02, offset: 3.3, look: preset({body:'Female', style:'High knot', hair:'#e9e3fa', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human') },
+  ondra: { height: 1.02, offset: 3.3, look: preset({body:'Female', style:'High knot', hair:'#e9e3fa', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human'), worn: { tunic: 'captain-coat', circlet: 'tricorn-hat', sash: 'corsair-sash', boots: 'tidewalker-boots' } },
   grizel: { height: 1.08, offset: 6.2, look: preset({body:'Female', style:'Mane', hair:'#903838', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human') },
   sibbet: { height: 1.03, offset: 0.8, look: { ...preset({body:'Male', style:'Topknot', hair:'#202038', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Short', 'Human'), calling: 1 } },
   tam: { height: 0.84, offset: 4.9, look: { ...preset({body:'Female', style:'Bob', hair:'#e2ad58', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human'), calling: 3 } },
@@ -42,8 +44,8 @@ export const villagers = {
   liss: { height: 1.0, offset: 5.3, look: preset({body:'Female', style:'Ponytail', hair:'#ac5831', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
   maro: { height: 1.01, offset: 3.9, look: preset({body:'Male', style:'Mane', hair:'#e9e3fa', skin:'#975c46', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#793d87'}, 'Full', 'Human') },
   juna: { height: 0.99, offset: 1.9, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#57353c', gaze:'Pearl', mark:'Ivy', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'None', 'Human') },
-  rook: { height: 1.07, offset: 6.6, look: { ...preset({body:'Male', style:'Swept crest', hair:'#202038', skin:'#cc8b6a', gaze:'Ice', mark:'Thorn', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Short', 'Human'), calling: 3 } },
-  dorro: { height: 1.0, offset: 0.4, look: { ...preset({body:'Male', style:'Topknot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Braided', 'Human'), calling: 1 } },
+  rook: { height: 1.07, offset: 6.6, look: { ...preset({body:'Male', style:'Swept crest', hair:'#202038', skin:'#cc8b6a', gaze:'Ice', mark:'Thorn', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Short', 'Human'), calling: 3 }, worn: { circlet: 'corsair-hat', leggings: 'striped-breeches', sash: 'corsair-sash' } },
+  dorro: { height: 1.0, offset: 0.4, look: { ...preset({body:'Male', style:'Topknot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Braided', 'Human'), calling: 1 }, worn: { tunic: 'buccaneer-coat', circlet: 'eye-patch', leggings: 'striped-breeches', boots: 'leather-boots', weapon: 'boarding-saber' } },
   nem: { height: 1.01, offset: 4.6, look: { ...preset({body:'Female', style:'Bob', hair:'#202038', skin:'#b99a6a', gaze:'Ice', mark:'Rain', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human'), calling: 3 } },
   brisa: { height: 1.0, offset: 2.5, look: preset({body:'Female', style:'Knot and braids', hair:'#e2ad58', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human') },
   maren: {
@@ -82,7 +84,7 @@ export const villagers = {
   nettie: { height: 0.56, girth: 1.06, offset: 2.9, look: preset({body:'Female', style:'Twin coils', hair:'#e6e2da', skin:'#f3e6d4', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human', 2) },
   faelan: { height: 1.03, offset: 4.7, look: preset({body:'Female', style:'Crown braid', hair:'#075c71', skin:'#b7c4ae', gaze:'Amber', mark:'Thorn', dye:'#83af27', outfit:'Robe', tunic:'#344691'}, 'None', 'Elf', 3) },
   barleymow: { height: 1.05, offset: 0.9, look: preset({body:'Male', style:'Crop', hair:'#7a5636', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Short', 'Human', 1) },
-} satisfies Record<string, {height:number; girth?:number; offset:number; look:Look}>;
+} satisfies Record<string, {height:number; girth?:number; offset:number; look:Look; worn?:Partial<Record<Slot,string>>}>;
 
 /** Anyone without a preset gets a look of their own, always the same for the same id. */
 function lookFor(id:string){

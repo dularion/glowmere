@@ -139,7 +139,10 @@ function sourceOf(item: string, count: number, from: ZoneId, host: LeadsHost, bo
   if (item === 'glimmer-dust') return [{ bold: 'Anywhere', rest: [], gets: [[what, 'Unbind a piece of gear in the Trades window (K)']], art: [item] }];
   if (nodes.length && (host.knows(nodes[0].trade) || !sellers.length)) {
     const [zone, there] = byLand(nodes, from)[0];
-    return [{ ...placeLine(zone, there), gets: [[what, NODE_WORDS[there[0].shape], TRADES[there[0].trade].name]], art: [item] }];
+    // A vein or a herb that asks for practice says how much (Antonia, 2026-12-29: someone looked for iron in vain
+    // with a miner's skill of a few points): the same words the vein itself answers with.
+    const { trade, skill, shape } = there[0];
+    return [{ ...placeLine(zone, there), gets: [[what, NODE_WORDS[shape], skill > 1 ? `${TRADES[trade].name} ${skill} needed` : TRADES[trade].name]], art: [item] }];
   }
   // Creatures that only wake for a quest of their own are nobody's source.
   const kinds = Object.keys(KINDS).filter((kind) => !KINDS[kind].wakes && (KINDS[kind].cloth === item || KINDS[kind].pelt === item || KINDS[kind].spoils === item));

@@ -11,6 +11,8 @@ import { buildAtlas, oddsLook, sheetId, type View } from './worldmap.ts';
 import { METRES, areaOf, world, type Area } from './worldplan.ts';
 import { CAMPS, levelsIn } from './combat.ts';
 import { NPCS } from './quests.ts';
+import { icon } from './bag.ts';
+import type { Found } from './finder.ts';
 import type { Target } from './village.ts';
 import { grassTexture, stoneTexture } from './textures.ts';
 import { CAVE, ELDERS, HALLS, POND, WAYS, pondRim } from './world.ts';
@@ -148,6 +150,8 @@ export interface MapsHost {
    * icon of what is gathered there, paler while it is empty.
    */
   finds(): { x: number; z: number; item: string; name: string; away: boolean }[];
+  /** What the map's search finds for what was typed: people, trades, wares, gathering places, houses, lands (src/finder.ts). */
+  search(query: string): Found[];
   toast(text: string): void;
   gain(xp: number): void;
 }
@@ -174,6 +178,17 @@ export function buildMaps(host: MapsHost): Maps {
   const big = document.getElementById('bigmap-canvas') as HTMLCanvasElement;
   const panel = document.getElementById('bigmap') as HTMLElement;
   const key = `glimmerholt.map.${host.name}`;
+  /**
+   * What the map's search found and the player chose (Antonia, 2026-12-29: "it highlights on the map in a special
+   * way until you turn it off again"): its places are lit on both maps until it is let go. Kept on the device.
+   */
+  const soughtKey = `glimmerholt.sought.${host.name}`;
+  let sought: Found | null = null;
+  try {
+    sought = JSON.parse(localStorage.getItem(soughtKey) ?? 'null') as Found | null;
+  } catch {
+    sought = null;
+  }
 
   let seen: Uint8Array = new Uint8Array(CELLS * CELLS);
   let found = new Set<string>();
@@ -720,22 +735,65 @@ export function buildMaps(host: MapsHost): Maps {
    */
   function inSight(land: ZoneId, guide: boolean): ReturnType<MapsHost['objectives']> {
     const warren = LANDS[land].warren;
-    /** The open land an inside lies in, however deep. */
-    const landOf = (zone: ZoneId): ZoneId => {
-      let at = zone;
-      for (let over = above(at); over; over = above(over)) at = over;
-      return at;
-    };
     return host.objectives()
       .flatMap((goal) => {
-        const at = zoneAt(goal.x);
-        if (at === land) return [goal];
-        if (!guide && !warren && landOf(at) !== land) return [];
-        const door = doorToward(land, at);
-        return door ? [{ ...goal, x: door.x, z: door.z }] : [];
+        const at = standsOn(land, guide, goal.x, goal.z);
+        return at ? [{ ...goal, ...at }] : [];
       })
       // Inside the cave a badge only shows in a chamber the player has found: the rest has to be explored.
       .filter((goal) => !warren || roomsOf(land).has(warren.roomAt(goal.x, goal.z)?.id ?? warren.rooms[0].id));
+  }
+
+  /**
+   * Where a spot of the world stands on the map of one land: itself, in that land; else the door towards it, where
+   * the map shows such a thing (the small map always, the big map for what lies under the land or behind one of
+   * its doors, an inside's map for whatever lies outside); else nowhere.
+   */
+  function standsOn(land: ZoneId, guide: boolean, x: number, z: number): { x: number; z: number } | null {
+    const at = zoneAt(x);
+    if (at === land) return { x, z };
+    // The open land an inside lies in, however deep.
+    let open = at;
+    for (let over = above(open); over; over = above(over)) open = over;
+    if (!guide && !LANDS[land].warren && open !== land) return null;
+    const door = doorToward(land, at);
+    return door ? { x: door.x, z: door.z } : null;
+  }
+  /** The mark of what the search shows, drawn round nought in a map's dots: a pale ring that beats, and a bright star in it. */
+  function beacon(pen: CanvasRenderingContext2D, size = 1): void {
+    const beat = (performance.now() / 1200) % 1;
+    pen.save();
+    pen.scale(size, size);
+    pen.beginPath();
+    pen.arc(0, 0, 9 + beat * 11, 0, Math.PI * 2);
+    pen.lineWidth = 2.4;
+    pen.strokeStyle = `rgba(150, 255, 236, ${0.9 * (1 - beat)})`;
+    pen.stroke();
+    pen.beginPath();
+    pen.arc(0, 0, 9, 0, Math.PI * 2);
+    pen.fillStyle = 'rgba(8, 30, 34, 0.72)';
+    pen.fill();
+    pen.lineWidth = 1.6;
+    pen.strokeStyle = '#96ffec';
+    pen.stroke();
+    pen.beginPath();
+    for (let i = 0; i < 8; i++) {
+      const [r, turn] = [i % 2 ? 2.3 : 7.2, (i / 8) * Math.PI * 2 - Math.PI / 2];
+      pen[i ? 'lineTo' : 'moveTo'](Math.cos(turn) * r, Math.sin(turn) * r);
+    }
+    pen.closePath();
+    pen.fillStyle = '#eafffb';
+    pen.fill();
+    pen.restore();
+  }
+  /** What the search shows, as the map of one land shows it: each place once, a place in another land at the door towards it. */
+  function soughtOn(land: ZoneId, guide: boolean): { x: number; z: number }[] {
+    const seen = new Map<string, { x: number; z: number }>();
+    for (const spot of sought?.spots ?? []) {
+      const at = standsOn(land, guide, spot.x, spot.z);
+      if (at) seen.set(`${at.x},${at.z}`, at);
+    }
+    return [...seen.values()];
   }
 
   type Goal = ReturnType<typeof inSight>[number];
@@ -852,6 +910,10 @@ export function buildMaps(host: MapsHost): Maps {
       const at = place(find.x, find.z);
       if (at) list.push({ x: at.x, y: at.y, r: FIND_R + 1, card: () => ({ title: find.name, lines: [find.away ? 'Gathered for now. It comes back.' : 'You have gathered here before.'] }) });
     }
+    for (const spot of soughtOn(zone, small)) {
+      const at = place(spot.x, spot.z);
+      if (at) list.push({ x: at.x, y: at.y, r: 12, card: () => ({ title: sought?.title ?? '', lines: [sought?.line ?? '', 'Your search shows this. Switch it off at the map.'].filter(Boolean) }) });
+    }
     for (const target of host.targets) {
       if (!target.npc || zoneAt(target.x) !== zone) continue;
       const at = place(target.x, target.z);
@@ -958,6 +1020,16 @@ export function buildMaps(host: MapsHost): Maps {
       pen.lineWidth = 1.2;
       pen.strokeStyle = find.away ? '#6b7478' : '#c9a25a';
       pen.stroke();
+      pen.restore();
+    }
+    // What the search was asked to show: its own mark, unlike any other on the map.
+    for (const at of soughtOn(here, Number.isFinite(reach))) {
+      if (Math.hypot(at.x - x, at.z - z) > reach) continue;
+      pen.save();
+      pen.translate(at.x, at.z);
+      pen.scale(unit, unit);
+      // On the big map, where a land is small, the mark is larger.
+      beacon(pen, Number.isFinite(reach) ? 1 : 1.5);
       pen.restore();
     }
     // The other players, in the colour of their party frame. Someone further away than the map shows
@@ -1084,6 +1156,15 @@ export function buildMaps(host: MapsHost): Maps {
       pen.save();
       pen.translate(mark.x - MINI_MARGIN, mark.y - MINI_MARGIN);
       badge(pen, mark.goal.ready ? '!' : String(mark.goal.n), mark.goal.active, 6.8);
+      pen.restore();
+    }
+    // What the search shows and is out of view: its mark, small, on the rim towards the nearest of it.
+    const { x: mx, z: mz } = host.me;
+    const near = soughtOn(host.zone(), true).map((at) => ({ ...at, away: Math.hypot(at.x - mx, at.z - mz) })).sort((a, b) => a.away - b.away)[0];
+    if (near && near.away > reach) {
+      pen.save();
+      pen.translate(size / 2 + ((near.x - mx) / near.away) * (size / 2 - 1), size / 2 + ((near.z - mz) / near.away) * (size / 2 - 1));
+      beacon(pen, 0.62);
       pen.restore();
     }
   }
@@ -1943,6 +2024,67 @@ export function buildMaps(host: MapsHost): Maps {
     here.hidden = false;
   };
   nameLand();
+  // The map's search: what is typed is looked up in everything the game knows a place for; a result that is picked
+  // stays lit on both maps (`sought`) until its tag, at the big map or under the small one, is clicked away.
+  const field = document.getElementById('map-search') as HTMLInputElement | null;
+  const results = document.getElementById('map-found');
+  const tags = [document.getElementById('map-sought'), document.getElementById('minimap-sought')].filter((tag): tag is HTMLElement => !!tag);
+  const keepSought = (): void => {
+    if (sought) localStorage.setItem(soughtKey, JSON.stringify(sought));
+    else localStorage.removeItem(soughtKey);
+    for (const tag of tags) {
+      tag.hidden = !sought;
+      tag.textContent = sought ? `${tr(sought.title)} ×` : '';
+    }
+    drawMini();
+    if (!panel.hidden) drawBig();
+  };
+  for (const tag of tags) {
+    tag.addEventListener('click', () => {
+      sought = null;
+      hideTip();
+      keepSought();
+    });
+    describe(tag, 'Shown on the maps', () => [sought ? `${tr(sought.kind)}: ${tr(sought.title)}` : '', 'Click to stop showing it.'].filter(Boolean));
+  }
+  const seek = (found: Found): void => {
+    if (results) results.hidden = true;
+    if (field) field.value = '';
+    atlas.leave();
+    // A land is its own answer: its map opens. Anything else is lit, and the map turns to where it is: the land
+    // that is shown if it is there too, else the player's own, else the first it is found in.
+    if (found.land) return lookAt(found.land);
+    const lands = [...new Set(found.spots.map((spot) => zoneAt(spot.x)))];
+    sought = found;
+    if (lands.length) lookAt(!realm && lands.includes(shown()) ? shown() : lands.includes(host.zone()) ? host.zone() : lands[0]);
+    keepSought();
+  };
+  if (field && results) {
+    let found: Found[] = [];
+    field.addEventListener('input', () => {
+      found = host.search(field.value);
+      results.replaceChildren(...found.map((one) => {
+        const row = document.createElement('li');
+        const pick = Object.assign(document.createElement('button'), { type: 'button' as const, className: 'map-found-pick' });
+        const words = Object.assign(document.createElement('span'), { className: 'map-found-words' });
+        words.append(Object.assign(document.createElement('strong'), { className: 'map-found-title', textContent: tr(one.title) }), Object.assign(document.createElement('span'), { className: 'map-found-line', textContent: [tr(one.kind), one.line].filter(Boolean).join(' · ') }));
+        pick.append(one.picture ? icon(one.picture, 'map-found-icon') : Object.assign(document.createElement('span'), { className: 'map-found-icon map-found-blank' }), words);
+        pick.addEventListener('click', () => seek(one));
+        row.append(pick);
+        return row;
+      }));
+      results.hidden = !found.length;
+    });
+    field.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter' && found[0]) seek(found[0]);
+      if (event.key === 'Escape') {
+        field.value = '';
+        results.hidden = true;
+        field.blur();
+      }
+    });
+  }
+  keepSought();
   // A click on the tag opens the big map (wired with the bar's Map button in src/main.ts).
   if (here) describe(here, 'Map', () => ['Click to open the map. Key M.']);
   // The sign of the hour on the minimap's rim: sun or moon, and on its card the time of day. Only where the day turns.

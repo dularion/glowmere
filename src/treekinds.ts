@@ -518,25 +518,25 @@ export const TREES = {
       for (const tip of tips.filter((_, i) => i % 3 === 0)) m.hang(tip, 1, [0.8, 1.8], 'broad', ['#7a8a6a', '#6a7a60'], 0.35);
     },
   },
-  // The elves' lands: twilight woods in violet, where leaf and blossom keep a little light of their own.
+  // The elves' lands: twilight woods in violet, where leaf and blossom keep a little light of their own. Each tree
+  // is of one violet, its tones close together, and little of it shines: with rose and amber in the crowns and many
+  // shining leaves they were "too contrasty" in the game (Antonia, 2026-12-29).
   duskwillow: {
     name: 'Dusk willow', climate: 'elven', grow: (m: Maker) => {
-      const { tips } = leafy(m, { tall: 2.8, thick: 0.36, bark: '#cfc8dc', lean: 0.1, kink: 0.1 }, { forks: 5, reach: 2.3, rise: 0.5, spread: 0.5 }, { look: 'broad', tones: ['#b46ad8', '#cc84ea', '#a058c8', '#d890d8'], wide: 1.3, tall: 0.8, cards: 6, size: 1.3 });
+      const { tips } = leafy(m, { tall: 2.8, thick: 0.36, bark: '#cfc8dc', lean: 0.1, kink: 0.1 }, { forks: 5, reach: 2.3, rise: 0.5, spread: 0.5 }, { look: 'broad', tones: ['#a078e0', '#b088ea', '#9068d0'], wide: 1.2, tall: 0.7, cards: 5, size: 1.2 });
       for (const tip of tips) {
-        m.hang(tip, 3, [2.6, 4.6], 'broad', ['#d49af0', '#c080e6', '#e6b4f8'], 0.6);
-        // Two withies in each fall keep their own light.
-        m.hang(tip, 2, [2.2, 4.2], 'shine', ['#e8c0ff', '#c89cf8', '#f4dcff'], 0.42);
+        m.hang(tip, 3, [2.6, 4.6], 'broad', ['#b894ec', '#a884e4', '#c4a0f0'], 0.6);
+        // One withy in each fall keeps a little light of its own.
+        m.hang(tip, 1, [2.2, 4.2], 'shine', ['#8e7cbc', '#8070ac'], 0.4);
       }
     },
   },
   lanterntree: {
     name: 'Lantern tree', climate: 'elven', grow: (m: Maker) => {
-      const bark = '#6a5480';
-      const { tips } = leafy(m, { tall: 4.6, thick: 0.2, bark, lean: 0.06, kink: 0.05 }, { forks: 5, reach: 1.9, rise: 0.55, spread: 0.5 }, { look: 'broad', tones: ['#c850b0', '#e06cc4', '#b040a0', '#e890c0'], wide: 1.15, tall: 0.85, cards: 7, size: 1.25 });
+      const bark = '#5a4a78';
+      const { tips } = leafy(m, { tall: 4.6, thick: 0.2, bark, lean: 0.06, kink: 0.05 }, { forks: 5, reach: 1.9, rise: 0.55, spread: 0.5 }, { look: 'broad', tones: ['#7650b8', '#8460c6', '#6a48aa'], wide: 1.15, tall: 0.8, cards: 6, size: 1.2 });
       // A fruit of light under every bough, on a thread: teal and amber, as the lamps of the glade burn.
       tips.forEach((tip, i) => {
-        // A few leaves round each tip are lit from the fruit below them.
-        m.puff(tip, { look: 'shine', tones: ['#ff9ad8', '#f078c8'], wide: 0.9, tall: 0.6, cards: 2, size: 1.0 });
         const at = tip.clone().add(v(m.between(-0.3, 0.3), -m.between(0.8, 1.6), m.between(-0.3, 0.3)));
         m.limb(tip, at, 0.012, 0.012, bark, 4);
         m.gem(at, 0.12, i % 3 ? '#ffd27a' : '#8ff5e4');
@@ -547,30 +547,28 @@ export const TREES = {
     name: 'Moonbloom', climate: 'elven', grow: (m: Maker) => {
       const { tips } = leafy(m, { tall: 1.7, thick: 0.22, bark: '#3a3050', lean: 0.1, kink: 0.12 }, { forks: 5, reach: 1.6, rise: 0.42, spread: 0.55 }, { look: 'broad', tones: ['#5470b4', '#6080c8', '#4a66a4'], wide: 1.05, tall: 0.75, cards: 6, size: 1.05 });
       for (const tip of tips) {
-        m.puff(tip, { look: 'dots', tones: ['#f4b8ff', '#e098f4', '#ffffff'], wide: 1.1, tall: 0.85, cards: 8, size: 1.3 });
-        m.puff(tip, { look: 'sparks', tones: ['#ffd8ff', '#f0b8ff', '#ffffff'], wide: 1.05, tall: 0.85, cards: 4, size: 1.1 });
+        m.puff(tip, { look: 'dots', tones: ['#e8b4f4', '#d8a0ec', '#f0d8f8'], wide: 1.1, tall: 0.85, cards: 6, size: 1.2 });
+        m.puff(tip, { look: 'sparks', tones: ['#a894c4', '#9c88b8'], wide: 1.0, tall: 0.8, cards: 1, size: 1.0 });
       }
     },
   },
   violetelder: {
     name: 'Violet elder', climate: 'elven', grow: (m: Maker) => {
       const bark = '#6a5078';
-      // An old giant on a ribbed foot with roots like wings, its crown wide and deep: magenta below, rose and amber
-      // where the leaves catch what light there is.
+      // An old giant on a ribbed foot with roots like wings, its crown wide and deep, all of one violet.
       m.jar(6.2, [[0, 1.9], [0.12, 1.25], [0.5, 0.98], [0.85, 0.84], [1, 0.62]], bark, 14, 10);
       for (let k = 0; k < 6; k++) {
         const a = (k / 6) * 6.28 + m.between(-0.3, 0.3);
         m.limb(v(Math.sin(a) * m.between(2.3, 3.1), -0.2, Math.cos(a) * m.between(2.3, 3.1)), v(Math.sin(a) * 0.5, m.between(1.8, 2.6), Math.cos(a) * 0.5), 0.36, 0.22, bark, 5);
       }
       const top = v(0, 5.9, 0);
-      const puff: Puff = { look: 'broad', tones: ['#a03aa0', '#c050b8', '#8a2f90', '#d86ab0', '#e0904a'], wide: 2.8, tall: 1.4, cards: 11, size: 2.3 };
+      const puff: Puff = { look: 'broad', tones: ['#8a48b0', '#9a56c0', '#7e40a4'], wide: 2.8, tall: 1.4, cards: 11, size: 2.3 };
       const tips = m.boughs(top, 1.1, bark, { forks: 7, reach: 4.2, rise: 0.34, spread: 0.5, thick: 0.4 });
       for (const tip of tips) m.puff(tip, puff);
       for (const tip of tips.filter((_, i) => i % 2 === 0)) m.puff(top.clone().lerp(tip, 0.55).add(v(0, 0.8, 0)), { ...puff, cards: 7 });
       m.puff(top.clone().add(v(0, 2.8, 0)), { ...puff, wide: 3.6, tall: 1.6, cards: 20 });
-      // Some of its leaves shine, motes of light drift under the crown, and crystals have grown among the roots.
-      m.puff(top.clone().add(v(0, 3.2, 0)), { look: 'shine', tones: ['#ff9ae0', '#f07cd0', '#ffc070'], wide: 4.4, tall: 1.5, cards: 12, size: 1.7 });
-      m.puff(top.clone().add(v(0, 0.4, 0)), { look: 'sparks', tones: ['#8ff5e4', '#c8e0ff', '#ffffff'], wide: 4.6, tall: 2.4, cards: 12, size: 1.1 });
+      // Motes of light drift under the crown, and crystals have grown among the roots.
+      m.puff(top.clone().add(v(0, 0.4, 0)), { look: 'sparks', tones: ['#7ca8a4', '#9088b4'], wide: 4.6, tall: 2.4, cards: 6, size: 0.9 });
       for (let k = 0; k < 5; k++) {
         const a = (k / 5) * 6.28 + m.between(-0.4, 0.4);
         m.gem(v(Math.sin(a) * m.between(1.9, 2.5), m.between(0.05, 0.2), Math.cos(a) * m.between(1.9, 2.5)), m.between(0.16, 0.26), k % 2 ? '#d090ff' : '#8ff5e4', 2.4);

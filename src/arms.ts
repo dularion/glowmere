@@ -67,6 +67,47 @@ export function sword(): T.Mesh[] {
   return made;
 }
 
+/**
+ * A saber: longer and broader than the sword, with one edge, its blade swept back in a curve and widest near the
+ * point, a shell over the fist and a bow of brass from the shell round the knuckles to the pommel (Antonia,
+ * 2026-12-29: "a bigger saber sword"). Made like the sword, along the hand's own axis: the edge looks to +x, the
+ * blade's back to -x, and the point sweeps back that way.
+ */
+export function saber(): T.Mesh[] {
+  const long = 0.96, root = -0.108, sweep = 0.17;
+  // How far along, half as wide, half as thick at the back.
+  const rings = [[0, 0.025, 0.009], [0.3, 0.028, 0.009], [0.62, 0.036, 0.008], [0.84, 0.04, 0.007], [0.94, 0.026, 0.004], [1, 0, 0]];
+  const corners = rings.map(([far, wide, thick]) => {
+    const y = root - far * long, middle = -sweep * far * far;
+    // The back is blunt and thick, the edge sharp: the thickest line lies near the back.
+    return [[middle + wide, y, 0], [middle - wide * 0.45, y, thick], [middle - wide, y, 0], [middle - wide * 0.45, y, -thick]];
+  });
+  const spots: number[] = [];
+  for (let ring = 0; ring < corners.length - 1; ring++) {
+    for (let k = 0; k < 4; k++) {
+      const [a, b, c, d] = [corners[ring][k], corners[ring][(k + 1) % 4], corners[ring + 1][k], corners[ring + 1][(k + 1) % 4]];
+      spots.push(...a, ...c, ...b, ...b, ...c, ...d);
+    }
+  }
+  const steel = new T.BufferGeometry();
+  steel.setAttribute('position', new T.Float32BufferAttribute(spots, 3));
+  steel.computeVertexNormals();
+  const bow = new T.CatmullRomCurve3([[0.03, -0.1], [0.082, -0.082], [0.094, -0.015], [0.07, 0.05], [0.016, 0.076]].map(([x, y]) => new T.Vector3(x, y, 0)));
+  const fittings = joined(
+    new T.TubeGeometry(bow, 12, 0.0085, 5),
+    // The shell over the fist, the short arm of the guard behind it and the pommel.
+    new T.SphereGeometry(1, 8, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.062, 0.03, 0.05).rotateX(Math.PI).translate(0.012, -0.094, 0),
+    new T.CylinderGeometry(0.009, 0.006, 0.07, 5).rotateZ(Math.PI / 2).translate(-0.05, -0.1, 0),
+    new T.SphereGeometry(0.022, 6, 5).scale(1, 1.1, 1).translate(0, 0.08, 0),
+  );
+  // The sword's own bright steel: the duller iron of the shield's boss went dark as soon as the blade was raised.
+  return [
+    new T.Mesh(steel, blade),
+    new T.Mesh(fittings, gilt),
+    new T.Mesh(new T.CylinderGeometry(0.0145, 0.0175, 0.16, 6).translate(0, -0.02, 0), leather),
+  ];
+}
+
 /** A round shield: a domed face in night blue with a sickle moon on it, a gilt rim with rivets, an iron boss and boards behind. */
 export function shield(): T.Mesh[] {
   const turned = (profile: [number, number][], sides: number): T.BufferGeometry => new T.LatheGeometry(profile.map(([r, y]) => new T.Vector2(r, y)), sides);

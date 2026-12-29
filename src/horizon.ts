@@ -108,7 +108,47 @@ export function horizon(look: HorizonLook): THREE.Group {
     streak.lookAt(0, streak.position.y, 0);
     group.add(streak);
   }
+
+  // All of this is drawn without the haze and in the colours of the night it was made for. By day the land in front
+  // of it grows light and it stood there as a dark band under a pale sky (Antonia, 2026-12-30: "this looks weird in
+  // daytime"). So it is told the hour: by day every tone goes most of the way to the day's haze, as far hills do in
+  // daylight, and the lit windows and their gleam on the water go out.
+  const tinted: { colours: THREE.BufferAttribute; night: Float32Array }[] = [];
+  const plain: { material: THREE.MeshBasicMaterial; night: THREE.Color }[] = [];
+  const glows: { material: THREE.Material; full: number }[] = [];
+  group.traverse((part) => {
+    if (part instanceof THREE.Points) return void glows.push({ material: part.material as THREE.Material, full: (part.material as THREE.Material).opacity });
+    if (!(part instanceof THREE.Mesh)) return;
+    const material = part.material as THREE.MeshBasicMaterial;
+    if (material.blending === THREE.AdditiveBlending) return void glows.push({ material, full: material.opacity });
+    const colours = part.geometry.getAttribute('color') as THREE.BufferAttribute | undefined;
+    if (material.vertexColors && colours) tinted.push({ colours, night: Float32Array.from(colours.array as ArrayLike<number>) });
+    else if (!plain.some((one) => one.material === material)) plain.push({ material, night: material.color.clone() });
+  });
+  let shown = '';
+  HORIZONS.push((air, day) => {
+    const key = `${air.getHexString()} ${day.toFixed(2)}`;
+    if (key === shown) return;
+    shown = key;
+    const share = day * BY_DAY;
+    const to = [air.r, air.g, air.b];
+    for (const { colours, night } of tinted) {
+      const tones = colours.array as Float32Array;
+      for (let i = 0; i < tones.length; i++) tones[i] = night[i] + (to[i % 3] - night[i]) * share;
+      colours.needsUpdate = true;
+    }
+    for (const { material, night } of plain) material.color.copy(night).lerp(air, share);
+    for (const { material, full } of glows) material.opacity = full * (1 - day);
+  });
   return group;
+}
+
+/** How far the horizon's tones go towards the day's haze at full day: not all the way, or there would be no hills left to see. */
+const BY_DAY = 0.84;
+const HORIZONS: ((air: THREE.Color, day: number) => void)[] = [];
+/** Tells every horizon the hour: the colour of the air just now, and how much of the day is in it (0 at night, 1 at noon). */
+export function horizonsAt(air: THREE.Color, day: number): void {
+  for (const tell of HORIZONS) tell(air, day);
 }
 
 /** A picture that is solid at its lower edge and gone at its upper one: for mist that thins upwards. */

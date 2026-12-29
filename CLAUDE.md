@@ -190,6 +190,18 @@ tested in the browser yet.
   building everything at load froze slow computers. Building a figure is the costly part (`sculpt`, `bodyMap`,
   `handGeometry`): `bun _automatic_testing/time-figure.ts` times it. `performance.measure` entries `world` and
   `figure` time the two load steps; throttle the CPU sixfold in a browser test to see what a slow laptop sees.
+- **A land's people are built after the player is in** (Antonia, 2026-12-29: "the loading time keeps increasing
+  - can we maybe load some people and trees and stuff after the user entered the game?"; `SETTLE_*` and the
+  start of `update` in `src/village.ts`). Measured on the dev copy: a figure takes about 130 ms to build, so
+  Stagwall's 36 people held the door for nearly five seconds and Amberford's 51 for over six; trees, houses and
+  the city wall cost next to nothing (24 trees 18 ms, 30 houses 16 ms). Now the few nearest people stand
+  there at once (at most `SETTLE_AT_ONCE`, within `SETTLE_NEAR` metres) and the others follow one at a time,
+  the nearest first and whoever has a quest for the player counted `SETTLE_WANTED` metres nearer, every 110 ms
+  while the player stands and every 300 ms while they walk. Entering Stagwall went from 9.4 s to 3.1 s,
+  Amberford takes 3.6 s. The price is a short hitch for each figure during the first seconds in a town. What is
+  left at the door is the land itself and the first frame (about 1.5 to 2 s): not looked into yet. Anything new
+  that asks for a villager must not expect them all to be there at the first frame; `whereIs` knows where
+  everyone stands from the start.
 - **Lights and far lands**: only the `LAMPS_LIT` nearest point lights are visible (`lightNearest` in `src/main.ts`),
   and the village draws only the folk of the player's area. Every new `PointLight` is picked up by itself.
 - **The inn is a land**: zone `inn` (`INN` in `src/lands.ts`, a small warren with `tidy: true`), entered through
@@ -283,8 +295,8 @@ tested in the browser yet.
   the Dawnward Accord with Elf, Human, Gnome, Dwarf; the Duskbound Pact with Undead, Troll, Orc, Goblin; her
   words were "alliance (good folk)" and "horde (evil side)", which are another game's names, so the screen
   uses the frame story's own two leagues, still proposals). A face is sepia until the pointer rests on its
-  card; the chosen people's stays in colour. Only a people named in `choices.folk` can be chosen; the others
-  say "Not yet playable", and a tap on one shows its colours (`people-looked`). "Continue" (or a double
+  card, the chosen people's too ("should all be sapia until hover"): that one is known by its golden frame.
+  Only a people named in `choices.folk` can be chosen; the others say "Not yet playable". "Continue" (or a double
   click) opens the look as a woman of that people; woman or man is chosen there, not here.
   Behind the cards the camera rests on the glade's ring. The faces are `public/peoples/<people>.webp`, painted
   by OpenAI's gpt-image-2 in two passes: `bun _automatic_testing/peoples/make.ts paint elf` paints the first
@@ -305,7 +317,8 @@ tested in the browser yet.
   Then the look, then the name. What a people and
   a body begin with is `beginLook` in `src/main.ts` (first calling, a skin and hair colour the people has, a
   man's cut for a man). A further people a player can be is an entry in `choices.folk` (its card can then
-  be chosen by itself) and needs its line in the host's `line`. A
+  be chosen by itself). A people that can be played carries its name alone on its card (Antonia, 2026-12-30:
+  "remove the subtexts for those 2"); only one that cannot says "Not yet playable" under it. A
   draft opens at its look. Leaving without a name keeps a draft on the device (`loadDrafts` in `src/roster.ts`),
   shown in the characters' list. The clothing switch exists in dev mode only.
 - **Pointer over the world**: `pointsAt` in `src/main.ts` names what the pointer is over (`quest-offer`, `quest-ready`,
@@ -392,9 +405,12 @@ tested in the browser yet.
   moon stands where the elven lands' light always came from, so the painted shadows hold. No sky, no hours:
   insides stay as they are. The sign on the minimap's rim is `#minimap-hour` (`hourSign` in `src/maps.ts`).
   `TURNING` holds it all back outside the development copy until she lets it out: there every land shows its own
-  air as before. `glowmereHour(12)` holds an hour for a look, `glowmereHour(null)` lets the clock run. Not done:
-  whatever is drawn without fog (far mountains, rim hills, Pirate Cove's mainland) and Amberford's painted
-  lamplight keep their night colours, and lamps burn by day too.
+  air as before. `glowmereHour(12)` holds an hour for a look, `glowmereHour(null)` lets the clock run. A land's
+  horizon (`src/horizon.ts`: far mountains, the far shore, clouds) is drawn without fog, so `relight` tells it
+  the hour itself (`horizonsAt`): by day its tones go most of the way to the day's haze and its lit windows go
+  out (Antonia, 2026-12-30: "this looks weird in daytime", a dark band under a pale sky in Amberford). Not
+  done: Pirate Cove's mainland and Amberford's painted lamplight keep their night colours, and lamps burn by
+  day too.
 - **The pond's bank** is `pondRim` / `pondAway` in `src/world.ts`; ground, water, walking, plants, lanterns and the
   map all use it. Camps may carry `spread` (metres) in `CAMPS`.
 - **A reload keeps** where the player looks and a running fight (`glimmerholt.at.<name>`, `glimmerholt.fight.<name>`,
@@ -547,8 +563,8 @@ tested in the browser yet.
   Being left alone and let go (`refuge`) holds in a city only, that is the glade's village: not under ground and not
   round a lone house or person, where the rings only keep creatures from living there (Antonia, 2026-12-28: "it only
   applies to cities"). A creature that was struck (`provoked`) fights back wherever its attacker stands.
-  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (14 now: 13 on 2026-12-29
-  when Pirate Cove's lagoon was reshaped, 14 the same night for the shared gathering places) and restart the servers.
+  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (15 now: 13 on 2026-12-29
+  when Pirate Cove's lagoon was reshaped, 14 and 15 the same night for the shared gathering places) and restart the servers.
   A kind added later gets its camp at the very end of `CAMPS` (the troll and the harpies of the Willow Road).
 - **Painted maps**: a land in `PAINTED` (`src/maps.ts`) shows `public/maps/<zone>.webp` instead of the drawn map, as
   long as the land's plan still has the mark the painting was made from (`planMark` in `src/lands.ts`; the draft page
@@ -588,7 +604,18 @@ tested in the browser yet.
   free one. The bar has two rows of `BAR_ROW` (8) places since 2026-12-29 (Antonia: "maybe we can introduce a
   second macro bar or make it wider"): the lower answers to 1 to 8, the upper (`.skill-slot-upper`) to the same
   keys with Shift (`shift1` … from the keydown in `src/main.ts`, by the key's place, not its letter). A touched
-  device keeps one row. Whatever keeps clear of the bar adds `--bar-upper` (`src/style.css`). Beside skills a
+  device keeps one row. Whatever keeps clear of the bar adds `--bar-upper` (`src/style.css`). The upper row
+  stands above the bar's box, not in it (Antonia, 2026-12-29: "the bar should be transparent and above the level
+  bar", "not within a box"): its track in the grid has no height and its places are lifted past the level bar
+  and the box's rim (`.bar-skills`, `.bar-skills .skill-slot-upper`), see-through until something stands in
+  them. The cast bar, the info line and the windows that open above the bar add `--bar-upper` to stay clear.
+  The upper row is only there while it is of use (the same evening: "show this bar only when i drag something
+  into it for the first time and after at least 1 slot is used"): while something is carried that could be set
+  down in it (`carrying` in `src/combat.ts` sets `bar-carrying` on `#skills`: the bar's own carrying, and the
+  browser's drag of anything that carries `CARRIED`), and for as long as one of its places is taken
+  (`bar-upper-used` on `#skills` and on the page, set at the end of `seatThings`). `--bar-upper` is nought
+  unless the page has `bar-upper-used`, so windows only make room for a row that stays. Browser check:
+  `_automatic_testing/bar/row.js`. Beside skills a
   place can hold a `Deed` (`src/bag.ts`, `standsFor` in `src/combat.ts`): a thing of the bag that is used as it
   is, or what the host's `deed(id)` knows: `make:<recipe>` (makes one at the workplace, the count is how many
   the bag's things are enough for) and `trade:<trade>` (opens that trade's page), both from `deed` in
@@ -605,6 +632,28 @@ tested in the browser yet.
   learned later comes first and the thing makes room; carried well away from the bar a thing leaves it, a skill
   stays. In what is kept a thing is written `thing:<id>`. A finger can carry on the bar (`touch-action: none`
   on what stands in a place); dragging out of the bag needs a mouse, as sorting the bag does.
+- **The level bar** (Antonia, 2026-12-29: "make the level bar look fancier"; `#level-row` in `index.html`,
+  `.bar-level`, `.bar-xp`, `.level-gem` in `src/style.css`): a groove in a golden rim between two medallions,
+  the level now (`#level-now`) and the next (`#level-next`, filled where the bar is, in `src/main.ts`). Ten
+  notches and the light on it are a layer over the `<progress>` (`.bar-level-track::after`); the fill is
+  coloured glass with a bright leading edge and a gleam that crosses it every seven seconds (`xp-gleam`, off
+  under `prefers-reduced-motion`). The four colours by how full it is are three variables a stage
+  (`--xp-light`, `--xp`, `--xp-deep` on `.xp-far-N`), so a new look for the fill is written once. Its height is
+  `--level-high` on `.bar`, which the bar's upper row is lifted by. Pointing at it shows the numbers
+  (`describe(el('level-row'), …)`). Browser check: `_automatic_testing/bar/level.js`.
+- **The map can be searched** (Antonia, 2026-12-29: "add a big search capability that lets you search for people
+  or skills or trades or professions or whatever and you find it, and it highlights on the map in a special way
+  until you turn it off again"; `src/finder.ts`, the search block at the end of `buildMaps` in `src/maps.ts`,
+  `.map-search`, `.map-found`, `.map-sought`, `.minimap-sought` in `src/style.css`): the field over the big map
+  looks what is typed up in an index worked out from the game's own data (`index` in `src/finder.ts`: people by
+  name and role, who teaches a trade, a trade's workplaces, who sells a ware, where something is gathered, where
+  a recipe is made, houses with a sign, lands), in English and in the player's language; people and places come
+  before wares and recipes (`KINDS`). A picked result (`sought`, kept as `glimmerholt.sought.<name>`) is lit on
+  both maps with a mark of its own (`beacon`: a pale teal ring that beats round a star), at the door towards it
+  where it lies in another land (`standsOn`, which the quest marks use too), and on the small map's rim while out
+  of view; the big map turns to a land it lies in. Its tag beside the field and under the small map takes it
+  away with a click. A land as a result only opens that land's map. Creatures are left out on purpose (they are
+  on no map). A new kind of thing to find is another block in `index`.
 - **The Trades window has two panes** (Antonia, 2026-12-29: "make it left shows all trades, greyed out what u
   dont have, colored what u have learned, with quests and skills and spells etc etc - all can be dragged into our
   macro bar"; `draw` in `src/trades.ts`, `.trades-*` and `.trade-pick` in `src/style.css`): on the left every
@@ -723,6 +772,12 @@ tested in the browser yet.
   through. A band laid on a faceted wall has to share the wall's faces (`band`), or it dips into them. Sold by
   Mirela Plate and Wilkin Buckle; of Stagwall's knights the keep's two guards wear the great helm and the
   palace's two the visored one (`helmed` in `src/villagers.ts`). Both show the Iron Helm's icon.
+  A third, the Duskwatch Helm (`barbute`; Antonia, 2026-12-29, with a picture of another game's helm: "add one of
+  these too"): only the kind is taken, a closed helm of dusky steel whose face is one T-shaped opening bound in
+  brass, with a brass band round the brow and a comb. The shape is our own, not that picture's. Behind the
+  opening lies a dark lining, and in it the wearer's eyes: lights in an elf's own eye colour (the figure hands
+  `fullHelm` its eye colour and whether its eyes shine), a dull glint for a human. Brass on a helm is worked out
+  from the helm's own colour (`BRASS` in `fullHelm`), so it stays brass on any steel.
   `bun _automatic_testing/garb/head-bounds.ts` says how far the head reaches in the space a helm is built in.
 - **Whether a helm is drawn is the player's choice** (Antonia, 2026-12-29: "whether or not a player wants to render
   a helmet should be a setting in game settings"): "Show helmet" on the Menu's Gameplay page (`#settings-helm`),
@@ -926,6 +981,10 @@ tested in the browser yet.
   into `public/herbs/<id>.webp` (the cut-out) and `public/icons/<id>.png` (the same picture on the icons' dark
   ground). A new herb needs a line in `HERBS`, its name in `SHEETS` of that script, German in `src/de-story.ts`
   and places. Not there: recipes that use the thirteen new herbs (they can be picked, handed on and sold).
+  **Herbs are few** (an hour later: "i think the herbs are too frequent"): under the sky a land keeps about half
+  the places it first had, the ones lying furthest apart (`bun _automatic_testing/herbs/thin.ts`): 12 on the
+  Willow Road, 7 in Amberford, 11 round Stagwall, 9 on Pirate Cove. Keep to that when placing herbs in a new
+  land: about a dozen places for all its kinds together. Places under ground were left.
 - **A gathering place is everybody's** (the same day: "if she reloads the game, they respawn. Since this is
   global for everyone, they shouldn't ... somebody can take it away from another player on the same realm ...
   Same goes for the mining thing"; `src/nodes.ts`, `pick` / `picked` / `nodes` in `shared/protocol.ts`, `pick` in
@@ -934,7 +993,8 @@ tested in the browser yet.
   `NODE_BACK` seconds (75, on the server's clock), a second asker is told "Someone else was quicker", and a
   player who comes in later is sent the list of empty places. So a reload brings nothing back. The server keeps
   this in memory only: its restart fills every place. A full bag is noticed before the server is asked. Water
-  is never used up. `PROTOCOL` is 14 for this.
+  is never used up. `PROTOCOL` went to 14 for this, and to 15 when the herbs were thinned out, because that
+  changed the places' numbers.
 - **Places gathered at are marked on the maps** ("once I've picked one up, you should mark them on the map and
   with the same icon"): `src/nodes.ts` remembers each place a character has gathered at, by what is there and
   where (`glimmerholt.found.<name>`, kind `found` in `SAVED_KINDS`), and both maps draw the bag's icon of it in a
@@ -943,6 +1003,25 @@ tested in the browser yet.
 - **Linen comes off seven in ten of those who wore cloth, for anybody** ("every 0.7 or so humanoid ...
   otherwise, the linen stuff won't even work"; `LINEN_ODDS`, `rags` in `src/trades.ts`): until then only a
   tailor or a bandager got any. Read as linen scraps, not finished bandages. Silk still needs a tailor of 25.
+- **Fifteen things a brewer makes, and brewing teaches three points a potion** (Antonia, 2026-12-29: "increase
+  level for alchemy faster, 1 point per potion is a bit little", then "add way more potions"). `LEARNS` in
+  `src/trades.ts` says how far one piece of work takes a trade's skill where that is more than one point
+  (alchemy: 3). The alchemy recipes stand in `RECIPES` in the order of their skill, a new one every five or ten
+  points: five that mend at once (Glade Tonic to Saltrose Restorative), three elixirs of strength, two draughts
+  that harden the skin, three flasks to throw; each of the six placed herbs goes into several. **A drink can
+  carry an `effect`** (`bless`, `guard` with `power` in seconds): it is then used through `combat.apply` like a
+  scroll of that effect (`use` in `src/panels.ts`), only without the raised hands, and its card shows its `note`
+  in place of the healing line. A thrown flask is a plain `gadget`. The twelve new icons were painted as one
+  sheet on magenta and cut by `python3 -I _automatic_testing/potions/cut.py <sheet> public <contact sheet>`,
+  which uses the herbs' cutting. All names are proposals. Not there: tasks that ask for the new potions.
+- **A task can wait for a trade's skill** (Antonia, 2026-12-29, with a picture of the alchemy tasks: "some quests
+  should only show up once trade is at a specific level"): a quest with a `trade` may name a `skill`
+  (`src/quests.ts`), and is locked until the trade is learned that far (`log.knows(trade, skill)`, set from
+  `trades.skill` in `src/main.ts`). A task already running stays. Five have it, each what its goal takes:
+  `trade-leather` 10, `trade-feast` 20, `trade-iron` and `trade-draughts` 25, `trade-blades` 35;
+  `bun _automatic_testing/questbook/skills.ts` lists every trade task with the skill its goal takes and the one
+  it names. The Trades window's task list says "Skill 25" for such a task instead of "Later"; when a skill
+  grows the trades tell the game (`grown` in their host), so the mark over the teacher's head appears at once.
 - **Pirate Cove was called Brinehook until 2026-12-29** (Antonia: "rename ... to something more piraty", and
   after an hour as Cutthroat Cove, the agent's proposal: "why don't we just call it Pirate Cove?"). The name is
   hers. The zone stays `isle`, its quests `isle-*`. It is a town on
@@ -1240,7 +1319,9 @@ thing". Humans are the second people a player can be. All names are proposals sh
   jungle giant, thorn acacia, bottle tree), wet (mangrove, dead tree), elven (dusk willow, lantern tree,
   moonbloom, violet elder: violet, with cards that keep their own light, the looks `shine` and `sparks`, and
   small shining solids from `gem`: lantern fruits in the glade's teal and amber, crystals among roots; none
-  of it is shaded, so it shows in the dusk and blooms), snow (fir, spruce and pine under snow, a birch in
+  of it is shaded, so it shows in the dusk and blooms; each elven tree is of one violet with its tones close
+  together and only a little of it shines, dimly: with rose and amber in the crowns and many bright shining
+  leaves she found them "too contrasty" in the game), snow (fir, spruce and pine under snow, a birch in
   hoarfrost, an oak in winter; `snowOn` lays snow on a bough, `mound` drifts it round the foot) and dead
   (hanging tree with its ropes, ashen pine from `stubs`, bonewood, a blighted tree with glowing sores, a
   hollow stump with a cold light in it), for the undead's country. A kind is a few numbers handed to `leafy`

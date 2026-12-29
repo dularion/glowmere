@@ -5,8 +5,6 @@ import { tr } from './lang.ts';
 
 /** What the first step of the creator needs from the game. */
 export interface PeoplesHost {
-  /** One line about a people a player can be, under its name: where it sets out. */
-  line(folk: number): string;
   /** On with this people, into the creator's look. */
   next(folk: number): void;
   /** The place the picture behind the peoples looks at: the floor of the glade's stone ring. */
@@ -37,8 +35,8 @@ const made = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string, 
  * global male/female switcher", then, of the figures that stood here: "this should instead be generated AI images",
  * "8 images, that turn colorful on hover (otherwise sepia)"). Every people of the world is a card with its painted
  * face, its name and a line under it, the cards of a league together under the league's name, its banner behind them. A face is sepia
- * until the pointer is on its card; the chosen people's stays in colour. Only a people a player can be is chosen
- * by a click; a tap on one of the others shows its colours and nothing more. "Continue" goes on to the look with
+ * until the pointer is on its card, the chosen people's too (Antonia: "should all be sapia until hover"): that
+ * one is known by its golden frame. Only a people a player can be is chosen by a click. "Continue" goes on to the look with
  * that people; woman or man is chosen there (the switch that stood here is gone: "leave out this at this point").
  * A further people a player can be is a further entry in `choices.folk` and can be chosen here by itself.
  */
@@ -56,13 +54,16 @@ export function choosingPeople(host: PeoplesHost) {
       const card = Object.assign(made('button', 'people-card'), { type: 'button' as const });
       const art = Object.assign(made('img', 'people-art'), { alt: '', draggable: false });
       const label = made('span', 'people-label');
-      label.append(made('strong', 'people-name', tr(name)), made('span', 'people-line', tr(playable < 0 ? 'Not yet playable' : host.line(playable))));
-      card.append(art, label);
+      // Every people carries its name alone (Antonia, 2026-12-30: "remove the subtexts for those 2"); that one
+      // cannot be played yet is written faintly into its picture ("put the 'not playable yet' in a faint font in
+      // the image instead").
+      label.append(made('strong', 'people-name', tr(name)));
+      if (playable < 0) card.append(art, made('span', 'people-waits', tr('Not yet playable')), label);
+      else card.append(art, label);
       const entry = { card, art, file: `${import.meta.env.BASE_URL}peoples/${name.toLowerCase()}.webp`, folk: playable };
       if (playable < 0) {
         card.classList.add('people-waiting');
         card.setAttribute('aria-disabled', 'true');
-        card.addEventListener('click', () => look(entry.card));
       } else {
         card.addEventListener('click', () => pick(playable));
         // Twice in a row means it: on with this people.
@@ -74,13 +75,8 @@ export function choosingPeople(host: PeoplesHost) {
     group.append(made('h2', 'league-name', tr(league.name)), peoples);
     return group;
   }));
-  /** Shows the colours of a people that cannot be chosen yet: what the pointer does by resting on it, for a finger. */
-  function look(at: HTMLButtonElement | null): void {
-    for (const { card } of cards) card.classList.toggle('people-looked', card === at);
-  }
   function pick(next: number): void {
     folk = next;
-    look(null);
     for (const entry of cards) if (entry.folk >= 0) entry.card.setAttribute('aria-pressed', String(entry.folk === folk));
   }
   el('peoples-next').addEventListener('click', () => host.next(folk));

@@ -12,9 +12,10 @@ import { PLATE_SHINE } from './body.ts';
 /**
  * The helms that cover the whole head (Antonia, 2026-12-29: "there should also be helmets that cover the whole
  * head"): `great` is the flat-topped pot with an eye slit and a cross of brass, `visored` the rounded helm with a
- * comb and a visor. Under either the figure puts its hair, ears and beard away.
+ * comb and a visor, `barbute` the helm whose face is one T-shaped opening edged in brass, with the wearer's eyes
+ * shining out of the dark in it. Under any of them the figure puts its hair, ears and beard away.
  */
-export type FullHelm = 'great' | 'visored';
+export type FullHelm = 'great' | 'visored' | 'barbute';
 
 /** What a figure wears beyond its painted clothes: a colour for each piece that is there. */
 export interface Trappings {
@@ -31,7 +32,14 @@ export interface Trappings {
   staff?: [wood: string, stone: string];
   /** Plate armour is worn: a plate of this metal on each shoulder. */
   pauldrons?: string;
+  /** The head piece is a hat of this kind, in the circlet's colour. */
+  hat?: Hat;
+  /** A patch over one eye, on its strap. */
+  patch?: boolean;
 }
+
+/** The hats there are: so far the pirates' three-cornered one. */
+export type Hat = 'tricorn';
 
 const COLS = 9, ROWS = 12;
 /** How long the cloak hangs from the shoulders, and how far behind the spine its top lies, in metres. */
@@ -247,14 +255,18 @@ function tinted(shape: T.BufferGeometry, red: number, green = red, blue = red): 
   flat.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
   return flat;
 }
-const DARK = 0.05, BRASS: [number, number, number] = [1.9, 1.35, 0.45];
+const DARK = 0.05;
 
 /**
  * A helm that covers the whole head, in the head's own space like the open one: the head reaches 0.135 to each
  * side and to the back, 0.17 forward at the nose, from -0.18 at the chin to 0.16 at the crown
  * (`bun _automatic_testing/garb/head-bounds.ts`). It is open below, where the neck comes out.
  */
-export function fullHelm(colour: string, kind: FullHelm): T.Group {
+export function fullHelm(colour: string, kind: FullHelm, eyes?: { colour: string; glow: boolean }): T.Group {
+  // What the helm's own colour has to be multiplied by to come out as brass, whatever that colour is.
+  const metal = new T.Color(colour), gilt = new T.Color('#c9a24e');
+  const BRASS: [number, number, number] = [gilt.r / metal.r, gilt.g / metal.g, gilt.b / metal.b];
+  const extras: T.Mesh[] = [];
   // A helm is a little longer from front to back than from side to side.
   const deep = 1.1;
   // A band round the helm at a height, a little outside a wall of radius `r`: `half` is how far round it reaches
@@ -293,6 +305,47 @@ export function fullHelm(colour: string, kind: FullHelm): T.Group {
     mail = aventail(0.165, from);
     // Breathing holes low on both cheeks.
     for (const side of [-1, 1]) for (const [turn, y] of [[0.3, -0.085], [0.45, -0.085], [0.6, -0.085], [0.375, -0.125], [0.525, -0.125]]) shapes.push(tinted(slot(at(y), y, side * turn, 0.011, 0.011), DARK));
+  } else if (kind === 'barbute') {
+    // The helm with the open face: a round skull over a wall that comes down to below the chin, cut open in front
+    // in the shape of a T, a slot across the eyes and one down from it to the foot. Behind the opening lies a
+    // dark lining, so that it is a shadow and not a face without eyes; its edges, the brow and the foot are bound
+    // in brass, a comb runs over the skull.
+    const skull = 0.174, jaw = 0.168, seam = 0.02, foot = -0.2, at = (y: number): number => jaw + (skull - jaw) * (y - foot) / (seam - foot);
+    // How far round from the front the eye slot and the slot below it reach, and the eye slot's upper and lower edge.
+    const wide = 0.62, slim = 0.2, brow = 0.008, cheek = -0.04, lift = 0.005;
+    // A piece of the wall from one height to another, `start` round from the front and `length` on from there.
+    const wall = (from: number, to: number, start: number, length: number, out = 0): T.BufferGeometry =>
+      new T.CylinderGeometry(at(to) + out, at(from) + out, to - from, Math.max(1, Math.round(length / 0.26)), 1, true, start, length).scale(1, 1, deep).translate(0, (from + to) / 2, 0);
+    shapes.push(
+      tinted(new T.SphereGeometry(1, 12, 5, 0, Math.PI * 2, 0, Math.PI / 2).scale(skull, 0.182, skull * deep).translate(0, seam, 0), 1),
+      tinted(wall(foot, seam, wide, 2 * Math.PI - 2 * wide), 1),
+      tinted(wall(brow, seam, -wide, 2 * wide), 1),
+      tinted(wall(foot, seam, -wide - 0.04, 2 * wide + 0.08, -0.008), DARK),
+      // The band round the brow, the rim at the foot and the comb.
+      tinted(wall(brow, brow + 0.026, 0, 2 * Math.PI, lift), ...BRASS),
+      tinted(wall(foot, foot + 0.02, 0, 2 * Math.PI, lift), ...BRASS),
+      tinted(new T.TorusGeometry(skull + 0.004, 0.009, 4, 14, Math.PI).rotateY(Math.PI / 2).scale(1, 0.182 / skull, deep).translate(0, seam, 0), ...BRASS),
+      tinted(new T.OctahedronGeometry(0.02).scale(0.8, 1.5, 0.6).translate(0, brow + 0.03, (skull + 0.008) * deep), ...BRASS),
+    );
+    for (const side of [-1, 1]) {
+      // From `a` round to `b`, on this side of the face.
+      const arc = (from: number, to: number, a: number, b: number, out = 0): T.BufferGeometry => wall(from, to, side > 0 ? a : -b, b - a, out);
+      shapes.push(
+        tinted(arc(foot, cheek, slim, wide), 1),
+        // Brass along the opening: under the eye slot, down the slot below it, and up the eye slot's outer end.
+        tinted(arc(cheek - 0.014, cheek, slim, wide + 0.06, lift), ...BRASS),
+        tinted(arc(foot, cheek, slim, slim + 0.07, lift), ...BRASS),
+        tinted(arc(cheek - 0.014, brow, wide, wide + 0.06, lift), ...BRASS),
+      );
+      for (const y of [-0.105, -0.15]) shapes.push(tinted(new T.SphereGeometry(0.011, 6, 4).translate(side * (at(y) + 0.003) * Math.sin(0.46), y, (at(y) + 0.003) * Math.cos(0.46) * deep), ...BRASS));
+    }
+    // The eyes in the dark: lights of the wearer's own eye colour where eyes shine, a dull glint where they do not.
+    if (eyes) {
+      const lining = at(-0.016) - 0.008, across = 0.055, before = Math.sqrt(lining * lining - across * across) * deep + 0.002;
+      const pair = mergeGeometries([-1, 1].map((side) => new T.SphereGeometry(1, 8, 6).scale(0.021, 0.0095, 0.004).translate(side * across, -0.016, before)));
+      extras.push(new T.Mesh(pair, new T.MeshBasicMaterial({ color: new T.Color(eyes.colour).multiplyScalar(eyes.glow ? 3.4 : 0.45) })));
+    }
+    mail = aventail(0.165, foot);
   } else {
     // The rounded helm: a skull with a comb over it, a wall round jaw and neck that flares out at the foot, and a
     // visor before the face with a slit for the eyes and slots to breathe through.
@@ -316,7 +369,58 @@ export function fullHelm(colour: string, kind: FullHelm): T.Group {
   }
   const helm = new T.Mesh(mergeGeometries(shapes), new T.MeshStandardMaterial({ color: colour, ...PLATE_SHINE, vertexColors: true, flatShading: true, side: T.DoubleSide }));
   helm.castShadow = true;
-  return new T.Group().add(helm, mail);
+  return new T.Group().add(helm, mail, ...extras);
+}
+
+/**
+ * A three-cornered hat (Antonia, 2026-12-29: "add pirate outfits - with hat and eye patch"), in the head's own
+ * space: a low crown over the skull and a broad brim turned up against it on three sides, so that one corner
+ * points forward and two back. The brim's edge and the band round the crown are gold, a red plume lies back along
+ * one side. The hair stays as it is under it.
+ */
+export function tricorn(colour: string): T.Group {
+  const felt = new T.Color(colour), gilt = new T.Color('#c9a24e'), deep = 1.08, around = 36, foot = 0.088;
+  const gold: [number, number, number] = [gilt.r / Math.max(felt.r, 0.01), gilt.g / Math.max(felt.g, 0.01), gilt.b / Math.max(felt.b, 0.01)];
+  // The brim, ring by ring from the crown outwards: where it is turned up it is short and its edge stands high,
+  // at the three corners it reaches far out and stays low. The last ring is the gold edge.
+  const rings = 4, spots: number[] = [], colours: number[] = [], corners: [number, number, number][][] = [];
+  for (let i = 0; i <= around; i++) {
+    const turn = (i / around) * Math.PI * 2, up = (1 - Math.cos(3 * turn)) / 2;
+    const reach = 0.185 + 0.105 * (1 - up) ** 1.5, edge = foot + 0.112 * up - 0.012 * (1 - up);
+    corners.push([0.158, 0.158 + (reach - 0.158) * 0.55, reach, reach + 0.013].map((r, ring) => {
+      const y = ring === 0 ? foot : ring === 1 ? foot + (edge - foot) * 0.3 : ring === 2 ? edge : edge + 0.006 * up;
+      return [r * Math.sin(turn), y, r * Math.cos(turn) * deep] as [number, number, number];
+    }));
+  }
+  for (let i = 0; i < around; i++) for (let ring = 0; ring < rings - 1; ring++) {
+    const [a, b, c, d] = [corners[i][ring], corners[i + 1][ring], corners[i][ring + 1], corners[i + 1][ring + 1]];
+    spots.push(...a, ...c, ...b, ...b, ...c, ...d);
+    for (let k = 0; k < 6; k++) colours.push(...(ring === rings - 2 ? gold : [1, 1, 1]));
+  }
+  const brim = new T.BufferGeometry();
+  brim.setAttribute('position', new T.Float32BufferAttribute(spots, 3));
+  brim.setAttribute('color', new T.Float32BufferAttribute(colours, 3));
+  brim.computeVertexNormals();
+  brim.setAttribute('uv', new T.Float32BufferAttribute(new Float32Array(spots.length / 3 * 2), 2));
+  const hat = new T.Mesh(mergeGeometries([
+    brim,
+    tinted(new T.CylinderGeometry(0.138, 0.158, 0.115, 14, 1, true).scale(1, 1, deep).translate(0, foot + 0.0575, 0), 1),
+    tinted(new T.SphereGeometry(1, 14, 4, 0, Math.PI * 2, 0, Math.PI / 2).scale(0.138, 0.034, 0.138 * deep).translate(0, foot + 0.115, 0), 1),
+    tinted(new T.CylinderGeometry(0.157, 0.162, 0.022, 14, 1, true).scale(1, 1, deep).translate(0, foot + 0.014, 0), ...gold),
+  ]), new T.MeshStandardMaterial({ color: colour, roughness: 0.95, vertexColors: true, side: T.DoubleSide }));
+  hat.castShadow = true;
+  const plume = new T.Mesh(new T.ConeGeometry(0.03, 0.24, 6).scale(1, 1, 0.4).rotateZ(1.15).rotateY(-1.2).translate(-0.13, foot + 0.1, -0.06),
+    new T.MeshStandardMaterial({ color: '#a8281f', roughness: 0.9, flatShading: true, side: T.DoubleSide }));
+  return new T.Group().add(hat, plume);
+}
+
+/** A patch of black leather over the left eye, on a strap that runs slantwise round the head. In the head's own space. */
+export function eyePatch(): T.Mesh {
+  const strap = new T.TorusGeometry(0.1425, 0.0055, 4, 28).rotateX(Math.PI / 2).scale(1, 1, 1.07).rotateZ(-0.36).translate(0, 0.03, 0.004);
+  const patch = new T.SphereGeometry(1, 8, 5).scale(0.037, 0.029, 0.009).rotateY(0.4).translate(0.058, -0.016, 0.134);
+  const made = new T.Mesh(mergeGeometries([strap, patch]), new T.MeshStandardMaterial({ color: '#17130f', roughness: 0.85 }));
+  made.castShadow = true;
+  return made;
 }
 
 /**

@@ -66,7 +66,7 @@ export const FOLK: Folk[] = [
   { id: 'sorrel', name: 'Sorrel Finch', role: 'Wayfarer', ...inInn('taproom', 5.64, 3.7), greeting: 'Nothing for me, thank you. Tell me, which door did you come in by, and who held it open for you?', barks: ['Nothing for me, thank you.', 'And what makes you ask?'] },
   { id: 'hulda', name: 'Hulda Kettleby', role: 'Innkeeper', ...inInn('kitchen', -3.5, 1), greeting: 'Welcome to the Gilded Kettle! Best stew on the river. Do not ask about the cellar.', barks: ['Mind the third stair.', 'Supper at the bell!'], wares: ['honey-loaf', 'roast-meat', 'fish-stew', 'glade-tonic'] },
   { id: 'dorn', name: 'Dorn Ashhammer', role: 'Blacksmith', ...on('town', -65, -13), greeting: 'If it is iron and it is broken, I can mend it. If it is iron and it is not broken, give me a minute.', barks: ['Hot! Hot. Still hot.', 'Good steel sings.'], teaches: 'smithing' },
-  { id: 'mirela', name: 'Mirela Plate', role: 'Armourer', ...on('town', -93.5, -19), greeting: 'Stand straight. No, straighter. I can tell your size from here, and I can tell you are under-dressed.', barks: ['A dented helm is a helm that worked.', 'Leather breathes. Iron forgives.'], wares: ['leather-jerkin', 'mail-hauberk', 'iron-cuirass', 'acolyte-robe', 'iron-helm', 'visored-helm', 'great-helm', 'hooded-cloak', 'iron-greaves', 'leather-boots', 'iron-gauntlets', 'leather-gloves', 'leather-belt', 'round-shield'] },
+  { id: 'mirela', name: 'Mirela Plate', role: 'Armourer', ...on('town', -93.5, -19), greeting: 'Stand straight. No, straighter. I can tell your size from here, and I can tell you are under-dressed.', barks: ['A dented helm is a helm that worked.', 'Leather breathes. Iron forgives.'], wares: ['leather-jerkin', 'mail-hauberk', 'iron-cuirass', 'acolyte-robe', 'iron-helm', 'visored-helm', 'great-helm', 'duskwatch-helm', 'hooded-cloak', 'iron-greaves', 'leather-boots', 'iron-gauntlets', 'leather-gloves', 'leather-belt', 'round-shield'] },
   { id: 'kest', name: 'Kest Farrow', role: 'Weaponsmith', ...on('town', -83, -18), greeting: 'Axes on the left, blades on the right, regrets at the back. What suits your hand?', barks: ['Try the balance.', 'That one has a story. Mostly a short one.'], wares: ['iron-axe', 'iron-sword', 'iron-mace', 'iron-dagger', 'oak-staff', 'reed-bow'] },
   { id: 'pim', name: 'Pim Butterloaf', role: 'Baker and Cook', ...on('town', 71.5, -0.5), greeting: 'You are just in time, they are still warm! Everything is still warm. I never stop.', barks: ['Flour! I need flour!', 'Do not poke the dough.'], wares: ['honey-loaf', 'farm-pie'], teaches: 'cooking' },
   { id: 'zerah', name: 'Zerah Vialwright', role: 'Alchemist', ...on('town', 96.5, 0.5), greeting: 'Do not breathe in near the green jar. Or the blue one. Perhaps stand over there.', barks: ['It is supposed to smoke.', 'Fascinating. Unfortunate, but fascinating.'], wares: ['empty-vial', 'glade-tonic', 'healing-draught'], teaches: 'alchemy' },
@@ -138,7 +138,7 @@ export const FOLK: Folk[] = [
   { id: 'rook', name: 'Rook Saltlip', role: 'Lookout', ...on('isle', -4, -34), greeting: 'Path\'s quiet. I\'ve stopped trusting quiet. What do you need?', barks: ['Nine years under a red sail. I don\'t tell stories about it.', 'Go easy south of here. They watch the path too.'] },
   { id: 'dorro', name: 'Gunner Dorro Flint', role: 'Gunner', ...on('isle', -38.5, -86.5), greeting: 'Don\'t touch the brass, I\'ve only just polished her. Seven spoons a charge, not a grain more. Now, what is it?', barks: ['Manners is pulling left again. She sulks in damp weather.', 'Dry powder, clean bore, quiet mind. In that order.'] },
   { id: 'nem', name: 'Nem Deepwell', role: 'Pearl Diver', ...on('isle', -45, 12), greeting: 'Speak softly by the water. It listens, and it remembers who was rude.', barks: ['One knot for every dive I came back from. I am still tying.', 'Never whistle near the west cliff. Just never.'] },
-  { id: 'brisa', name: 'Brisa Knott', role: 'Chandler', ...on('isle', -27.5, -57.5), greeting: 'Rope, biscuit, tonic, lamp wick. Name your price and I\'ll tell you why it\'s wrong.', barks: ['Fair weight, fair price. The arguing is free.', 'That rope will hold a ship. Or your breeches. Same price.'], wares: ['fish-stew', 'roast-meat', 'healing-draught', 'strong-draught', 'forest-bread', 'traveller-satchel', 'wayfarer-pack'] },
+  { id: 'brisa', name: 'Brisa Knott', role: 'Chandler', ...on('isle', -27.5, -57.5), greeting: 'Rope, biscuit, tonic, lamp wick. Name your price and I\'ll tell you why it\'s wrong.', barks: ['Fair weight, fair price. The arguing is free.', 'That rope will hold a ship. Or your breeches. Same price.'], wares: ['fish-stew', 'roast-meat', 'healing-draught', 'strong-draught', 'forest-bread', 'traveller-satchel', 'wayfarer-pack', 'tricorn-hat', 'eye-patch', 'corsair-hat', 'buccaneer-coat', 'captain-coat', 'striped-breeches', 'boarding-saber'] },
 ];
 
 // The humans' starting land keeps its people, things and quests in a file of its own.
@@ -781,7 +781,7 @@ export const STORY: Quest[] = [
     thanks: 'One hole. I will allow one hole. You have the hands for it.',
   },
   {
-    id: 'trade-leather', title: 'A Proper Pair', giver: 'bodo', turnIn: 'bodo', trade: 'leatherworking', level: 15, xp: 240, coins: 12, goal: { ware: 'made:hide-wraps', count: 1, label: 'hide wraps made' },
+    id: 'trade-leather', title: 'A Proper Pair', giver: 'bodo', turnIn: 'bodo', trade: 'leatherworking', skill: 10, level: 15, xp: 240, coins: 12, goal: { ware: 'made:hide-wraps', count: 1, label: 'hide wraps made' },
     offer: 'Hides are not leather until somebody patient has been at them. Cure your hides, and make me a pair of hide wraps. If they fit, you may keep them.',
     waiting: 'Cure light hides into leather and make a pair of hide wraps at the rack beside Bodo.',
     check: 'Wraps?',
@@ -802,28 +802,28 @@ export const STORY: Quest[] = [
     thanks: 'Edible! Better than edible. You may stay.',
   },
   {
-    id: 'trade-iron', title: 'Iron for the Gate', giver: 'grum', turnIn: 'dorn', after: 'trade-mining', trade: 'mining', level: 15, xp: 280, coins: 14, goal: { ware: 'got:iron-ore', count: 5, label: 'iron ore mined' },
-    offer: 'Copper is for learning. Iron is for earning. There are dark veins in the cellars under the Kettle and in the old barrow, if you dare. Five lumps, straight to Dorn at the smithy. The town gate wants new hinges.',
-    waiting: 'Break five lumps of iron ore from the dark veins in the cellars or the barrow, and take them to Dorn Ashhammer.',
+    id: 'trade-iron', title: 'Iron for the Gate', giver: 'grum', turnIn: 'dorn', after: 'trade-mining', trade: 'mining', skill: 25, level: 15, xp: 280, coins: 14, goal: { ware: 'got:iron-ore', count: 5, label: 'iron ore mined' },
+    offer: 'Copper is for learning. Iron is for earning, and it does not give to a green hand: stay with the copper until your mining stands at 25. Then there are dark veins in the cellars under the Kettle, in the rooms past the rats, and in the old barrow, if you dare. Five lumps, straight to Dorn at the smithy. The town gate wants new hinges.',
+    waiting: 'Break five lumps of iron ore from the dark veins in the cellars or the barrow, and take them to Dorn Ashhammer. Iron needs Mining 25: mine copper until then. In the cellars the veins lie in the rooms beyond the rats.',
     check: 'Iron? From Grum?',
     thanks: 'Good dark ore. The gate will hang straight for another hundred years.',
   },
   {
-    id: 'trade-blades', title: 'Blades for the Watch', giver: 'dorn', turnIn: 'roderic', after: 'trade-smithing', trade: 'smithing', level: 15, xp: 320, coins: 20, goal: { ware: 'made:iron-sword', count: 2, label: 'iron swords forged' },
+    id: 'trade-blades', title: 'Blades for the Watch', giver: 'dorn', turnIn: 'roderic', after: 'trade-smithing', trade: 'smithing', skill: 35, level: 15, xp: 320, coins: 20, goal: { ware: 'made:iron-sword', count: 2, label: 'iron swords forged' },
     offer: 'Captain Stane has twelve watchmen and nine swords. Forge two iron swords and take them to him yourself. A smith should see where the work ends up.',
     waiting: 'Forge two iron swords from iron bars at the forge beside Dorn and take them to Captain Stane.',
     check: 'Swords? From the smithy?',
     thanks: 'Straight and sharp. Eleven swords for twelve watchmen. We are nearly an army.',
   },
   {
-    id: 'trade-feast', title: 'A Feast for the Kettle', giver: 'pim', turnIn: 'hulda', after: 'trade-cooking', trade: 'cooking', level: 15, xp: 300, coins: 16, goal: { ware: 'made:fish-stew', count: 3, label: 'fish stews cooked' },
+    id: 'trade-feast', title: 'A Feast for the Kettle', giver: 'pim', turnIn: 'hulda', after: 'trade-cooking', trade: 'cooking', skill: 20, level: 15, xp: 300, coins: 16, goal: { ware: 'made:fish-stew', count: 3, label: 'fish stews cooked' },
     offer: 'Hulda says her stew is the best on the river. Hulda is wrong: mine is, and you are going to prove it. Three fish stews, made by my pupil, on her counter.',
     waiting: 'Cook three fish stews at a fire or at the inn\'s hearth and take them to Hulda Kettleby.',
     check: 'Stew? From Pim\'s kitchen?',
     thanks: 'Hmph. It is good. It is very good. Do not tell Pim I said so.',
   },
   {
-    id: 'trade-draughts', title: 'Draughts for the Deep', giver: 'zerah', turnIn: 'zerah', after: 'trade-alchemy', trade: 'alchemy', level: 15, xp: 300, coins: 16, goal: { ware: 'made:healing-draught', count: 3, label: 'healing draughts brewed' },
+    id: 'trade-draughts', title: 'Draughts for the Deep', giver: 'zerah', turnIn: 'zerah', after: 'trade-alchemy', trade: 'alchemy', skill: 25, level: 15, xp: 300, coins: 16, goal: { ware: 'made:healing-draught', count: 3, label: 'healing draughts brewed' },
     offer: 'Whoever goes down into that barrow will want something stronger than a tonic. Duskbloom grows where the light is thin. Brew three healing draughts.',
     waiting: 'Brew three healing draughts from duskbloom, silverleaf and empty vials at the bench beside Zerah.',
     check: 'Draughts?',

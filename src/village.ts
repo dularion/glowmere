@@ -429,6 +429,12 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     if (id !== 'maren') OBSTACLES.push({ x,z, r:0.7 });
   };
   const unsettled = new Map<string, NpcId[]>();
+  /** How a land's people are built once the player is there: how many at once at the door and how near they must stand for that, how much nearer someone with a quest counts, and how long the pause between two is while the player walks or stands (milliseconds). */
+  const [SETTLE_AT_ONCE, SETTLE_NEAR, SETTLE_WANTED, SETTLE_WALKING, SETTLE_STANDING] = [5, 26, 30, 300, 110];
+  /** The land whose first people were built at the door, when the last figure was built, and where the player stood then. */
+  let greeted: string | null = null;
+  let builtAt = 0;
+  const stood = { x: 0, z: 0 };
   for (const id of Object.keys(locations) as NpcId[]) {
     const zone = zoneAt(locations[id].x);
     unsettled.set(zone, [...(unsettled.get(zone) ?? []), id]);
@@ -684,11 +690,27 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
     update(time, dt, listener, speaker, attending = speaker) {
       for (const target of targets) if (target.sparks?.visible && target.object.visible) twinkle(target.sparks, time, Math.hypot(target.x - listener.x, target.z - listener.z));
       const here = zoneAt(listener.x);
+      // A land's people are not all built at the door (Antonia, 2026-12-29: "the loading time keeps increasing - can
+      // we maybe load some people ... after the user entered the game?"): a figure takes a good tenth of a second to
+      // build, and a town of fifty held the game for six. The few nearest stand there at once; the others follow one
+      // at a time, the nearest and whoever has something for the player first, quicker while the player stands still.
       const arriving = unsettled.get(here);
       if (arriving) {
-        unsettled.delete(here);
-        arriving.forEach(settle);
-        village.refresh();
+        const now = performance.now();
+        const stirred = Math.hypot(listener.x - stood.x, listener.z - stood.z) > 0.001;
+        Object.assign(stood, { x: listener.x, z: listener.z });
+        const first = greeted !== here;
+        if (first || now - builtAt > (stirred ? SETTLE_WALKING : SETTLE_STANDING)) {
+          const away = (id: NpcId): number => Math.hypot(locations[id].x - listener.x, locations[id].z - listener.z) - (log.marker(id) ? SETTLE_WANTED : 0);
+          arriving.sort((a, b) => away(a) - away(b));
+          // At the door: everyone close enough to be seen at once, but no more than a handful.
+          const count = first ? Math.max(1, Math.min(arriving.filter((id) => away(id) < SETTLE_NEAR).length, SETTLE_AT_ONCE)) : 1;
+          arriving.splice(0, count).forEach(settle);
+          if (!arriving.length) unsettled.delete(here);
+          greeted = here;
+          builtAt = performance.now();
+          village.refresh();
+        }
       }
       // Who of this land's people is drawn is settled a few times a second: the nearest, whoever is spoken with first.
       if (time - crowdAt > 0.3 || crowdIn !== here) {

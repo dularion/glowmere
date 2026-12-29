@@ -911,7 +911,22 @@ export function buildCombat(host: CombatHost): Combat {
       thing.count.textContent = String(count);
       thing.button.classList.toggle('skill-spent', count === 0);
     });
+    // The upper row stays in sight for as long as one of its places is taken; whatever keeps clear of it asks the page.
+    const used = places.some((_, at) => at >= BAR_ROW && (skilled(at) || !!things[at]));
+    bar.classList.toggle('bar-upper-used', used);
+    document.body.classList.toggle('bar-upper-used', used);
   }
+  /**
+   * The upper row is only there while it is of use (Antonia, 2026-12-29: "show this bar only when i drag something
+   * into it for the first time and after at least 1 slot is used"): while something is being carried that could be
+   * set down in it, and from then on for as long as one of its places is taken (`seatThings`).
+   */
+  const carrying = (on: boolean): void => void bar.classList.toggle('bar-carrying', on);
+  // Carried out of a window (the bag, the trades), a thing is the browser's to drag: the row shows itself for it.
+  document.addEventListener('dragstart', (event) => {
+    if (event.dataTransfer?.types.includes(CARRIED)) carrying(true);
+  });
+  for (const over of ['dragend', 'drop'] as const) document.addEventListener(over, () => carrying(false));
   /**
    * Rearranging: what stands in a place is picked up by pressing on it and moving, and set down on another place;
    * whatever stood there takes the place it came from. A thing from the bag that is let go away from the bar
@@ -931,6 +946,7 @@ export function buildCombat(host: CombatHost): Combat {
           ghost = icon(picture, 'skill-ghost');
           document.body.append(ghost);
           button.classList.add('skill-lifted');
+          carrying(true);
           hideTip();
         }
         last = { x: to.clientX, y: to.clientY };
@@ -949,13 +965,15 @@ export function buildCombat(host: CombatHost): Combat {
         places.forEach((place) => place.classList.remove('skill-drop'));
         setDown = true;
         window.setTimeout(() => (setDown = false), 0);
+        // Where both rows lie, measured while the upper one still shows.
+        const rows = places.map((place) => place.getBoundingClientRect()).filter((box) => box.width > 0);
+        carrying(false);
         if (over === at) return;
         if (over >= 0) swap(at, over);
         else {
-          // Let go between two places, or just beside the row, nothing happens: only well away from the bar a thing leaves it.
-          const row = bar.getBoundingClientRect();
-          const off = Math.max(row.left - last.x, last.x - row.right, row.top - last.y, last.y - row.bottom);
-          if (!thing || off < row.height / 2) return;
+          // Let go between two places, or just beside the rows, nothing happens: only well away from the bar a thing leaves it.
+          const off = Math.max(Math.min(...rows.map((box) => box.left)) - last.x, last.x - Math.max(...rows.map((box) => box.right)), Math.min(...rows.map((box) => box.top)) - last.y, last.y - Math.max(...rows.map((box) => box.bottom)));
+          if (!thing || off < rows[0].height / 2) return;
           carried[at] = null;
         }
         seat();
@@ -1701,12 +1719,14 @@ export function buildCombat(host: CombatHost): Combat {
     apply(id) {
       const item = ITEMS[id];
       if (down > 0 || !item?.effect) return false;
-      if (item.kind === 'scroll') {
-        host.strike('self');
+      if (item.kind === 'scroll' || item.kind === 'tonic') {
+        // A scroll is read with raised hands; an elixir is simply drunk.
+        const drunk = item.kind === 'tonic';
+        if (!drunk) host.strike('self');
         host.cue('shimmer');
         if (item.effect === 'guard') guarded = Math.max(guarded, item.power ?? 6);
         else blessed = Math.max(blessed, item.power ?? 60);
-        host.toast(item.effect === 'guard' ? 'A ward closes round you' : 'A blessing settles on you');
+        host.toast(item.effect === 'guard' ? (drunk ? 'Your skin turns hard as bark' : 'A ward closes round you') : drunk ? 'Strength runs through you' : 'A blessing settles on you');
         return true;
       }
       const foe = target;

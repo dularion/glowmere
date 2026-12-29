@@ -51,6 +51,12 @@ export const FREE: readonly TradeId[] = ['cooking', 'fishing'];
 const SKILL_MOST = 100;
 /** How often someone who wore cloth leaves a scrap of linen to whoever searches them. */
 const LINEN_ODDS = 0.7;
+/**
+ * How far one piece of work takes a trade's skill, where that is more than one point. A potion costs herbs, and
+ * herbs are few: brewing teaches three points a potion (Antonia, 2026-12-29: "increase level for alchemy faster,
+ * 1 point per potion is a bit little").
+ */
+const LEARNS: Partial<Record<TradeId, number>> = { alchemy: 3 };
 
 export const TRADES: Record<TradeId, { name: string; art: string; tool?: string; about: string; /** Where to learn it and what it takes to begin, for someone who has not learned it. */ start: string }> = {
   mining: { name: 'Mining', art: 'pickaxe', tool: 'mining-pick', about: 'Break ore from veins in the rock. Needs a pick.', start: 'Teacher: Grum Deepdelve at the Miners\' Lodge, Makers\' Bank. Buy a pick from Odalys Penny. Copper veins are reddish rock along the Willow Road and at the corners of town.' },
@@ -116,9 +122,23 @@ export const RECIPES: Recipe[] = [
   { id: 'iron-greaves', trade: 'smithing', makes: 'iron-greaves', skill: 50, needs: { 'iron-bar': 4 } },
   { id: 'iron-cuirass', trade: 'smithing', makes: 'iron-cuirass', skill: 60, needs: { 'iron-bar': 5 } },
   { id: 'steel-axe', trade: 'smithing', makes: 'steel-axe', skill: 75, needs: { 'iron-bar': 6, 'wolf-fang': 2 } },
+  // Fifteen things a brewer can make, a new one every five or ten points of skill (Antonia, 2026-12-29: "add way
+  // more potions"). Each of the six herbs that grow so far goes into several, so every herb is worth picking.
   { id: 'glade-tonic', trade: 'alchemy', makes: 'glade-tonic', skill: 1, needs: { silverleaf: 1, 'empty-vial': 1 } },
+  { id: 'lampwort-cordial', trade: 'alchemy', makes: 'lampwort-cordial', skill: 10, needs: { lampwort: 1, silverleaf: 1, 'empty-vial': 1 } },
+  { id: 'lantern-elixir', trade: 'alchemy', makes: 'lantern-elixir', skill: 15, needs: { lampwort: 2, 'empty-vial': 1 } },
+  { id: 'wardleaf-draught', trade: 'alchemy', makes: 'wardleaf-draught', skill: 20, needs: { silverleaf: 2, lampwort: 1, 'empty-vial': 1 } },
   { id: 'healing-draught', trade: 'alchemy', makes: 'healing-draught', skill: 25, needs: { duskbloom: 1, silverleaf: 1, 'empty-vial': 1 } },
+  { id: 'thistlefire-flask', trade: 'alchemy', makes: 'thistlefire-flask', skill: 30, needs: { emberthistle: 2, 'empty-vial': 1 } },
+  { id: 'ember-elixir', trade: 'alchemy', makes: 'ember-elixir', skill: 35, needs: { emberthistle: 1, lampwort: 1, 'empty-vial': 1 } },
+  { id: 'emberwarm-draught', trade: 'alchemy', makes: 'emberwarm-draught', skill: 40, needs: { emberthistle: 1, silverleaf: 1, 'empty-vial': 1 } },
+  { id: 'brine-flask', trade: 'alchemy', makes: 'brine-flask', skill: 45, needs: { tidefern: 1, silverleaf: 1, 'empty-vial': 1 } },
+  { id: 'saltskin-draught', trade: 'alchemy', makes: 'saltskin-draught', skill: 50, needs: { saltrose: 1, duskbloom: 1, 'empty-vial': 1 } },
   { id: 'strong-draught', trade: 'alchemy', makes: 'strong-draught', skill: 55, needs: { duskbloom: 2, silverleaf: 2, 'empty-vial': 1 } },
+  { id: 'dusk-smoke', trade: 'alchemy', makes: 'dusk-smoke', skill: 60, needs: { duskbloom: 2, saltrose: 1, 'empty-vial': 1 } },
+  { id: 'tidefire-elixir', trade: 'alchemy', makes: 'tidefire-elixir', skill: 65, needs: { emberthistle: 1, tidefern: 1, 'empty-vial': 1 } },
+  { id: 'tidewater-draught', trade: 'alchemy', makes: 'tidewater-draught', skill: 70, needs: { tidefern: 1, duskbloom: 1, 'empty-vial': 1 } },
+  { id: 'saltrose-restorative', trade: 'alchemy', makes: 'saltrose-restorative', skill: 85, needs: { saltrose: 2, tidefern: 1, 'empty-vial': 1 } },
   { id: 'leather', trade: 'leatherworking', makes: 'leather', skill: 1, needs: { 'light-hide': 2 } },
   { id: 'hide-wraps', trade: 'leatherworking', makes: 'hide-wraps', skill: 10, needs: { leather: 2 } },
   { id: 'leather-belt', trade: 'leatherworking', makes: 'leather-belt', skill: 15, needs: { leather: 2 } },
@@ -203,8 +223,8 @@ export const FISHING: Node = { trade: 'fishing', item: 'raw-trout', skill: 1, sh
 export const NODES: Node[] = [
   ...spread('mining', 'copper-ore', 1, 'copper', 'Mining', [...road([[-120, -10], [-112, 62], [-60, -120], [88, -112], [130, -40], [-34, 132], [96, 96], [-126, 34], [26, -128]]), ...town([[-100, -51.5], [-89, 77.5], [103.5, -35], [104, 55.5], [-43.5, -98.5], [40, -100]])]),
   ...spread('mining', 'iron-ore', 25, 'iron', 'Mining', [CELLARS.inRoom('west-run', -3, -3), CELLARS.inRoom('east-run', 3, -3), CELLARS.inRoom('wine-vault', -7, 5), CELLARS.inRoom('cold-store', 7, 5), CELLARS.inRoom('bone-store', 5, 4), CELLARS.inRoom('brewery', -5, -4), BARROW.inRoom('west-crypt', 4, -4), BARROW.inRoom('east-crypt', -4, -4), BARROW.inRoom('west-ward', 3, 4), BARROW.inRoom('east-ward', -3, 4), BARROW.inRoom('west-maze', -4, 2), BARROW.inRoom('east-maze', 4, 2)]),
-  ...spread('herbalism', 'silverleaf', 1, 'herb', 'Picking', [...road([[-40, -30], [-56, -8], [36, -70], [52, -92], [-30, 60], [-90, 20], [28, 20], [92, 84], [-104, 96], [12, -128], [70, 12]]), ...town([[-82.5, -73], [87.5, -64.5], [-115.5, 24], [111, 40.5], [-45.5, 84], [64.5, 86.5], [-24.5, -86.5]])]),
-  ...spread('herbalism', 'duskbloom', 25, 'herb', 'Picking', [...road([[102, 52], [126, 8], [114, 62]]), CELLARS.inRoom('cistern', 8, -6), CELLARS.inRoom('flooded-hall', -8, 6), CELLARS.inRoom('tap-room', 6, 4), BARROW.inRoom('root-hall', 7, -4), BARROW.inRoom('sunken-shrine', 6, 5), BARROW.inRoom('ember-pit', -6, 5), BARROW.inRoom('great-roots', 0, 9), BARROW.inRoom('seal-hall', 6, 0)]),
+  ...spread('herbalism', 'silverleaf', 1, 'herb', 'Picking', [...road([[-40, -30], [52, -92], [-90, 20], [28, 20], [92, 84], [-104, 96]]), ...town([[-82.5, -73], [87.5, -64.5], [111, 40.5], [-45.5, 84]])]),
+  ...spread('herbalism', 'duskbloom', 25, 'herb', 'Picking', [...road([[102, 52], [126, 8]]), CELLARS.inRoom('cistern', 8, -6), CELLARS.inRoom('flooded-hall', -8, 6), CELLARS.inRoom('tap-room', 6, 4), BARROW.inRoom('root-hall', 7, -4), BARROW.inRoom('sunken-shrine', 6, 5), BARROW.inRoom('ember-pit', -6, 5), BARROW.inRoom('great-roots', 0, 9), BARROW.inRoom('seal-hall', 6, 0)]),
   // Dig sites for delvers: along the Willow Road, and richer ones in the old ground under Amberford and in the barrow.
   ...spread('delving', 'relic-shard', 1, 'dig', 'Digging', road([[-78, -50], [18, -96], [88, 24], [-46, 56], [102, -74], [-96, 74]])),
   ...spread('delving', 'relic-shard', 25, 'dig', 'Digging', [CELLARS.inRoom('bone-store', 2, -3), CELLARS.inRoom('west-store', -3, 2), BARROW.inRoom('west-crypt', 2, 2), BARROW.inRoom('east-crypt', -2, 2), BARROW.inRoom('sunken-shrine', 3, -2), BARROW.inRoom('ember-pit', 3, 3)]),
@@ -212,19 +232,22 @@ export const NODES: Node[] = [
   // after all others, so every older place keeps its number.
   ...spread('mining', 'copper-ore', 1, 'copper', 'Mining', stagwall([[118, -45], [60, -118], [-35, -124], [-118, -62], [-110, 72], [-20, 128], [75, 108]])),
   ...spread('mining', 'iron-ore', 25, 'iron', 'Mining', stagwall([[125, 30], [20, -130], [-95, -95], [30, 130]])),
-  ...spread('herbalism', 'silverleaf', 1, 'herb', 'Picking', stagwall([[100, -70], [0, -122], [-70, -100], [-125, -35], [-122, 40], [-60, 112], [48, 116], [122, 58]])),
-  ...spread('herbalism', 'duskbloom', 25, 'herb', 'Picking', stagwall([[-12, -126], [128, -12], [-90, 100]])),
+  ...spread('herbalism', 'silverleaf', 1, 'herb', 'Picking', stagwall([[100, -70], [-70, -100], [-122, 40], [48, 116]])),
+  ...spread('herbalism', 'duskbloom', 25, 'herb', 'Picking', stagwall([[128, -12], [-90, 100]])),
   ...spread('delving', 'relic-shard', 1, 'dig', 'Digging', stagwall([[-124, -48], [88, -96], [106, 80], [-45, 120], [40, -120]])),
+  // Herbs are few (Antonia, 2026-12-29, an hour after they got their pictures: "i think the herbs are too frequent"):
+  // under the sky a land keeps about half the places it had, the ones lying furthest apart, picked by
+  // `bun _automatic_testing/herbs/thin.ts`. A place under ground was left: there each chamber has one at most.
   // The herbs that came with the herbs' own pictures (2026-12-29), two kinds for every ten levels of a land. Found
   // by `bun _automatic_testing/herbs/spots.ts` on reachable, dry ground clear of everything else, and fixed since.
   // Lampwort, the second herb of the first lands, beside silverleaf.
-  ...herb('lampwort', [...road([[-63.5, 11], [-7.5, 112], [83.5, 110], [10, -63], [46, -19.5], [-73, -83.5], [-73.5, 105.5]]), ...town([[48, -68], [-45, -66], [-26.5, 82.5], [-33.5, 14], [3.5, -70]]), ...stagwall([[134, -32], [135.5, 12], [11.5, 131], [120, 8], [-55.5, -123.5], [-78.5, -117.5]])]),
+  ...herb('lampwort', [...road([[-7.5, 112], [10, -63], [46, -19.5], [-73, -83.5]]), ...town([[48, -68], [-33.5, 14], [3.5, -70]]), ...stagwall([[135.5, 12], [11.5, 131], [-55.5, -123.5]])]),
   // Emberthistle, with duskbloom the herb of the lands from level 11: Stagwall's pasture and the dry rise of Pirate Cove.
-  ...herb('emberthistle', [...stagwall([[-70, 96.5], [-53.5, -104], [-112, -87.5], [-110.5, -17.5]]), ...isle([[-68, -26.5], [52.5, -3.5], [59.5, 26.5], [-20.5, 35.5], [39.5, -25], [9, 35.5]])]),
+  ...herb('emberthistle', [...stagwall([[-112, -87.5], [-110.5, -17.5]]), ...isle([[-68, -26.5], [59.5, 26.5], [-20.5, 35.5]])]),
   // Pirate Cove's creatures reach past level 20, so the first herbs of the next ten levels grow there: tidefern
   // where the sand is wet, saltrose up the strand.
-  ...herb('tidefern', isle([[71.5, -74.5], [-90.5, 15], [62.5, 103], [10.5, 109.5], [83, -17.5], [73.5, -45.5]])),
-  ...herb('saltrose', isle([[42.5, 89], [104.5, 36.5], [-81.5, -35], [97.5, 50.5], [-31.5, 87.5]])),
+  ...herb('tidefern', isle([[71.5, -74.5], [62.5, 103], [10.5, 109.5]])),
+  ...herb('saltrose', isle([[42.5, 89], [104.5, 36.5], [-31.5, 87.5]])),
 ];
 
 interface Saved {
@@ -247,11 +270,16 @@ export interface TradesHost {
   /** A trade was learned or given up: its teacher's tasks are open now, or go back. */
   changed(): void;
   /** The tasks a trade's teachers set, and how each stands for this character: for the trade's page. */
-  tasks(trade: TradeId): { title: string; from: string; state: 'locked' | 'open' | 'active' | 'ready' | 'done' }[];
+  /** `skill`: how far the trade has to be learned before the task is offered, where it asks for that. */
+  tasks(trade: TradeId): { title: string; from: string; state: 'locked' | 'open' | 'active' | 'ready' | 'done'; skill?: number }[];
+  /** A trade's skill has grown: a task that waited for it may be there now. */
+  grown(): void;
 }
 
 export interface Trades {
   knows(trade: TradeId): boolean;
+  /** How far a trade is learned: nought when it is not held, else 1 to 100. */
+  skill(trade: TradeId): number;
   /** Whether a trade can be learned now, and if not, why. */
   canLearn(trade: TradeId): 'yes' | 'known' | 'level' | 'full';
   /** What `make:<recipe>` or `trade:<trade>` is on the skill bar, where it was dragged out of the Trades window. */
@@ -335,9 +363,11 @@ export function buildTrades(host: TradesHost): Trades {
     if (skill >= SKILL_MOST || skill === 0) return;
     if (skill - asked > 40 && Math.random() > 0.2) return;
     if (skill - asked > 20 && Math.random() > 0.5) return;
-    saved.skills[trade] = skill + 1;
+    const now = Math.min(skill + (LEARNS[trade] ?? 1), SKILL_MOST);
+    saved.skills[trade] = now;
     store();
-    host.toast(`${TRADES[trade].name}: ${skill + 1}`);
+    host.toast(`${TRADES[trade].name}: ${now}`);
+    host.grown();
   }
 
   /** Runebinding: a piece of gear from the bag is unbound into glimmer dust, the more the more it was worth. */
@@ -467,7 +497,7 @@ export function buildTrades(host: TradesHost): Trades {
     for (const task of tasks) {
       const row = document.createElement('li');
       row.className = task.state === 'done' || task.state === 'locked' ? 'book-spell recipe book-locked' : 'book-spell recipe';
-      row.append(icon('quests', 'book-icon'), part('book-name', tr(task.title)), part('book-key', tr({ locked: 'Later', open: 'Not taken yet', active: 'Running', ready: 'Hand in', done: 'Done' }[task.state])), part('book-line', tr(`From ${task.from}`)));
+      row.append(icon('quests', 'book-icon'), part('book-name', tr(task.title)), part('book-key', tr(task.state === 'locked' && task.skill && skill < task.skill ? `Skill ${task.skill}` : { locked: 'Later', open: 'Not taken yet', active: 'Running', ready: 'Hand in', done: 'Done' }[task.state])), part('book-line', tr(`From ${task.from}`)));
       rows.push(row);
     }
     if (skill && recipes.length) rows.push(Object.assign(document.createElement('li'), { className: 'trades-hint', textContent: tr('Drag a picture onto your bar to make it from there.') }));
@@ -515,6 +545,7 @@ export function buildTrades(host: TradesHost): Trades {
 
   return {
     knows: (trade) => skillOf(trade) > 0,
+    skill: (trade) => skillOf(trade),
     canLearn,
     deed(id) {
       const [kind, what] = id.split(':');

@@ -9,9 +9,9 @@ import * as T from 'three';
 import { choices, type Look } from '../shared/protocol.ts';
 import type { Carried } from './bag.ts';
 import { LEGS, seated, type Perch } from './seats.ts';
-import { longbow, quiver, shield as roundShield, sword as leafSword } from './arms.ts';
+import { longbow, quiver, saber, shield as roundShield, sword as leafSword } from './arms.ts';
 import { spellOrb } from './sparks.ts';
-import { circlet, cloak, fingerRing, fullHelm, helm, lantern, pauldron, sling, type Trappings } from './attire.ts';
+import { circlet, cloak, eyePatch, fingerRing, fullHelm, helm, lantern, pauldron, sling, tricorn, type Trappings } from './attire.ts';
 
 /** `startAt` is where in its 14-second idle routine the figure begins; figures that stand together get different ones. */
 /**
@@ -285,7 +285,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   let guarding=false, ready=0, clenched=false, stDrawn=0;
   let wielded:Carried|null=null, shielded=false, handPose:HandPose='rest';
   /** Which arms the stance takes, by what is carried. */
-  const stanceOf=():keyof typeof GUARD=>staff?'staff':wielded==='dagger'?'dagger':wielded==='sword'||wielded==='axe'||wielded==='mace'?(shielded?'shield':'blade'):'fists';
+  const stanceOf=():keyof typeof GUARD=>staff?'staff':wielded==='dagger'?'dagger':wielded==='sword'||wielded==='saber'||wielded==='axe'||wielded==='mace'?(shielded?'shield':'blade'):'fists';
   /** Lays the hands as they were last asked for; a hand that holds something, or is a fist in the stance, stays closed while it is not casting. */
   const layHands=()=>palms.forEach((palm,i)=>palm.setPose(handPose==='rest'&&((gripping&&i===1)||(lamp&&i===0)||(clenched&&(i===1||stanceOf()==='fists'||stanceOf()==='staff')))?'grip':handPose));
   const along=new T.Vector3(), heldAt=new T.Vector3(), otherHand=new T.Vector3();
@@ -314,7 +314,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // What is worn beyond the painted clothes (attire.ts), each built when first worn.
   let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Object3D|undefined, lamp:T.Group|undefined;
   // The shoulder plates of plate armour, one for each arm in the order of `limbs`, and how far they turn with it.
-  let shoulders:T.Mesh[]=[];
+  let shoulders:T.Mesh[]=[], patch:T.Mesh|undefined;
   const SHOULDER_FOLLOWS=.55;
   const lampHold=joint(limbs[0].mount,.022,-.278,.036), upright=new T.Vector3();
   let staffMake:Trappings['staff'], tintStaff:(()=>void)|undefined;
@@ -388,8 +388,13 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       ring=next.band?fingerRing(next.band):undefined;
       if(ring)palms[0].group.add(ring);
       if(crown)drop(crown);
-      crown=!next.circlet?undefined:typeof next.helm==='string'?fullHelm(next.circlet,next.helm):(next.helm?helm:circlet)(next.circlet);
+      // A head piece is a full helm, a hat, the open helm or a circlet; one that is only an eye patch is none of them.
+      crown=!next.circlet?undefined:typeof next.helm==='string'?fullHelm(next.circlet,next.helm,{colour:eyeColour,glow:!human})
+        :next.hat?tricorn(next.circlet):next.helm?helm(next.circlet):next.patch?undefined:circlet(next.circlet);
       if(crown)head.add(crown);
+      if(patch)drop(patch);
+      patch=next.patch?eyePatch():undefined;
+      if(patch)head.add(patch);
       // Under a helm that covers the whole head, whatever would stick out of it is put away: hair, ears, beard,
       // and with them the eyes and brows nobody sees.
       const covered=typeof next.helm==='string';
@@ -633,6 +638,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
           axe:held(haft(.7),new T.Mesh(new T.CylinderGeometry(.17,.17,.02,10,1,false,0,Math.PI).rotateX(Math.PI/2).translate(0,-.56,.02),steel)),
           dagger:held(haft(.14),new T.Mesh(new T.ConeGeometry(.028,.3,4).rotateX(Math.PI).translate(0,-.23,0),steel)),
           sword:held(...leafSword()),
+          saber:held(...saber()),
           mace:held(haft(.55),new T.Mesh(new T.DodecahedronGeometry(.075,0).translate(0,-.52,0),steel)),
           sling:held(...sling()),
         };

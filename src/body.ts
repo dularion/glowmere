@@ -260,15 +260,19 @@ export interface Garb{tunic?:string;boots?:string;wraps?:string;
   /** How the piece on the chest is cut. Without it, it is the short tunic (a man's laced vest) over bare arms. */
   cut?:Cut;
   /** Leg armour of that make, in the leggings' colour; without it the legs are plain cloth. */
-  legs?:Armour}
+  legs?:Armour;
+  /** Stripes of this colour down the leggings. */
+  stripe?:string}
 /**
  * How a piece worn on the chest is cut (Antonia, 2026-12-29: "we need also long sleeved dresses and shirts and
  * armor"). All of them have sleeves down to the wrist. A `shirt` is worn over trousers; a `gown` has the long
- * skirt, whoever wears it: a dress on a woman, a robe on a man. The other three are armour over trousers: `leather`
- * stitched and strapped, `mail` of rings, `plate` with a breastplate, lames on the hips and plates down the arms.
+ * skirt, whoever wears it: a dress on a woman, a robe on a man. A `coat` is a captain's: open down the front over a
+ * white shirt, with gold buttons, deep cuffs and skirts over the hips. The other three are armour over trousers:
+ * `leather` stitched and strapped, `mail` of rings, `plate` with a breastplate, lames on the hips and plates down
+ * the arms.
  */
 export type Armour='leather'|'mail'|'plate';
-export type Cut='shirt'|'gown'|Armour;
+export type Cut='shirt'|'gown'|'coat'|Armour;
 /** Who goes in trousers instead of a long robe: those who fight up close, warriors and rogues. Mages and priests wear the robe, men and women alike. */
 export const inTrousers=(l:Look)=>l.calling===1||l.calling===3;
 /** Whether the figure shows its legs in what it wears: a cut says so itself, else its calling does. */
@@ -371,12 +375,14 @@ export function bodyMap(l:Look,garb:Garb={}){
     // A sleeve of the cut, from the armpit to the wrist.
     const sleeved=(kind:Cut)=>{
       stuff(kind);
-      if(kind==='shirt'||kind==='gown'){
-        // Cloth lies in soft folds in the crook of the elbow. A gown's cuff is deep and edged in gold, a shirt's plain.
+      if(kind==='shirt'||kind==='gown'||kind==='coat'){
+        // Cloth lies in soft folds in the crook of the elbow. A gown's cuff is deep and edged in gold, a shirt's plain;
+        // a coat's is turned back a hand's breadth, edged in gold and set with two buttons.
         c.multiplyScalar(1-.1*Math.exp(-(((y-.075)/.03)**2))*(.5+.5*Math.cos(x*190+y*40)));
-        const deep=kind==='gown'?.042:.022;
-        if(cuff<deep)c.multiplyScalar(kind==='gown'?.34:.6);
-        if(kind==='gown'&&(cuff<.004||Math.abs(cuff-deep+.005)<.0025))c.copy(gold);
+        const deep=kind==='gown'?.042:kind==='coat'?.064:.022;
+        if(cuff<deep)c.multiplyScalar(kind==='gown'?.34:kind==='coat'?.5:.6);
+        if(kind!=='shirt'&&(cuff<.004||Math.abs(cuff-deep+.005)<.0025))c.copy(gold);
+        if(kind==='coat'&&(Math.hypot(across,cuff-.02)<.0065||Math.hypot(across,cuff-.042)<.0065))c.copy(gold);
       }else if(kind==='leather'){
         // A patch on the elbow behind, a strap round the upper arm with a stud, and a laced bracer down the forearm.
         const elbow=back?Math.hypot(across,y-.078)/.04:2, strap=Math.abs(y-(l.body?.15:.2));
@@ -413,7 +419,7 @@ export function bodyMap(l:Look,garb:Garb={}){
     };
     // The trunk in the cut, from the belt up to the neck, with the shoulders.
     const bodice=(kind:Cut)=>{
-      const shirt=kind==='shirt', gown=kind==='gown';
+      const coat=kind==='coat', shirt=kind==='shirt'||coat, gown=kind==='gown';
       // How high it is closed in front: a gown has a neckline, a shirt a slit at the throat, armour a collar close
       // under the neck. Behind, all of them are closed up high.
       const throat=l.body?.41:.4;
@@ -424,7 +430,27 @@ export function bodyMap(l:Look,garb:Garb={}){
       if(y>=neckline)return;
       const piping=neckline-y, belt=Math.abs(y-.033);
       stuff(kind);
-      if(gown){
+      if(coat){
+        // Open down the front over a white shirt, wider towards the collar. Along the opening the coat is faced in
+        // a darker cloth, piped in gold and set with a row of gold buttons. Behind, a seam and two buttons at the waist.
+        const open=back?-1:.026+.05*smooth(y,.06,.36), edge=x-open;
+        if(edge<0){
+          weave('#e8e0cc');
+          if(piping<.014)c.multiplyScalar(.7);
+          if(x<.011&&y>throat-.08){
+            if(x<.006)c.multiplyScalar(.5);
+            const zig=Math.abs(((y*30)%1+1)%1-.5)*2;
+            if(y<throat-.012&&Math.abs(x-.009*zig)<.0028)c.set('#c9b98f');
+          }
+        }else if(back){
+          if(x<.003&&y>.04)c.multiplyScalar(.55);
+          if(Math.hypot(x-.03,y-.062)<.007)c.copy(gold);
+          if(piping<.02)c.multiplyScalar(.55);
+        }else{
+          if(edge<.024||piping<.02)c.multiplyScalar(.55);
+          if(edge<.004||(y>.055&&y<.37&&Math.hypot(edge-.013,((y-.055)/.048%1)*.048-.024)<.0066))c.copy(gold);
+        }
+      }else if(gown){
         if(belt<.027||piping<.025)c.multiplyScalar(.34);
         if(Math.abs(belt-.021)<.003||piping<.006||Math.abs(piping-.02)<.0025)c.copy(gold);
         // A woman's gown is seamed over the bust; a man's robe has a dark band down its front, edged in gold.
@@ -433,7 +459,7 @@ export function bodyMap(l:Look,garb:Garb={}){
           if(!back&&y>.06&&piping>.025&&Math.abs(x-.014)<.0025)c.copy(gold);
         }else if(Math.abs(x-.036-y*.18)<.002&&x<.14&&y>.058&&piping>.025)c.copy(gold);
         if(!back&&belt+x*.85<.021)c.set('#7adacb');
-      }else if(shirt){
+      }else if(kind==='shirt'){
         if(piping<.014)c.multiplyScalar(.6);
         // The slit at the throat is laced.
         if(!back&&x<.011&&y>throat-.08){
@@ -493,6 +519,16 @@ export function bodyMap(l:Look,garb:Garb={}){
         steel((1.08-.3*lame)*(lame>.86?.5:1)*(.9+.14*Math.exp(-((x/.03)**2))));
         return true;
       }
+      if(kind==='coat'){
+        // The coat's skirts: open in front, where the trousers show, their edges faced and piped like the coat's
+        // front. (Behind, the front's copy leaves a vent up the middle, as a coat has.)
+        const open=.03+.03*smooth(down,0,.122), edge=x-open;
+        if(down>.122||(!back&&edge<0))return false;
+        weave();
+        if(edge<.02||.122-down<.012)c.multiplyScalar(.55);
+        if((edge<.004&&edge>=0)||.122-down<.004)c.copy(gold);
+        return true;
+      }
       // A shirt's hem hangs a little unevenly, mail ends in points, leather in rounded flaps.
       const scallop=Math.abs((x/.07)%1-.5)*2, point=Math.abs((x/.03)%1-.5)*2;
       const hem=kind==='shirt'?.116+.005*Math.cos(x*70):kind==='mail'?.122-.014*point:.122-.022*scallop**3;
@@ -547,6 +583,9 @@ export function bodyMap(l:Look,garb:Garb={}){
       // same make, seen when the figure bends, kneels or leaps.
       else if(garb.legs&&garb.leggings&&y>=-.774)legged(garb.legs,garb.leggings);
       else c.set(y<-.774?garb.boots??(pants?'#3b2a1e':'#382635'):garb.leggings??(pants?'#39474a':'#2c3238')).multiplyScalar(y<-.774?1:.9+.1*Math.cos(x*210));
+      // Striped breeches: stripes of a second colour down the front and the back of each leg. The sides stay plain:
+      // there the picture is stretched round the leg, and a stripe came out as a broad smear.
+      if(garb.stripe&&garb.leggings&&!hips&&y>=-.774&&Math.abs(x-LEG_MID)<.058-.026*smooth(-y,.25,.7)&&Math.cos((x-LEG_MID)*190)<0)c.set(garb.stripe).multiplyScalar(.93);
       if(Math.abs(y+.793)<.009||y<-1.135)c.copy(gold);
     }else if(cut && y>-.19 && y<(l.body?.44:.448))bodice(cut);
     else if(l.outfit===0 && y>-.19 && y<(l.body?.44:.448) && (l.body?armhole>0||(y<.05&&x<.2):x<.179||y>.196)){

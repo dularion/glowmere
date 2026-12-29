@@ -70,6 +70,12 @@ export interface Quest {
   gift?: string | [string, string, string, string];
   /** A trade from trades.ts that has to be held before this is offered: a teacher's task is for whoever has learned from them. */
   trade?: string;
+  /**
+   * How far that trade has to be learned before this is offered (its skill, 1 to 100): a task for work that takes
+   * practice only shows once the pupil can do it (Antonia, 2026-12-29: "some quests should only show up once
+   * trade is at a specific level"). Until then it is as locked as a task of a trade not held.
+   */
+  skill?: number;
   /** An item from bag.ts that is handed over when the quest is taken, for the work it asks, and given back at the end. */
   carries?: string;
 }
@@ -339,8 +345,11 @@ export class QuestLog {
   private saved: Saved = { xp: 0, quests: {} };
   /** The player's calling, as its place in `choices.calling`: quests of another calling stay locked. Set once the character is known. */
   calling = -1;
-  /** Whether a trade is held, for the tasks that belong to one (`trade`). Set once the character's trades are known. */
-  knows: (trade: string) => boolean = () => true;
+  /**
+   * Whether a trade is held, and with `skill` whether it is learned that far, for the tasks that belong to one
+   * (`trade`, `skill`). Set once the character's trades are known.
+   */
+  knows: (trade: string, skill?: number) => boolean = () => true;
 
   constructor(
     private readonly key: string,
@@ -372,7 +381,7 @@ export class QuestLog {
     const own = entry?.phase === 'done' && quest.daily && entry.day !== today() ? undefined : entry?.phase;
     if (own) return own;
     if (quest.calling !== undefined && quest.calling !== this.calling) return 'locked';
-    if (quest.trade && !this.knows(quest.trade)) return 'locked';
+    if (quest.trade && !this.knows(quest.trade, quest.skill)) return 'locked';
     if (quest.level && this.level < quest.level) return 'locked';
     return quest.after && this.saved.quests[quest.after]?.phase !== 'done' ? 'locked' : 'open';
   }

@@ -133,6 +133,9 @@ export function buildPanels(host: PanelsHost): Panels {
     if (id === 'fishing-rod') return host.fish();
     if (item.kind === 'scroll' || item.kind === 'gadget') {
       if (host.apply(id)) bag.spend(id);
+    } else if (item.kind === 'tonic' && item.effect) {
+      // A drink that does something else than mend works like a scroll of that effect.
+      if (host.apply(id)) bag.spend(id);
     } else if (item.kind === 'tonic') {
       if (host.drink(item.heals ?? 0)) bag.spend(id);
       else host.toast('You are in full health');
