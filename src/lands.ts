@@ -3,6 +3,9 @@ import { cityGate } from './citygate.ts';
 import type { TownLooks } from './townparts.ts';
 import { HEARTHS, innScale, taproom, tavernFront, timberHall } from './tavern.ts';
 import { furnishHold } from './holdthings.ts';
+import { belowDecks } from './belowdecks.ts';
+import { BELOW, BELOW_ROOMS, BELOW_WAYS, belowRoof } from './belowplan.ts';
+import { WRECK_BREACH } from './wreck.ts';
 import { raiseJungle } from './jungle.ts';
 import { ridge, uplands } from './ridge.ts';
 import { rim } from './rim.ts';
@@ -272,7 +275,26 @@ export interface Land {
   dungeon?: boolean;
   /** The inside of a house: whoever goes in or out of it opens a door, and it is heard. */
   house?: boolean;
+  /** How high the camera may rise at a spot of the world, where a land's ceiling is its own: the deck over a ship's hold. */
+  roof?(x: number, z: number): number;
 }
+
+/**
+ * The Grey Heron from the inside: the hold of the wreck on Pirate Cove's east strand, entered through the breach in
+ * her port side. It is laid out as a warren and built as a ship (src/belowdecks.ts): it has no entry in
+ * `WARREN_LOOKS`. Nothing lives in it.
+ */
+export const HERON = makeWarren(zoneDisc('heron').x, 0, 30, BELOW_ROOMS, BELOW_WAYS);
+/**
+ * Who keeps the wreck's hold: her bosun, a skeleton, on the very spot named here, in the dark of her bows beyond
+ * his fire (Antonia, 2026-12-30: "lets add a boss skeleton in here with a good drop"). That is further from where
+ * a walker comes in than he sees and strolls together, so nobody is set upon in the doorway, and nothing stands
+ * within the few steps he strolls. He stands beside her keel's line, not on it, or the foot of the foremast would
+ * hide him from the way in. He came last and stands at the very end of the list of camps.
+ */
+export const CAMPS_HERON: { name: string; kind: string; x: number; z: number; count: number; inside: true; fixed: true }[] = [
+  { name: 'The Wreck of the Grey Heron', kind: 'heronbosun', x: HERON.inRoom('forehold', -2.6, 1)[0], z: 1, count: 1, inside: true, fixed: true },
+];
 
 /**
  * The inn of Amberford from the inside: a warm hall under the roots of the house, with a hearth to one side, the
@@ -308,6 +330,8 @@ export const LANDS: Record<ZoneId, Land> = {
   grotto: { id: 'grotto', name: 'The Drowned Stair', air: { fog: '#06141a', near: 9, far: 58, sky: false, light: 1.45, tint: '#a8e6e0', sun: 0 }, warren: GROTTO, ink: ['#36504d', '#44625d', '#060c0c'] },
   // The wreckers' den under the island's crag: tarred timber and lamp smoke, lit by the lanterns they took off wrecks.
   hold: { id: 'hold', name: "The Wreckers' Hold", air: { fog: '#140d07', near: 9, far: 58, sky: false, light: 1.42, tint: '#f2c98a', sun: 0 }, warren: HOLD, ink: ['#57452f', '#69543a', '#0f0a05'] },
+  // The wreck's hold: dark as a hold is, lit by one small fire. The land's own light is almost nothing.
+  heron: { id: 'heron', name: 'The Wreck of the Grey Heron', air: { fog: '#070504', near: 4, far: 34, sky: false, light: 0.42, tint: '#ffd9b0', sun: 0 }, warren: HERON, ink: ['#4a3a28', '#5c4832', '#0b0805'], roof: (x, z) => belowRoof(x - HERON.x, z) },
   // The deep jungle inland of Pirate Cove: green murk under a closed canopy, no sky to be seen.
   wilds: { id: 'wilds', name: 'The Howling Wilds', air: { fog: '#2a4d30', near: 12, far: 72, sky: false, light: 1.85, tint: '#e4f4bc', sun: 0 }, warren: WILDS, ink: ['#3f5a34', '#4f6c3f', '#0c1409'], dungeon: true },
   // Where the humans set out, in Hearthmoor: farm country, the cellars under its old granary, and their city
@@ -334,6 +358,8 @@ const WARREN_LOOKS: Partial<Record<ZoneId, WarrenLook>> = {
 export function standing(zone: ZoneId, kinds: readonly string[]): [x: number, z: number][] {
   const hall = INNS[zone];
   if (hall) return kinds.includes('fire') ? HEARTHS.map(([x, z]): [number, number] => [hall.x + x * innScale, z * innScale]) : [];
+  // In the wreck's hold burns the one small fire somebody keeps there.
+  if (zone === 'heron') return kinds.includes('fire') ? [HERON.inRoom('hold', BELOW.fire[0] + 1, BELOW.fire[1])] : [];
   return (OPEN.find((one) => one.zone === zone)?.props ?? []).filter((item) => kinds.includes(item.kind)).map((item) => inLand(zone, item.x, item.z));
 }
 
@@ -422,6 +448,9 @@ export const DOORS: Door[] = [
   // The Drowned Stair in the west cliff of Pirate Cove's island.
   { zone: 'isle', x: inLand('isle', SIGHTS.grotto.x, SIGHTS.grotto.z)[0], z: SIGHTS.grotto.z, r: 2.4, to: GROTTO.entry, ry: NORTH },
   { zone: 'grotto', x: GROTTO.exit[0], z: GROTTO.exit[1], r: 1.8, to: inLand('isle', SIGHTS.grotto.x + 5, SIGHTS.grotto.z), ry: EAST },
+  // The breach in the Grey Heron's port side on the Wreck Strand, and the same hole from inside her.
+  { zone: 'isle', x: inLand('isle', ...WRECK_BREACH.door)[0], z: WRECK_BREACH.door[1], r: 2.4, to: HERON.inRoom('hold', 0, 0.6), ry: NORTH },
+  { zone: 'heron', x: HERON.inRoom('hold', 0, 3.8)[0], z: 3.8, r: 1.2, to: inLand('isle', ...WRECK_BREACH.out), ry: SOUTH },
   // The Wreckers' Hold under the crag of Pirate Cove's island: its mouth looks west, at the crag's foot.
   { zone: 'isle', x: inLand('isle', SIGHTS.hold.x, SIGHTS.hold.z)[0], z: SIGHTS.hold.z, r: 2.4, to: HOLD.entry, ry: NORTH },
   { zone: 'hold', x: HOLD.exit[0], z: HOLD.exit[1], r: 1.8, to: inLand('isle', SIGHTS.hold.x - 5, SIGHTS.hold.z), ry: WEST },
@@ -1353,6 +1382,12 @@ export function buildLands(kit: LandKit): THREE.Group {
   group.add(gate);
   // The Howling Wilds are raised as a jungle, not as rock, when somebody first goes in.
   whenEntered('wilds', () => group.add(raiseJungle(WILDS, kit.obstacles)));
+  // The Grey Heron's hold is built when somebody first climbs in through her side.
+  whenEntered('heron', () => {
+    const below = belowDecks(HERON.x, kit.obstacles);
+    group.add(below.group);
+    lively.set('heron', below.tick);
+  });
   // The Wreckers' Hold gets what the wreckers keep there, when somebody first goes in.
   whenEntered('hold', () => group.add(furnishHold(HOLD, kit.obstacles)));
   // Each inn is furnished when somebody first goes in.

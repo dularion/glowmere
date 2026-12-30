@@ -171,6 +171,7 @@ export const DE_BRIEFS: Record<string, string> = {
   "isle-log": "Such die fünf Blätter aus dem Logbuch der Graureiher in der Ertrunkenen Treppe hinter der Stillen Lagune.",
   "isle-heron": "Bring den Ertrunkenen Kapitän ganz unten in der Ertrunkenen Treppe zur Ruhe. Trag die Perlen zu Juna Shellback.",
   "isle-friend": "Geh zu Grizel Two-Thumbs in der Seepocke und Glocke, der Taverne an der Hafenbucht von Pirate Cove.",
+  "isle-watch": "Steig am Wrackstrand ins Wrack der Graureiher und bring Bootsmann Marrow zur Ruhe. Geh danach zu Ondra Vane.",
   "isle-combing": "Sammle fünf gute Stücke Treibholz an den Stränden der Insel.",
   "sheaf-arrival": "Geh zu Vögtin Aldith Barleycross am langen Haus mit der Glocke, nördlich vom Brunnen in Wheelbrook.",
   "sheaf-sacks": "Sammle acht Kornsäcke im Brunnenfeld südlich vom Platz und bring sie zu Osmund Millward an der Mühle.",

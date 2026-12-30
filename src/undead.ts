@@ -2,10 +2,10 @@ import * as T from 'three';
 import type { Beast } from './beasts.ts';
 
 type Point = [number, number, number];
-type Regalia = { skin: string; eyes: string; cloth: string; hood?: boolean; crown?: boolean; size?: number };
+type Regalia = { skin: string; eyes: string; cloth: string; hood?: boolean; crown?: boolean; hat?: boolean; size?: number };
 
 // Rigid anatomy. Bake the little pieces into one vertex-coloured mesh per moving bone.
-export function undead({ skin, eyes, cloth, hood, crown, size = 1 }: Regalia): Beast {
+export function undead({ skin, eyes, cloth, hood, crown, hat, size = 1 }: Regalia): Beast {
   const group = new T.Group();
   const surface = new T.MeshStandardMaterial({ vertexColors: true, flatShading: true, roughness: 0.85 });
   const light = new T.MeshBasicMaterial({ color: eyes });
@@ -65,6 +65,16 @@ export function undead({ skin, eyes, cloth, hood, crown, size = 1 }: Regalia): B
   if (hood) {
     lump(head, [0, 0.04, -0.078], [0.239, 0.253, 0.217], cloth);
     rod(head, [0, 0.158, -0.03], [0, 0.28, -0.17], 0.2, 0, cloth);
+  }
+  if (hat) {
+    // A seaman's three-cornered hat: a low crown, and a brim turned up on three sides, bound with a tarnished cord.
+    rod(head, [0, 0.12, -0.02], [0, 0.27, -0.02], 0.2, 0.17, cloth);
+    rod(head, [0, 0.118, -0.02], [0, 0.14, -0.02], 0.34, 0.335, cloth);
+    for (let i = 0; i < 3; i++) {
+      const [x, z] = [Math.sin(i * 2.094 + Math.PI / 3), Math.cos(i * 2.094 + Math.PI / 3)];
+      rod(head, [x * 0.22, 0.13, z * 0.22 - 0.02], [x * 0.32, 0.27, z * 0.32 - 0.02], 0.14, 0.04, cloth);
+    }
+    rod(head, [0, 0.142, -0.02], [0, 0.158, -0.02], 0.205, 0.2, bronze);
   }
   if (crown) {
     rod(head, [0, 0.117, 0], [0, 0.168, 0], 0.19, 0.204, bronze);

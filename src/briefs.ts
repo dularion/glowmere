@@ -181,6 +181,7 @@ export const BRIEFS: Record<string, string> = {
   "isle-log": "Find the five leaves of the Grey Heron's log in the Drowned Stair, beyond the Still Lagoon.",
   "isle-heron": "Lay the Drowned Captain to rest in the lowest chamber of the Drowned Stair. Take the pearls to Juna Shellback.",
   "isle-friend": "Go to Grizel Two-Thumbs at the Barnacle and Bell, the tavern on the harbour bay of Pirate Cove.",
+  "isle-watch": "Climb into the Grey Heron's wreck on the Wreck Strand and lay Bosun Marrow to rest. Then go to Ondra Vane.",
   "isle-combing": "Gather five good pieces of driftwood along the island's beaches.",
   "sheaf-arrival": "Go to Reeve Aldith Barleycross at the long house with the bell, north of the well in Wheelbrook.",
   "sheaf-sacks": "Gather eight grain sacks in Wellfield, south of the square, and take them to Osmund Millward at the mill.",

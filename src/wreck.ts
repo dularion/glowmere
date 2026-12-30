@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { woodMaps } from './cove.ts';
+import { hearthFire } from './hearth.ts';
 import { sweep } from './sculpt.ts';
 import { paint } from './textures.ts';
 import { seeded } from './townparts.ts';
@@ -27,6 +28,12 @@ import { seeded } from './townparts.ts';
 export const WRECK = { x: 112.3, z: 19.2, turn: 1.4 };
 /** A spot of her own ground (x to starboard, z towards the stern, from where she broke) as a spot of the island. */
 export const wreckSpot = (x: number, z: number): [number, number] => [WRECK.x + x * Math.cos(WRECK.turn) + z * Math.sin(WRECK.turn), WRECK.z - x * Math.sin(WRECK.turn) + z * Math.cos(WRECK.turn)];
+/**
+ * The breach in her port side, the way into her hold (src/belowdecks.ts): where it lies along her length, and as
+ * spots of the island where a walker stands to climb in and where they come out again.
+ */
+const BREACH = { from: 9, to: 12 };
+export const WRECK_BREACH = { door: wreckSpot(-5.95, (BREACH.from + BREACH.to) / 2 - 16), out: wreckSpot(-8.7, (BREACH.from + BREACH.to) / 2 - 16) };
 
 /** Her length from stem to transom, and how far aft of the stem her own middle lies (where the two parts meet). */
 const LONG = 31;
@@ -84,12 +91,12 @@ function widthAt(s: number, y: number): number {
 const STATIONS = [0, 0.35, 0.8, 1.4, 2.1, 3, 4, 5, 6, 7.1, 7.5, 7.9, 9, 10, 11, 12, 13, 14, 15, 16, BROKEN.fore, BROKEN.aft, 19.6, 20, 20.4, 21.5, 22.5, 23.5, 24.5, 25.6, 26, 26.4, 27.5, 28.5, 29.5, 30.3, LONG];
 /** Where planks have gone and her ribs show: a stretch of her length, a side (-1 port, 1 starboard), and corners of the girth. */
 const GAPS: { from: number; to: number; side: number; low: number; high: number }[] = [
-  { from: 9, to: 12, side: -1, low: 4, high: 6 }, { from: 10, to: 11, side: -1, low: 6, high: 7 }, { from: 14, to: 16, side: -1, low: 5, high: 7 }, { from: 13, to: 15, side: -1, low: 2, high: 3 },
+  { from: BREACH.from, to: BREACH.to, side: -1, low: 2, high: GIRTH }, { from: 14, to: 16, side: -1, low: 5, high: 7 }, { from: 13, to: 15, side: -1, low: 2, high: 3 },
   { from: 3, to: 5, side: 1, low: 4, high: 6 }, { from: 12, to: 14, side: 1, low: 5, high: 6 }, { from: 15, to: BROKEN.fore, side: 1, low: 3, high: 6 },
   { from: 21.5, to: 23.5, side: -1, low: 4, high: 6 }, { from: BROKEN.aft, to: 20, side: -1, low: 3, high: 5 }, { from: BROKEN.aft, to: 19.6, side: 1, low: 5, high: 8 },
 ];
 /** The ribs that can be seen, through a gap or where she broke; a rib past the planking's end stands bare, and some are snapped short. */
-const RIBS: [s: number, upTo: number][] = [[3, 1], [4, 1], [5, 1], [9, 1], [10, 1], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17.1, 0.78], [17.9, 0.5], [19.2, 0.9], [20.4, 1], [21.5, 1], [22.5, 1], [23.5, 1]];
+const RIBS: [s: number, upTo: number, port?: number][] = [[3, 1], [4, 1], [5, 1], [9, 1], [10, 1, 0.74], [11, 1], [12, 1], [13, 1], [14, 1], [15, 1], [16, 1], [17.1, 0.78], [17.9, 0.5], [19.2, 0.9], [20.4, 1], [21.5, 1], [22.5, 1], [23.5, 1]];
 
 /** A geometry of corners with what each needs: where it is, how its picture lies, its tone. Faces are worked out smooth. */
 export function mesh(position: number[], uv: number[], colour: number[], index: number[]): THREE.BufferGeometry {
@@ -328,7 +335,7 @@ export interface Wreck {
   rings: { x: number; z: number; r: number }[];
   /** Barrels washed out of her, as spots of the island with the way each lies (0: it stands). */
   barrels: [x: number, z: number, lying: number][];
-  /** Lets what is left of her sails move in the wind. */
+  /** Lets what is left of her sails move in the wind, and the firelight in her breach flicker. */
   tick(time: number): void;
 }
 
@@ -367,6 +374,8 @@ export function wreck(bed: (x: number, z: number) => number): Wreck {
     plumage: new THREE.MeshStandardMaterial({ color: '#b3bab6', roughness: 0.9, flatShading: true }),
     slate: new THREE.MeshStandardMaterial({ color: '#7d8c95', roughness: 0.9, flatShading: true }),
     gilt: new THREE.MeshStandardMaterial({ color: '#c39a3e', roughness: 0.5, metalness: 0.5, flatShading: true }),
+    // A sheet of shade: it takes a share of the light from whatever is seen through it.
+    shade: new THREE.MeshBasicMaterial({ color: '#050302', transparent: true, opacity: 0.42, depthWrite: false, side: THREE.DoubleSide }),
     canvas,
   };
   const parts = gathering<keyof typeof looks>(looks, ['planks']);
@@ -376,21 +385,67 @@ export function wreck(bed: (x: number, z: number) => number): Wreck {
   // --- The hull: skin, ribs, keel, wales, rails. ---
   add('planks', skin(0, BROKEN.fore, 'aft', roll), fore);
   add('planks', skin(BROKEN.aft, LONG, 'fore', roll), aft);
-  for (const [s, upTo] of RIBS) {
+  for (const [s, upTo, port = upTo] of RIBS) {
     const part = s < 18 ? fore : aft;
-    const side = section(s, 4).slice(0, Math.max(2, Math.round(4 * upTo) + 1));
-    for (const hand of [-1, 1]) add('timber', timber(side.map((point): [number, number, number] => [point.x * 0.95 * hand, point.y + 0.1, s - MID]), 0.13), part);
+    for (const hand of [-1, 1]) {
+      const side = section(s, 4).slice(0, Math.max(2, Math.round(4 * (hand < 0 ? port : upTo)) + 1));
+      add('timber', timber(side.map((point): [number, number, number] => [point.x * 0.95 * hand, point.y + 0.1, s - MID]), 0.13), part);
+    }
   }
-  const along = (from: number, to: number, pick: (s: number) => [number, number], thick: number, part: { matrix: THREE.Matrix4 }, step = 2): void => {
-    const stations = STATIONS.filter((s) => s >= from && s <= to).filter((s, i, all) => i % step === 0 || i === all.length - 1 || Math.abs(s - 7.5) < 0.5 || Math.abs(s - 20) < 0.5 || Math.abs(s - 26) < 0.5);
-    for (const hand of [-1, 1]) add('timber', timber(stations.map((s): [number, number, number] => { const [x, y] = pick(s); return [x * hand, y, s - MID]; }), thick), part);
+  /** A timber along both her sides. `cut` breaks it off on the port side where she is stove in. */
+  const along = (from: number, to: number, pick: (s: number) => [number, number], thick: number, part: { matrix: THREE.Matrix4 }, step = 2, cut = false): void => {
+    const stations = STATIONS.filter((s) => s >= from && s <= to).filter((s, i, all) => i % step === 0 || i === all.length - 1 || Math.abs(s - 7.5) < 0.5 || Math.abs(s - 20) < 0.5 || Math.abs(s - 26) < 0.5 || s === BREACH.from || s === BREACH.to);
+    for (const hand of [-1, 1]) {
+      const runs = cut && hand < 0 ? [stations.filter((s) => s <= BREACH.from), stations.filter((s) => s >= BREACH.to)] : [stations];
+      for (const run of runs) if (run.length > 1) add('timber', timber(run.map((s): [number, number, number] => { const [x, y] = pick(s); return [x * hand, y, s - MID]; }), thick), part);
+    }
   };
   for (const [from, to, part] of [[0.35, BROKEN.fore - 0.6, fore], [BROKEN.aft + 0.5, LONG, aft]] as const) {
     // The rail on top of her side, and two wales along it.
-    along(from, to, (s) => { const top = section(s)[GIRTH]; return [top.x * 1.01, top.y + 0.04]; }, 0.13, part, 1);
-    along(from, to, (s) => { const at = section(s)[5]; return [at.x * 1.015 + 0.03, at.y]; }, 0.11, part);
-    along(from, to, (s) => { const at = section(s)[6]; return [at.x * 1.015 + 0.03, at.y + 0.2]; }, 0.09, part);
+    along(from, to, (s) => { const top = section(s)[GIRTH]; return [top.x * 1.01, top.y + 0.04]; }, 0.13, part, 1, true);
+    along(from, to, (s) => { const at = section(s)[5]; return [at.x * 1.015 + 0.03, at.y]; }, 0.11, part, 2, true);
+    along(from, to, (s) => { const at = section(s)[6]; return [at.x * 1.015 + 0.03, at.y + 0.2]; }, 0.09, part, 2, true);
   }
+  // The breach (Antonia, 2026-12-30, of a black square with a glow in it: "dont make the opening look like a
+  // portal"): a hole as the sea makes one. Her side is stove in from the sand up through the rail and the deck's edge
+  // has gone with it, so one looks down into her there and in under what is left of the deck. Every strake ends
+  // somewhere else, two ribs still stand in the gap, the deck's planks hang broken over it and two of its beams lie
+  // bare across it.
+  const breachDeck = DECKS.waist.y;
+  for (const [edge, way, ends] of [[BREACH.from, 1, [0.9, 0.3, 1.25, 0.5, 0.8, 0.25]], [BREACH.to, -1, [0.4, 1.1, 0.3, 0.85, 0.55, 1.0]]] as const) {
+    ends.forEach((long, n) => {
+      // One strake's broken end: from this corner of the girth to the next, so far into the gap.
+      const [low, high] = [n + 2, n + 3];
+      const [here, there] = [section(edge), section(edge + way * long)];
+      const corners = [here[low], here[high], there[high], there[low]];
+      add('planks', mesh(corners.flatMap((point, k) => [-point.x, point.y, edge + (k > 1 ? way * long : 0) - MID]), corners.flatMap((point, k) => [(edge + (k > 1 ? way * long : 0)) / 3.6, point.y / 1.8]), corners.flatMap((point) => weathered(point.y, roll)), [0, 1, 2, 0, 2, 3]), fore);
+    });
+  }
+  for (const [s, long, droop] of [[9.2, 0.6, 0.2], [9.75, 1.15, 0.38], [10.3, 0.4, 0.1], [10.9, 0.95, 0.3], [11.5, 0.5, 0.16]]) {
+    const inner = -widthAt(s, breachDeck) / 3;
+    add('planks', new THREE.BoxGeometry(long, 0.06, 0.3).translate(-long / 2, 0, 0).rotateZ(droop).translate(inner, breachDeck + 0.04, s - MID), fore);
+  }
+  for (const s of [9.6, 11.35]) add('timber', timber([[-widthAt(s, breachDeck) + 0.12, breachDeck - 0.16, s - MID], [-widthAt(s, breachDeck) / 3 - 0.2, breachDeck - 0.1, s - MID]], 0.13), fore);
+  // In under the deck it is dark as it is in any hold: sheets of shade stand in her there, each taking a share of
+  // the light, so that what is near the gap can be made out and what lies deeper is lost. No light is worked out
+  // in this game, so the dark has to be laid in by hand.
+  const [shadeFrom, shadeTo] = [BREACH.from - 1.3, BREACH.to + 1.4];
+  for (const [x, low] of [[-1.2, 1.8], [0.2, 1.3], [0.9, 1.2], [1.7, 1.3], [2.5, 1.5]]) add('shade', new THREE.PlaneGeometry(shadeTo - shadeFrom, breachDeck - 0.04 - low).rotateY(Math.PI / 2).translate(x, (breachDeck - 0.04 + low) / 2, (shadeFrom + shadeTo) / 2 - MID), fore);
+  for (const s of [BREACH.from - 0.2, BREACH.from + 0.6, BREACH.to - 0.6, BREACH.to + 0.2]) add('shade', new THREE.PlaneGeometry(3.95, breachDeck - 1.44).translate(0.725, (breachDeck + 1.36) / 2, s - MID), fore);
+  // What is left of her cargo lies in there, and deep in, to one side, somebody's small fire burns.
+  const sandAt = (x: number): number => (1.3 - 0.408 * x) / 0.913;
+  for (const [x, s, size, turn] of [[1.5, 10.9, 0.8, 0.3], [2.1, 11.7, 0.65, 1.0], [0.9, 12.3, 0.7, 0.6]]) add('planks', new THREE.BoxGeometry(size, size, size).rotateY(turn).translate(x, sandAt(x) + size * 0.42, s - MID), fore);
+  const hearth = vec(-0.5, sandAt(-0.5), BREACH.from + 0.8 - MID).applyMatrix4(fore.matrix);
+  hearth.y = floor(hearth.x, hearth.z);
+  for (let i = 0; i < 6; i++) add('iron', new THREE.DodecahedronGeometry(0.1, 0).scale(1, 0.7, 1).translate(hearth.x + Math.sin(i * 1.05) * 0.32, hearth.y + 0.05, hearth.z + Math.cos(i * 1.05) * 0.32));
+  const fire = hearthFire();
+  const small = 0.2;
+  fire.group.scale.setScalar(small);
+  fire.group.position.set(hearth.x, hearth.y + 0.12 - 0.58 * small, hearth.z - 1.7 * small);
+  // The flames are drawn after the shade, or the sheets behind them would be laid over them too.
+  fire.group.traverse((piece) => (piece.renderOrder = 2));
+  const ember = new THREE.PointLight('#ff9648', 4.5, 6.5, 2);
+  ember.position.set(hearth.x, hearth.y + 0.5, hearth.z);
   // The keel, snapped where she broke, and the stem that rises out of it.
   add('timber', timber([0, 0.6, 1.4, 2.4, 3.6, 5, 8, 12, 15.5, 17.3].map((s): [number, number, number] => [0, keel(s) - 0.12 + (s < 0.5 ? 0.2 : 0), s - MID - (s < 3 ? 0.14 : 0)]), 0.24), fore);
   add('timber', timber([0, 0.5].map((s): [number, number, number] => [0, s === 0 ? 2.5 : sheer(0) + 0.5, -MID - 0.16]), 0.22), fore);
@@ -399,16 +454,17 @@ export function wreck(bed: (x: number, z: number) => number): Wreck {
 
   // Gun ports: a dark opening in her side with its lid swung up over it; one lid on the low side hangs by a hinge.
   for (const [s, y, part] of [[9.6, 3.2, fore], [11.8, 3.2, fore], [14, 3.2, fore], [21.6, 3.3, aft], [23.8, 3.3, aft]] as const) for (const hand of [-1, 1]) {
+    if (hand < 0 && s > BREACH.from && s < BREACH.to) continue;
     const out = widthAt(s, y);
     const lean = Math.atan2(widthAt(s, y + 0.4) - widthAt(s, y - 0.4), 0.8);
     add('glass', new THREE.BoxGeometry(0.1, 0.62, 0.72).rotateZ(-hand * lean).translate(hand * (out + 0.005), y, s - MID), part);
-    const hangs = hand < 0 && s === 11.8;
+    const hangs = hand < 0 && s === 14;
     add('timber', new THREE.BoxGeometry(0.07, 0.66, 0.78).translate(0, hangs ? -0.33 : 0.33, 0).rotateZ(hangs ? 0.2 : hand * 1.15).translate(hand * (out + 0.07), y + (hangs ? -0.33 : 0.33), s - MID), part);
   }
 
   // --- Decks and the walls between them. Round the break the waist's planks have fallen in and its beams lie open. ---
   add('planks', deck(DECKS.fore.from, DECKS.fore.to, DECKS.fore.y, roll), fore);
-  add('planks', deck(DECKS.waist.from, BROKEN.fore - 0.5, DECKS.waist.y, roll, (s, across) => (s >= 13 && (across + Math.round(s)) % 3 !== 0) || (s >= 10 && s < 12 && across >= 2 && across <= 3)), fore);
+  add('planks', deck(DECKS.waist.from, BROKEN.fore - 0.5, DECKS.waist.y, roll, (s, across) => (s >= 13 && (across + Math.round(s)) % 3 !== 0) || (s >= 10 && s < 12 && across >= 2 && across <= 3) || (s >= BREACH.from && s < BREACH.to && across <= 1)), fore);
   add('planks', deck(BROKEN.aft + 0.7, DECKS.waist.to, DECKS.waist.y, roll, (_s, across) => across % 2 === 0), aft);
   add('planks', deck(DECKS.quarter.from, DECKS.quarter.to, DECKS.quarter.y, roll, (s, across) => s >= 21.5 && s < 22.5 && across === 4), aft);
   add('planks', deck(DECKS.poop.from, DECKS.poop.to, DECKS.poop.y, roll), aft);
@@ -610,7 +666,7 @@ export function wreck(bed: (x: number, z: number) => number): Wreck {
   const hawse = vec(1.15, sheer(1.4) - 1.3, 1.4 - MID).applyMatrix4(fore.matrix);
   const cable = anchorAt.clone().add(vec(0.6, 0.35, 1.55));
   add('rope', sweep([0, 0.2, 0.45, 0.7, 1].map((t) => { const at = cable.clone().lerp(hawse, t); return [at.x, Math.max(at.y - 2.6 * 4 * t * (1 - t) * (1 - t), floor(at.x, at.z) + 0.07), at.z, 0.07]; }), 5));
-  gun(onSand(-7.4, -6.2, 0.3), new THREE.Euler(0.1, 2.2, -0.42));
+  gun(onSand(-7.2, -1, 0.3), new THREE.Euler(0.1, 2.2, -0.42));
   for (const [x, z, long, turn, tip] of [[-6.6, 1.8, 2.6, 0.4, 0.05], [-4.2, 3.3, 1.9, 1.7, 0.22], [2.8, 2.2, 3.1, 2.4, -0.1], [-8.4, -9.5, 2.2, 0.9, 0.04], [4.2, -6.4, 2.8, 2.9, 0.07], [-2.6, 4.8, 3.4, 0.2, 0.3], [6.2, 4.4, 2.0, 1.1, 0.1]]) {
     const at = onSand(x, z, 0.07);
     add('planks', new THREE.BoxGeometry(long, 0.07, 0.3).rotateZ(tip).rotateY(turn).translate(at.x, at.y + Math.abs(Math.sin(tip)) * long * 0.5, at.z));
@@ -640,7 +696,7 @@ export function wreck(bed: (x: number, z: number) => number): Wreck {
     if (at.y < floor(at.x, at.z) + 1.9) ringed(at.x, at.z, 0.55);
   }
   ringed(anchorAt.x, anchorAt.z, 1.1);
-  ringed(-7.4, -6.2, 0.8);
+  ringed(-7.2, -1, 0.8);
 
   // --- Together: the solid parts as one mesh a material, the sails beside them, the lantern's light. ---
   const hull = parts.build();
@@ -648,7 +704,18 @@ export function wreck(bed: (x: number, z: number) => number): Wreck {
   group.add(hull, new THREE.Mesh(mergeGeometries(sails.map((sail) => { const flat = sail.toNonIndexed(); flat.deleteAttribute('color'); return flat; })), canvas));
   const light = new THREE.PointLight('#ffc37a', 14, 20, 2);
   light.position.copy(lantern).applyMatrix4(aft.matrix);
-  group.add(light);
+  group.add(light, fire.group, ember);
   const barrels = ([[-7.8, 3.6, 0], [-8.6, 2.5, 0.8], [4.8, -10.5, 2.1], [-5.2, -11.6, 0]] as const).map(([x, z, lying]): Wreck['barrels'][number] => [...wreckSpot(x, z), lying]);
-  return { group, hull, rings, barrels, tick: (time) => (wind.value = time) };
+  return {
+    group,
+    hull,
+    rings,
+    barrels,
+    tick(time) {
+      wind.value = time;
+      // The fire inside her is small and never still.
+      fire.tick(time);
+      ember.intensity = 4.5 * (0.8 + 0.12 * Math.sin(time * 9.7) + 0.08 * Math.sin(time * 17.3 + 1) + 0.06 * Math.sin(time * 4.1));
+    },
+  };
 }

@@ -777,6 +777,8 @@ export class GladeAudio {
     // the old one's is the same sound played slower, and so heavier.
     else if (kind === 'clack') this.clip('scorpion', 0.75, 0.94 + Math.random() * 0.16);
     else if (kind === 'clack-great') this.clip('scorpion', 0.95, 0.7);
+    // Dry bones: the same clatter, higher and shorter.
+    else if (kind === 'rattle') this.clip('scorpion', 0.8, 1.32 + Math.random() * 0.12);
     // A great ape's roar as its fists come down (public/audio/gorilla.mp3, a silverback's bark from Pixabay).
     else if (kind === 'pound') this.clip('gorilla', 1, 0.92 + Math.random() * 0.1);
     // A hare's squeal as it boxes: two quick rising chirps.

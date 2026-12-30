@@ -393,6 +393,10 @@ export const ITEMS: Record<string, Item> = {
   'wreck-king-mantle': { name: "Wreck-King's Mantle", kind: 'gear', quality: 'rare', slot: 'mantle', health: 88, might: 0.07, worth: 130, colour: '#3b2f4a', art: 'dusk-mantle' },
   'drowned-crown-ring': { name: 'Ring of the Drowned Crown', kind: 'gear', quality: 'rare', slot: 'band', health: 30, might: 0.21, worth: 130, colour: '#c8b068', art: 'garnet-ring' },
   'salvage-sack': { name: "Salvager's Sack", kind: 'bag', quality: 'rare', room: 10, worth: 80, art: 'wayfarer-pack' },
+  // What the bosun of the Grey Heron may carry, in her hold on the Wreck Strand (src/belowdecks.ts): one of these three, as often as any keeper outside a dungeon carries a piece. Names are proposals.
+  'last-watch-lantern': { name: "The Last Watch's Lantern", kind: 'gear', quality: 'rare', slot: 'offhand', health: 28, might: 0.14, worth: 110, carried: 'lantern', colour: '#ff9648', note: 'It burned in a dead ship for years and never asked for oil.', art: 'glow-lantern' },
+  'bosun-tricorn': { name: "Bosun Marrow's Tricorn", kind: 'gear', quality: 'rare', slot: 'circlet', health: 50, might: 0.08, worth: 100, colour: '#3a2a26', hat: 'tricorn', art: 'linen-hood' },
+  'heron-watch-ring': { name: 'Ring of the Last Watch', kind: 'gear', quality: 'rare', slot: 'band', health: 22, might: 0.2, worth: 110, colour: '#9fb4c8', art: 'silver-ring' },
   'stormglass-staff': { name: 'Stormglass Staff', kind: 'gear', quality: 'epic', slot: 'weapon', health: 60, might: 0.48, worth: 260, carried: 'staff', make: ['#2b3440', '#8fd8ff'], art: 'webwood-staff' },
   reefbreaker: { name: 'Reefbreaker', kind: 'gear', quality: 'epic', slot: 'weapon', health: 60, might: 0.48, worth: 260, carried: 'saber', art: 'iron-sword' },
   'keepers-crook': { name: "Keeper's Crook", kind: 'gear', quality: 'epic', slot: 'weapon', health: 60, might: 0.48, worth: 260, carried: 'crosier', art: 'oak-staff' },

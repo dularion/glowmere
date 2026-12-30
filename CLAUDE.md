@@ -628,7 +628,7 @@ tested in the browser yet.
   Being left alone and let go (`refuge`) holds in a city only, that is the glade's village: not under ground and not
   round a lone house or person, where the rings only keep creatures from living there (Antonia, 2026-12-28: "it only
   applies to cities"). A creature that was struck (`provoked`) fights back wherever its attacker stands.
-  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (18 now, since the Drovers' Road on 2026-12-30; before that 17: 13 on 2026-12-29
+  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (19 now, since the bosun in the Grey Heron's wreck on 2026-12-30; 18 the same day for the Drovers' Road; before that 17: 13 on 2026-12-29
   when Pirate Cove's lagoon was reshaped, 14 and 15 the same night for the shared gathering places, 16 on
   2026-12-30 for the Wreckers' Hold and the Howling Wilds, 17 the same day for the groups and the camps' chiefs)
   and restart the servers.
@@ -1490,6 +1490,58 @@ tested in the browser yet.
     `_automatic_testing/cove/wreck-homes.js`. `wreck.js` there takes her pictures on the island's test page,
     `wreck-game.js` checks her in the game (views, walking at her, fading, crab homes, the sails moving). The
     moored Brine Lark is still `ship()` in `src/ship.ts`, which no longer builds a wreck.
+  - **The wreck can be gone into** (zone `heron`, "The Wreck of the Grey Heron", German "Das Wrack der
+    Graureiher"; Antonia, 2026-12-30: "can we make the wreck a small cave? but dont make it look like a cave,
+    make it look like the inside of a ship, dark, small fire light"). The way in is a breach in her port side
+    (`BREACH`, `WRECK_BREACH` in `src/wreck.ts`), a door by hand like every way into an inside. **It must look
+    like a hole, not like a portal** (her words, of a first try that was a black square with a glowing oval in
+    it): planks, wales, rail and the deck's edge are gone there, every strake ends somewhere else, two ribs
+    still stand in the gap, the deck's planks hang broken over it and two beams lie bare across it. Under what
+    is left of the deck it is dark because sheets of shade stand in her there (`shade`: each takes a share of
+    the light from what is seen through it, since no shadow is worked out in this game), and deep in burns a
+    small real fire (the inn's flames made small, drawn after the shade) with a light that flickers. Inside she is a warren of three chambers (`HERON` in `src/lands.ts`,
+    numbers in `src/belowplan.ts`) built as a ship by `belowDecks` in `src/belowdecks.ts`: no entry in
+    `WARREN_LOOKS`, no rock. Planked floor, a rib at every station up both sides, stringers, deck beams and
+    knees overhead, the feet of two masts, crates, barrels, sacks, a ladder to a battened hatch, aft the deck
+    that fell in. **She is heeled** (`BELOW.heel`): everything of hers is built upright and turned over as one,
+    the floor slants (`belowHeight`, asked by `groundHeight` in `src/world.ts`), the sea stands ankle-deep
+    along the low side (`belowWater` in `waterLevel`), and what hangs, floats or burns is built level (the
+    second argument of `add`). **The dark is the land's air** (`light: 0.42`), the light one small fire that
+    somebody keeps on the high side: the inn's own flames made small (`hearthFire`), a light that is never
+    still, a bedroll, and a crate that is a seat. It counts as a fire for the crackle and for cooking
+    (`standing` in `src/lands.ts`). A little cold light and a hollow of night sky and sea stand at the breach,
+    which is the way out. The camera stays under her deck beams: a land can say how high the camera may rise
+    at a spot (`roof` of a `Land`, heeded at the end of the frame loop in `src/main.ts`). Its loading picture
+    is the sea's. No quest leads there yet. A new land id means both game servers need the build that knows
+    it.
+  - **Her bosun keeps the hold** (Antonia, 2026-12-30: "lets add a boss skeleton in here with a good drop"):
+    the kind `heronbosun` at the very end of `BEASTS`, "Bosun Marrow, the Last Watch" (German "Bootsmann
+    Marrow, die Letzte Wache"), a skeleton half again a man's size with ember eyes and a three-cornered hat
+    (`hat` in `undead`, `src/undead.ts`), 1,800 health, elite, so his frame has the golden trim and the boss
+    music plays. He stands on the very spot `CAMPS_HERON` names (`src/lands.ts`, the last entry of `CAMPS`): in
+    the dark of her bows beyond the fire, further from where a walker comes in than he sees and strolls
+    together, so nobody is set upon in the doorway; nothing stands within the few steps he strolls. He may
+    carry one of three rare pieces (`prizes`: The Last Watch's Lantern, a hand lantern with an ember light;
+    Bosun Marrow's Tricorn; Ring of the Last Watch) with a full purse: one time in four, as every keeper
+    outside a dungeon since the same day (`PRIZE_ODDS` in `src/combat.ts`), else a small purse and perhaps an
+    old bone. He is back after ten minutes as any elite creature under ground. His blow sounds like dry bones (`rattle`: the scorpion's clatter played higher).
+    Her captain and crew are the drowned of the Drowned Stair, so he is neither. All names are proposals; the
+    three pieces show other items' icons. `PROTOCOL` went to 19 for him. Browser check:
+    `_automatic_testing/cove/bosun-game.js` (calm from the way in, comes when approached, the frame, felled by
+    the leading game's hand, what he drops).
+  - **The bay's last quest leads to him** (Antonia, 2026-12-30: "connect a quest to him ... The final quest in
+    the bay, and then we continue ... we should start continuing to have more undead-type things happening"):
+    `isle-watch`, "The Last Watch" (German "Die letzte Wache"), in `src/story.ts` after `isle-friend`, level 22.
+    Nem Deepwell counted the Heron's people and is one short; the player lays the bosun down and tells the
+    Harbourmaster, who writes him into the book and draws the conclusion that carries the story on: the pearls
+    are back in the sea and he walked all the same, so what keeps the dead on their feet came down the old
+    road from inland, beyond the Landward Gate. The text says nothing of whether the gate stands open (the
+    Gathering shut it, the Tangle opens it). Its reward is one of his three rare pieces, chosen (`rewards`), so
+    the quest is the sure way to one of them and his own drop the lucky one. What the next lands could be is a
+    proposal in `docs/roadmap.md` ("Die nächsten Gebiete: mehr Untotes"). Browser checks:
+    `_automatic_testing/cove/watch-quest.js` (quest book in both languages, the fall counts) and
+    `watch-hand-in.js` (the Harbourmaster's page, choosing a piece, the piece in the bag). Browser check: `_automatic_testing/cove/below-game.js`
+    (in through the breach with E, round the hold, sitting by the fire, out again).
   - **Test page**: `_automatic_testing/cove.html?at=x,y,z&to=x,y,z&hour=19.4` (also `walk=x,z`, `me=x,z`, `fog=0`,
     `near`, `far`) shows the island by itself, lit as the game lights it at an hour, and `window.cove.clashes`
     lists every person, thing, prop and door that stands in something, in a tree, in water or out of reach.

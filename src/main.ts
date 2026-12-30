@@ -466,7 +466,7 @@ const retitle = (): void => {
   if (titled) document.title = `${titled} – ${tr(LANDS[zone].name)} – Glowmere`;
 };
 /** Which picture stands for a land. */
-const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'wilds' ? 'jungle' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' || land === 'drove' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
+const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'wilds' ? 'jungle' : land === 'heron' ? 'sea' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' || land === 'drove' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
 /** On the way through a door or home: the picture is going up, and nobody walks or goes through a second door meanwhile. */
 let travelling = false;
 function travel([x, z]: [number, number], ry: number): void {
@@ -3423,7 +3423,7 @@ renderer.setAnimationLoop(() => {
       camera.position.lerpVectors(focus, camera.position, along / reach);
       if (along < arm) camera.position.y = Math.max(camera.position.y, focus.y + (arm - along) * 1.7);
     }
-    camera.position.y = Math.min(camera.position.y, INNS[zone] ? 6.45 : roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9);
+    camera.position.y = Math.min(camera.position.y, LANDS[zone].roof?.(camera.position.x, camera.position.z) ?? (INNS[zone] ? 6.45 : roofOver(warren.edge(camera.position.x, camera.position.z)) - 0.9));
   }
   camera.lookAt(focus);
   if (prologueDue && myId && figures.has(myId) && el('loading').hidden) {

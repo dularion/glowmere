@@ -115,7 +115,7 @@ export function belowDecks(cx: number, obstacles: { x: number; z: number; r: num
   for (const z of [-1.25, 1.25]) add('timber', box(BELOW.aft + 11, 0.16, 0.16, (BELOW.aft - 11) / 2, BELOW.deck - 0.3, z));
   add('timber', timber([[BELOW.bow - 0.02, 0, 0], [BELOW.bow - 0.02, BELOW.deck, 0]], 0.2));
   // The feet of her masts go down through the hold: the mainmast amidships, the foremast forward.
-  for (const [x, thick] of [[3.2, 0.36], [-9.2, 0.3]]) {
+  for (const [x, thick] of [[3.2, 0.36], [-7, 0.3]]) {
     add('spar', spar(vec(x, 0, 0), vec(x, BELOW.deck, 0), thick, thick * 0.94, 9));
     add('timber', box(1.0, 0.18, 1.0, x, BELOW.deck - 0.1, 0));
     add('timber', box(0.9, 0.2, 0.9, x, 0.1, 0));
@@ -135,9 +135,9 @@ export function belowDecks(cx: number, obstacles: { x: number; z: number; r: num
   }
   add('sand', heap(2.3, 2.7, 0.72, 31).translate(mid, 0, half(mid) + 0.3));
   // Outside it is night over the sea: a hollow of sky and water round the hole, level whatever she does.
-  const outside = lies(mid, 1.5, half(mid) + 0.4);
+  const outside = lies(mid, 1.5, half(mid) + 1.7);
   const night = new THREE.Mesh(
-    new THREE.CylinderGeometry(4.4, 4.4, 5.4, 18, 1, true, -Math.PI / 2, Math.PI),
+    new THREE.CylinderGeometry(6, 6, 5.4, 18, 1, true, -Math.PI / 2, Math.PI),
     new THREE.MeshBasicMaterial({ fog: false, side: THREE.BackSide, map: paint([8, 128], '#0a1018', (pen) => {
       const sky = pen.createLinearGradient(0, 0, 0, 128);
       for (const [stop, colour] of [[0, '#16213d'], [0.4, '#3d4f78'], [0.52, '#7a8fb0'], [0.56, '#22384f'], [1, '#0a121c']] as const) sky.addColorStop(stop, colour);
@@ -146,14 +146,14 @@ export function belowDecks(cx: number, obstacles: { x: number; z: number; r: num
     }) }),
   );
   night.position.copy(outside);
-  const moonlight = new THREE.PointLight('#9db8ff', 3.4, 10, 2);
-  moonlight.position.copy(lies(mid, 1.4, half(mid) - 0.5));
+  const moonlight = new THREE.PointLight('#9db8ff', 2.2, 10, 2);
+  moonlight.position.copy(lies(mid, 1.9, half(mid) + 1.1));
 
   // --- The sea in her: a level sheet along the low side, and two barrels afloat in it. ---
   const shallow = -BELOW.water / Math.tan(BELOW.heel) - 0.12;
   const sea = new THREE.Mesh(
     new THREE.PlaneGeometry(BELOW.aft - BELOW.bow, 8 - shallow).rotateX(-Math.PI / 2).translate((BELOW.aft + BELOW.bow) / 2, BELOW.water, (8 + shallow) / 2),
-    new THREE.MeshStandardMaterial({ color: '#0b181d', roughness: 0.08, metalness: 0.5, transparent: true, opacity: 0.84 }),
+    new THREE.MeshStandardMaterial({ color: '#0b181d', roughness: 0.34, metalness: 0.2, transparent: true, opacity: 0.84 }),
   );
   const afloat = harbourThings();
   for (const [x, z, lying] of [[5.3, 3.5, 1.2], [-6.4, 3.1, 0.4]]) {
@@ -161,21 +161,22 @@ export function belowDecks(cx: number, obstacles: { x: number; z: number; r: num
     blocks(x, z / cos, 0.65);
   }
 
-  // --- What is left of her cargo, standing on her floor as she heeled: crates and barrels aft, sacks and the cable forward. ---
+  // --- What is left of her cargo, standing on her floor as she heeled: crates, barrels and sacks aft, the cable forward.
+  // Her bows are kept clear: the bosun walks his watch there (`CAMPS_HERON` in src/lands.ts). ---
   const cargo = harbourThings();
-  for (const [x, z, size, y, turn] of [[6.4, -2.7, 0.9, 0, 0.2], [7.4, -3.1, 0.8, 0, 0.9], [6.8, -2.8, 0.7, 0.86, 0.5], [8.4, -2.0, 0.75, 0, 0.1], [8.7, -3.1, 0.9, 0, 1.3], [-6.9, 2.7, 0.8, 0, 0.7]]) cargo.crate(x, y, z, size, turn);
+  for (const [x, z, size, y, turn] of [[6.4, -2.7, 0.9, 0, 0.2], [7.4, -3.1, 0.8, 0, 0.9], [6.8, -2.8, 0.7, 0.86, 0.5], [8.4, -2.0, 0.75, 0, 0.1], [8.7, -3.1, 0.9, 0, 1.3], [-8.5, -2.9, 0.8, 0, 0.7]]) cargo.crate(x, y, z, size, turn);
   for (const [x, z, lying] of [[8.6, -0.5, 0], [8.9, 0.6, 0], [4.7, -3.6, 0], [5.9, -3.5, 0.3]]) cargo.barrel(x, 0, z, lying);
-  for (const [x, z, r] of [[7.2, -2.8, 1.5], [8.6, -2.5, 1.1], [8.7, 0, 0.95], [5.2, -3.6, 1.0], [-6.9, 2.7, 0.7]]) blocks(x, z, r);
+  for (const [x, z, r] of [[7.2, -2.8, 1.5], [8.6, -2.5, 1.1], [8.7, 0, 0.95], [5.2, -3.6, 1.0], [-8.5, -2.9, 0.7]]) blocks(x, z, r);
   const heeling = new THREE.Group();
   heeling.rotation.x = BELOW.heel;
   heeling.add(cargo.build());
-  for (const [n, [x, z, turn, tip]] of ([[-11.0, -0.9, 0.4, 0], [-11.4, 0.4, 1.9, 0], [-10.6, 1.2, 3.1, 0], [-11.9, -0.2, 0.8, 1.2]] as const).entries()) {
+  for (const [n, [x, z, turn, tip]] of ([[2.3, -3.3, 0.4, 0], [3.0, -3.75, 1.9, 0], [3.7, -3.0, 3.1, 0], [1.6, -3.6, 0.8, 1.2]] as const).entries()) {
     const one = sack('plain', n + 3);
     one.position.set(x, tip ? 0.3 : 0, z);
     one.rotation.set(0, turn, tip);
     heeling.add(one);
   }
-  blocks(-11.1, 0.1, 1.25);
+  blocks(2.7, -3.4, 1.25);
   for (let k = 0; k < 4; k++) add('rope', new THREE.TorusGeometry(0.56 - k * 0.03, 0.075, 5, 14).rotateX(Math.PI / 2).translate(-12.5, 0.08 + k * 0.14, 0.1));
   // A ladder up to a hatch that is battened down, its upper rungs gone.
   for (const z of [-1.0, -0.45]) add('timber', timber([[4.75, 0, z], [4.15, BELOW.deck - 0.1, z]], 0.05));

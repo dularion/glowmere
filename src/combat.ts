@@ -12,7 +12,7 @@ import { FOLK } from './story.ts';
 import { CAMP_SPOTS, SPIDER_HALLS, WAYS, groundHeight, pondAway, HALLS, waterLevel } from './world.ts';
 import { sparkle, twinkle } from './sparks.ts';
 import { BEASTS, type Beast, type KindOf, type Voice } from './beasts.ts';
-import { CAMPS_BEYOND, CAMPS_DROVE, CAMPS_FIELDS, CAMPS_HOLD, CAMPS_WILDS, LANDS, landChart, openPlan } from './lands.ts';
+import { CAMPS_BEYOND, CAMPS_DROVE, CAMPS_FIELDS, CAMPS_HERON, CAMPS_HOLD, CAMPS_WILDS, LANDS, landChart, openPlan } from './lands.ts';
 import { onQuarryRock } from './droveplan.ts';
 import { isleShore } from './isleplan.ts';
 import { OUTGROWN } from './worldplan.ts';
@@ -183,7 +183,7 @@ const carriedBy = (kind: Kind): string[] => [KINDS[kind].spoils, ...(KINDS[kind]
 
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
 /** How strong the creatures of each land are: the level a wanderer should have there. The strong ones stand two above it. */
-const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8, staginn: 8, hold: 23, wilds: 21, drove: 8 };
+const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8, staginn: 8, hold: 23, wilds: 21, drove: 8, heron: 19 };
 
 export const KINDS: Record<Kind, KindOf> = {
   ...BEASTS,
@@ -245,6 +245,8 @@ export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: num
   { name: 'The Shade Thicket', kind: 'nightpelt', x: zoneDisc('isle').x + 38, z: 42, count: 1 },
   // The Drovers' Road between the Sheaflands and Stagwall, added on 2026-12-30.
   ...(CAMPS_DROVE as { name: string; kind: Kind; x: number; z: number; count: number; close?: boolean; spread?: number }[]),
+  // The bosun in the hold of the Grey Heron's wreck on Pirate Cove, added on 2026-12-30 after all the others.
+  ...(CAMPS_HERON as { name: string; kind: Kind; x: number; z: number; count: number; inside: true; fixed: true }[]),
 ];
 
 /** How many of each kind the quests ask for at most. */

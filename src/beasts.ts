@@ -156,7 +156,7 @@ function crawler(): Beast {
 }
 
 /** The attack sounds that kinds of creatures have of their own; `cue` in src/audio.ts plays them. */
-export type Voice = 'caw' | 'snarl' | 'spider' | 'spider-queen' | 'squeak' | 'bark' | 'grunt' | 'screech' | 'bellow' | 'wail' | 'squelch' | 'rat' | 'matron' | 'troll' | 'shriek' | 'bear' | 'twang' | 'snap' | 'chitter' | 'rustle' | 'hiss' | 'hiss-great' | 'clack' | 'clack-great' | 'pound' | 'monkey' | 'monkey-chief';
+export type Voice = 'caw' | 'snarl' | 'spider' | 'spider-queen' | 'squeak' | 'bark' | 'grunt' | 'screech' | 'bellow' | 'wail' | 'squelch' | 'rat' | 'matron' | 'troll' | 'shriek' | 'bear' | 'twang' | 'snap' | 'chitter' | 'rustle' | 'hiss' | 'hiss-great' | 'clack' | 'clack-great' | 'pound' | 'monkey' | 'monkey-chief' | 'rattle';
 
 export interface KindOf {
   name: string;
@@ -397,4 +397,8 @@ export const BEASTS: Record<string, KindOf> = {
   pennyman: { name: 'Pennyman', level: 8, health: 108, hit: [9, 13], band: true, speed: 4.4, xp: 46, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(PENNYMEN, 'mace') },
   pennybow: { name: 'Pennyman Bowman', level: 8, health: 90, hit: [8, 12], band: true, speed: 4.4, xp: 46, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'pennyman', voice: 'twang', make: () => humanoid(PENNYMEN, 'bow', undefined, true) },
   farthing: { name: 'Old Farthing', level: 10, health: 600, hit: [20, 28], speed: 4.2, xp: 210, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.6, shadow: 0.85, elite: true, make: () => humanoid([{ folk: 1, body: 1, calling: 1, skin: 3, hair: 3, style: 8, beard: 2, tunic: 4 }], 'mace', { size: 1.16, wide: 1.1 }) },
+  // The wreck of the Grey Heron on Pirate Cove (src/belowdecks.ts; Antonia, 2026-12-30: "lets add a boss skeleton in
+  // here with a good drop"): her bosun, who keeps his fire and his watch in her hold. Added last, so every other
+  // creature keeps its number. Her captain and crew are the drowned of the Drowned Stair. Names are proposals.
+  heronbosun: { name: 'Bosun Marrow, the Last Watch', health: 1800, hit: [38, 50], speed: 3.8, xp: 450, spoils: 'old-bone', prizes: ['last-watch-lantern', 'bosun-tricorn', 'heron-watch-ring'], elite: true, voice: 'rattle', tall: 3.1, shadow: 0.95, make: () => undead({ skin: '#d9d2bc', cloth: '#4a2622', eyes: '#ff9648', hat: true, size: 1.5 }) },
 };

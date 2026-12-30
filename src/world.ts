@@ -19,6 +19,7 @@ import { WATER_LEVEL, townHeight, shore } from './townplan.ts';
 import { SEA, deckHeight, isleHeight, isleWater } from './isleplan.ts';
 import { fieldsHeight, fieldsWater } from './fieldplan.ts';
 import { droveHeight, droveWater } from './droveplan.ts';
+import { belowHeight, belowWater } from './belowplan.ts';
 import { stagwallHeight } from './stagwallplan.ts';
 import { rim } from './rim.ts';
 import type { ZoneId } from '../shared/protocol.ts';
@@ -157,7 +158,7 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
 
 const townCentre = zoneDisc('town').x, innCentres = [zoneDisc('inn').x, zoneDisc('staginn').x];
 const roadCentre = zoneDisc('road').x;
-const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x, stagwallCentre = zoneDisc('stagwall').x, droveCentre = zoneDisc('drove').x;
+const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x, stagwallCentre = zoneDisc('stagwall').x, droveCentre = zoneDisc('drove').x, heronCentre = zoneDisc('heron').x;
 /** Where the glade's rim stays level: the gate in the south, where the way leaves for the Willow Road. */
 const GLADE_GATES = [{ x: 0, z: 126, r: 7 }];
 
@@ -180,6 +181,8 @@ export function groundHeight(x: number, z: number, afloat = false): number {
   if (Math.abs(x - fieldsCentre) < 500) return fieldsHeight(x - fieldsCentre, z);
   if (Math.abs(x - stagwallCentre) < 500) return stagwallHeight(x - stagwallCentre, z);
   if (Math.abs(x - droveCentre) < 500) return droveHeight(x - droveCentre, z);
+  // The Grey Heron's hold lies heeled over: its floor slants.
+  if (Math.abs(x - heronCentre) < 500) return belowHeight(x - heronCentre, z);
   if (x > 500) return 0;
   const d = Math.hypot(x, z);
   const fromPond = pondAway(x, z);
@@ -214,6 +217,7 @@ export function waterLevel(x: number, z: number): number {
   if (Math.abs(x - roadCentre) < 500) return roadWater(x - roadCentre, z);
   if (Math.abs(x - fieldsCentre) < 500) return fieldsWater(x - fieldsCentre, z);
   if (Math.abs(x - droveCentre) < 500) return droveWater(x - droveCentre, z);
+  if (Math.abs(x - heronCentre) < 500) return belowWater(x - heronCentre, z);
   if (Math.abs(x - isleCentre) < 500) return isleWater(x - isleCentre, z);
   if (Math.abs(x - seaCentre) < 500) return SEA;
   return Math.abs(x) < 500 && pondAway(x, z) < POND.r * 1.3 ? pondLevel() : -Infinity;
