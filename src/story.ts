@@ -160,7 +160,7 @@ for (const one of FOLK) {
 }
 
 /** What a thing a quest asks for looks like. */
-export type Shape = 'crate' | 'sack' | 'candle' | 'trap' | 'notice' | 'cask' | 'root' | 'rune' | 'apple' | 'cat' | 'steel'
+export type Shape = 'crate' | 'sack' | 'grain' | 'flour' | 'drift' | 'candle' | 'trap' | 'notice' | 'cask' | 'root' | 'rune' | 'apple' | 'cat' | 'steel'
   | 'brazier' | 'mote' | 'post' | 'straw' | 'pot' | 'banner' | 'quartz' | 'spot' | 'book' | 'barrel' | 'board' | 'spade' | 'bottle' | 'idol' | 'cage' | 'cannon' | 'chart' | 'bell' | 'lantern' | 'ears' | 'pennon';
 
 /** The things quests ask the player to pick up or use: each kind with its shape and every place one lies. */
@@ -187,7 +187,7 @@ export const THINGS: {
   { ware: 'fish-trap', shape: 'trap', work: 'Gathering', spots: [[49, 46], [73, 37], [80, 52], [70, 70], [56, 68], [44, 56]].map(([x, z]) => inLand('road', x, z)) },
   { ware: 'way-candle', shape: 'candle', work: 'Lighting the candle', spots: [[30, -34], [60, -22], [-4, -4], [22, 64], [100, 4]].map(([x, z]) => inLand('road', x, z)) },
   { ware: 'snare', shape: 'trap', work: 'Gathering', spots: [[-64, 78], [-78, 96], [-38, 112], [-30, 86], [-66, 112], [-84, 74]].map(([x, z]) => inLand('road', x, z)) },
-  { ware: 'flour-sack', shape: 'sack', work: 'Gathering', spots: [[50, 93], [58, 106], [36, 108], [44, 114], [60, 98], [34, 92]].map(([x, z]) => inLand('road', x, z)) },
+  { ware: 'flour-sack', shape: 'flour', work: 'Gathering', spots: [[50, 93], [58, 106], [36, 108], [44, 114], [60, 98], [34, 92]].map(([x, z]) => inLand('road', x, z)) },
   { ware: 'stolen-steel', shape: 'steel', work: 'Gathering', spots: [[-97, -30], [-84, -42], [-102, -48], [-91, -56], [-110, -36]].map(([x, z]) => inLand('road', x, z)) },
   // Seven grow on the meadow before the mound, where a walker gets to them; the quest wants six. The eighth grows up on
   // top of the rock on purpose, out of reach: it shows from below where the roots come from (Antonia, 2026-12-29).
@@ -256,7 +256,7 @@ export const THINGS: {
   { ware: 'isle-cannon', shape: 'cannon', work: 'Loading the cannon', spots: [[-44, -93], [-40, -95.5], [-36, -93]].map(([x, z]): [number, number] => inLand('isle', x, z)), needs: 'powder' },
   { ware: 'isle-pearl', shape: 'quartz', work: 'Gathering a pearl', spots: [[8963, 64], [8971, 59], [9030, 60], [9037, 66], [8966, -17], [8972, -24]] },
   { ware: 'isle-leaf', shape: 'book', work: 'Taking the leaf', spots: [[8995, 47], [8961, 21], [9039, 25], [9028, -25], [9035, -19]] },
-  { ware: 'isle-drift', shape: 'sack', work: 'Gathering driftwood', spots: [[60, -76], [93.5, -8], [-60, -78], [-20, 106], [40, 102]].map(([x, z]): [number, number] => inLand('isle', x, z)) },
+  { ware: 'isle-drift', shape: 'drift', work: 'Gathering driftwood', spots: [[60, -76], [93.5, -8], [-60, -78], [-20, 106], [40, 102]].map(([x, z]): [number, number] => inLand('isle', x, z)) },
   // The Sheaflands.
   ...SHEAF_THINGS,
   ...STAG_THINGS,

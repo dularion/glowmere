@@ -19,6 +19,8 @@ const AROUND = 32;
 const ROWS = 2;
 /** How many folds run round a gathered neck. */
 const FOLDS = 6;
+/** The rings below are a sack of three quarters of a metre; a full one stands as high as the corn round it. */
+const SIZE = 1.15;
 /** Where a sack's own picture has its mark, as a share of the way round: front and back. */
 const FACES = [0.25, 0.75];
 
@@ -42,11 +44,11 @@ const NECK = { y: 0.625, wide: 0.062, deep: 0.058 };
 const OPEN: Ring[] = [
   ring(0, 0.24, 0.19, 3.4, 0, 0.7), ring(0.035, 0.29, 0.23, 3.1), ring(0.13, 0.318, 0.252, 2.7), ring(0.25, 0.32, 0.256, 2.4),
   ring(0.37, 0.3, 0.24, 2.2, 0.02), ring(0.46, 0.274, 0.22, 2.1, 0.035), ring(0.54, 0.256, 0.206, 2, 0.035), ring(0.59, 0.254, 0.204, 2, 0.035),
-  ring(0.61, 0.27, 0.22, 2, 0.035), ring(0.595, 0.286, 0.236, 2, 0.035), ring(0.53, 0.287, 0.237, 2, 0.035), ring(0.47, 0.298, 0.246, 2, 0.035),
-  ring(0.45, 0.268, 0.214, 2, 0.035, 0.6),
+  ring(0.612, 0.264, 0.214, 2, 0.035), ring(0.6, 0.276, 0.226, 2, 0.035), ring(0.53, 0.277, 0.227, 2, 0.035), ring(0.46, 0.288, 0.236, 2, 0.035),
+  ring(0.435, 0.268, 0.214, 2, 0.035, 0.6),
 ];
-/** Where the corn lies in an open sack: its height, and half the mouth's width and depth. */
-const MOUTH = { y: 0.56, wide: 0.25, deep: 0.2 };
+/** Where the corn lies in an open sack: the height of its rim, which the cuff hides, and half its width and depth. */
+const MOUTH = { y: 0.578, wide: 0.254, deep: 0.204 };
 /** Fallen over: half empty towards the mouth, which hangs slack and dark. Laid on its side by `lay`. */
 const SLACK: Ring[] = [
   ring(0, 0.22, 0.16, 3.4, 0, 0.75), ring(0.04, 0.28, 0.2, 3.1), ring(0.15, 0.31, 0.225, 2.7), ring(0.28, 0.31, 0.225, 2.4),
@@ -119,7 +121,7 @@ function skin(rings: Ring[], lean: readonly [number, number], closed: boolean, s
       // Gathered or turned-over cloth does not end level: its rim rides up on one side and hangs on the other.
       const ride = Math.min(folds, 0.05) * 0.45 * Math.cos(2 * a + turns[3]);
       position.push(flat[j][0] * swell + offX + Math.sign(c) * lift * 0.07, y + lift * 0.085 + ride, flat[j][1] * swell + offZ);
-      const tone = shade * (0.64 + 0.36 * ease(y / 0.2)) * (1 - Math.min(0.5, folds * 2.4 * Math.max(0, -fold)));
+      const tone = shade * (0.72 + 0.28 * ease(y / 0.2)) * (1 - Math.min(0.5, folds * 2.4 * Math.max(0, -fold)));
       colour.push(tone, tone, tone);
       uv.push(round[j] / round[AROUND], run[r] / run[rows]);
     }
@@ -171,10 +173,11 @@ function lay(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
 }
 
 /**
- * A heap of something poured out: corn, flour. Its rim wanders; the picture lies flat on it from above. `dusty`
- * lets it thin out to nothing at the rim (the corners then carry how solid it is as a fourth number).
+ * A heap of something poured out: corn, flour. Its rim wanders, by `wander` of what it does on open ground; the
+ * picture lies flat on it from above. `dusty` lets it thin out to nothing at the rim (the corners then carry how
+ * solid it is as a fourth number).
  */
-function heap(wide: number, deep: number, high: number, seed: number, dusty = false): THREE.BufferGeometry {
+function heap(wide: number, deep: number, high: number, seed: number, dusty = false, wander = 1): THREE.BufferGeometry {
   const roll = seeded(seed * 29 + 11);
   const turns = [roll() * TAU, roll() * TAU];
   const [rows, around] = [5, 20];
@@ -183,7 +186,7 @@ function heap(wide: number, deep: number, high: number, seed: number, dusty = fa
     const t = r / rows;
     for (let j = 0; j < around; j++) {
       const a = (j / around) * TAU;
-      const out = (1 - t) * (1 + (1 - t * 0.6) * (0.13 * Math.cos(2 * a + turns[0]) + 0.09 * Math.cos(3 * a + turns[1])));
+      const out = (1 - t) * (1 + wander * (1 - t * 0.6) * (0.13 * Math.cos(2 * a + turns[0]) + 0.09 * Math.cos(3 * a + turns[1])));
       const [x, z] = [Math.cos(a) * wide * out, Math.sin(a) * deep * out];
       position.push(x, high * (1 - (1 - t) ** 1.7), z);
       colour.push(0.78 + 0.22 * t, 0.78 + 0.22 * t, 0.78 + 0.22 * t, ...(dusty ? [ease(t * 2.2)] : []));
@@ -216,9 +219,9 @@ function cord(x: number, y: number, z: number, wide: number, deep: number, seed:
 }
 
 /** Soft patches of a colour, wrapped round the picture's two side edges. */
-function blotches(pen: CanvasRenderingContext2D, rand: () => number, [wide, high]: readonly [number, number], count: number, colours: string[], reach: [number, number], band: [number, number] = [0, 1]): void {
+function blotches(pen: CanvasRenderingContext2D, rand: () => number, [wide, high]: readonly [number, number], count: number, colours: string[], reach: [number, number]): void {
   for (let i = 0; i < count; i++) {
-    const [x, y, r] = [rand() * wide, (band[0] + rand() * (band[1] - band[0])) * high, reach[0] + rand() * (reach[1] - reach[0])];
+    const [x, y, r] = [rand() * wide, rand() * high, reach[0] + rand() * (reach[1] - reach[0])];
     for (const shift of [-wide, 0, wide]) {
       const wash = pen.createRadialGradient(x + shift, y, 0, x + shift, y, r);
       wash.addColorStop(0, colours[i % colours.length]);
@@ -253,7 +256,7 @@ const BURLAP: readonly [number, number] = [512, 256];
 
 /** Jute: coarse, uneven, stained. The reapers' sacks have two indigo stripes and a red thread woven in down each face. */
 function burlap(striped: boolean): THREE.CanvasTexture {
-  return paint(BURLAP, '#b79a6c', (pen, rand) => {
+  return paint(BURLAP, '#c8ad7e', (pen, rand) => {
     blotches(pen, rand, BURLAP, 60, ['rgba(110, 84, 48, 0.2)', 'rgba(226, 204, 160, 0.2)', 'rgba(92, 72, 44, 0.16)'], [22, 70]);
     if (striped) {
       for (const face of FACES) {
@@ -363,8 +366,9 @@ const look = (name: 'plain' | 'grain' | 'flour' | 'cord' | 'corn' | 'dust'): THR
   if (!material) {
     material = name === 'cord' ? new THREE.MeshStandardMaterial({ color: '#7e5f36', roughness: 1 })
       : name === 'corn' ? new THREE.MeshStandardMaterial({ map: kernels(), vertexColors: true, roughness: 0.82 })
-      : name === 'dust' ? new THREE.MeshStandardMaterial({ color: '#f4f0e6', vertexColors: true, roughness: 1, transparent: true, depthWrite: false })
-      : new THREE.MeshStandardMaterial({ map: name === 'flour' ? linen() : burlap(name === 'grain'), vertexColors: true, roughness: 1 });
+      : name === 'dust' ? new THREE.MeshStandardMaterial({ color: '#ece7db', vertexColors: true, roughness: 1, transparent: true, opacity: 0.9, depthWrite: false })
+      // Cloth is seen from both sides: into an open mouth, and under a cuff that is turned down.
+      : new THREE.MeshStandardMaterial({ map: name === 'flour' ? linen() : burlap(name === 'grain'), vertexColors: true, roughness: 1, side: THREE.DoubleSide });
     made.set(name, material);
   }
   return material;
@@ -375,6 +379,7 @@ const GRAIN_FORMS = ['open', 'tied', 'tied', 'fallen', 'tied'] as const;
 
 export function sack(kind: Sack, seed = 0): THREE.Group {
   const group = new THREE.Group();
+  group.scale.setScalar(SIZE);
   const roll = seeded(seed * 37 + 17);
   const [girth, up] = [0.94 + roll() * 0.12, 0.93 + roll() * 0.14];
   const lean: [number, number] = [(roll() - 0.5) * 0.14, (roll() - 0.5) * 0.14];
@@ -389,8 +394,8 @@ export function sack(kind: Sack, seed = 0): THREE.Group {
     add(cord(x, NECK.y * up, z, NECK.wide * girth, NECK.deep * girth, seed), look('cord'));
   } else if (form === 'open') {
     add(face(cloth(OPEN, false), rows(OPEN)), look(kind));
-    const [x, z] = leant(lean, MOUTH.y * up, 0.61 * up);
-    add(heap(MOUTH.wide * girth, MOUTH.deep * girth, 0.085, seed).translate(x, MOUTH.y * up, z), look('corn'));
+    const [x, z] = leant(lean, MOUTH.y * up, 0.612 * up);
+    add(heap(MOUTH.wide * girth, MOUTH.deep * girth, 0.09, seed, false, 0.25).translate(x, MOUTH.y * up, z), look('corn'));
   } else if (form === 'fallen') {
     // The mouth hangs down to the ground, and the corn has run out of it.
     add(face(lay(cloth(SLACK, true, [lean[0] * 0.5, -0.1])), rows(SLACK)), look(kind));

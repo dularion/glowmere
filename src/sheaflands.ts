@@ -29,7 +29,7 @@ export const SHEAF_FOLK: Folk[] = [
 
 export const SHEAF_THINGS: { ware: string; shape: Shape; work: string; spots: [number, number][]; inOrder?: boolean }[] = [
   // Ten lie in and round Wellfield, south of the square; the reeve wants eight.
-  { ware: 'grain-sack', shape: 'sack', work: 'Gathering', spots: spots([[-6, 40], [12, 38], [18, 56], [-4, 62], [8, 70], [-8, 50], [16, 46], [2, 48], [20, 66], [-2, 72]]) },
+  { ware: 'grain-sack', shape: 'grain', work: 'Gathering', spots: spots([[-6, 40], [12, 38], [18, 56], [-4, 62], [8, 70], [-8, 50], [16, 46], [2, 48], [20, 66], [-2, 72]]) },
   { ware: 'toy-knight', shape: 'idol', work: 'Picking it up', spots: spots([[53.6, -48.6]]) },
   { ware: 'windfall-apple', shape: 'apple', work: 'Gathering', spots: spots([[-22, 30], [-28, 36], [-18, 40], [-32, 27], [-24, 46], [-36, 41], [-14, 34], [-30, 48]]) },
   { ware: 'field-lantern', shape: 'lantern', work: 'Lighting the lantern', spots: spots([[38, 7.5], [84, 2.5], [31, 30], [-13, -49], [71.5, -13]]) },

@@ -1700,6 +1700,19 @@ thing". Humans are the second people a player can be. All names are proposals sh
   `bun _automatic_testing/fields-spot.ts <zone> <x> <z> [reach]` lists what stands near a spot of any land.
 - **Quest things** have two more shapes (`thing` in `src/village.ts`): `lantern` (a field lantern on a crook,
   lit when worked) and `ears` (a handful of grey ears).
+- **Sacks are cloth over what is in them** (`src/sacks.ts`; Antonia, 2026-12-30, of a grain sack that was a ball
+  with a cone on it: "the grain sacks and the flour should look better"). `sack(kind, seed)` lays one skin over
+  a row of cross-sections (`skin`: square-cornered and heavy at the foot, folds where the cloth is gathered, its
+  picture laid on by the cloth's own length so a mark on a broad face is not drawn out) and gives it a size, a
+  lean and a filling by its seed. Three kinds, each a quest shape: `plain` (shape `sack`: burlap tied at the neck
+  with a cord; seed sacks, the seed corn, the rogue's drops and bundles), `grain` (the reapers' sack with two
+  indigo stripes woven in: by its number it stands open with the corn heaped in it, is tied, or has fallen over
+  with the corn run out; the quest's picture shows the open one) and `flour` (the miller's pale linen sack, sewn
+  shut with two ears, his mark of an ear of wheat printed on it, flour shaken out round its foot). Cloth, corn
+  and mark are painted once in the browser; `paint` in `src/textures.ts` takes a width and a height for that.
+  About 1,500 to 2,200 triangles a sack, smooth, not faceted. Driftwood shared the old ball and has a shape of
+  its own now (`drift`). Test page `_automatic_testing/sacks/sacks.html?set=grain:0,grain:1,grain:3,flour:0`,
+  in the game `_automatic_testing/sacks/field.js` (a guest with the quest running, in five lands).
 - **The page's title** names the player and the land they stand in and follows them through every door
   (`retitle` in `src/main.ts`): "Name – Land – Glowmere".
 - **A late prop keeps its spot clear** in any land `buildOpen` raises (`late` on a prop): it takes no part in

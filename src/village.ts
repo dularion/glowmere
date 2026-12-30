@@ -3,6 +3,7 @@ import { createVillager } from './villagers.ts';
 import { blobShadow, nameplate } from './character.ts';
 import { NPCS, QUESTS, type NpcId, type QuestLog, type Ware } from './quests.ts';
 import { sparkle, twinkle } from './sparks.ts';
+import { sack } from './sacks.ts';
 import { level, sightOf } from './graphics.ts';
 import { shown } from './still.ts';
 import { tr } from './lang.ts';
@@ -128,8 +129,18 @@ function thing(shape: Shape, nth = 0): { object: THREE.Group; kindle?: () => voi
       add(new THREE.BoxGeometry(0.79, 0.08, 0.59), plain('#4a3a2c'), 0, 0.42, 0);
       break;
     case 'sack':
-      add(new THREE.SphereGeometry(0.34, 7, 6), plain('#c8b890'), 0, 0.3, 0).scale.set(1, 1.15, 0.8);
-      add(new THREE.ConeGeometry(0.1, 0.18, 5), plain('#a89868'), 0, 0.72, 0);
+      object.add(sack('plain', nth));
+      break;
+    case 'grain':
+    case 'flour':
+      object.add(sack(shape, nth));
+      break;
+    case 'drift':
+      // Driftwood: a few bleached, sea-worn branches thrown across each other.
+      for (const [k, [long, thick, x, z]] of ([[1.1, 0.075, 0, 0], [0.82, 0.055, 0.1, 0.13], [0.6, 0.045, -0.14, -0.06], [0.44, 0.035, 0.06, -0.18]] as const).entries()) {
+        const branch = add(new THREE.CylinderGeometry(thick * 0.5, thick, long, 5).rotateZ(Math.PI / 2), plain(k % 2 ? '#a89c88' : '#c2b8a4'), x, thick * (0.8 + k * 0.9), z);
+        branch.rotation.set(0, nth * 0.9 + k * 1.25, (k % 2 ? -1 : 1) * 0.07 * k);
+      }
       break;
     case 'trap':
       add(new THREE.TorusGeometry(0.3, 0.035, 5, 10).rotateX(Math.PI / 2), plain('#7a6a52'), 0, 0.08, 0);
