@@ -57,6 +57,17 @@ export const FROST_WAYS: [number, number, number, number][] = [
 ];
 
 export const FROST_SQUARES = [{ x: 0, z: 0, r: 8 }];
+/**
+ * Where a dwarf sets out (Antonia, 2026-12-30: dwarves begin in Coldkettle, not in the Sheaflands): on the south
+ * side of Coldkettle's square, looking north at the hearthwarden, who has the first piece of work, with the hall
+ * and the forge behind her.
+ */
+export const FROST_START = { x: 0.5, z: 5.8, ry: Math.PI };
+/**
+ * Where the creator's figure stands for a dwarf: on the square, a step beside that, the village behind it. Clear
+ * of the square's fire bowls, or one burns right behind the figure's shoulder.
+ */
+export const FROST_STAGE = { x: -1.4, z: 7.2 };
 
 /** A roof under a night's snow. */
 const SNOWED = '#e6edf4';

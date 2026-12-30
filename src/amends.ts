@@ -48,3 +48,40 @@ export function amend(who: string): void {
   }
   localStorage.setItem(doneKey, JSON.stringify(done));
 }
+
+/** Says on the device that a character was taken home, until the game has told its player so. */
+export const resettledKey = (who: string): string => `glimmerholt.resettled.${who}`;
+
+/**
+ * Takes a character home that stands in a land its people no longer sets out in (Antonia, 2026-12-30, of a dwarf
+ * that still stood in the Sheaflands after the dwarves had been given Coldkettle: "can we fix those dwarves?").
+ * On the character's own device, like every correction here: its saved place becomes `home`, and the quests of
+ * the land it leaves that are still running are taken out of its log (`quests`: how their ids begin), because
+ * nothing leads back there; what it handed in stays, with all it earned. It goes by where the character stands
+ * and keeps no mark of having been done: so it holds on every device the character is played on, and is over
+ * once the place has changed. Says whether it moved the character.
+ */
+export function resettle(who: string, strayed: (x: number) => boolean, home: Record<string, number>, quests: string): boolean {
+  const atKey = `glimmerholt.at.${who}`;
+  let x: unknown;
+  try {
+    x = (JSON.parse(localStorage.getItem(atKey) ?? 'null') as { x?: unknown } | null)?.x;
+  } catch {
+    return false;
+  }
+  // No place on this device: such a character sets out where its people does, by itself.
+  if (typeof x !== 'number' || !strayed(x)) return false;
+  localStorage.setItem(atKey, JSON.stringify(home));
+  localStorage.setItem(resettledKey(who), '1');
+  const key = `glimmerholt.quests.${who}`;
+  try {
+    const saved = JSON.parse(localStorage.getItem(key) ?? 'null') as { quests?: Record<string, { phase?: string }> } | null;
+    if (saved?.quests) {
+      for (const id of Object.keys(saved.quests)) if (id.startsWith(quests) && saved.quests[id].phase !== 'done') delete saved.quests[id];
+      localStorage.setItem(key, JSON.stringify(saved));
+    }
+  } catch {
+    // An unreadable log is left as it is; the game starts it afresh by itself.
+  }
+  return true;
+}

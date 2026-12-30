@@ -69,11 +69,10 @@ export function pointedArch(heap: Heap, stone: THREE.Material, wide: number, spr
 
 /**
  * The gap where the old road passes between two lands: a broken arch of pale stone, its fallen stones in the
- * grass, a thicket closing the gap to either side (`thicket`: its two tones, green on the jungle's side, dead
- * thorn on the dim land's), and the dark under the arch. Built looking along its own +z, at whoever comes up the
- * road; the dark behind it is -z.
+ * grass, and the dark under the arch. Built looking along its own +z, at whoever comes up the road; the dark
+ * behind it is -z. The thicket that closes the gap to either side is `oldRoadThicket`.
  */
-export function oldRoadGate(stone: THREE.MeshStandardMaterial, thicket: [string, string] = ['#2c302a', '#20231f']): THREE.Group {
+export function oldRoadGate(stone: THREE.MeshStandardMaterial): THREE.Group {
   const gate = new THREE.Group();
   const pale = stone.clone();
   pale.color.set('#b4b2a8');
@@ -83,15 +82,6 @@ export function oldRoadGate(stone: THREE.MeshStandardMaterial, thicket: [string,
   for (const [x, z, turn, big] of [[2.6, 1.7, 0.7, 0.9], [3.6, 0.6, 2.1, 0.7], [1.5, 2.6, 1.2, 0.6], [4.4, 2.2, 0.3, 0.55]]) {
     heap.add(new THREE.BoxGeometry(1.1 * big, 0.7 * big, 0.9 * big), pale, x, 0.22 * big, z, [0.3 * turn, turn, 0.2]);
   }
-  // The thicket: in clumps, higher than a walker sees over.
-  const [thorn, deep] = thicket.map((colour) => new THREE.MeshStandardMaterial({ color: colour, roughness: 1, flatShading: true }));
-  for (const side of [-1, 1]) {
-    for (let i = 0; i < 6; i++) {
-      const out = 4.4 + i * 1.9;
-      heap.add(new THREE.DodecahedronGeometry(1.9 + (i % 3) * 0.35, 0), i % 2 ? deep : thorn, side * out, 1.3 + (i % 2) * 0.9, -0.9 - (i % 3) * 0.5, [i, side * i * 1.7, 0.4]);
-      heap.add(new THREE.DodecahedronGeometry(1.5, 0), i % 2 ? thorn : deep, side * (out + 0.8), 3.4 + (i % 3) * 0.5, -1.6, [i * 2, i, side]);
-    }
-  }
   gate.add(heap.build());
   // The dark under the arch: beyond it the next land begins.
   const opening = new THREE.Shape([new THREE.Vector2(-2.6, 0), new THREE.Vector2(2.6, 0), new THREE.Vector2(2.6, 3.9), new THREE.Vector2(0, 6.6), new THREE.Vector2(-2.6, 3.9)]);
@@ -99,4 +89,55 @@ export function oldRoadGate(stone: THREE.MeshStandardMaterial, thicket: [string,
   dark.position.set(0, 0, -0.75);
   gate.add(dark);
   return gate;
+}
+
+/** The thicket beside an old-road arch: how far from the arch's middle it begins, how far apart its clumps stand, and how wide a ring round each stops a walker. */
+export const HEDGE = { from: 2.8, step: 1.3, r: 1.1 };
+
+/**
+ * Where the thicket runs, in the land's own measure: one row of spots for each side of the arch. A land's hills
+ * only begin some metres behind a gate and stay low round it, so a thicket that ran straight to either side ended
+ * on open ground and could be walked round (Antonia, 2026-12-30: "it's weird that I can step behind this thing").
+ * From each flank of the arch it therefore bends back, away from the road, and runs on to the land's very edge
+ * (`reach`), beyond which nobody gets: what lies behind the arch is shut off for good. `out` is the way out of the
+ * land through the arch.
+ */
+export function hedgeCourse(gate: { x: number; z: number }, out: [number, number], reach: number): { x: number; z: number }[][] {
+  const across: [number, number] = [out[1], -out[0]];
+  return [-1, 1].map((side) => {
+    const spots: { x: number; z: number }[] = [];
+    let [aside, back] = [HEDGE.from, 0];
+    for (let i = 0; i < 80; i++) {
+      // It wanders a little: no thicket grows in a ruled line.
+      const stray = i ? Math.sin(i * 1.7 + side) * 0.22 : 0;
+      const spot = { x: gate.x + across[0] * side * (aside + stray) + out[0] * back, z: gate.z + across[1] * side * (aside + stray) + out[1] * back };
+      spots.push(spot);
+      if (Math.hypot(spot.x, spot.z) > reach + HEDGE.r) break;
+      // Sideways at first, then more and more straight back into the hills.
+      const bend = Math.min(0.35 + i * 0.22, 1.32);
+      aside += Math.cos(bend) * HEDGE.step;
+      back += Math.sin(bend) * HEDGE.step;
+    }
+    return spots;
+  });
+}
+
+/**
+ * The thicket itself along `hedgeCourse`: clumps higher than a walker sees over, each on the ground it stands on
+ * (`high`), in two tones (green on the jungle's side, dead thorn on the dim land's). One piece a side, in the
+ * land's own measure, with the spots where it stands in the way.
+ */
+export function oldRoadThicket(gate: { x: number; z: number }, out: [number, number], reach: number, high: (x: number, z: number) => number, tones: [string, string] = ['#2c302a', '#20231f']): { piece: THREE.Group; spots: { x: number; z: number }[] }[] {
+  const [thorn, deep] = tones.map((colour) => new THREE.MeshStandardMaterial({ color: colour, roughness: 1, flatShading: true }));
+  return hedgeCourse(gate, out, reach).map((spots, side) => {
+    const heap = new Heap();
+    spots.forEach((spot, i) => {
+      const ground = high(spot.x, spot.z);
+      // The clump lies a little behind its spot, so that the walker's side of the thicket is its ragged front.
+      const [x, z] = [spot.x + out[0] * 0.7, spot.z + out[1] * 0.7];
+      heap.add(new THREE.DodecahedronGeometry(1.75 + (i % 3) * 0.3, 0), i % 2 ? deep : thorn, x, ground + 1.2 + (i % 2) * 0.7, z, [i, (side ? 1 : -1) * i * 1.7, 0.4]);
+      if (i % 2 === 0) heap.add(new THREE.DodecahedronGeometry(1.4, 0), i % 4 ? thorn : deep, x + out[0] * 0.5, ground + 3.2 + (i % 3) * 0.45, z + out[1] * 0.5, [i * 2, i, side]);
+    });
+    return { piece: heap.build(), spots };
+  });
 }

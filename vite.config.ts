@@ -1,6 +1,18 @@
+import { execSync } from 'node:child_process';
 import { writeFileSync } from 'node:fs';
 import { defineConfig, type Plugin } from 'vite';
 import { areDabs } from './src/dabs-check.ts';
+
+// A build knows the commit it was made from (src/news.ts shows it beside the version before the game): the
+// pipeline says which, a build on this computer asks git, and where neither answers the build goes without.
+// The development copy says nothing: it runs whatever is in the folder.
+if (process.argv.includes('build') && !process.env.VITE_BUILD) {
+  try {
+    process.env.VITE_BUILD = process.env.CI_COMMIT_SHORT_SHA || execSync('git rev-parse --short HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim();
+  } catch {
+    // No git here (a copy of the files alone).
+  }
+}
 
 // The sculpting tool (sculpt.html) saves its brush strokes into the project through the development server. Only
 // this computer may do that, and only a well-formed list is written.

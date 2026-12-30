@@ -176,12 +176,16 @@ export function dwarfBeard(id:number, radius:(a:number,y:number)=>number){
       const temple=smooth(d,.77,1.47);
       const cheek=cut==='Boxed'?-96:thin?-85:-72;
       const top=lerp(-108,cheek,smooth(d,.165,.67))+temple*53+1.5*Math.cos(14*d);
-      const y=lerp(top,-158+(chin?6:thin?28:20)*(1-cs),t);
+      const jawY=-158+(chin?6:thin?28:20)*(1-cs);
+      const y=lerp(top,jawY,t);
       const side=smooth(Math.abs(angle),1.69,2.13);
       const r=radius(a,y)+lerp(2,thin?10:17,smooth(t,0,.55))+1.4*Math.sin(27*a+t);
       const blend=smooth(t,.24,1);
       const x=lerp(r*Math.sin(a),42*sn,side);
-      const z=lerp(r*Math.cos(a),chin?85:-6,side);
+      // The scalp's side neckline tucks behind the throat. Let the beard
+      // turn with it, then sweep under the chin from the jaw hinge.
+      const rear=lerp(-52,-34,smooth(y,-78,-8));
+      const z=lerp(r*Math.cos(a),lerp(rear,chin?85:-6,smooth(t,.72,.96)),side);
       const fold=3*Math.sin(21*angle+1.3*t)+1.2*Math.sin(35*angle);
       return [lerp(x,(broad+fold)*sn,blend),y,lerp(z,center+(radiusZ+fold)*cs,blend),
         u*3+.014*Math.sin(11*angle+3*t),.17+.24*t,0];

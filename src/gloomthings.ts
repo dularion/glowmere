@@ -1,8 +1,8 @@
 import * as THREE from 'three';
 import { plankHouse } from './cove.ts';
-import { CINDER, CROSS, DOOR_OUT, GLOOM_GATE, GLOOM_HOUSES, GLOOM_IN, GULLS, HOLT_GATE, STAVEHOLT, WATCH, WATCH_DOOR, palisadeAt, rowStones, torRocks } from './gloomplan.ts';
+import { CINDER, CROSS, DOOR_OUT, GLOOM_GATE, GLOOM_HOUSES, GLOOM_IN, GLOOM_REACH, GULLS, HOLT_GATE, STAVEHOLT, WATCH, WATCH_DOOR, palisadeAt, rowStones, torRocks } from './gloomplan.ts';
 import { horizon } from './horizon.ts';
-import { Heap, oldRoadGate, pier, pointedArch } from './oldroad.ts';
+import { HEDGE, Heap, oldRoadGate, oldRoadThicket, pier, pointedArch } from './oldroad.ts';
 import { fallenColumn } from './standingstones.ts';
 import { boat } from './tanglethings.ts';
 import type { Warren } from './warren.ts';
@@ -377,11 +377,17 @@ export function gloomThings(cx: number, high: (x: number, z: number) => number, 
   cold.position.set(cx + WATCH_DOOR.x + DOOR_OUT[0] * 0.6, high(WATCH_DOOR.x, WATCH_DOOR.z) + 1.6, WATCH_DOOR.z + DOOR_OUT[1] * 0.6);
   group.add(cold);
 
-  // The broken arch in the north, where the old road comes in from the Tangle: its line of thorn is a wall.
-  const across: [number, number] = [GLOOM_IN[1], -GLOOM_IN[0]];
+  // The broken arch in the north, where the old road comes in from the Tangle, and dead thorn from either flank
+  // back to the land's edge, so nobody gets behind the arch (src/oldroad.ts).
   const north = put(oldRoadGate(kit.stone), GLOOM_GATE.x, GLOOM_GATE.z, Math.atan2(GLOOM_IN[0], GLOOM_IN[1]), -0.05);
-  for (let side = -14; side <= 14.01; side += 1.4) if (Math.abs(side) > 2.4) stood(GLOOM_GATE.x + across[0] * side, GLOOM_GATE.z + across[1] * side, 1.1);
   kit.occluder(north, cx + GLOOM_GATE.x, GLOOM_GATE.z, 5);
+  for (const { piece, spots } of oldRoadThicket(GLOOM_GATE, [-GLOOM_IN[0], -GLOOM_IN[1]], GLOOM_REACH, high)) {
+    piece.position.x = cx;
+    group.add(piece);
+    for (const spot of spots) stood(spot.x, spot.z, HEDGE.r);
+    const rings = spots.map((spot) => ({ x: cx + spot.x, z: spot.z, r: 2.2 }));
+    kit.occluder(piece, rings[0].x, rings[0].z, rings[0].r, rings.slice(1));
+  }
 
   // A way stone where the ways part: a pale post with three faces, its letters worn away.
   const stone = new Heap();

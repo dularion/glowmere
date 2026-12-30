@@ -82,7 +82,7 @@ export const FROST_STORY: Quest[] = [
     goal: { ware: 'frost-lantern', count: 5, label: "Way lanterns lit" },
   },
   {
-    id: 'frost-holes', title: "Lines Under the Ice", giver: 'dagny', turnIn: 'dagny', xp: 160, gift: 'fish-stew',
+    id: 'frost-holes', title: "Lines Under the Ice", giver: 'dagny', turnIn: 'dagny', after: 'frost-drifts', xp: 160, gift: 'fish-stew',
     offer: "You are from the village. Good, then you have hands that work. Mine are bad today, the cold has got into the knuckles, and my lines have hung since yesterday. A line left too long feeds the lake, not the smokehouse.\n\nThey hang in holes cut through the ice, all over Glassmere. Walk out and haul in five for me. The ice holds. It holds, I say, I have walked it forty winters. It holds. He will groan under you a little, the old neighbour. He does that to everyone.",
     waiting: "Walk out onto the ice of Glassmere, the frozen lake south-west of Coldkettle, and haul in five of Dagny Icehook's lines at the Ice Holes. Then bring the catch back to Dagny at the Smokehouse on the shore.",
     check: "Did he give you anything, the old neighbour?",
@@ -98,7 +98,7 @@ export const FROST_STORY: Quest[] = [
     goal: { ware: 'snowbear', count: 4, label: "Snow Bears slain" },
   },
   {
-    id: 'frost-wolves', title: "Teeth on Windscour", giver: 'kolli', turnIn: 'kolli', xp: 220, coins: 12, rewards: ['hushwood-cloak','trapper-wraps'],
+    id: 'frost-wolves', title: "Teeth on Windscour", giver: 'kolli', turnIn: 'kolli', after: 'frost-drifts', xp: 220, coins: 12, rewards: ['hushwood-cloak','trapper-wraps'],
     offer: "Sit. No, the other stump, that one wobbles. Three nights running my traps have been emptied. Not sprung, emptied, and tidy about it. Rime wolves, off Windscour. Last night they followed my own tracks back to this door and stood there, breathing.\n\nFive of them need to stop. Windscour is the bare ridge beyond my hut, at the end of the way south-east. I would go myself. I have gone myself for fifty winters. But my knees have opinions these days, and they voice them on every slope.",
     waiting: "Slay five Rime Wolves on Windscour, the bare ridge beyond the Trapper's Hut, at the end of the way south-east through the Hushwood. Then return to Kolli Snowshoe at his hut.",
     check: "Five sets of tracks went up. How many came down?",

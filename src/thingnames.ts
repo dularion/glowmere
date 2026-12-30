@@ -141,14 +141,6 @@ const NAMES: Record<string, [string, string]> = {
   'tangle-carving': ['Carved Stone', 'Bildstein'],
   'tangle-stonelamp': ['Stone Lamp', 'Steinlampe'],
   'tangle-cargo': ['Stolen Supply Crate', 'Gestohlene Vorratskiste'],
-  // The Whitestair.
-  'frost-snowdrift': ['Snowdrift', 'Schneewehe'],
-  'frost-ice': ['Block of Clear Ice', 'Klareisblock'],
-  'frost-gauge': ['Weather Gauge', 'Wettermesser'],
-  'frost-lantern': ['Way Lantern', 'Wegelaterne'],
-  'frost-icehole': ['Ice Hole', 'Eisloch'],
-  'frost-nugget': ['Gold Nugget', 'Goldklumpen'],
-  'frost-dullgold': ['Dull Gold', 'Taubes Gold'],
   // Vinegloom.
   'gloom-stake': ['Loose Stake', 'Loser Pfahl'],
   'gloom-watchfire': ['Watch Fire', 'Wachfeuer'],
@@ -158,6 +150,14 @@ const NAMES: Record<string, [string, string]> = {
   'gloom-leaf': ["Leaf of the Gull's Log", 'Blatt aus dem Logbuch der Möwe'],
   'gloom-roll': ['The Roll of the Watch', 'Die Rolle der Wacht'],
   'gloom-setting': ['The Empty Setting', 'Die Leere Fassung'],
+  // The Whitestair.
+  'frost-snowdrift': ['Snowdrift', 'Schneewehe'],
+  'frost-ice': ['Block of Clear Ice', 'Klareisblock'],
+  'frost-gauge': ['Weather Gauge', 'Wettermesser'],
+  'frost-lantern': ['Way Lantern', 'Wegelaterne'],
+  'frost-icehole': ['Ice Hole', 'Eisloch'],
+  'frost-nugget': ['Gold Nugget', 'Goldklumpen'],
+  'frost-dullgold': ['Dull Gold', 'Taubes Gold'],
 };
 
 /** The wares that have a name, for the check. */

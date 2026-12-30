@@ -93,6 +93,7 @@
       <div class="front-menu">
         <img class="front-logo-image front-menu-logo" src="/logo.png" alt="Glowmere" />
         <nav class="front-tools" aria-label="Main menu" data-tr-label>
+          <button id="menu-news" class="talk-button" type="button" data-tr>What's new</button>
           <button id="menu-options" class="talk-button" type="button" data-tr>Options</button>
           <button id="menu-admin" class="talk-button" type="button" hidden data-tr>Admin area</button>
           <button id="menu-signout" class="talk-button" type="button" data-tr>Sign out</button>
@@ -131,6 +132,7 @@
         </div>
         <button id="login-back" class="talk-button" type="button" data-tr>Back</button>
       </div>
+      <button id="front-version" class="front-version" type="button"></button>
     </section>
 
     <section id="peoples" class="peoples" hidden>
@@ -360,6 +362,7 @@
       </div>
       <div class="setting-actions">
         <button id="party-leave" class="talk-button" type="button" hidden data-tr>Leave party</button>
+        <button id="settings-news" class="talk-button" type="button" data-tr>What's new</button>
         <button id="settings-leave" class="talk-button" type="button" data-tr>Leave game</button>
         <button id="settings-keep" class="talk-button" type="button" hidden data-tr>Keep your character safe</button>
         <button id="settings-admin" class="talk-button" type="button" hidden data-tr>Admin workshop</button>
@@ -401,6 +404,11 @@
     <section id="feats" class="talk book" hidden aria-label="Achievements">
       <header class="talk-top"><h2 class="talk-name" data-tr>Achievements</h2><span id="feats-sum" class="book-sum"></span><button id="feats-close" class="talk-close" type="button" aria-label="Close">×</button></header>
       <ul id="feats-list" class="talk-body book-list"></ul>
+    </section>
+
+    <section id="news" class="talk book news" hidden aria-label="What's new">
+      <header class="talk-top"><h2 class="talk-name" data-tr>What's new</h2><button id="news-close" class="talk-close" type="button" aria-label="Close">×</button></header>
+      <ul id="news-list" class="talk-body book-list"></ul>
     </section>
 
     <section id="board" class="talk book" hidden aria-label="Leaderboards">

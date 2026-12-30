@@ -271,6 +271,20 @@ const villagerOf=(id:string):Villager=>(villagers as Record<string,Villager>)[id
 /** What a villager looks like, for a portrait. */
 export const villagerLook=(id:NpcId):Look=>villagerOf(id).look;
 
+/**
+ * A child is whoever is set small without being set broad (a dwarf and a gnome are broad): below `below` of a
+ * grown-up's height. `voice` and `most` say how much higher a child speaks, the smaller the higher.
+ */
+const CHILD={below:.9,voice:1.08,most:1.24};
+/**
+ * How much higher than a grown-up's a villager's voice is: 1 for everybody but children (Antonia, 2026-12-30:
+ * "kids should have a kid's voice"). The sound code plays a child's greeting that much faster, pitch and all.
+ */
+export function villagerVoice(id:NpcId):number {
+  const {height,girth}=villagerOf(id);
+  return girth===undefined && height<CHILD.below ? Math.min(CHILD.voice+(CHILD.below-height)*.6,CHILD.most) : 1;
+}
+
 export function createVillager(id:NpcId) {
   const {height,girth=1,offset,look,worn}=villagerOf(id);
   const elf=ranger(look,false,Math.random()*14);

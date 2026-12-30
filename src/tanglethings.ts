@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { fallenColumn } from './standingstones.ts';
-import { oldRoadGate } from './oldroad.ts';
-import { BANNERS, FLATS, LANDING, STONES, TANGLE_GATE, TANGLE_IN, TANGLE_SOUTH, WILDS_GATE } from './tangleplan.ts';
+import { HEDGE, oldRoadGate, oldRoadThicket } from './oldroad.ts';
+import { BANNERS, FLATS, LANDING, STONES, TANGLE_GATE, TANGLE_IN, TANGLE_REACH, TANGLE_SOUTH, WILDS_GATE } from './tangleplan.ts';
 
 /**
  * What stands in the Tangle beyond the small things of its plan (src/tangleplan.ts): the Landward Gate as it
@@ -169,7 +169,7 @@ export function boat(tar: string): THREE.Group {
  * in the land's own coordinates; whatever a walker cannot pass is handed to `obstacles`, and what may stand
  * between the camera and the walker to `occluder`.
  */
-export function tangleThings(cx: number, high: (x: number, z: number) => number, kit: { stone: THREE.MeshStandardMaterial; obstacles: { x: number; z: number; r: number }[]; occluder(thing: THREE.Object3D, x: number, z: number, r: number): void }): THREE.Group {
+export function tangleThings(cx: number, high: (x: number, z: number) => number, kit: { stone: THREE.MeshStandardMaterial; obstacles: { x: number; z: number; r: number }[]; occluder(thing: THREE.Object3D, x: number, z: number, r: number, more?: { x: number; z: number; r: number }[]): void }): THREE.Group {
   const group = new THREE.Group();
   const put = (thing: THREE.Object3D, x: number, z: number, turn = 0, lift = 0): THREE.Object3D => {
     thing.position.set(cx + x, high(x, z) + lift, z);
@@ -196,10 +196,17 @@ export function tangleThings(cx: number, high: (x: number, z: number) => number,
   for (const side of [-1, 1]) for (const out of [5, 8]) stood(WILDS_GATE.x + 4.6, WILDS_GATE.z + side * out, 1.6);
 
   // The gap in the south, where the old road leaves for Vinegloom: a broken arch of the old watch's stone, the
-  // doorway under it, dead thorn closing the gap to either side (src/oldroad.ts).
-  const south = put(oldRoadGate(kit.stone, ['#1f4a22', '#17381b']), TANGLE_SOUTH.x, TANGLE_SOUTH.z, Math.PI, -0.05);
-  for (let side = -14; side <= 14.01; side += 1.4) if (Math.abs(side) > 2.4) stood(TANGLE_SOUTH.x + side, TANGLE_SOUTH.z, 1.1);
+  // doorway under it, and a thicket from either flank back to the land's edge, so nobody gets behind the arch
+  // (src/oldroad.ts).
+  const south = put(oldRoadGate(kit.stone), TANGLE_SOUTH.x, TANGLE_SOUTH.z, Math.PI, -0.05);
   kit.occluder(south, cx + TANGLE_SOUTH.x, TANGLE_SOUTH.z, 5);
+  for (const { piece, spots } of oldRoadThicket(TANGLE_SOUTH, [0, 1], TANGLE_REACH, high, ['#1f4a22', '#17381b'])) {
+    piece.position.x = cx;
+    group.add(piece);
+    for (const spot of spots) stood(spot.x, spot.z, HEDGE.r);
+    const rings = spots.map((spot) => ({ x: cx + spot.x, z: spot.z, r: 2.2 }));
+    kit.occluder(piece, rings[0].x, rings[0].z, rings[0].r, rings.slice(1));
+  }
 
   // Four banners in a bow north of the camp's fire, one for each people of the compact.
   PEOPLES.forEach((colour, i) => {

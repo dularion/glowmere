@@ -42,11 +42,25 @@ place of a 43-second loop (`kettle-loop.mp3`, removed; it is in the history). A 
 `<audio>` element through the music's faders, not decoded whole (that would be some 58 MB in memory); it rests
 when the player leaves and goes on from there. That site's music needs its commercial licence before it is in
 a public game (`docs/sound-sources.md`). A land can have a piece of its own in place of the score
-(`PLACE_MUSIC` and `LAND_MUSIC` in `src/audio.ts`): Vinegloom with the vaults under it, and since the evening of
-2026-12-30 Amberford (`public/audio/amberford.mp3`, harp, flute and strings in three-four time, composed with
-Artlist as a test when Antonia asked "can we add more music for more areas?" and chose "One as a test"). Seven
-more pieces are planned in `docs/todo.md` and wait for her word on this one. A new piece is a file in
-`public/audio`, a line in `PLACE_MUSIC` with its level, its lands in `LAND_MUSIC`, a row in
+(`PLACE_MUSIC` and `LAND_MUSIC` in `src/audio.ts`), and since the evening of 2026-12-30 nearly every land has
+(Antonia: "can we add more music for more areas?", first "One as a test", which was Amberford's, then of the
+list of seven more: "instead of 6 make one for an undead world", 6 being the jungle): Amberford
+(`amberford.mp3`), the Willow Road (`willow-road.mp3`), Pirate Cove with the Crossing (`pirate-cove.mp3`), farm
+country, that is the Sheaflands, the Drovers' Road and the Lantern Spire (`farmland.mp3`), Stagwall
+(`stagwall.mp3`), the Whitestair (`whitestair.mp3`), what lies under ground, that is the Gloom Cave, both
+cellars, the Wreckers' Hold and the mine (`underground.mp3`), and Vinegloom with its vaults (`gloom.mp3`).
+`undead.mp3` was composed for the undead's country, which is not built: until it is, it plays where the dead
+walk today (Hollowroot Barrow, the Drowned Stair, the wreck of the Grey Heron), which was the agent's choice.
+The Dawnglade keeps the village score, and so do the Tangle and the Howling Wilds. The eight new ones were
+composed with Artlist (Lyria 3 Pro, instrumental, about three minutes, 300 credits each) from descriptions of
+our own; nobody has heard them yet, and their levels are worked out from measurements. **A piece is used again
+for similar places** (Antonia, the same evening: "those songs can be reused for similar things - maybe tag them
+accordingly"): in `PLACE_MUSIC` each is named for its kind of place (`elfcity`, `forest`, `coast`, `farm`,
+`castle`, `deep`, `undead`, `snow`, `gloom`, `tavern`) and carries tags for whose land, what sort of place and
+what mood it suits; the Music tab shows them under "Suits". A new land first takes the piece whose tags fit (a
+second snow land plays `snow`, another town of men `castle`, any cave `deep`); a new one is only composed when
+none fits. A new piece is a file in
+`public/audio`, a line in `PLACE_MUSIC` with its level and its tags, its lands in `LAND_MUSIC`, a row in
 `docs/sound-sources.md` and a line in `PIECES` of the Music tab; the music stays Glowmere's own, so it is
 composed, not taken from a sound library (`AGENTS.md`). Open: greetings have no voice yet (Antonia has to
 pick the voices), there is no fight music, and the merchant's panel, wearing gear and choosing a reward were not
@@ -416,6 +430,24 @@ tested in the browser yet.
   says the server cannot be reached. Checks: `bun _automatic_testing/board-store.ts <throwaway.sqlite>` (the
   server's part), and in the browser `_automatic_testing/board/play.js` (run with `const LANG = 'en';` or
   `'de'` put before it), `more.js` ("Load more" with 134 characters, the same way), `book.js` and `hidden.js`, both on the probe copy (5207 with a throwaway game server on 5206).
+- **The version, and "What's new"** (`src/news.ts`; Antonia, 2026-12-30: "we should be able to show an in-game
+  'What's New' section after login", "and we show the version number somewhere bottom left", "but only in the
+  login screens"). The game's version is the one in `package.json` and nothing else (`VERSION`). It stands
+  small in the lower left corner of the screens before the game (`#front-version`: title, sign-in, characters)
+  and nowhere in the game; pointing at it names the commit a build was made from (`BUILD`: `vite.config.ts`
+  hands it in as `VITE_BUILD`, from the pipeline's `CI_COMMIT_SHORT_SHA` or from git; the development copy
+  has none). `NEWS` holds an entry for each version players should hear about, the newest first: a heading
+  and up to eight short lines, written by hand for somebody who plays (what there is to do, which key opens
+  it), English and German side by side, each line with one of the achievements' ink marks. After signing in,
+  the characters' screen opens the page (`#news`, `offerNews`, `showNews` in `src/main.ts`) with whatever the
+  device has not shown yet, marked "New"; closing it is what counts as seen (`glimmerholt.news` on the device,
+  not on the server). A device that has never shown any is told the newest entry if somebody has played on it
+  before, and nothing if not. The page opens again from "What's new" on the characters' screen, from the
+  version itself and from the Esc menu. **Every delivery players should hear about raises the version in
+  `package.json` and adds an entry on top of `NEWS` with that same version**;
+  `bun _automatic_testing/news-check.ts` says when the two do not agree. Its state is read while the page
+  starts, so `newsFresh` and `newsOffered` stand before `showFront`. Browser check:
+  `_automatic_testing/news/test.js` (with `const LANG = 'de';` put before it) on the probe copy.
 - **Fleetfoot** (the skill `dash`, for every calling but the druid, who has their own running: `except` on a
   `Skill`): from level 4, thirty seconds between uses, ten seconds at 1.42 times the pace (`FLEET`; the game
   server lets a step be half as long again as a walk and no more, so no pace goes beyond 1.46). Its icon was
@@ -535,10 +567,13 @@ tested in the browser yet.
   the game's bars (`body.opening`), ends on Escape, Enter, Space or the Skip button. It could be watched again
   from the Esc menu until 2026-12-30; that button is gone, so it plays once. A new people needs an entry in `OPENINGS`, its German,
   and its recordings.
-- **The opening shows the land without house names and with its creatures** (Antonia, 2026-12-29, of two shots of
-  the humans' opening: "leave out this title", "no thieves"). Every name that floats over a house is made by
-  `houseSign` in `src/character.ts` (open lands, Amberford, Pirate Cove, the inn's front), and `showHouseSigns`
-  puts them all away while an opening plays (`beginOpening` in `src/main.ts`). Creatures are drawn by how far they
+- **No name floats over a building, in any land** (Antonia, 2026-12-30, with a picture of Staveholt's Gate
+  Watch: "buildings shouldn't have labels"). `houseSign` and everything that hung one up are gone (open lands,
+  Amberford, Pirate Cove, the dim land, the stair to the Sunken Cellars); a place of a plan still has its `label`
+  for the map and the search, and a door still says where it leads under the pointer. Do not bring floating
+  house names back; a sign that is part of the building (the elves' `guildSign`, a smithy's anvil) is fine.
+- **The opening shows the land with its creatures** (Antonia, 2026-12-29, of two shots of the humans' opening:
+  "leave out this title", "no thieves"; the house names it used to put away exist no more). Creatures are drawn by how far they
   are from what the picture shows, not from the player, who stands far off meanwhile: the fight code asks
   `host.viewed()`, which in the opening gives the place the running shot looks at (`subject()` of a `Playing`,
   `src/opening.ts`) and every place the film is going to show (`places`). A kind whose figure is only built once a
@@ -864,8 +899,14 @@ tested in the browser yet.
   and tame ones 12 m. A camp that has no room left holds fewer; the aim is four times a kind's largest quest (twice
   for elite kinds, two and a half times in a close camp, one stays one). Calm creatures stroll only a few steps from
   home and never through a chamber's middle, hostile kinds notice a walker from 6.5 m and at most two are after one
-  walker by sight, they keep off ways and away from people (`roomFor`). Nothing is drawn beyond 46 m or named
-  beyond 20 m (`SEEN_FROM`, `NAMED_FROM`). Deer and sabercats are sprinkled over the glade and the Willow Road
+  walker by sight, they keep off ways and away from people (`roomFor`). Nothing is drawn beyond 46 m
+  (`SEEN_FROM`), and **whatever is drawn carries its name and level** (Antonia, 2026-12-30: "when enemies render,
+  I need to see their name and their level. I need to see if they're aggro or not"; until then names showed from
+  20 m): the plate reads "Risen Watchman · 27", red for a kind that attacks and yellow for one that does not, a
+  star before a strong one's name. Beyond `NAME.plain` metres it grows with the distance, its foot staying put,
+  so the letters are as large on the screen from 45 m as from near; the haze does not dim it; and the members
+  of a group hold their far names at three heights (`row`), or they would lie on each other. A kind's level in
+  a land is `levelOfKind`. Deer and sabercats are sprinkled over the glade and the Willow Road
   (`WILD`, `WILD_ROAD`). Screen every land after touching camps: in the dev copy `glowmereFoes()` gives every home.
   Creatures keep away from where people live (`havens` and `sheltered` in `src/combat.ts`): the glade's village as
   a whole (62 m round its middle), elsewhere 20 m round every house and 18 m round every person. Nothing that
@@ -1112,6 +1153,23 @@ tested in the browser yet.
 - **Everyone speaks a greeting** (`GREETINGS` in `src/tongue.ts`, `greet` in `src/audio.ts`): whoever has no voice of
   their own says the elvish greeting that is shown, from `public/voice/hail-<f|m>-<n>.mp3` (Artlist voices Grace and
   Father Christmas, 2026-12-28), by the villager's body. A new greeting needs both recordings.
+- **A child speaks with a child's voice** (Antonia, 2026-12-30, of Little Wren in Staveholt: "kids should have a
+  kid's voice"). A child is whoever is set small without being set broad (`CHILD` in `src/villagers.ts`: below
+  0.9 of a grown-up's height and no `girth`; dwarves and gnomes are broad): Little Wren, Pip of Wheelbrook, Tam
+  Halfpenny of Pirate Cove. `villagerVoice(id)` says how much higher they speak (1.22, 1.18, 1.12: the smaller
+  the higher), and `greet` in `src/audio.ts` plays a recording that much faster with the pitch going along
+  (`preservesPitch = false`). **A child also says a child's words** (the same evening: "vielleicht sollten
+  kinder auch sowas sagen wie 'hallo!' - more innocent"): `CHILD_GREETINGS` in `src/tongue.ts` ("Hello!",
+  "Hello, you!", "Oh! Hello!", "Hello! Who are you?", "Hello, hello!"; German beside them in `src/de.ts`) in
+  place of the elves' or the plain greetings, whatever its people, and "Bye!" at parting. The talk's host says
+  who is a child (`child`), and `greet` is told which greetings the number counts in (`'elven' | 'plain' |
+  'child'`). Their recordings are `public/voice/<de/>child-<n>.mp3`, one voice for girls and boys, spoken by
+  `bun _automatic_testing/plain-voice.ts child` (OpenAI's speech model, voice "coral", asked for a child's
+  manner and not a child's pitch: the pitch comes from the faster playing); `… plain-voice.ts plain` speaks the
+  grown-ups' twenty anew. A new child needs nothing but its height. The Sounds tab
+  (`_automatic_testing/animations.html#sounds`) has a grown woman's greeting, a small child's and an older
+  child's side by side. She has not heard any of it yet; recordings by a real child's voice would be the next
+  step if this is not good enough. A child's figure is still a grown-up's set small.
 - **Kill quests say so**: their goals read "… slain" ("… defeated" for robbers), German "erlegt" / "besiegt".
 - **The big map zooms out to the realm** (`realmPlaces`, `realmSheet`, `drawRealm` in `src/maps.ts`): one sheet of old paper with the sea hatched in, every open land as a plain tinted ground
   inside a pale band of shallows, a few signs in ink on it, and its name written across it (redone 2026-12-29, Antonia:
@@ -2446,10 +2504,19 @@ bandits. Overall, there should also be flickers of the evil creeping in somehow.
 
 - **Two lands**: `frost` (the Whitestair, an open land, level 3) and `mine` (the Brightseam Mine, a warren, level
   6), the last two zone ids. They lie in the Greystair Highlands (`lands` and `heart` in `src/worldplan.ts`), on
-  the border with the gnomes' Hollow Hills, and are meant as the land dwarves and gnomes set out in. **Nobody
-  can be a dwarf or a gnome yet, and no door leads there from another land**: it is reached as a guest from the
-  admin area (`glowmereVisit('frost', 4, 1, 1)` in the development copy) or by an admin's map travel. Making the
-  two peoples playable (figure, creator, opening, `hearthOf`, `stageOf`) is the step that opens it.
+  the border with the gnomes' Hollow Hills, and are the land dwarves and gnomes set out in. **Dwarves set out
+  in Coldkettle** since the evening of 2026-12-30 (another session made them a people a player can be the same
+  day, setting out in the Sheaflands; Antonia, asked: "Ja, in Coldkettle"): `FROST_START` in `src/frostplan.ts`
+  is where a new dwarf stands, on the south side of the square, looking at the hearthwarden; `FROST_STAGE` is
+  where the creator's figure stands, clear of the square's fire bowls; `hearthOf` and `stageOf` in
+  `src/main.ts` name both for the third people, the homestone leads to `wakeSpot('frost')`, and the line under
+  the name reads "dwarf of the Whitestair" (German by its pattern in `src/de.ts`). A newcomer is offered the
+  hearthwarden's snowdrifts and nothing else: the ice fisher's and the trapper's first quests now wait for it
+  like the village's others. **No door leads out of the land or into it**: a dwarf stays in the Whitestair and
+  its mine (18 quests, to about level 7), and everybody else reaches it as a guest from the admin area
+  (`glowmereVisit('frost', 4, 1, 1)` in the development copy) or by an admin's map travel. A dwarf made before
+  this stands where it stood, in the Sheaflands; its homestone now leads to Coldkettle, from where nothing leads
+  back. Gnomes cannot be played.
 - **The plan** is `src/frostplan.ts`, numbers like the Drovers' Road's: the village Coldkettle with the hot spring
   called the Kettle (the land's only open water; it lies beside the way to the lake, before the Kettleworks), the
   Brightseam Crag across the north (`crag`, `cragFoot`, `cragHigh`: too steep to climb, `onCrag`) with the mine's
@@ -2511,8 +2578,7 @@ bandits. Overall, there should also be flickers of the evil creeping in somehow.
   the eaves), `chimney` (with smoke), `barrel`. Dressed stone is the farm country's photographed wall in a cool
   grey. The rock round a building is slabs in two ranks: the front rank hangs over the hewn wall above the
   building (`under(x)` says how high the building reaches there) and stands forward at either hand of it. A
-  hewn house says where its name hangs (`sign`) and where it fades for the camera (`veil`: rings over rock and
-  building). **Where rock and buildings stand in a walker's way is the plan's to say** (`rockRings` in
+  hewn house says where it fades for the camera (`veil`: rings over rock and building). **Where rock and buildings stand in a walker's way is the plan's to say** (`rockRings` in
   `src/frostplan.ts`, with `hewnGround` for each building's ground), so that the layout check can read it
   without a browser; `FROST_FIRS` are the great firs behind the rock.
 - **`src/frostthings.ts`** puts it together: the lake's ice (one glossy sheet a little over the ground, drawn
@@ -2563,7 +2629,8 @@ bandits. Overall, there should also be flickers of the evil creeping in somehow.
   (`WINTER`). They greet plainly (`plain: true`).
 - **Six shapes of quest thing** came with it (`thing` in `src/village.ts`): `snowdrift`, `ice`, `gauge`,
   `icehole`, `nugget`, `dross`. Ten items (two spoils, eight pieces of gear) show other items' icons.
-- Not there: the two peoples as players, a door from another land, a loading picture of snow (the land shows
+- Not there: an opening for the dwarves (`OPENINGS` has none for them, so none plays), gnomes as players, a way
+  on for a dwarf who has done the land's quests, a door from another land, a loading picture of snow (the land shows
   the forest's, the mine the cave's), gold as something a miner digs (the gold is quest things, spoils and the
   look of the walls), Glassmere and Coldkettle's rock on the land's drawn map (a hewn house is drawn as a plain
   house), voices, sounds of wind, an inn, teachers of trades, herbs and veins, a branch for `frost-` in the quest
@@ -2592,8 +2659,17 @@ when one looks away: those were turned down). Children play this. All names are 
   `TANGLE_OLD_ROAD` in `src/tangleplan.ts`: it branches off the way up Parrot Hill and keeps clear of the old
   stones) and comes into Vinegloom from the north. The same broken arch of pale stone stands on both sides
   (`oldRoadGate` in `src/oldroad.ts`, which also has `pointedArch`, `pier` and `Heap`, a helper that gathers many
-  small shapes into one mesh a material); the doorway lies under it, a thicket closes the gap to either side
-  (green on the jungle's side, dead thorn on the dim land's).
+  small shapes into one mesh a material); the doorway lies under it. A thicket closes the gap (green on the
+  jungle's side, dead thorn on the dim land's): `oldRoadThicket` runs it from either flank of the arch back to
+  the land's very edge (`hedgeCourse`), each clump on the ground it stands on, with a ring that stops a walker.
+  **A barrier beside a gate has to reach the land's edge** (Antonia, 2026-12-30, of the first thicket, a straight
+  row fourteen metres to either side: "it's weird that I can step behind this thing"): a land's hills only begin
+  eight metres inside its edge and stay low round a gate, and a walker who goes along a slope instead of up it
+  climbs any hill, so only the edge itself (`clampToWorld`) closes a land. `bun _automatic_testing/gloom/gap.ts`
+  floods the ground at both arches with the walker's rules and fails if a spot behind an arch can be reached
+  (`--straight` shows the old row: twelve metres behind the arch were open; `--map` draws it);
+  `_automatic_testing/gloom/gap-walk.js` walks there with the W key in a browser. The Landward Gate's wall of
+  logs and other gates were not looked at for the same fault.
 - **A way that is laid into a land after its trees were sown** is named in the plan's `late` (`OpenPlan` in
   `src/lands.ts`: `ways`, `clearings`, and `sown`, the ground as it was then): the sowing goes by the land as it
   was, so the dice fall as before, and a tree that would stand on the new way only loses its size. The Tangle's

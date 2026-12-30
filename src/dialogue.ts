@@ -1,7 +1,7 @@
 import { ITEMS, icon, itemFacts, itemLine, showQuality, withCoins, type Bag } from './bag.ts';
 import { describeItem, wornBeside } from './tip.ts';
 import { tr } from './lang.ts';
-import { GREETINGS, PLAIN_GREETINGS, elvenFarewell, elvenGreeting, plainFarewell, plainGreeting } from './tongue.ts';
+import { CHILD_GREETINGS, GREETINGS, PLAIN_GREETINGS, childFarewell, childGreeting, elvenFarewell, elvenGreeting, plainFarewell, plainGreeting } from './tongue.ts';
 import { FREE, TRADES, type TradeId } from './trades.ts';
 import { TWO_TRADES } from './story.ts';
 import { NPCS, giftOf, type NpcId, type Quest, type QuestLog } from './quests.ts';
@@ -24,8 +24,10 @@ export interface DialogueHost {
   toast(text: string): void;
   /** Plays one of the villager's spoken greetings; `line` counts through their barks. */
   /** The spoken greeting: the villager's own line of that number where they have a voice, else the elvish greeting `hail`. */
-  /** `plain` says the greeting is one of the plain ones, not the elves'. */
-  greet(npc: NpcId, line: number, hail: number, plain: boolean): void;
+  /** `tongue` says which greetings `hail` counts in: the elves', the plain ones, or a child's. */
+  greet(npc: NpcId, line: number, hail: number, tongue: 'elven' | 'plain' | 'child'): void;
+  /** Whether this villager is a child: a child greets and parts in a child's words, whatever its people. */
+  child?(npc: NpcId): boolean;
   /** Whether this villager greets in the elves' tongue. The farm folk of the Sheaflands do not: they are told `hail` -1 and say a plain goodbye. */
   elvish?(npc: NpcId): boolean;
   /** The sounds for taking a quest and for handing one in. */
@@ -348,7 +350,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   /** Leaving a villager: they send the wanderer off with a word of parting. */
   function farewell(npc: NpcId): void {
     close();
-    host.toast(`${NPCS[npc].name}: ${(host.elvish?.(npc) ?? true) ? elvenFarewell() : tr(plainFarewell())}`);
+    host.toast(`${NPCS[npc].name}: ${host.child?.(npc) ? tr(childFarewell()) : (host.elvish?.(npc) ?? true) ? elvenFarewell() : tr(plainFarewell())}`);
   }
 
   return {
@@ -374,11 +376,12 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       const turn = voiceTurn.get(npc) ?? 0;
       voiceTurn.set(npc, turn + 1);
       // What is shown is what is heard: the same greeting in words and in the villager's voice.
-      // An elf greets in the elves' tongue, anyone else plainly, in the player's own: the same number shows the words and plays the voice.
-      const elven = host.elvish?.(npc) ?? true;
-      const hail = elven ? elvenGreeting() : plainGreeting();
-      hailed = elven ? GREETINGS[hail] : tr(PLAIN_GREETINGS[hail]);
-      host.greet(npc, turn % NPCS[npc].barks.length, hail, !elven);
+      // An elf greets in the elves' tongue, anyone else plainly, in the player's own, and a child as children do:
+      // the same number shows the words and plays the voice.
+      const tongue = host.child?.(npc) ? 'child' : (host.elvish?.(npc) ?? true) ? 'elven' : 'plain';
+      const hail = tongue === 'child' ? childGreeting() : tongue === 'elven' ? elvenGreeting() : plainGreeting();
+      hailed = tongue === 'child' ? tr(CHILD_GREETINGS[hail]) : tongue === 'elven' ? GREETINGS[hail] : tr(PLAIN_GREETINGS[hail]);
+      host.greet(npc, turn % NPCS[npc].barks.length, hail, tongue);
       host.paper();
       greet(npc);
     },

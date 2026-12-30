@@ -17,14 +17,46 @@ export const INN_VOLUME = 0.65;
 export const GLOOM_VOLUME = 0.85;
 /** How loud Amberford's own piece is against the village score's place: it measures as loud as the score, and plays a little under it, for the long stays in town. */
 export const AMBERFORD_VOLUME = 0.9;
-/** The pieces that take the village score's place somewhere: each with its file in public/audio and how loud it plays. */
-const PLACE_MUSIC = { tavern: ['tavern.mp3', INN_VOLUME], gloom: ['gloom.mp3', GLOOM_VOLUME], amberford: ['amberford.mp3', AMBERFORD_VOLUME] } as const;
+/**
+ * The pieces that take the village score's place somewhere: each with its file in public/audio, how loud it
+ * plays against the score's place, and what it suits. A piece is named and tagged for the kind of place it is for
+ * (whose land, what sort of place, what mood), not for the one land it was first made for, so that it is used
+ * again (Antonia, 2026-12-30: "those songs can be reused for similar things - maybe tag them accordingly"): a new
+ * land takes the piece whose tags fit it, and a new piece is only composed when none does. The game does not read
+ * the tags; the Music tab of the test page shows them. The seven without a name for their level were composed on
+ * 2026-12-30 and measure about as loud as the score: a piece that holds one level all through is set lower than
+ * one with quiet stretches, and the dark places lower than a town.
+ */
+export const PLACE_MUSIC = {
+  tavern: ['tavern.mp3', INN_VOLUME, ['inn', 'indoors', 'cheerful']],
+  gloom: ['gloom.mp3', GLOOM_VOLUME, ['dimming', 'ruins', 'wilds', 'sad']],
+  elfcity: ['amberford.mp3', AMBERFORD_VOLUME, ['elves', 'city', 'water', 'night', 'calm']],
+  forest: ['willow-road.mp3', 0.9, ['elves', 'forest', 'road', 'calm']],
+  coast: ['pirate-cove.mp3', 0.85, ['pirates', 'coast', 'sea', 'ship', 'cheerful']],
+  farm: ['farmland.mp3', 0.9, ['humans', 'farmland', 'village', 'road', 'calm']],
+  castle: ['stagwall.mp3', 0.9, ['humans', 'city', 'castle', 'proud']],
+  deep: ['underground.mp3', 0.7, ['cave', 'cellar', 'mine', 'wary']],
+  undead: ['undead.mp3', 0.8, ['undead', 'graves', 'haunted', 'sad']],
+  snow: ['whitestair.mp3', 0.9, ['snow', 'mountains', 'dwarves', 'gnomes', 'calm']],
+} as const;
 export type PlaceMusic = keyof typeof PLACE_MUSIC;
 /**
  * The lands with music of their own, and which piece each plays (several lands may share one). An inn plays the
- * inns' piece by being an inn; a land that is not named here plays the village score.
+ * inns' piece by being an inn; a land that is not named here plays the village score (the Dawnglade, and the
+ * jungle of the Tangle and the Howling Wilds). `undead` was composed for the undead's country, which is not built:
+ * until it is, the piece plays where the dead walk today.
  */
-export const LAND_MUSIC: Partial<Record<ZoneId, PlaceMusic>> = { gloom: 'gloom', sunken: 'gloom', town: 'amberford' };
+export const LAND_MUSIC: Partial<Record<ZoneId, PlaceMusic>> = {
+  gloom: 'gloom', sunken: 'gloom',
+  town: 'elfcity',
+  road: 'forest',
+  sea: 'coast', isle: 'coast',
+  fields: 'farm', drove: 'farm', spire: 'farm',
+  stagwall: 'castle',
+  cave: 'deep', cellars: 'deep', granary: 'deep', hold: 'deep', mine: 'deep',
+  barrow: 'undead', grotto: 'undead', heron: 'undead',
+  frost: 'snow',
+};
 const VOLUME_KEY = 'glimmerholt.volume';
 /** Where the three wingbeats lie in public/audio/flap.mp3: start and length in seconds. */
 const FLAPS: [from: number, long: number][] = [[0.06, 0.3], [0.86, 0.36], [1.85, 0.34]];
@@ -125,11 +157,11 @@ export class GladeAudio {
   /**
    * Where a place has music of its own, the village score gives way to it: in an inn to the inns' piece
    * (public/audio/tavern.mp3, "Oakbeam Tavern", which Antonia brought on 2026-12-30), in Vinegloom and the vaults
-   * under it to that land's (public/audio/gloom.mp3, composed for it with Artlist the same day), in Amberford to
-   * the town's (public/audio/amberford.mp3, composed the same way that evening). `place` names the piece
-   * (`LAND_MUSIC` says which land plays which), null brings the village score back. The two are crossfaded before
-   * the common music fader, so combat and success cues still take priority. A piece is minutes long: it is played
-   * as it arrives and not decoded whole, rests once the player has left, and goes on from there at the next visit.
+   * under it to that land's (public/audio/gloom.mp3, composed for it with Artlist the same day), and in the lands
+   * `LAND_MUSIC` names to theirs (eight pieces composed the same way that evening). `place` names the piece, null
+   * brings the village score back. The two are crossfaded before the common music fader, so combat and success
+   * cues still take priority. A piece is minutes long: it is played as it arrives and not decoded whole, rests
+   * once the player has left, and goes on from there at the next visit.
    */
   score(place: PlaceMusic | null): void {
     this.place = place;
@@ -604,18 +636,27 @@ export class GladeAudio {
    * A villager's spoken greeting. The four of the glade have voices of their own (public/voice/<who>-<line>.mp3).
    * Everyone else says the elvish greeting that is shown, in a woman's or a man's voice
    * (public/voice/hail-<f|m>-<hail>.mp3); only where that cannot be played is there the small chime. A new greeting
-   * cuts off the one before.
+   * cuts off the one before. `tongue` says which greeting `hail` is: one of the elves', a plain one, or a child's
+   * (public/voice/<de/>child-<hail>.mp3, one recording for girls and boys). A child's voice is the grown-up's
+   * recording played faster by `pitch` (above 1, from `villagerVoice`) with the pitch going along, which makes a
+   * voice smaller as well as higher.
    */
-  greet(who: string, line: number, hail: number, male: boolean, plain = false): void {
+  greet(who: string, line: number, hail: number, male: boolean, tongue: 'elven' | 'plain' | 'child' = 'elven', pitch = 1): void {
     if (!this.ctx) return;
     this.speaking?.pause();
     const own = VOICED.includes(who);
     // Someone who has no voice of their own and does not greet in the elves' tongue (`hail` below nought) is only chimed in.
     if (!own && hail < 0) return this.greetingChime();
     // A plain greeting is in the player's language, so it has a recording for each; the elves' tongue is one for all.
-    const tongue = lang === 'de' ? 'de/' : '';
-    const clip = new Audio(`${import.meta.env.BASE_URL}voice/${own ? `${tongue}${who}-${line}` : plain ? `${tongue}plain-${male ? 'm' : 'f'}-${hail}` : `hail-${male ? 'm' : 'f'}-${hail}`}.mp3`);
+    const spoken = lang === 'de' ? 'de/' : '';
+    const voice = male && pitch === 1 ? 'm' : 'f';
+    const clip: HTMLAudioElement & { webkitPreservesPitch?: boolean } = new Audio(`${import.meta.env.BASE_URL}voice/${own ? `${spoken}${who}-${line}` : tongue === 'child' ? `${spoken}child-${hail}` : tongue === 'plain' ? `${spoken}plain-${voice}-${hail}` : `hail-${voice}-${hail}`}.mp3`);
     clip.volume = this.effectsLevel;
+    if (pitch !== 1) {
+      // Safari knew this switch under its own name for a long time.
+      clip.preservesPitch = clip.webkitPreservesPitch = false;
+      clip.playbackRate = pitch;
+    }
     clip.play().catch(() => {
       if (!own) this.greetingChime();
     });

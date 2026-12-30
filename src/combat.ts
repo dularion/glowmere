@@ -347,8 +347,12 @@ const DEN_MOST = 3;
 /** How far from home a creature follows whoever it is after: one that saw a walker, and one that was struck. */
 const LEASH = 24, LEASH_STRUCK = 50;
 const SEEN_FROM = 46;
-/** A creature's name plate: how far off it still has its plain size, and how many times that it grows at most. */
-const NAME = { plain: 14, most: 3.4 };
+/**
+ * A creature's name plate: up to `plain` metres from the player it has its plain size, beyond that it grows with
+ * the distance from the camera (which stands some `eye` metres behind the player), `most` times at most, so that
+ * the name is as large on the screen from afar as from near.
+ */
+const NAME = { plain: 5, eye: 7, most: 4.6 };
 /** How near a place the opening shows a creature has to live for its figure to be built ahead of the shot. */
 const FILM_NEAR = 30;
 /** How far off a creature is drawn: `SEEN_FROM` with the view at its widest, less as the player has drawn the view in (src/graphics.ts), and never so near that one could walk into it unseen. */
@@ -912,6 +916,8 @@ export function buildCombat(host: CombatHost): Combat {
   const bandSize = (zone: ZoneId): number => (LAND_LEVEL[zone] < BAND.threesFrom ? 2 : 3);
   /** How many band people have made their home in each chamber under ground, by land and chamber. */
   const lairs = new Map<string, number>();
+  /** How many of each group have their name plate already: each holds its far name at a height of its own. */
+  const rows = new Map<string, number>();
   /** The groups people stand in under the sky (`BAND`): where each has its places, and which kinds have taken one. */
   const bands: { zone: ZoneId; camp: string; x: number; z: number; spots: { x: number; z: number }[]; kinds: Kind[] }[] = [];
   /**
@@ -1062,6 +1068,10 @@ export function buildCombat(host: CombatHost): Combat {
       plate.position.y = KINDS[camp.kind].tall;
       plate.scale.multiplyScalar(0.8);
       plate.userData.size = plate.scale.clone();
+      plate.userData.row = band ? rows.get(band) ?? 0 : 0;
+      if (band) rows.set(band, plate.userData.row + 1);
+      // The haze does not dim a name: whoever is drawn can be read.
+      plate.material.fog = false;
       const bar = healthBar();
       bar.position.y = plate.position.y - 0.27;
       // Golden sparks over the fallen body while it still carries something. They stand in the world, not on the
@@ -2633,13 +2643,14 @@ export function buildCombat(host: CombatHost): Combat {
         // In a fight, and while it is the chosen one, a creature shows how much life it has left.
         foe.bar.visible = foe.mood !== 'gone' && (foe.mood === 'angry' || foe === target || foe.health < kind.health);
         // A fallen creature carries no name: only the living are named, and every one that is drawn. Further off
-        // the plate is larger, its foot staying where it is, so the name keeps about the size it has from near.
+        // the plate is larger, its foot staying where it is, so the name keeps the size it has from near. Those
+        // who stand in a group hold their far names at three heights (`row`), or the names would lie on each other.
         foe.plate.visible = !film && foe.mood !== 'gone';
         if (foe.plate.visible) {
-          const grow = Math.min(Math.max(away / NAME.plain, 1), NAME.most);
+          const grow = Math.min(Math.max((away + NAME.eye) / (NAME.plain + NAME.eye), 1), NAME.most);
           const size = foe.plate.userData.size as THREE.Vector3;
           foe.plate.scale.set(size.x * grow, size.y * grow, 1);
-          foe.plate.position.y = kind.tall + (grow - 1) * size.y * 0.5;
+          foe.plate.position.y = kind.tall + (grow - 1) * size.y * (0.5 + (foe.plate.userData.row % 3) * 0.85);
         }
         if (foe.bar.visible && foe.painted !== foe.health) {
           paintBar(foe.bar, foe.health / kind.health);

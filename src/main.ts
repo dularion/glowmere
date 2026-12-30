@@ -42,14 +42,15 @@ import { createPreview, portraitOf, type Preview } from './preview.ts';
 import { dropDraft, forget, keepDraft, loadDrafts, loadRoster, remember, story, touch, type Character } from './roster.ts';
 import { describe, describeItem } from './tip.ts';
 import { NPCS, QUESTS, QuestLog, giftOf, type NpcId, type Phase, type Quest } from './quests.ts';
-import { villagerLook } from './villagers.ts';
-import { amend } from './amends.ts';
+import { villagerLook, villagerVoice } from './villagers.ts';
+import { amend, resettle, resettledKey } from './amends.ts';
 import { BESIDE, FOLK } from './story.ts';
 import { NOTHING_WANTED, wantedBy, wishLines, type Wanted } from './wanted.ts';
 import { thingName } from './thingnames.ts';
 import { GREAT_LANTERNS } from './spirestory.ts';
 import { lightSpire } from './spire.ts';
 import { FIELD_START } from './fieldplan.ts';
+import { FROST_STAGE, FROST_START } from './frostplan.ts';
 
 /**
  * The quest at the end of each calling's own line, and what its owner is called from then on: the line under their
@@ -75,6 +76,7 @@ import { fullScreen, keepAwake } from './awake.ts';
 import { clothRibbon } from './ribbon.ts';
 import { account, board as askBoard, buildKeepDialog, claimName, dropCharacter, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 import { FEATS, FEAT_GROUPS, Feats, inTongue, type Feat, type Tally } from './feats.ts';
+import { BUILD, NEWS, VERSION, markSeen, unseen, type News } from './news.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -259,10 +261,26 @@ const gate = el('gate');
 performance.mark('figure');
 /**
  * Where the creator's figure stands for each people: an elf on the stone in the middle of the glade's ring, a human
- * on the square of Wheelbrook, the well, the market cross and the reeve's hall behind them.
+ * on the square of Wheelbrook, the well, the market cross and the reeve's hall behind them, a dwarf (the third
+ * people of `choices.folk`) on the square of Coldkettle in the Whitestair, the hewn houses behind them.
  */
 function stageOf(folk: number): Stage {
+  if (folk === 2) return { x: zoneDisc('frost').x + FROST_STAGE.x, y: 0.02, z: FROST_STAGE.z, land: 'frost' };
   return folk > 0 ? { x: zoneDisc('fields').x + 2.5, y: 0.02, z: 7.5, land: 'fields' } : { x: 0, y: FLOOR, z: 0, land: 'glade' };
+}
+/**
+ * Dwarves set out in Coldkettle. One that was made while they still set out with the humans stands in the
+ * Sheaflands or in the cellars under them, where nothing leads to its own people's land: it is taken home
+ * (`resettle` in src/amends.ts), for the characters' list and again when the character goes in. Says whether
+ * it moved the character.
+ */
+function homeDwarf(name: string, folk: number): boolean {
+  if (folk !== 2) return false;
+  const home = { x: zoneDisc('frost').x + FROST_START.x, z: FROST_START.z, ry: FROST_START.ry, yaw: 0, pitch: 0.38, distance: 5.5 };
+  return resettle(name, (x) => zoneAt(x) === 'fields' || zoneAt(x) === 'granary', home, 'sheaf-');
+}
+function homeDwarves(): void {
+  for (const one of loadRoster()) if (mine(one.name)) homeDwarf(one.name, one.look.folk);
 }
 const editor = creator(scene, stageOf);
 performance.measure('figure', 'figure');
@@ -1709,6 +1727,10 @@ type FrontScreen = 'title' | 'login' | 'menu' | 'admin';
  * (a reload on the characters' list, a changed language, leaving the game); a tab opened fresh begins at the title.
  */
 const FRONT_SCREEN = 'glimmerholt.front-screen';
+// What's new (further down): which entries the open page marks as new, and whether it was offered since the last
+// signing in. They stand here because the page's start already shows a screen, before the rest of the file has run.
+let newsFresh: string[] = [];
+let newsOffered = false;
 function showFront(screen: FrontScreen): void {
   // Nobody sees the menu or chooses a character before signing in, and the admin area is for admins.
   if (screen !== 'title' && screen !== 'login' && !account()) screen = 'login';
@@ -1723,11 +1745,14 @@ function showFront(screen: FrontScreen): void {
   if (screen === 'menu') {
     el('menu-user').textContent = account()?.user ?? '';
     el('menu-admin').hidden = !account()?.admin;
+    homeDwarves();
     cast.draw();
+    offerNews();
     // What another device played since is fetched, and the list drawn again with it.
     void pull().then((kept) => {
       if (!kept) return;
       onRoster(kept);
+      homeDwarves();
       if (!front.hidden && front.dataset.screen === 'menu') cast.draw();
     });
   }
@@ -1900,6 +1925,8 @@ for (const id of ['login-user', 'login-pin']) {
   });
 }
 el('menu-signout').addEventListener('click', () => {
+  closeNews();
+  newsOffered = false;
   localStorage.removeItem(PLAYING);
   signOut();
   showFront('login');
@@ -2008,6 +2035,8 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
   // A character kept on the server comes back as it was last played, on whichever device that was.
   const kept = (await pull())?.find((one) => one.name === name);
   if (kept) Object.assign(editor.look, kept.look);
+  // A dwarf that still stands where the humans set out is taken home first (see `homeDwarf`).
+  if (name && homeDwarf(name, editor.look.folk)) stoodAt = zoneDisc('frost').x + FROST_START.x;
   // Someone who has no place yet stands where their people set out.
   const hearth = hearthOf(editor.look.folk);
   const placed = !!localStorage.getItem(`glimmerholt.at.${name || 'wanderer'}`);
@@ -2087,6 +2116,11 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         }
       }
       front.hidden = true;
+      // Whoever was taken home to their people's land since they last played is told so, once.
+      if (stepsIn && name && localStorage.getItem(resettledKey(name))) {
+        localStorage.removeItem(resettledKey(name));
+        window.setTimeout(() => showToast('Your people has a land of its own now: you are home in Coldkettle.'), 3500);
+      }
       const { ry, ...looked } = lastLook();
       // A character without a place yet looks the way its people set out, the camera behind it.
       firstFacing = placed || !stepsIn ? null : hearth.ry;
@@ -2218,10 +2252,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           eat: (heals) => combat?.eat(heals) ?? false,
           home: () => goHome(who),
           fish,
-          title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 2 ? 'dwarf of the Sheaflands' : editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
+          title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 2 ? 'dwarf of the Whitestair' : editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false,
           learned: (trade) => trades?.knows(trade) ?? false, clink: () => audio.cue('clink') });
-        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'drove', 'spire', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), paper: () => audio.paper(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.fanfare(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => { trading = keeper; panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares); }, canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, tongue) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, tongue, villagerVoice(npc)), child: (npc) => villagerVoice(npc) > 1, elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'drove', 'spire', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), paper: () => audio.paper(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.fanfare(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => { trading = keeper; panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares); }, canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
         const talk = dialogue;
         questbook = buildQuestBook({
           log,
@@ -2821,6 +2855,69 @@ function toggleBoard(): void {
 }
 el('board-close').addEventListener('click', () => (el('board').hidden = true));
 el('sheet-board').addEventListener('click', toggleBoard);
+
+/**
+ * What's new, and the game's version (src/news.ts). The version stands small in the lower left corner of the
+ * screens before the game and nowhere else. After signing in, the characters' screen opens the page with
+ * whatever this device has not shown yet, marked "New"; it is there again at any time from "What's new" on
+ * that screen, from the version itself and from the Esc menu. Closing it is what counts as having seen it.
+ */
+function drawNews(): void {
+  const part = (className: string, text: string): HTMLElement => Object.assign(document.createElement('span'), { className, textContent: text });
+  const rows: HTMLElement[] = [];
+  for (const entry of NEWS) {
+    const day = new Date(`${entry.date}T12:00:00`).toLocaleDateString(lang === 'de' ? 'de-DE' : 'en-GB', { day: 'numeric', month: 'long', year: 'numeric' });
+    const head = document.createElement('li');
+    head.className = 'feat-head news-head';
+    head.append(part('', `${tr('Version')} ${entry.version} · ${day}`));
+    if (newsFresh.includes(entry.version)) head.append(part('news-new', tr('New')));
+    rows.push(head, Object.assign(document.createElement('li'), { className: 'news-title', textContent: inTongue(entry.title) }));
+    for (const line of entry.lines) {
+      const row = document.createElement('li');
+      row.className = 'book-spell news-line';
+      const art = part('feat-art', '');
+      if (line.art) art.append(Object.assign(document.createElement('img'), { className: 'feat-icon', src: `${import.meta.env.BASE_URL}${line.art}`, alt: '' }));
+      row.append(art, part('news-text', inTongue(line.text)));
+      rows.push(row);
+    }
+  }
+  el('news-list').replaceChildren(...rows);
+}
+function showNews(fresh: News[] = []): void {
+  newsFresh = fresh.map((entry) => entry.version);
+  for (const one of ['spells', 'bestiary', 'feats', 'board']) el(one).hidden = true;
+  drawNews();
+  el('news').hidden = false;
+}
+/** True when it was open. */
+function closeNews(): boolean {
+  if (el('news').hidden) return false;
+  el('news').hidden = true;
+  markSeen();
+  return true;
+}
+/** On the characters' screen, once after each signing in: what this device has not shown yet. */
+function offerNews(): void {
+  if (newsOffered) return;
+  newsOffered = true;
+  const fresh = unseen(loadRoster().length > 0);
+  if (fresh.length) showNews(fresh);
+}
+el('news-close').addEventListener('click', closeNews);
+el('menu-news').addEventListener('click', () => (closeNews() ? undefined : showNews()));
+el('settings-news').addEventListener('click', () => {
+  el('settings').hidden = true;
+  audio.paper();
+  showNews();
+});
+const versionLabel = el('front-version');
+versionLabel.textContent = `v${VERSION}`;
+versionLabel.title = `${tr("What's new")}${BUILD ? ` · Build ${BUILD}` : ''}`;
+versionLabel.addEventListener('click', () => (closeNews() ? undefined : showNews()));
+// Before the game the keys are not the game's: Escape closes the page there by itself.
+window.addEventListener('keydown', (event) => {
+  if (event.key === 'Escape' && !myId) closeNews();
+});
 el('menu-spells').addEventListener('click', toggleSpells);
 el('menu-trades').addEventListener('click', () => trades?.toggle());
 el('trades-close').addEventListener('click', () => trades?.close());
@@ -3139,6 +3236,7 @@ function pressKey(key: string, repeat = false): void {
     else if (!el('bestiary').hidden) el('bestiary').hidden = true;
     else if (!el('feats').hidden) el('feats').hidden = true;
     else if (!el('board').hidden) el('board').hidden = true;
+    else if (closeNews()) return;
     else if (keep.close() || admin?.close() || trades?.close() || questbook?.close()) return;
     else if (combat?.closeLoot()) return;
     else if (maps?.closeBig() || panels?.closeAll()) return;
@@ -3199,12 +3297,14 @@ let firstFacing: number | null = null;
 /**
  * Where a people sets out: where a new character of it first stands and which way it looks, and the place its
  * homestone leads to and it wakes at until an inn is home. Elves have the stone ring of the Dawnglade, humans the
- * well of Wheelbrook in the Sheaflands.
+ * well of Wheelbrook in the Sheaflands, dwarves the square of Coldkettle in the Whitestair.
  */
 const hearthOf = (folk: number): { start: [number, number]; ry: number; home: [number, number]; land: ZoneId } =>
-  folk > 0
-    ? { start: [zoneDisc('fields').x + FIELD_START.x, FIELD_START.z], ry: FIELD_START.ry, home: wakeSpot('fields'), land: 'fields' }
-    : { start: [0, 9], ry: Math.PI, home: [0, 9], land: 'glade' };
+  folk === 2
+    ? { start: [zoneDisc('frost').x + FROST_START.x, FROST_START.z], ry: FROST_START.ry, home: wakeSpot('frost'), land: 'frost' }
+    : folk > 0
+      ? { start: [zoneDisc('fields').x + FIELD_START.x, FIELD_START.z], ry: FIELD_START.ry, home: wakeSpot('fields'), land: 'fields' }
+      : { start: [0, 9], ry: Math.PI, home: [0, 9], land: 'glade' };
 /**
  * Where a beaten player wakes. A dungeon has its own way back in: its entrance. The glade's small quest cave has
  * none: from there, as from the glade itself, the homestone decides. That is the inn made home, or the stone ring
