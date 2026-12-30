@@ -1404,6 +1404,16 @@ tested in the browser yet.
   the creature it hits, which comes for the thrower alone for six seconds. That is the effect `draw`: a taunt
   on one creature, told to the leading game as an `act` of that kind and applied in `act()` like `stun` and
   `slow`. Its icon was painted by gpt-image-2 with the Stab icon as reference.
+- **Recorded sounds from Pixabay** (the same day: "Did u look for sounds in pixabay?"; list with pages, makers
+  and licence in docs/sound-sources.md): `hiss.mp3` (snakes; the Great Coil plays it slower, voice
+  `hiss-great`), `gorilla.mp3` (the Thunderback, voice `pound`), `monkey.mp3` (howlers and the island's palm
+  monkeys, voice `monkey`; Okk plays it slower, `monkey-chief`) and `jungle-loop.mp3`, the Howling Wilds'
+  background (`audio.jungle`, fed every frame from src/main.ts), and `scorpion.mp3` (the giant scorpions, voice
+  `clack`; Old Needletail plays it slower, `clack-great`). No real scorpion can be recorded attacking: that one
+  is a made sound effect of claws striking, and its page and the gorilla's mark them as AI generated. They were chosen by name, tags and loudness shape; Antonia has not heard them yet (the
+  rule in AGENTS.md, "Sounds from Pixabay", asks to play a candidate to her with `afplay` first when she is at
+  the computer). A file is got with the site's own "Free download" button on the sound's page, in the browser;
+  its audio server refuses plain requests, and that is not to be worked around.
 - **A large creature stands off by its size** (`reach` of a kind in src/beasts.ts; `CLOSE`, `girth`, `awayFrom`
   in src/combat.ts): every creature used to stop 1.45 m from its prey, middle to middle, so the prey of a
   scorpion as long as a cart stood inside its head. A kind with `reach` stops that far off, and the player's

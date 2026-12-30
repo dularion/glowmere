@@ -3252,6 +3252,8 @@ renderer.setAnimationLoop(() => {
   // The fountain of Amberford is heard on its square, louder the nearer one stands.
   // A fire is heard from sixteen metres off, and loudest from two.
   audio.hearth(Math.max(0, ...fires(zone).map(([x, z]) => 1 - (Math.hypot(me.x - x, me.z - z) - 2) / 14)));
+  // The jungle is heard for as long as the player is in the Howling Wilds.
+  audio.jungle(zone === 'wilds' && !!myId);
   audio.water(zone === 'town' ? 1 - (Math.hypot(me.x - zoneDisc('town').x - FOUNTAIN.x, me.z - FOUNTAIN.z) - 6) / 30 : 0);
   drawParty();
   // Whoever was spoken to keeps their eyes on the player, through the talk, their shop and after, for as long as the

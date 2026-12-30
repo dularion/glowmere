@@ -156,7 +156,7 @@ function crawler(): Beast {
 }
 
 /** The attack sounds that kinds of creatures have of their own; `cue` in src/audio.ts plays them. */
-export type Voice = 'caw' | 'snarl' | 'spider' | 'spider-queen' | 'squeak' | 'bark' | 'grunt' | 'screech' | 'bellow' | 'wail' | 'squelch' | 'rat' | 'matron' | 'troll' | 'shriek' | 'bear' | 'twang' | 'snap' | 'chitter' | 'rustle' | 'hiss' | 'clack' | 'pound';
+export type Voice = 'caw' | 'snarl' | 'spider' | 'spider-queen' | 'squeak' | 'bark' | 'grunt' | 'screech' | 'bellow' | 'wail' | 'squelch' | 'rat' | 'matron' | 'troll' | 'shriek' | 'bear' | 'twang' | 'snap' | 'chitter' | 'rustle' | 'hiss' | 'hiss-great' | 'clack' | 'clack-great' | 'pound' | 'monkey' | 'monkey-chief';
 
 export interface KindOf {
   name: string;
@@ -344,7 +344,7 @@ export const BEASTS: Record<string, KindOf> = {
   warden: { name: 'Barrow Warden', health: 760, hit: [28, 38], speed: 3.6, xp: 170, spoils: 'warden-seal', tall: 3.0, shadow: 0.9, elite: true, make: () => undead({ skin: '#b8b0c8', cloth: '#2c2438', eyes: '#b98cff', hood: true, size: 1.4 }) },
   king: { name: 'The Hollow King', health: 2600, hit: [38, 52], speed: 3.4, xp: 800, spoils: 'hollow-crown', tall: 4.2, shadow: 1.4, elite: true, make: () => undead({ skin: '#d8d0e8', cloth: '#2a1838', eyes: '#ff5ad8', crown: true, size: 2.0 }) },
   crab: { name: 'Reef Crab', health: 360, hit: [22, 30], speed: 3.8, xp: 84, spoils: 'crab-claw', tall: 0.9, shadow: 0.8, make: () => crab({ shell: '#b5532f', belly: '#e9c9a0', claw: '#d9693a', eyes: '#1a1a1a' }) },
-  monkey: { name: 'Palm Monkey', health: 300, hit: [20, 27], speed: 6, xp: 80, spoils: 'monkey-charm', tall: 1.1, shadow: 0.5, make: () => monkey({ coat: '#7a5a3a', face: '#d9b48a', belly: '#c9a070', eyes: '#2a1a0a' }) },
+  monkey: { name: 'Palm Monkey', health: 300, hit: [20, 27], speed: 6, xp: 80, spoils: 'monkey-charm', tall: 1.1, shadow: 0.5, voice: 'monkey', make: () => monkey({ coat: '#7a5a3a', face: '#d9b48a', belly: '#c9a070', eyes: '#2a1a0a' }) },
   // The Sheaflands, where the humans set out: what eats the corn, what the Dimming has woken in the bad field, and
   // the thieves who call themselves the Magpies, above ground and in the cellars under the old granary.
   weevil: { name: 'Corn Weevil', health: 62, hit: [7, 11], speed: 3.8, xp: 24, spoils: 'weevil-shell', tame: true, tall: 0.95, shadow: 0.5, voice: 'chitter', make: () => weevil({ shell: '#7a5a2c', mark: '#d9c27a', legs: '#3a2a1a', eyes: '#ffd24a', size: 1.25 }) },
@@ -372,13 +372,13 @@ export const BEASTS: Record<string, KindOf> = {
   // The Howling Wilds, the jungle dungeon inland of Pirate Cove (Antonia's son, 2026-12-30: "ganz viele Affen ... ein
   // riesiger Gorilla ... Schlangen und ein paar Skorpione, gerne möglichst groß"). Its beasts all count as howlers for
   // the quest that wants the place cleared; its four keepers each carry a piece of their own.
-  howler: { name: 'Howler Monkey', health: 420, hit: [26, 34], speed: 6, xp: 104, spoils: 'howler-tooth', tall: 1.3, shadow: 0.55, voice: 'screech', make: () => monkey({ coat: '#3a2a22', face: '#b8805a', belly: '#8a6a4a', eyes: '#ffb347', size: 1.15 }) },
+  howler: { name: 'Howler Monkey', health: 420, hit: [26, 34], speed: 6, xp: 104, spoils: 'howler-tooth', tall: 1.3, shadow: 0.55, voice: 'monkey', make: () => monkey({ coat: '#3a2a22', face: '#b8805a', belly: '#8a6a4a', eyes: '#ffb347', size: 1.15 }) },
   viper: { name: 'Canopy Viper', health: 380, hit: [30, 40], speed: 4.4, xp: 104, spoils: 'viper-fang', tall: 1.4, shadow: 0.8, as: 'howler', voice: 'hiss', make: () => snake({ back: '#3f7a3a', belly: '#d8d49a', mark: '#1f3a22', eyes: '#ffd24a' }) },
   stinger: { name: 'Giant Scorpion', health: 520, hit: [30, 39], speed: 3.8, xp: 116, spoils: 'scorpion-sting', tall: 2.2, shadow: 1.3, reach: 2.4, as: 'howler', voice: 'clack', make: () => scorpion({ shell: '#5a3a22', belly: '#b08a5a', sting: '#ffb347', eyes: '#1a1a1a' }) },
   prowler: { name: 'Jungle Prowler', health: 440, hit: [28, 36], speed: 6.2, xp: 108, spoils: 'saber-fang', pelt: 'heavy-hide', tall: 1.6, shadow: 0.85, as: 'howler', voice: 'snarl', make: () => cat({ coat: '#8a6a2a', belly: '#d8c08a', eyes: '#9fe8a0' }) },
-  coilmother: { name: 'Sissara, the Great Coil', health: 3200, hit: [40, 54], speed: 4, xp: 1000, spoils: 'viper-fang', prizes: ['coilskin-sash', 'serpent-eye'], elite: true, tall: 3.4, shadow: 1.8, reach: 3.4, voice: 'hiss', make: () => snake({ back: '#2f5a4a', belly: '#e8dca0', mark: '#c8a23a', eyes: '#ff7a3a', size: 2.6, hood: true }) },
-  needletail: { name: 'Old Needletail', health: 3800, hit: [42, 56], speed: 3.4, xp: 1000, spoils: 'scorpion-sting', prizes: ['stingtail-dirk', 'chitin-greaves'], elite: true, tall: 4.8, shadow: 2.8, reach: 4.9, voice: 'clack', make: () => scorpion({ shell: '#4d3d5c', belly: '#8a7a9a', sting: '#9fe8a0', eyes: '#ff5a3a', size: 2.3 }) },
-  okk: { name: 'Okk the Howler', health: 3000, hit: [40, 52], speed: 5.4, xp: 1000, spoils: 'howler-tooth', prizes: ['howler-mask', 'whitefur-mantle'], elite: true, tall: 2.7, shadow: 1.2, reach: 2.2, voice: 'screech', make: () => monkey({ coat: '#b8b0a0', face: '#c8905a', belly: '#e8e0d0', eyes: '#ff7a3a', size: 2.4 }) },
+  coilmother: { name: 'Sissara, the Great Coil', health: 3200, hit: [40, 54], speed: 4, xp: 1000, spoils: 'viper-fang', prizes: ['coilskin-sash', 'serpent-eye'], elite: true, tall: 3.4, shadow: 1.8, reach: 3.4, voice: 'hiss-great', make: () => snake({ back: '#2f5a4a', belly: '#e8dca0', mark: '#c8a23a', eyes: '#ff7a3a', size: 2.6, hood: true }) },
+  needletail: { name: 'Old Needletail', health: 3800, hit: [42, 56], speed: 3.4, xp: 1000, spoils: 'scorpion-sting', prizes: ['stingtail-dirk', 'chitin-greaves'], elite: true, tall: 4.8, shadow: 2.8, reach: 4.9, voice: 'clack-great', make: () => scorpion({ shell: '#4d3d5c', belly: '#8a7a9a', sting: '#9fe8a0', eyes: '#ff5a3a', size: 2.3 }) },
+  okk: { name: 'Okk the Howler', health: 3000, hit: [40, 52], speed: 5.4, xp: 1000, spoils: 'howler-tooth', prizes: ['howler-mask', 'whitefur-mantle'], elite: true, tall: 2.7, shadow: 1.2, reach: 2.2, voice: 'monkey-chief', make: () => monkey({ coat: '#b8b0a0', face: '#c8905a', belly: '#e8e0d0', eyes: '#ff7a3a', size: 2.4 }) },
   thunderback: { name: 'Mogrul, the Thunderback', health: 6000, hit: [50, 66], speed: 4.2, xp: 1800, spoils: 'howler-tooth', prizes: ['thunderback-fists', 'silverback-signet'], elite: true, tall: 5, shadow: 2.2, reach: 3.2, voice: 'pound', make: () => gorilla({ coat: '#3d3941', saddle: '#c4c8cc', skin: '#4b4248', eyes: '#ffb347', size: 2.2 }) },
   // The chiefs of four camps (Antonia, 2026-12-30: "towards the back of a camp ... some kind of a boss"), added last so
   // every other creature keeps its number. Each is the one of its kind, strong (`elite`), and surely carries one of

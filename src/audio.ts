@@ -439,6 +439,15 @@ export class GladeAudio {
     this.loop('rustle', on, 0.6);
   }
 
+  /**
+   * The jungle all around: birds, insects and far water, for as long as the player is in the Howling Wilds
+   * (public/audio/jungle-loop.mp3, a minute of a field recording from Pixabay: docs/sound-sources.md). It may be
+   * asked for every frame: a loop that is running is left alone.
+   */
+  jungle(on: boolean): void {
+    this.loop('jungle-loop', on, 0.45);
+  }
+
   /** Fire crackling while the Dusk Flare is gathered (public/audio/kindle.mp3). */
   kindle(on: boolean): void {
     this.loop('kindle', on, 0.7);
@@ -757,24 +766,19 @@ export class GladeAudio {
       [0, 0.05, 0.11, 0.16].forEach((at, i) => this.glide('sawtooth', 3200 - i * 350, 900, 0.07, 0.022, at));
       this.glide('triangle', 150, 70, 0.16, 0.12, 0.05);
     }
-    // A great snake's hiss as it strikes: breath through teeth, high and long, with a dry rattle under it.
-    else if (kind === 'hiss') {
-      this.glide('sawtooth', 5600, 3600, 0.5, 0.028);
-      this.glide('sawtooth', 4700, 3100, 0.5, 0.024, 0.02);
-      this.glide('square', 6900, 4200, 0.4, 0.014);
-      [0.05, 0.1, 0.15, 0.2, 0.25].forEach((at) => this.glide('square', 320, 260, 0.02, 0.03, at));
-    }
-    // A giant scorpion: its pincers clack shut twice, then the tail whips over.
-    else if (kind === 'clack') {
-      [0, 0.08].forEach((at) => this.glide('square', 950, 380, 0.035, 0.1, at));
-      this.glide('sine', 1500, 280, 0.14, 0.07, 0.17);
-    }
-    // A great ape: a roar from deep in the chest, and its fists drumming on it.
-    else if (kind === 'pound') {
-      this.glide('sawtooth', 150, 58, 0.75, 0.18);
-      this.glide('square', 76, 34, 0.75, 0.09);
-      [0.08, 0.17, 0.26, 0.35, 0.44].forEach((at) => this.glide('sine', 120, 52, 0.07, 0.15, at));
-    }
+    // A snake's hiss as it strikes (public/audio/hiss.mp3, a recording from Pixabay: docs/sound-sources.md), never
+    // quite the same twice; the great one's is the same hiss played slower, and so deeper and longer.
+    else if (kind === 'hiss') this.clip('hiss', 0.8, 0.92 + Math.random() * 0.16);
+    else if (kind === 'hiss-great') this.clip('hiss', 1, 0.68);
+    // A monkey's screech as it bites (public/audio/monkey.mp3, from Pixabay); a troop's chief screeches far deeper.
+    else if (kind === 'monkey') this.clip('monkey', 0.55, 0.94 + Math.random() * 0.2);
+    else if (kind === 'monkey-chief') this.clip('monkey', 0.8, 0.6);
+    // A giant scorpion: its pincers snap shut twice as the tail comes over (public/audio/scorpion.mp3, from Pixabay);
+    // the old one's is the same sound played slower, and so heavier.
+    else if (kind === 'clack') this.clip('scorpion', 0.75, 0.94 + Math.random() * 0.16);
+    else if (kind === 'clack-great') this.clip('scorpion', 0.95, 0.7);
+    // A great ape's roar as its fists come down (public/audio/gorilla.mp3, a silverback's bark from Pixabay).
+    else if (kind === 'pound') this.clip('gorilla', 1, 0.92 + Math.random() * 0.1);
     // A hare's squeal as it boxes: two quick rising chirps.
     else if (kind === 'squeak') [0, 0.11].forEach((at, i) => this.glide('triangle', 1500 + i * 220, 2350 + i * 150, 0.09, 0.07, at));
     else if (kind === 'roar') {
