@@ -11,18 +11,18 @@ import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { choices, MOVE_SPEED, SAVED_KINDS, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, xpFor, zoneAt, zoneDisc, type Look, type PlayerState, type ZoneId } from '../shared/protocol.ts';
-import { GladeAudio } from './audio.ts';
+import { choices, MOVE_SPEED, SAVED_KINDS, SCORES, SNAPSHOT_HZ, clampToWorld, cleanLook, cleanName, xpFor, zoneAt, zoneDisc, type Board, type BoardRow, type Look, type PlayerState, type Score, type Scores, type ZoneId } from '../shared/protocol.ts';
+import { GladeAudio, LAND_MUSIC } from './audio.ts';
 import { OPENINGS, playOpening, type Playing } from './opening.ts';
 import { buildNodes, type Nodes } from './nodes.ts';
 import { ranger, type Channel } from "./ranger.ts";
 import { FLOOR, creator, type Stage } from "./creator.ts";
 import { choosing } from './choosing.ts';
 import { choosingPeople } from './peoples.ts';
-import { blobShadow, nameplate, showHouseSigns } from './character.ts';
+import { blobShadow, nameplate } from './character.ts';
 import { Net } from './net.ts';
 import { CALLING_KIT, ITEMS, attireOf, clothe, gearLine, helmShown, icon, merchantsSell, showHelm, shownOf, tintIcon, withCoins, wornFrom, Bag, type Slot } from './bag.ts';
-import { flare, mending } from './sparks.ts';
+import { boonRing, boonSign, boonTones, flare, mending, RISEN, type Rising } from './sparks.ts';
 import { FORMS, shapeOf, type Beastly, type Form, type Shape } from './forms.ts';
 import { DRUID, PASSIVES, type Boon } from './druid.ts';
 import { RISE_HEALTH, RISE_REACH, bodyLight, ghostly } from './spirit.ts';
@@ -37,22 +37,25 @@ import { likeness } from './likeness.ts';
 import { holdHour } from './daylight.ts';
 import { buildMaps, type Maps } from './maps.ts';
 import { buildPanels, type Panels } from './panels.ts';
+import { buildTrade, type Trade } from './trade.ts';
 import { createPreview, portraitOf, type Preview } from './preview.ts';
-import { dropDraft, keepDraft, loadDrafts, loadRoster, remember, touch, type Character } from './roster.ts';
-import { describe } from './tip.ts';
+import { dropDraft, forget, keepDraft, loadDrafts, loadRoster, remember, story, touch, type Character } from './roster.ts';
+import { describe, describeItem } from './tip.ts';
 import { NPCS, QUESTS, QuestLog, giftOf, type NpcId, type Phase, type Quest } from './quests.ts';
 import { villagerLook } from './villagers.ts';
 import { amend } from './amends.ts';
 import { BESIDE, FOLK } from './story.ts';
 import { NOTHING_WANTED, wantedBy, wishLines, type Wanted } from './wanted.ts';
 import { thingName } from './thingnames.ts';
+import { GREAT_LANTERNS } from './spirestory.ts';
+import { lightSpire } from './spire.ts';
 import { FIELD_START } from './fieldplan.ts';
 
 /**
  * The quest at the end of each calling's own line, and what its owner is called from then on: the line under their
  * name says so. (Each rank needs its German pattern in de.ts.)
  */
-const RANKS: [quest: string, rank: string][] = [['weave-wright', 'Glimmerwright'], ['oath-sworn', 'Shield of Amberford'], ['vigil-keeper', 'Keeper of the Small Lights'], ['hush-hand', 'Quiet Hand'],
+const RANKS: [quest: string, rank: string][] = [['spire-lantern', 'Light of Hearthmoor'], ['weave-wright', 'Glimmerwright'], ['oath-sworn', 'Shield of Amberford'], ['vigil-keeper', 'Keeper of the Small Lights'], ['hush-hand', 'Quiet Hand'],
   // The humans' lines end with a name in the Roll of Stagwall.
   ['spur-sworn', 'Sword of Stagwall'], ['altar-keeper', 'Keeper of the First Sheaf'], ['court-roll', 'Adept of the Hart Court'], ['whisper-hand', 'Ear of the Crown']];
 const rankOf = (log: QuestLog): string | undefined => RANKS.find(([id]) => { const quest = QUESTS.find((one) => one.id === id); return quest && log.phase(quest) === 'done'; })?.[1];
@@ -70,7 +73,8 @@ import { buildTouch } from './touch.ts';
 import { UI, VIEW, graphics, level, onGraphics, setGraphics, uiMost, uiNow, type Quality } from './graphics.ts';
 import { fullScreen, keepAwake } from './awake.ts';
 import { clothRibbon } from './ribbon.ts';
-import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
+import { account, board as askBoard, buildKeepDialog, claimName, dropCharacter, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
+import { FEATS, FEAT_GROUPS, Feats, inTongue, type Feat, type Tally } from './feats.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
@@ -100,7 +104,7 @@ async function loading(share: number): Promise<void> {
 }
 
 /** The pictures a loading screen can show: open country, the town, anything under ground, the inside of an inn, the open sea, Pirate Cove's island. */
-const SCENES = ['forest', 'city', 'cave', 'tavern', 'sea', 'isle', 'fields', 'jungle'] as const;
+const SCENES = ['forest', 'city', 'cave', 'tavern', 'sea', 'isle', 'fields', 'jungle', 'gloom'] as const;
 const sceneFile = (scene: (typeof SCENES)[number]): string => `${import.meta.env.BASE_URL}loading/${scene}.webp`;
 /** A picture that shows one town and no other carries that town's name on a ribbon in its corner; the rest stand for a kind of land. */
 const SCENE_TOWNS: Partial<Record<(typeof SCENES)[number], ZoneId>> = { city: 'town', isle: 'isle' };
@@ -190,6 +194,8 @@ interface Figure {
   flare?: ReturnType<typeof flare>;
   /** The green light of a spell of mending that has just reached the figure, while it lasts. */
   mend?: ReturnType<typeof mending>;
+  /** The icon of a boon that has just been laid on the figure, floating over its head while it shows (src/sparks.ts). */
+  boon?: ReturnType<typeof boonSign>;
   /** The shape a druid's figure shows in place of itself (src/forms.ts), and every shape it has shown, kept for the next time. */
   shape?: { form: Beastly; made: Shape };
   shapes?: Partial<Record<Beastly, Shape>>;
@@ -227,7 +233,7 @@ const me = { x: 0, z: 9, ry: Math.PI, moving: false };
 /** The player's own jump: height above the ground and upward speed. */
 const air = { y: 0, v: 0 };
 // Test aid, in the development copy only: lets a test put the player somewhere without walking there.
-if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera, glowmereSeats: SEATS, glowmereFoes: () => combat?.foes ?? [], glowmereCombat: () => combat,
+if (import.meta.env.DEV) Object.assign(window, { glowmereObstacles: OBSTACLES, glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera, glowmereSeats: SEATS, glowmereFoes: () => combat?.foes ?? [], glowmereCombat: () => combat,
   // Every quest's summary of where it leads, one line a quest, in the player's language: to read them all through.
   glowmereLeads: () => {
     const say = (words: (string | string[])[]): string => words.map((word) => (typeof word === 'string' ? tr(word) : word.map(tr).join(', '))).join(' · ');
@@ -256,7 +262,7 @@ performance.mark('figure');
  * on the square of Wheelbrook, the well, the market cross and the reeve's hall behind them.
  */
 function stageOf(folk: number): Stage {
-  return folk === 1 ? { x: zoneDisc('fields').x + 2.5, y: 0.02, z: 7.5, land: 'fields' } : { x: 0, y: FLOOR, z: 0, land: 'glade' };
+  return folk > 0 ? { x: zoneDisc('fields').x + 2.5, y: 0.02, z: 7.5, land: 'fields' } : { x: 0, y: FLOOR, z: 0, land: 'glade' };
 }
 const editor = creator(scene, stageOf);
 performance.measure('figure', 'figure');
@@ -336,8 +342,9 @@ function portrayNext(): void {
     models.shift();
     portrayTries = 0;
     showProgress();
-    // The chosen creature's frame was waiting for this picture, perhaps.
+    // The chosen creature's frame was waiting for this picture, perhaps, or its page in the bestiary.
     drawTarget();
+    drawBestiary();
   }
   if (models.length) portraying = window.setTimeout(portrayNext, 180);
 }
@@ -466,7 +473,7 @@ const retitle = (): void => {
   if (titled) document.title = `${titled} – ${tr(LANDS[zone].name)} – Glowmere`;
 };
 /** Which picture stands for a land. */
-const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'wilds' ? 'jungle' : land === 'heron' ? 'sea' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' || land === 'drove' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
+const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'wilds' || land === 'tangle' ? 'jungle' : land === 'gloom' ? 'gloom' : land === 'heron' ? 'sea' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' || land === 'drove' || land === 'spire' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
 /** On the way through a door or home: the picture is going up, and nobody walks or goes through a second door meanwhile. */
 let travelling = false;
 function travel([x, z]: [number, number], ry: number): void {
@@ -490,7 +497,8 @@ function doors(): void {
     retitle();
     landShown = zone;
     world.enter(zone);
-    audio.tavern(!!INNS[zone]);
+    // An inn has the inns' music, a land named in `LAND_MUSIC` its own; everywhere else the village score plays.
+    audio.score(INNS[zone] ? 'tavern' : LAND_MUSIC[zone] ?? null);
     // A dungeon says at its door what it is, or how far somebody has already come in it. A moment later, so that
     // a game that only mirrors the creatures has heard how they stand.
     if (LANDS[zone].dungeon) {
@@ -601,8 +609,10 @@ const inParty = (): boolean => !!myParty() && [...figures].some(([id, figure]) =
 
 /**
  * A small question in the middle of the screen with two answers: asking someone into the party, or being asked.
+ * The first answer is the one set apart; `otherwise` is what the plain one does beyond closing the question, for a
+ * question whose safe answer is to stand first (deleting a character: "Keep" first, "Delete for good" plain).
  */
-function ask(text: string, yes: string, then: () => void, no: string, more?: [string, () => void]): void {
+function ask(text: string, yes: string, then: () => void, no: string, more?: [string, () => void], otherwise?: () => void): void {
   el('ask-text').textContent = text;
   el('ask-more').hidden = !more;
   if (more) {
@@ -618,7 +628,10 @@ function ask(text: string, yes: string, then: () => void, no: string, more?: [st
     el('ask').hidden = true;
     then();
   };
-  el('ask-no').onclick = () => (el('ask').hidden = true);
+  el('ask-no').onclick = () => {
+    el('ask').hidden = true;
+    otherwise?.();
+  };
   el('ask').hidden = false;
 }
 /** Leaves the party, from the menu's button or from the menu of a party frame. */
@@ -729,28 +742,45 @@ function drawForms(): void {
 }
 
 /**
- * What a druid has laid on the player, or the player as a druid on themselves (src/druid.ts): a row of small signs
- * under the party's frames, each with the seconds it has left and, pointed at, its name and whom it is shared with.
+ * A row of small signs, each an icon with the seconds it has left and, pointed at, a card that says what it is.
+ * The row is only laid anew when what stands in it changes; otherwise the seconds are counted down in place, so
+ * a card that is being read stays.
  */
-let boonsShown = '';
-function drawBoons(): void {
-  const list: Boon[] = combat?.boons() ?? [];
-  const key = list.map((boon) => `${boon.id}:${boon.with ?? ''}:${boon.left === undefined ? '' : Math.ceil(boon.left)}`).join('|');
-  if (key === boonsShown) return;
-  boonsShown = key;
-  el('boons').replaceChildren(...list.map((boon) => {
-    const sign = document.createElement('li');
-    sign.className = 'boon';
-    sign.append(icon(boon.id, 'boon-icon'));
-    if (boon.left !== undefined) {
+const signsShown = new WeakMap<HTMLElement, string>();
+function drawSigns(row: HTMLElement, list: { icon: string; name: string; left?: number; lines: string[] }[]): void {
+  const key = list.map((sign) => `${sign.icon}:${sign.name}:${sign.lines.join('/')}:${sign.left === undefined ? '' : 's'}`).join('|');
+  const seconds = (sign: { left?: number }): string => (sign.left === undefined ? '' : String(Math.ceil(sign.left)));
+  if (signsShown.get(row) === key) {
+    list.forEach((sign, at) => {
+      const left = row.children[at]?.querySelector('.boon-left');
+      if (left && left.textContent !== seconds(sign)) left.textContent = seconds(sign);
+    });
+    return;
+  }
+  signsShown.set(row, key);
+  row.replaceChildren(...list.map((sign) => {
+    const made = document.createElement('li');
+    made.className = 'boon';
+    made.append(icon(sign.icon, 'boon-icon'));
+    if (sign.left !== undefined) {
       const left = document.createElement('span');
       left.className = 'boon-left';
-      left.textContent = String(Math.ceil(boon.left));
-      sign.append(left);
+      left.textContent = seconds(sign);
+      made.append(left);
     }
-    describe(sign, boon.name, () => (boon.with ? [`With ${boon.with}`] : []));
-    return sign;
+    describe(made, sign.name, () => sign.lines);
+    return made;
   }));
+}
+/**
+ * What a druid has laid on the player, or the player as a druid on themselves (src/druid.ts), under the party's
+ * frames; and what lies on the chosen creature (a stun, a slowing, a lingering hurt, a taunt, a druid's mark),
+ * under its frame (a playtester, 2026-12-30).
+ */
+function drawBoons(): void {
+  const boons: Boon[] = combat?.boons() ?? [];
+  drawSigns(el('boons'), boons.map((boon) => ({ icon: boon.id, name: boon.name, left: boon.left, lines: boon.with ? [`With ${boon.with}`] : [] })));
+  drawSigns(el('foe-woes'), (combat?.woes() ?? []).map((woe) => ({ icon: woe.icon, name: woe.name, left: woe.left, lines: [woe.does] })));
 }
 
 const partyCards = new Map<number, { hp: HTMLProgressElement; text: HTMLElement; level: HTMLElement; ribbon: HTMLElement }>();
@@ -898,6 +928,8 @@ function drawTarget(): void {
 }
 
 /** What is worn shows on the player's own figure, in the world and on the character sheet. */
+/** The merchant whose wares were opened last: walking away from them closes the window. */
+let trading: NpcId | null = null;
 let wornNow: () => Readonly<Partial<Record<Slot, string>>> = () => ({});
 /**
  * What was worn when the bag last changed. A place that holds another piece than before has had something put on,
@@ -915,8 +947,10 @@ function showGear(): void {
   // Without the helm, if the player does not want it drawn.
   const worn = shownOf(wornNow());
   // The same, as one short line for the other players' games.
-  gearCode = gearLine(worn);
+  // After the worn things comes the waylight, for whoever has woken a Great Lantern: `w` and how many.
+  gearCode = gearLine(worn) + (waylight ? `|w${waylight}` : '');
   const attire = attireOf(worn);
+  attire.trappings.waylight = waylight || undefined;
   const elf = figures.get(myId)?.elf;
   if (elf) clothe(elf, attire);
   if (preview) clothe(preview, attire);
@@ -928,8 +962,10 @@ function scrap(figure: THREE.Object3D): void {
     if(o instanceof THREE.Mesh || o instanceof THREE.Sprite){
       if(o instanceof THREE.Mesh) o.geometry.dispose();
       if(o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
-      o.material.map?.dispose();
-      o.material.dispose();
+      for (const material of [o.material].flat()) {
+        material.map?.dispose();
+        material.dispose();
+      }
     }
   });
 }
@@ -966,7 +1002,9 @@ function onState(players: PlayerState[]): void {
     // Someone else changed what they wear: their figure changes with it.
     if (p.id !== myId && p.gear !== undefined && p.gear !== figure.gear) {
       figure.gear = p.gear;
-      clothe(figure.elf, attireOf(wornFrom(p.gear)));
+      const theirs = attireOf(wornFrom(p.gear));
+      theirs.trappings.waylight = Number(p.gear.split('|').find((part) => /^w\d+$/.test(part))?.slice(1)) || undefined;
+      clothe(figure.elf, theirs);
     }
   }
   for (const [id, figure] of figures) {
@@ -1027,9 +1065,29 @@ function wentBack(quests: Quest[]): void {
 }
 
 /** Redraws everything that shows quest progress: tracker, level, markers, what lies in the grass. */
+/**
+ * The Great Lanterns this character has woken (src/spirestory.ts): the Lantern Spire burns for whoever has lit
+ * it, and their waylight is as bright as the number of lanterns they have woken.
+ */
+let waylight = 0;
+function keepLights(): void {
+  const mine = log;
+  if (!mine) return;
+  const phaseOf = (id: string): string => {
+    const quest = QUESTS.find((one) => one.id === id);
+    return quest ? mine.phase(quest) : 'locked';
+  };
+  const spire = phaseOf('spire-lantern');
+  lightSpire(spire === 'done' || spire === 'ready' || (spire === 'active' && mine.counted('great-lantern') > 0));
+  const woken = GREAT_LANTERNS.filter((id) => phaseOf(id) === 'done').length;
+  if (woken === waylight) return;
+  waylight = woken;
+  showGear();
+}
 function showProgress(): void {
   if (!log || !village) return;
   village.refresh();
+  keepLights();
   // What the running quests want now; the word at the pointer and the target's frame are brought up to date with it.
   wanted = wantedBy(log, (item) => bagNow?.stacks.find((stack) => stack.id === item)?.count ?? 0);
   drawTarget();
@@ -1108,7 +1166,16 @@ function showXpGain(amount: number): void {
 }
 
 let levelUpTimer = 0;
-function showLevelUp(level: number): void {
+/** The level whose news the small button above the bar still offers. */
+let levelToRead = 0;
+/**
+ * A new level: its news in the middle of the screen, a golden glow over the picture and golden motes rising
+ * round the figure (a playtester, 2026-12-30: "more visual feedback when you level up", and "i got a levelup
+ * midcombat but i didnt have time to read what i gained because it went away so quickly"). The news stays six
+ * seconds, nine with a new skill, lets clicks through to the fight, and can be called up again from a small
+ * button above the bar for as long as it has not been read: opened from there (`again`) it stays until closed.
+ */
+function showLevelUp(level: number, again = false): void {
   el('levelup-title').textContent = tr(`Level ${level}`);
   const { lines, skills } = levelNews(level, editor.look.calling);
   const part = (className: string, text: string): HTMLElement => {
@@ -1132,18 +1199,78 @@ function showLevelUp(level: number): void {
     }),
   );
   el('levelup').hidden = false;
-  audio.levelUp();
+  el('levelup').classList.toggle('levelup-kept', again);
   window.clearTimeout(levelUpTimer);
-  levelUpTimer = window.setTimeout(() => (el('levelup').hidden = true), skills.length ? 2800 : 1800);
+  if (again) return;
+  audio.levelUp();
+  const glow = el('levelup-glow');
+  glow.hidden = true;
+  void glow.offsetWidth; // lets the glow start again when two levels come close together
+  glow.hidden = false;
+  const mine = figures.get(myId);
+  if (mine) greenLight(mine, RISEN);
+  levelToRead = level;
+  const chip = el('levelup-again');
+  chip.textContent = `${tr(`Level ${level}`)}: ${tr('what is new?')}`;
+  chip.hidden = false;
+  levelUpTimer = window.setTimeout(() => (el('levelup').hidden = true), skills.length ? 9000 : 6000);
+}
+el('levelup-glow').addEventListener('animationend', () => (el('levelup-glow').hidden = true));
+el('levelup-again').addEventListener('click', () => {
+  el('levelup-again').hidden = true;
+  showLevelUp(levelToRead, true);
+});
+el('levelup-close').addEventListener('click', () => {
+  window.clearTimeout(levelUpTimer);
+  el('levelup').hidden = true;
+});
+
+/** Motes rise round a figure: green for mending, golden for a new level. A light that still showed is put out and given back before the new one starts. */
+/**
+ * A boon has reached these players (Antonia, 2026-12-30: "there should be a sound, and ... a little particle effect
+ * on each member of the party that received it ... the icon ... floating above their heads for a short moment,
+ * maybe pulsating"): over each of them the boon's icon floats for a moment in a rise of motes of its colour; where
+ * it was for a whole party a ring of light runs out over the ground from whoever called it; and whoever stands near
+ * hears it, each kind of boon in notes of its own.
+ */
+const rings: ReturnType<typeof boonRing>[] = [];
+function showBoon(reached: number[], sign: string, colour: string, around?: number): void {
+  let near = Infinity;
+  const away = (id: number, at: { x: number; z: number }): number => (id === myId ? 0 : Math.hypot(at.x - me.x, at.z - me.z));
+  for (const id of reached) {
+    const figure = figures.get(id);
+    if (!figure) continue;
+    greenLight(figure, boonTones(colour));
+    if (figure.boon) {
+      figure.elf.group.remove(figure.boon.sign);
+      figure.boon.sign.material.dispose();
+    }
+    // Over the head of whatever stands there: a druid's shape is lower or far taller than a figure.
+    figure.boon = boonSign(icon(sign, '').src, figure.shape ? FORM_HEADS[figure.shape.form][0] + 1 : 2.75);
+    figure.elf.group.add(figure.boon.sign);
+    near = Math.min(near, away(id, figure.target));
+  }
+  const caller = around === undefined ? undefined : figures.get(around);
+  if (caller && around !== undefined) {
+    const at = around === myId ? me : caller.target;
+    // It runs over the ground as it lies, and over the water's surface where there is water.
+    const ring = boonRing(colour, { x: at.x, z: at.z }, (x, z) => Math.max(footing(x, z), waterLevel(x, z)));
+    scene.add(ring.ring);
+    rings.push(ring);
+    near = Math.min(near, away(around, at));
+  }
+  const share = Math.max(1 - near / 26, 0) ** 2;
+  if (share > 0) audio.boon(share, sign);
+  // The wash over the ground is heard as well as seen.
+  if (share > 0 && caller) audio.wash(share);
 }
 
-/** Green motes rise round a figure. A light that still showed is put out and given back before the new one starts. */
-function greenLight(figure: Figure): void {
+function greenLight(figure: Figure, tones?: Rising): void {
   if (figure.mend) {
     figure.mend.update(60);
     figure.elf.group.remove(figure.mend.group);
   }
-  figure.mend = mending();
+  figure.mend = mending(tones);
   figure.elf.group.add(figure.mend.group);
 }
 
@@ -1186,6 +1313,8 @@ function showMending(reached: number[]): void {
  */
 let bagNow: Bag | null = null;
 let trades: Trades | null = null;
+/** A trade with another player, asked for or open (src/trade.ts). */
+let trade: Trade | null = null;
 /** The gathering places as the world keeps them (src/nodes.ts), and what the server said was empty before they were built. */
 let nodes: Nodes | null = null;
 let emptyOnEntry: [number, number][] = [];
@@ -1224,7 +1353,7 @@ function keepOpening(dt: number): void {
     return;
   }
   if (!target.chest) {
-    if (target.ware && log?.note(target.ware, target.id) && target.kindle) showToast('The lamp wakes.');
+    if (target.ware && log?.note(target.ware, target.id) && target.kindle) showToast(target.told ?? 'The lamp wakes.');
     return;
   }
   // The chest shows what is in it; it counts as opened for good once it is empty.
@@ -1387,7 +1516,10 @@ function settle(dt: number): void {
   if (sitting.via) return void (sitting.via = undefined);
   Object.assign(me, { x: sitting.x, z: sitting.z, ry: sitting.ry, moving: false });
   const turned = figures.get(myId)?.elf.group.rotation.y ?? sitting.ry;
-  if (Math.abs(Math.atan2(Math.sin(sitting.ry - turned), Math.cos(sitting.ry - turned))) < 0.4) sitting.down = true;
+  if (Math.abs(Math.atan2(Math.sin(sitting.ry - turned), Math.cos(sitting.ry - turned))) < 0.4) {
+    sitting.down = true;
+    feats?.mark('sat');
+  }
 }
 /** Once a frame: what gets a sitter up without a step of their own, and the others are told now and then who sits. */
 function keepSitting(dt: number): void {
@@ -1572,11 +1704,18 @@ function walkTo(x: number, z: number, within: number, reach: number, then: () =>
 // Before the game: a title screen, signing in, then the player's characters (the menu), then the creator for a new one.
 const front = el('front');
 type FrontScreen = 'title' | 'login' | 'menu' | 'admin';
+/**
+ * The screen before the game this tab was on last. A page that is loaded anew in the same tab comes back to it
+ * (a reload on the characters' list, a changed language, leaving the game); a tab opened fresh begins at the title.
+ */
+const FRONT_SCREEN = 'glimmerholt.front-screen';
 function showFront(screen: FrontScreen): void {
   // Nobody sees the menu or chooses a character before signing in, and the admin area is for admins.
   if (screen !== 'title' && screen !== 'login' && !account()) screen = 'login';
   if (screen === 'admin' && !account()?.admin) screen = 'menu';
   front.dataset.screen = screen;
+  if (screen === 'title') sessionStorage.removeItem(FRONT_SCREEN);
+  else sessionStorage.setItem(FRONT_SCREEN, screen);
   front.hidden = false;
   gate.hidden = true;
   peoples.close();
@@ -1627,6 +1766,17 @@ const cast = choosing(scene, {
     enterAs(character);
   }),
   create: (from) => showCreator(from),
+  // Deleting is asked a second time, by name and with what is lost, and nothing goes while the server is not reached.
+  // "Keep" stands first and set apart; the plain answer under it deletes.
+  drop: (character, gone) => ask(`${tr('Delete this character for good?')} ${character.name}, ${tr(`Level ${story(character.name).level}`)}. ${tr('Everything it has done and owns is lost.')}`, 'Keep', () => {}, 'Delete for good', undefined, () => {
+    void dropCharacter(character.name).then((why) => {
+      if (why) return showToast(why);
+      forget(character.name);
+      if (localStorage.getItem(PLAYING) === character.name) localStorage.removeItem(PLAYING);
+      gone();
+      showToast(`${character.name}: ${tr('deleted')}`);
+    });
+  }),
   spot: stageOf(0),
 });
 /** Before the game, the options are the game's own settings panel, opened over the menu without what belongs to a running game. */
@@ -1651,7 +1801,7 @@ let creating = false;
 let draft: string | undefined;
 /** The creator has two steps: first the look, then the name. */
 function showStep(step: 'look' | 'name'): void {
-  el('options').hidden = el('gate-next').hidden = el('gate-calling').hidden = step === 'name';
+  el('options').hidden = el('gate-next').hidden = el('gate-calling').hidden = el('gate-about').hidden = step === 'name';
   el('gate-naming').hidden = step === 'look';
   gateNote.hidden = true;
   if (step === 'name') el<HTMLInputElement>('gate-name').focus();
@@ -1662,7 +1812,8 @@ function showStep(step: 'look' | 'name'): void {
  * cuts (an elf the swept crest, a human the crop) instead of the long hair a woman begins with.
  */
 function beginLook(folk: number, body: number): Look {
-  const calling = folk === 1 ? 1 : 0;
+  const calling = folk > 0 ? 1 : 0;
+  if (folk === 2) return cleanLook({ folk, body, calling, skin: 1, hair: 8, style: body ? 6 : 4, beard: body ? 11 : 0, tunic: CALLING_KIT[calling].tunic });
   return cleanLook({ folk, body, calling, skin: 1, hair: folk === 1 ? 10 : 1, tunic: CALLING_KIT[calling].tunic, style: body ? (folk === 1 ? 11 : 10) : 0 });
 }
 /**
@@ -1905,7 +2056,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       // unreadable place: start where the character's people set out
     }
     // An elf with no place yet is put at the stone ring by the server; a human is sent to Wheelbrook.
-    return editor.look.folk === 1 ? { key, x: hearth.start[0], z: hearth.start[1] } : { key };
+    return editor.look.folk > 0 ? { key, x: hearth.start[0], z: hearth.start[1] } : { key };
   };
   net = new Net({...editor.look},name, resume, {
     onWelcome(id) {
@@ -1915,9 +2066,11 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       myId = id;
       if (name) remember(name, editor.look);
       if (name) localStorage.setItem(PLAYING, name);
+      // In the game there is no screen before it to come back to: a reload goes back into the game or to the title.
+      sessionStorage.removeItem(FRONT_SCREEN);
       if (name && !log) {
         // A character of the account is saved on the server as the game goes. One that is only on this device is offered for upload.
-        const saving = (): void => keepSaving(name, () => ({ ...editor.look }), (line) => ask(tr(line), 'Reload now', () => location.reload(), 'Later'));
+        const saving = (): void => void (saveNow = keepSaving(name, () => ({ ...editor.look }), (line) => ask(tr(line), 'Reload now', () => location.reload(), 'Later')));
         const offer = (): void => keep.offerUpload(name, () => ({ ...editor.look }), () => {
           el('settings-keep').hidden = true;
           showToast('Your character is kept on the server now.');
@@ -1955,6 +2108,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         // A character that has never done anything is told where it comes from, once, when the land is on the screen.
         prologueDue = name && log.xp === 0 && log.taken().length === 0 && !localStorage.getItem(`glimmerholt.opening.${name}`) ? name : null;
         const who = name || 'wanderer';
+        beginFeats(who, name);
         const bag = new Bag(`glimmerholt.bag.${who}`, () => {
           panels?.draw();
           combat?.levelChanged();
@@ -1981,7 +2135,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         tintIcon('wanderer-tunic', choices.tunic[editor.look.tunic], () => panels?.draw());
         bagNow = bag;
         const questLog = log;
-        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, folk: () => editor.look.folk, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => void questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine), changed: () => { wentBack(questLog.shed()); showProgress(); }, grown: () => showProgress(), tasks: (trade) => tradeTasks(trade, questLog) });
+        trades = buildTrades({ key: `glimmerholt.trades.${name}`, bag, level: () => questLog.level, folk: () => editor.look.folk, at: () => me, toast: showToast, sound: (trade) => (trade === 'mining' || trade === 'smithing' ? audio.cue('clink') : trade === 'fishing' ? audio.cue('splash') : audio.questStep()), note: (ware, mine) => { countWork(ware); questLog.note(ware, mine ?? `${ware}-${Date.now()}-${noted++}`, !mine); }, changed: () => { wentBack(questLog.shed()); showProgress(); }, grown: () => showProgress(), tasks: (trade) => tradeTasks(trade, questLog) });
         // A teacher's tasks are for whoever holds the trade. The ones taken without it go back; said once the land is on the screen.
         const held = trades;
         log.knows = (trade, skill = 1) => held.skill(trade as TradeId) >= skill;
@@ -2021,7 +2175,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             },
           });
         }
-        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), body: () => remains, toast: showToast, useThing: (item) => panels?.use(item), deed: (id) => trades?.deed(id) ?? null, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), walkTo, myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0, calling: editor.look.calling } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away, calling: figure.target.look.calling })), loot: () => audio.bag('equip'), strike: (kind) => { const own = figures.get(myId); own?.elf.strike(kind); if (kind === 'flinch') own?.shape?.made.flinch(); else own?.shape?.made.strike(); if (kind === 'swing' || kind === 'loose' || kind === 'throw') { if (own?.shape) voiceShape(own.shape.form); else audio.attack(editor.look.body === 1); } net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); }, friend: () => friendId, nameOf: (id) => figures.get(id)?.target.name ?? '', shaped: (form) => { const own = figures.get(myId); if (own) reshape(own, form); if (form === 'bear') voiceShape(form); drawForms(); }, leap: leapTo });
+        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), body: () => remains, toast: showToast, useThing: (item) => panels?.use(item), deed: (id) => trades?.deed(id) ?? null, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), walkTo, myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0, calling: editor.look.calling } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away, calling: figure.target.look.calling })), loot: () => audio.bag('equip'), strike: (kind) => { const own = figures.get(myId); own?.elf.strike(kind); if (kind === 'flinch') own?.shape?.made.flinch(); else own?.shape?.made.strike(); if (kind === 'swing' || kind === 'loose' || kind === 'throw') { if (own?.shape) voiceShape(own.shape.form); else audio.attack(editor.look.body === 1); } net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; feats?.count('fell'); }, feat: (what, by) => feats?.count(what, by), woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); }, friend: () => friendId, nameOf: (id) => figures.get(id)?.target.name ?? '', booned: showBoon, shaped: (form) => { const own = figures.get(myId); if (own) reshape(own, form); if (form === 'bear') voiceShape(form); drawForms(); }, leap: leapTo });
         try {
           const fight = JSON.parse(localStorage.getItem(fightName) ?? 'null') as ({ at?: unknown } & Partial<FightKept>) | null;
           const sound = fight && typeof fight.at === 'number' && Date.now() - fight.at < 20000 && typeof fight.health === 'number' && Array.isArray(fight.foes)
@@ -2042,17 +2196,32 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         }
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
+        trade = buildTrade({
+          bag, me, myId: () => myId,
+          player: (id) => {
+            const other = id === myId ? undefined : figures.get(id)?.target;
+            return other ? { name: other.name, x: other.x, z: other.z } : null;
+          },
+          send: (to, op, more) => net?.send({ t: 'trade', to, op, ...more }),
+          toast: showToast,
+          ask: (text, yes, then, no, otherwise) => ask(tr(text), yes, then, no, undefined, otherwise),
+          able: () => !combat?.spirit && !combat?.fallen,
+          showBag: () => panels?.showBag(),
+          rustle: () => audio.bag('equip'),
+          dealt: () => feats?.count('traded'),
+        });
         panels = buildPanels({
           bag,
+          offering: () => trade?.offering() ?? null,
           toast: showToast,
           rustle: (what) => audio.bag(what),
           eat: (heals) => combat?.eat(heals) ?? false,
           home: () => goHome(who),
           fish,
-          title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
+          title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 2 ? 'dwarf of the Sheaflands' : editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false,
           learned: (trade) => trades?.knows(trade) ?? false, clink: () => audio.cue('clink') });
-        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'drove', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), paper: () => audio.paper(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.fanfare(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'drove', 'spire', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), paper: () => audio.paper(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.fanfare(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => { trading = keeper; panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares); }, canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
         const talk = dialogue;
         questbook = buildQuestBook({
           log,
@@ -2078,6 +2247,8 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         maps = buildMaps({
           name: who,
           me,
+          // The way the view looks, as a walker's facing: the maps' arrow points there.
+          heading: () => view.yaw + Math.PI,
           targets: village.targets,
           // A spirit's maps show one thing: where its body lies.
           grave: () => (combat?.spirit && remains ? { x: remains.x, z: remains.z } : null),
@@ -2163,6 +2334,9 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       else combat?.actFrom(from, kind, foe, amount, skill);
     },
     // Something handed over by another player goes into the bag. If the bag is full it goes back to them once.
+    onTrade(from, name, op, items, coins, seal) {
+      trade?.from(from, name, op, items, coins, seal);
+    },
     onGiven(from, name, item, back) {
       if (!(item in ITEMS) || !bagNow) return;
       if (bagNow.add(item)) {
@@ -2216,21 +2390,20 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
 // The language: German or English, remembered on this device. Changing it loads the page again.
 translatePage();
 // It can be chosen in the menu of the running game and on every screen before it; there the page comes back to
-// the screen it was on.
-const FRONT_SCREEN = 'glimmerholt.front-screen';
+// the screen it was on (`FRONT_SCREEN`).
 for (const id of ['language', 'front-language']) {
   const language = el<HTMLSelectElement>(id);
   language.value = lang;
   language.addEventListener('change', () => {
     setLang(language.value as Lang);
-    if (!front.hidden && front.dataset.screen) sessionStorage.setItem(FRONT_SCREEN, front.dataset.screen);
     location.reload();
   });
 }
+// A page loaded anew in the same tab opens on the screen before the game it was on, unless it is already on its
+// way back into a running game.
 {
   const screen = sessionStorage.getItem(FRONT_SCREEN);
-  sessionStorage.removeItem(FRONT_SCREEN);
-  if ((screen === 'login' || screen === 'menu' || screen === 'admin') && !front.hidden) showFront(screen);
+  if ((screen === 'login' || screen === 'menu' || screen === 'admin') && !front.hidden && !entering) showFront(screen);
 }
 
 // Settings: the two loudness sliders, leaving to the start screen, and starting over with a new elf.
@@ -2283,11 +2456,15 @@ el('menu-settings').addEventListener('click', () => {
   if (!el('settings').hidden) showTab(settingTabs[0]);
 });
 el('settings-close').addEventListener('click', () => showOptions(false));
-// Progress is saved as it happens, so leaving is simply going back to the start screen.
 el('spirit-rise').addEventListener('click', rise);
+// Progress is saved as it happens, so leaving is simply loading the page anew. Whoever leaves by this button meant
+// to: the character in the game is forgotten, so that no later visit goes back into it by itself (that is for a
+// line that dropped, a reload or a crash), and the page comes back at the player's characters, not at the
+// title with its "Enter game" (Antonia, 2026-12-30).
 el('settings-leave').addEventListener('click', () => {
   stamp();
   localStorage.removeItem(PLAYING);
+  sessionStorage.setItem(FRONT_SCREEN, 'menu');
   location.reload();
 });
 el('settings-admin').addEventListener('click', () => {
@@ -2321,7 +2498,9 @@ function drawSpells(): void {
     return made;
   };
   el('spells-list').replaceChildren(
-    ...combat.book().map(({ skill, key, known, facts, power }) => {
+    // In the order the skills are learned (a playtester, 2026-12-30: "the spellbook shows spells in a strange order");
+    // what needs a weapon in the hand comes after the calling's own.
+    ...[...combat.book()].sort((a, b) => Number(!!a.skill.needs) - Number(!!b.skill.needs) || a.skill.level - b.skill.level).map(({ skill, key, known, facts, power, practice }) => {
       const row = document.createElement('li');
       row.className = known ? 'book-spell' : 'book-spell book-locked';
       const lock = skill.needs && log && log.level >= skill.level ? tr(skill.needs === 'bramble-sling' ? 'Needs a sling' : 'Needs a bow') : tr(`Learned at level ${skill.level}`);
@@ -2332,6 +2511,8 @@ function drawSpells(): void {
         part('book-line', facts.map(tr).join(' · ')),
         part('book-line', skill.does ? tr(skill.does) : ''),
         part('book-line book-power', known ? (skill.power[1] > 0 ? tr(`${skill.mends ? 'Heals' : 'Damage'} ${power}`) : '') : lock),
+        // How far the skill has grown by use (src/practice.ts).
+        part('book-line', known && practice ? tr(practice) : ''),
       );
       return row;
     }),
@@ -2346,9 +2527,300 @@ function drawSpells(): void {
 }
 function toggleSpells(): void {
   el('spells').hidden = !el('spells').hidden;
-  if (!el('spells').hidden) audio.bag('open');
+  if (!el('spells').hidden) {
+    audio.bag('open');
+    for (const one of ['bestiary', 'feats', 'board']) el(one).hidden = true;
+  }
   drawSpells();
 }
+
+/**
+ * The bestiary's window (key J, or the button on the character sheet; src/bestiary.ts): a page for every kind of
+ * creature the character has brought down, the most often felled first. Its picture, how many fell, what the
+ * character has learned about fighting it (blows land harder after a hundred, five hundred and twenty-five
+ * hundred), and what it carries: a thing had off it shows as itself, one never had as a question mark.
+ */
+function drawBestiary(): void {
+  if (el('bestiary').hidden || !combat) return;
+  const part = (className: string, text: string): HTMLElement => Object.assign(document.createElement('span'), { className, textContent: text });
+  const pages = combat.beasts();
+  el('bestiary-none').hidden = pages.length > 0;
+  el('bestiary-list').replaceChildren(...pages.map((page) => {
+    const row = document.createElement('li');
+    row.className = 'book-spell beast';
+    const picture = goalArtHost.picture(page.kind, true);
+    const face = picture ? Object.assign(document.createElement('img'), { className: 'book-icon beast-face', src: picture, alt: '' }) : part('book-icon beast-face beast-face-none', '');
+    const percent = (share: number): number => Math.round(share * 100);
+    const learned = [
+      page.edge > 0 ? tr(`Known: +${percent(page.edge)}% damage against its kind`) : '',
+      page.next ? tr(`At ${page.next[0]} felled: +${percent(page.next[1])}% damage`) : '',
+    ].filter(Boolean).join(' · ');
+    const carries = part('book-line beast-drops', '');
+    for (const drop of page.drops) {
+      if (!drop.seen) {
+        const unknown = part('beast-drop beast-drop-unknown', '?');
+        describe(unknown, 'Not found yet', () => ['It carries something you have not had off it yet.']);
+        carries.append(unknown);
+        continue;
+      }
+      const found = icon(drop.item, 'beast-drop');
+      describeItem(found, drop.item, () => []);
+      carries.append(found);
+    }
+    row.append(face, part('book-name', tr(page.name)), part('book-key', `${tr('Felled')}: ${page.slain}`), part('book-line', learned), carries);
+    return row;
+  }));
+}
+function toggleBestiary(): void {
+  turnTo('bestiary');
+  drawBestiary();
+}
+el('bestiary-close').addEventListener('click', () => (el('bestiary').hidden = true));
+el('sheet-bestiary').addEventListener('click', toggleBestiary);
+
+/**
+ * Achievements and leaderboards (Antonia, 2026-12-30: leaderboards for levels, skill points, quests completed,
+ * bestiary points, achievement points and bosses killed; "add achievements, both regular ones you can see, and
+ * hidden ones you can unlock"). The achievements are src/feats.ts. Every two seconds, and whenever something
+ * they count has happened, the game works out what the character has done (`tallyNow`), unlocks what that is
+ * enough for, and writes the six numbers the leaderboards go by down as the saved kind `scores`, which goes to
+ * the server with the saved game. The boards themselves are the server's (`board` among the `keep` requests).
+ */
+let feats: Feats | null = null;
+/** The name the character's things are kept under, and its name on the server (none for a guest). */
+let keptAs = '';
+let boardAs = '';
+/** Saves the character on the server at once, where it is kept there. */
+let saveNow: (() => Promise<void>) | null = null;
+/** A character that had no record of achievements yet gets those for what it has already done without a banner for each. */
+let featsQuiet = false;
+let scoresKept = '';
+function beginFeats(who: string, name: string): void {
+  [keptAs, boardAs] = [who, name];
+  featsQuiet = !localStorage.getItem(`glimmerholt.feats.${who}`);
+  feats = new Feats(`glimmerholt.feats.${who}`);
+  scoresKept = localStorage.getItem(`glimmerholt.scores.${who}`) ?? '';
+}
+/** What the trades tell the quest log is counted for the achievements too: things made, cooked, caught, gathered. */
+function countWork(ware: string): void {
+  if (ware === 'caught' || ware === 'cooked') feats?.count(ware);
+  else if (ware.startsWith('made:')) feats?.count('made');
+  else if (ware.startsWith('got:')) feats?.count('gathered');
+}
+function tallyNow(): (Tally & { beasts: number }) | null {
+  if (!log || !combat) return null;
+  const mine = log;
+  const learned = trades ? (Object.keys(TRADES) as TradeId[]).map((trade) => trades!.skill(trade)).filter((skill) => skill > 0) : [];
+  return { level: mine.level, quests: mine.finished, done: (id) => mine.isDone(id), ...combat.tally(), trades: learned.length, craft: Math.max(0, ...learned), coins: bagNow?.coins ?? 0, lanterns: waylight };
+}
+function keepFeats(): void {
+  const tally = tallyNow();
+  if (!feats || !tally || !myId) return;
+  // What only shows in where the character is and how it stands.
+  feats.mark(`land:${zone}`);
+  if (inParty()) feats.mark('partied');
+  if (localStorage.getItem(`glimmerholt.home.${keptAs}`)) feats.mark('homed');
+  if (standing(me.x, me.z, figures.get(myId)?.wet).afloat > 0.5) feats.mark('swam');
+  const fresh = feats.check(tally);
+  if (featsQuiet && fresh.length > 1) showToast(`Achievements for what you have done so far: ${fresh.length}`);
+  else fresh.forEach((feat) => hail(feat));
+  featsQuiet = false;
+  const scores: Scores = { level: tally.level, skill: tally.practice, quests: tally.quests, beasts: tally.beasts, feats: feats.points, bosses: tally.bosses };
+  const text = JSON.stringify(scores);
+  if (text !== scoresKept) {
+    scoresKept = text;
+    localStorage.setItem(`glimmerholt.scores.${keptAs}`, text);
+  }
+  if (fresh.length) drawFeats();
+}
+window.setInterval(keepFeats, 2000);
+
+/** An achievement's picture: a heavy ink mark, one for each (public/feats, cut from their sheets by _automatic_testing/feats/cut.py). */
+const featIcon = (feat: Feat): string => `${import.meta.env.BASE_URL}feats/${feat.id}.webp`;
+/** An achievement has just been unlocked: a banner with its drawing, its points and its name, one after the other when several come at once. */
+const hailed: Feat[] = [];
+let hailing = 0;
+function hail(feat?: Feat): void {
+  if (feat) hailed.push(feat);
+  if (hailing || !hailed.length) return;
+  const next = hailed.shift()!;
+  el<HTMLImageElement>('feat-won-icon').src = featIcon(next);
+  el('feat-won-points').textContent = String(next.points);
+  el('feat-won-name').textContent = inTongue(next.name);
+  el('feat-won').hidden = false;
+  audio.cue('shimmer');
+  hailing = window.setTimeout(() => {
+    el('feat-won').hidden = true;
+    hailing = window.setTimeout(() => {
+      hailing = 0;
+      hail();
+    }, 350);
+  }, 3800);
+}
+
+/**
+ * The achievements' window (key Y, or the button on the character sheet): every regular achievement under its
+ * heading with its drawing and the points it is worth, what it takes and how far along it is; a hidden one only
+ * once it is unlocked. The last line says how many hidden ones are still to be found.
+ */
+function drawFeats(): void {
+  const tally = tallyNow();
+  if (el('feats').hidden || !feats || !tally) return;
+  const part = (className: string, text: string): HTMLElement => Object.assign(document.createElement('span'), { className, textContent: text });
+  const lines = feats.list(tally);
+  el('feats-sum').textContent = `${feats.points} ${tr('points')} · ${feats.unlocked}/${FEATS.length}`;
+  const rows: HTMLElement[] = [];
+  for (const [group, heading] of FEAT_GROUPS) {
+    const shown = lines.filter((line) => line.feat.group === group && (line.won || !line.feat.hidden));
+    if (!shown.length) continue;
+    rows.push(Object.assign(document.createElement('li'), { className: 'feat-head', textContent: tr(heading) }));
+    // What is unlocked stands first, the newest on top; then what is nearest to being done.
+    shown.sort((a, b) => Number(b.won) - Number(a.won) || b.when - a.when || b.now / b.of - a.now / a.of);
+    for (const line of shown) {
+      const row = document.createElement('li');
+      row.className = `book-spell feat ${line.won ? 'feat-done' : 'feat-locked'}`;
+      const quest = line.feat.quest ? QUESTS.find((one) => one.id === line.feat.quest) : undefined;
+      const text = quest ? `${tr('Complete the quest:')} ${tr(quest.title)}` : inTongue(line.feat.text);
+      const name = part('book-name', inTongue(line.feat.name));
+      if (line.feat.hidden) name.append(' ', part('feat-secret', tr('Hidden')));
+      const art = part(`feat-art${line.won ? ' feat-art-won' : ''}`, '');
+      art.append(Object.assign(document.createElement('img'), { className: 'feat-icon', src: featIcon(line.feat), alt: '', loading: 'lazy' }), part('feat-points', String(line.feat.points)));
+      row.append(art, name, part('book-key', line.won ? '✓' : line.of > 1 ? `${line.now}/${line.of}` : ''), part('book-line', text));
+      rows.push(row);
+    }
+  }
+  const secrets = lines.filter((line) => line.feat.hidden);
+  const row = document.createElement('li');
+  row.className = 'book-spell feat feat-locked';
+  row.append(part('feat-medal', '?'), part('book-name', tr('Hidden achievements')), part('book-key', `${secrets.filter((line) => line.won).length}/${secrets.length}`), part('book-line', tr('They say nothing of themselves until you have done what they are for.')));
+  rows.push(Object.assign(document.createElement('li'), { className: 'feat-head', textContent: tr('Hidden') }), row);
+  el('feats-list').replaceChildren(...rows);
+}
+/** Of the pages that share the middle of the screen (spellbook, bestiary, achievements, leaderboards) one is open at a time. */
+function turnTo(page: 'spells' | 'bestiary' | 'feats' | 'board'): boolean {
+  const open = !!el(page).hidden;
+  for (const one of ['spells', 'bestiary', 'feats', 'board']) el(one).hidden = true;
+  el(page).hidden = !open;
+  if (open) audio.paper();
+  return open;
+}
+function toggleFeats(): void {
+  if (!turnTo('feats')) return;
+  keepFeats();
+  drawFeats();
+}
+el('feats-close').addEventListener('click', () => (el('feats').hidden = true));
+el('sheet-feats').addEventListener('click', toggleFeats);
+
+/**
+ * The leaderboards' window (key O, or the button on the character sheet): a tab for each of the six numbers,
+ * what the chosen one counts, where the player's own character stands on it, and the board itself, the most
+ * first. A board holds every character of the server that has any of what it counts; the window shows its
+ * first lines and fetches the next ones at "Load more" (Antonia, 2026-12-30: "Show all players and the entire
+ * server with a load more"). While the player's own line is not among those shown, it stands under the list.
+ * A board is asked of the server when it is first turned to; the window's opening saves the character first,
+ * so that its newest numbers are on the boards.
+ */
+const BOARDS: Record<Score, [string, string]> = {
+  level: ['Level', "A character's level."],
+  skill: ['Practice', 'The levels of practice of all skills together, Defence included.'],
+  quests: ['Quests', 'Quests handed in.'],
+  beasts: ['Bestiary', 'Bestiary points: one for every kind brought down, and 5, 10 and 25 more at 100, 500 and 2500 of it.'],
+  feats: ['Achievements', 'The points of all achievements unlocked.'],
+  bosses: ['Bosses', 'Strong creatures (★) brought down.'],
+};
+/** What is fetched of one board so far: its lines from the top, how many stand on it in all, and the player's own place. */
+interface BoardSeen { rows: BoardRow[]; of: number; mine?: Board['mine']; kept: boolean; off: boolean }
+const boardSeen = new Map<Score, BoardSeen>();
+let boardShown: Score = 'level';
+let boardNote = '';
+let boardBusy = false;
+/** Counts the window's openings: an answer that was asked for at an earlier opening is let go. */
+let boardOpened = 0;
+function drawBoard(): void {
+  if (el('board').hidden) return;
+  const part = (className: string, text: string): HTMLElement => Object.assign(document.createElement('span'), { className, textContent: text });
+  const line = (rank: number, entry: BoardRow): HTMLElement[] => {
+    const calling = tr(choices.calling[entry.calling] ?? '');
+    return [part('board-rank', `${rank}.`), part('board-name', entry.name), part('board-who', boardShown === 'level' ? calling : `${tr('Level')} ${entry.level} · ${calling}`), part('board-score', String(entry.score))];
+  };
+  el('board-tabs').replaceChildren(...SCORES.map((score) => {
+    const tab = Object.assign(document.createElement('button'), { type: 'button', className: `board-tab${score === boardShown ? ' board-tab-on' : ''}`, textContent: tr(BOARDS[score][0]) });
+    tab.setAttribute('role', 'tab');
+    tab.setAttribute('aria-selected', String(score === boardShown));
+    tab.addEventListener('click', () => {
+      boardShown = score;
+      boardNote = '';
+      el('board-list').scrollTop = 0;
+      drawBoard();
+      if (!boardSeen.has(score)) void loadBoard();
+    });
+    return tab;
+  }));
+  el('board-about').textContent = tr(BOARDS[boardShown][1]);
+  const seen = boardSeen.get(boardShown);
+  const list = el('board-list');
+  const scrolled = list.scrollTop;
+  const rows: HTMLElement[] = (seen?.rows ?? []).map((entry, place) => {
+    const row = document.createElement('li');
+    row.className = `board-row${place === 0 ? ' board-row-first' : ''}${entry.name === boardAs ? ' board-row-mine' : ''}`;
+    row.append(...line(place + 1, entry));
+    return row;
+  });
+  if (boardNote || !rows.length) rows.push(Object.assign(document.createElement('li'), { className: 'board-none', textContent: tr(boardNote || (seen ? 'Nobody stands on this board yet.' : 'Asking the server')) }));
+  // More of the board than is shown: the next lines are fetched at a click.
+  if (seen && seen.rows.length < seen.of) {
+    const more = Object.assign(document.createElement('button'), { type: 'button', className: 'talk-button board-more', textContent: tr(boardBusy ? 'Asking the server' : 'Load more'), disabled: boardBusy });
+    more.addEventListener('click', () => void loadBoard());
+    const holder = document.createElement('li');
+    holder.className = 'board-more-row';
+    holder.append(more);
+    rows.push(holder);
+  }
+  list.replaceChildren(...rows);
+  list.scrollTop = scrolled;
+  // The player's own line stands under the list for as long as the list has not come to it.
+  const own = el('board-own');
+  const below = !!seen?.mine && seen.mine.rank > seen.rows.length;
+  own.hidden = !below;
+  if (below && seen?.mine) own.replaceChildren(...line(seen.mine.rank, { name: boardAs, calling: editor.look.calling, level: log?.level ?? 1, score: seen.mine.score }));
+  el('board-mine').textContent = !seen ? '' : seen.off ? tr('Characters of admin and test accounts stand on no board.') : !seen.kept ? tr('This character is not kept on the server, so it stands on no board.') : seen.mine ? `${tr(`Your place: ${seen.mine.rank} of ${seen.of}`)} · ${seen.mine.score}` : tr('Your character does not stand on this board yet.');
+  el('board-count').textContent = seen && seen.of ? tr(`Shown: ${seen.rows.length} of ${seen.of}`) : '';
+}
+/** Fetches the next lines of the board that is shown. `first`: the window has just been opened, and the character is saved before the server is asked. */
+async function loadBoard(first = false): Promise<void> {
+  if (boardBusy) return;
+  const [score, opened] = [boardShown, boardOpened];
+  boardBusy = true;
+  boardNote = '';
+  drawBoard();
+  if (first) {
+    keepFeats();
+    await saveNow?.();
+  }
+  const got = await askBoard(boardAs, score, boardSeen.get(score)?.rows.length ?? 0);
+  boardBusy = false;
+  // The window was opened anew meanwhile: what it shows is fetched afresh.
+  if (opened !== boardOpened) return void loadBoard(true);
+  if (typeof got === 'string') boardNote = got;
+  else {
+    const seen = boardSeen.get(score) ?? { rows: [], of: 0, kept: false, off: false };
+    if (got.from === seen.rows.length) seen.rows.push(...got.rows);
+    boardSeen.set(score, Object.assign(seen, { of: got.of, mine: got.mine, kept: !!got.kept, off: !!got.off }));
+  }
+  drawBoard();
+  // Another board was turned to while this one was being fetched.
+  if (!boardNote && !boardSeen.has(boardShown)) void loadBoard();
+}
+function toggleBoard(): void {
+  if (!turnTo('board')) return;
+  boardOpened++;
+  boardSeen.clear();
+  boardNote = '';
+  void loadBoard(true);
+}
+el('board-close').addEventListener('click', () => (el('board').hidden = true));
+el('sheet-board').addEventListener('click', toggleBoard);
 el('menu-spells').addEventListener('click', toggleSpells);
 el('menu-trades').addEventListener('click', () => trades?.toggle());
 el('trades-close').addEventListener('click', () => trades?.close());
@@ -2609,8 +3081,11 @@ function playerMenu(): boolean {
       showToast(`Given to ${name}: ${ITEMS[item].name}`);
     });
   }];
-  if (myParty() && figure.target.party === myParty()) ask(name, give[0], give[1], 'Close');
-  else ask(name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); audio.partyCall(); showToast('Invitation sent'); }, 'Close', give);
+  // Trading is for anybody (a playtester, 2026-12-30); a plain gift stays for companions of the party, and a trade in
+  // which only one side lays something in is a gift too.
+  const swap: [string, () => void] = ['Trade', () => trade?.ask(id)];
+  if (myParty() && figure.target.party === myParty()) ask(name, swap[0], swap[1], 'Close', give);
+  else ask(name, 'Invite to party', () => { net?.send({ t: 'invite', to: id }); audio.partyCall(); showToast('Invitation sent'); }, 'Close', swap);
   return true;
 }
 // The browser's own menu stays away. What a right click means is decided when the button is let go (see `pointerup`).
@@ -2646,8 +3121,12 @@ function pressKey(key: string, repeat = false): void {
   if (key === 'escape' && homeLeft > 0) return cancelHome();
   if (combat?.key(key)) return;
   if (key === 'm') maps?.toggleBig();
-  if (key === 'b') panels?.toggleBag();
+  // The bag answers to B and to I (a playtester, 2026-12-30: "i am used to open inventory with i").
+  if (key === 'b' || key === 'i') panels?.toggleBag();
   if (key === 'c') panels?.toggleSheet();
+  if (key === 'j') toggleBestiary();
+  if (key === 'y') toggleFeats();
+  if (key === 'o') toggleBoard();
   if (key === 'p') toggleSpells();
   if (key === 'k') trades?.toggle();
   if (key === 'l') toggleBook();
@@ -2657,6 +3136,9 @@ function pressKey(key: string, repeat = false): void {
     if (!el('settings').hidden) el('settings').hidden = true;
     else if (errand) errand = null;
     else if (!el('spells').hidden) el('spells').hidden = true;
+    else if (!el('bestiary').hidden) el('bestiary').hidden = true;
+    else if (!el('feats').hidden) el('feats').hidden = true;
+    else if (!el('board').hidden) el('board').hidden = true;
     else if (keep.close() || admin?.close() || trades?.close() || questbook?.close()) return;
     else if (combat?.closeLoot()) return;
     else if (maps?.closeBig() || panels?.closeAll()) return;
@@ -2720,7 +3202,7 @@ let firstFacing: number | null = null;
  * well of Wheelbrook in the Sheaflands.
  */
 const hearthOf = (folk: number): { start: [number, number]; ry: number; home: [number, number]; land: ZoneId } =>
-  folk === 1
+  folk > 0
     ? { start: [zoneDisc('fields').x + FIELD_START.x, FIELD_START.z], ry: FIELD_START.ry, home: wakeSpot('fields'), land: 'fields' }
     : { start: [0, 9], ry: Math.PI, home: [0, 9], land: 'glade' };
 /**
@@ -2788,6 +3270,7 @@ function rise(): void {
   }
   buryRemains();
   combat.rise(RISE_HEALTH);
+  feats?.count('rose');
   showMending([myId]);
   showToast('You live again.');
 }
@@ -2844,6 +3327,7 @@ function keepHome(dt: number): void {
   if (homeLeft > 0) return;
   el('cast').hidden = true;
   homeUsed = Date.now();
+  feats?.count('homeward');
   // Home is the inn an innkeeper has made it, and until then the place where the character's people set out:
   // the stone ring for an elf, the well of Wheelbrook for a human.
   travel(INNS[homeInn ?? 'glade']?.inRoom('taproom', 0, 5) ?? hearthOf(editor.look.folk).home, Math.PI);
@@ -2857,6 +3341,7 @@ function jump(): void {
   // There is nothing to push off from where the water carries.
   if (standing(me.x, me.z, figures.get(myId)?.wet).afloat > 0.5) return;
   air.v = 6.4;
+  feats?.count('jumped');
   audio.jump(editor.look.body === 1);
 }
 const aimWay = new THREE.Vector3();
@@ -2976,15 +3461,12 @@ function beginOpening(): boolean {
   if (!story || prologue || zone !== story.zone || !myId) return false;
   dialogue?.close();
   el('settings').hidden = true;
-  // The story is told over the land as it lies: no house carries its name meanwhile.
-  showHouseSigns(false);
   prologue = playOpening(story, focus, {
     floor: (x, z) => Math.max(groundHeight(x, z), waterLevel(x, z)),
     speak: (file) => audio.narrate(file),
     hush: () => audio.silence(),
     over: () => {
       prologue = null;
-      showHouseSigns(true);
     },
   });
   return true;
@@ -3157,11 +3639,17 @@ function steer(dt: number): void {
   }
 
   // Nothing happens by walking up to it: things are worked on and people are spoken to by a click.
-  // Walking away from a talk ends it.
+  // Walking away from a talk ends it, and walking away from a merchant closes their wares (a playtester,
+  // 2026-12-30: "if you start trading with an npc then walk away, the trade dialogue should close").
   const partner = village?.targets.find((t) => t.npc && t.npc === dialogue?.withNpc);
   if (partner && Math.hypot(me.x - partner.x, me.z - partner.z) > 6) {
     dialogue?.close();
     panels?.closeShop();
+  }
+  const merchant = trading ? village?.whereIs(trading) : null;
+  if (trading && (!merchant || Math.hypot(me.x - merchant.x, me.z - merchant.z) > 6)) {
+    panels?.closeShop();
+    trading = null;
   }
 }
 
@@ -3300,6 +3788,7 @@ renderer.setAnimationLoop(() => {
     audio.setFighting((combat?.fighting || combat?.bossFight) ?? false, combat?.bossFight ?? false);
     panels?.tick(dt);
     trades?.tick();
+    trade?.tick();
     if (panels?.sheetOpen) preview?.frame(dt);
     maps?.update();
     sinceSend += dt;
@@ -3367,6 +3856,10 @@ renderer.setAnimationLoop(() => {
       body.remove(figure.mend.group);
       figure.mend = undefined;
     }
+    if (figure.boon && !figure.boon.update(dt)) {
+      body.remove(figure.boon.sign);
+      figure.boon = undefined;
+    }
     // The player's own figure shows what it is doing: drawing up a spell or a bowshot, or lying beaten.
     if (id === myId) {
       const low = opening && liesLow(opening.target);
@@ -3392,6 +3885,12 @@ renderer.setAnimationLoop(() => {
     }
   }
 
+  // The rings of light of boons for a whole party run out and go.
+  for (let i = rings.length - 1; i >= 0; i--) {
+    if (rings[i].update(dt)) continue;
+    scene.remove(rings[i].ring);
+    rings.splice(i, 1);
+  }
   // Seated, the head is lower and the body sits behind the feet: the camera's eye goes with it.
   sunk += ((sitting?.down ? 1 : 0) - sunk) * Math.min(dt * 4, 1);
   if (myId) focus.set(me.x - Math.sin(me.ry) * 0.3 * sunk, standing(me.x, me.z, figures.get(myId)?.wet).y + 1.4 - 0.38 * sunk + air.y * 0.5, me.z - Math.cos(me.ry) * 0.3 * sunk);

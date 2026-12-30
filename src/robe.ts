@@ -3,12 +3,12 @@ import * as T from 'three';
 
 // Sample the actual skin in horizontal slices. Each sample is an extremum
 // of one leg in the bind pose, so we only have to pose a few hundred points.
-function clothSamples(g:T.BufferGeometry){
+function clothSamples(g:T.BufferGeometry, breadth:number){
   const p=g.attributes.position, bones=g.attributes.skinIndex;
   const bins=Array.from({length:42*2},()=>Array<number>(16).fill(-1));
   for(let i=0;i<p.count;i++){
     const x=p.getX(i), y=p.getY(i), z=p.getZ(i);
-    if(y>.05||y< -1.04||bones.getX(i)!==0||Math.abs(x)>.21)continue;
+    if(y>.05||y< -1.04||bones.getX(i)!==0||Math.abs(x)>breadth)continue;
     const bin=bins[2*Math.floor((.05-y)/.027)+Number(x>0)];
     for(let k=0;k<bin.length;k++){
       const a=k*Math.PI/8, dx=Math.sin(a),dz=Math.cos(a),q=bin[k];
@@ -25,11 +25,11 @@ function clothSamples(g:T.BufferGeometry){
  */
 export interface Lap{sat:number;thigh:number;shin:number;knee:number;flat:number;seat:number;edge:number;floor:number}
 
-export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
+export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh,legLength=1){
   const g=new T.BufferGeometry(), uv:number[]=[], idx:number[]=[];
-  const sides=64, rows=36, step=1.054/rows, top=.047;
+  const sides=64, rows=36, step=1.054*legLength/rows, top=.047;
   const pos=new T.BufferAttribute(new Float32Array((rows+1)*(sides+1)*3),3);
-  const samples=clothSamples(body.geometry);
+  const samples=clothSamples(body.geometry,legLength<1?.29:.21);
   const ring=Array.from({length:sides},(_,j)=>{
     const a=2*Math.PI*j/sides;
     return {a,x:Math.sin(a),z:Math.cos(a)};
@@ -90,7 +90,7 @@ export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
     else{
       for(let i=0;i<=rows;i++){
         const t=i/rows, slack=T.MathUtils.smoothstep(t,.12,1);
-        const halfWidth=.143+.128*slack;
+        const halfWidth=legLength<1?.214+.091*slack:.143+.128*slack;
         const front=.106+.118*slack,back=.134+(.095+.409*run)*slack;
         const mid=(front-back)*.5;
         for(let j=0;j<planes.length;j++){
@@ -106,7 +106,7 @@ export function robe(hips:T.Group, color:T.Color, body:T.SkinnedMesh){
         const fall=1-T.MathUtils.smoothstep(i/rows,.54,.88);
         for(let j=0;j<planes.length;j++){
           const {x,z}=planes[j];
-          const depth=point.x*x+point.z*z+.007;
+          const depth=point.x*x+point.z*z+(legLength<1?.017:.007);
           support[i][j]+=fall*Math.max(0,depth-support[i][j]);
         }
       }

@@ -1,4 +1,5 @@
-import { ITEMS, icon, itemLine, showQuality, withCoins, type Bag } from './bag.ts';
+import { ITEMS, icon, itemFacts, itemLine, showQuality, withCoins, type Bag } from './bag.ts';
+import { describeItem, wornBeside } from './tip.ts';
 import { tr } from './lang.ts';
 import { GREETINGS, PLAIN_GREETINGS, elvenFarewell, elvenGreeting, plainFarewell, plainGreeting } from './tongue.ts';
 import { FREE, TRADES, type TradeId } from './trades.ts';
@@ -145,6 +146,13 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     return lines.length ? [node('h4', 'talk-head', 'Where to go'), ...lines.map(lead)] : [];
   }
 
+  /**
+   * A reward's card: what it is, and beside it what is worn in its place now (a playtester, 2026-12-30: "i didnt
+   * know what quest reward to pick because i wasnt sure what gear i wanted to replace"). On a touched screen a
+   * reward to choose shows the card at the first tap and is picked at the second.
+   */
+  const compare = (card: HTMLElement, id: string, twice = false): void => describeItem(card, id, () => itemFacts(id), () => wornBeside(id, (slot) => host.bag.worn[slot]), twice);
+
   function gives(quest: Quest, pick?: (reward: string) => void): HTMLElement[] {
     const parts: HTMLElement[] = [node('h4', 'talk-head', 'Rewards'), node('p', 'talk-xp', `${quest.xp} experience`)];
     if (quest.coins) {
@@ -156,6 +164,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     if (present) {
       const gift = showQuality(node('div', 'talk-reward'), present);
       gift.append(icon(present, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[present].name), node('span', 'talk-reward-line', itemLine(present)));
+      compare(gift, present);
       parts.push(gift);
     }
     if (!quest.rewards) return parts;
@@ -164,6 +173,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     for (const reward of quest.rewards) {
       const card = showQuality(node(pick ? 'button' : 'div', 'talk-reward'), reward);
       card.append(icon(reward, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[reward].name), node('span', 'talk-reward-line', itemLine(reward)));
+      compare(card, reward, !!pick);
       if (pick && card instanceof HTMLButtonElement) {
         card.type = 'button';
         card.setAttribute('aria-pressed', 'false');
@@ -215,13 +225,13 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       else handIn(npc, next.quest);
     };
     // Handing in is one page (Antonia, 2026-12-30: "why do we have two steps? Combine the two"): that it is done,
-    // the thanks, what was asked for with its ticks, and the reward. A quest's `check` line, which a first page
-    // used to say before this one, is no longer shown.
+    // the thanks and the reward. A quest's `check` line, which a first page used to say before this one, is no
+    // longer shown, and neither is the list of what was asked for: it is all done, and it pushed the rewards to
+    // choose from below the page's edge.
     show(npc, [
       node('h3', 'talk-quest', quest.title),
       node('p', 'talk-done', 'Completed'),
       node('p', 'talk-line', quest.thanks),
-      ...(quest.goal ? [node('h4', 'talk-head', 'Required'), needs(quest)] : []),
       ...gives(quest, (reward) => {
         chosen = reward;
         actions.querySelector('button')?.removeAttribute('disabled');

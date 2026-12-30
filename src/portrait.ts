@@ -114,6 +114,29 @@ const FACES:Face[][][]=[
       {name:'Grim',cheeks:-6,lines:.35,hollow:.3,rings:.7,stubble:.6,eyes:.9,apart:-2,high:1,slant:.05,mouth:1.14,full:.75,nose:1.02,jaw:1.1,chin:1.16},
     ],
   ],
+  // Dwarves. The jaw, nose and cheek values drive the dwarf head sections directly.
+  [
+    [
+      {name:'Fresh',nose:1.04,jaw:1.11,eyes:1.08,cheeks:6,blush:.29,lips:['#a24943',.84],mouth:1.08,full:1.1,kohl:.4},
+      {name:'Freckled',nose:.92,eyes:1.12,apart:3,cheeks:12,freckles:1,ruddy:.26,lips:['#a45850',.58]},
+      {name:'Rouged',nose:1.1,jaw:1.05,cheeks:7,blush:.56,lids:['#803b34',.43],lips:['#8e2933',1],full:1.24,slant:.05},
+      {name:'Smoky',apart:-2,high:2,slant:.08,nose:.96,jaw:1.16,chin:1.3,cheeks:-3,kohl:.9,lids:['#472e39',.65],lips:['#802b3d',.87]},
+      {name:'Weathered',nose:1.23,jaw:1.17,cheeks:6,eyes:.93,apart:3,ruddy:.7,lines:.4,freckles:.45,lips:['#8f5047',.66]},
+      {name:'Mature',nose:1.11,jaw:1.1,cheeks:10,high:-1,lines:.63,rings:.24,lips:['#914233',.77],mouth:1.15},
+      {name:'Old',nose:1.21,jaw:1.02,eyes:.9,hollow:.45,high:-2,slant:-.06,lines:1,spots:.56,mouth:.93,full:.7,lips:['#a26554',.55]},
+      {name:'Scarred',scar:1,rings:.37,eyes:.98,apart:-3,nose:1.14,jaw:1.22,chin:1.27,cheeks:-5,lips:['#a55d57',.66]},
+    ],
+    [
+      {name:'Plain',nose:1.24,jaw:1.14,eyes:1.04,cheeks:6,ruddy:.34,lines:.2},
+      {name:'Young',eyes:1.12,high:2,cheeks:13,apart:3,blush:.18,mouth:.94,full:1.13,chin:.85},
+      {name:'Stubbled',stubble:.92,nose:1.14,jaw:1.25,chin:1.33,high:2,apart:-2,mouth:1.12,cheeks:5},
+      {name:'Weathered',nose:1.37,jaw:1.18,cheeks:9,eyes:.94,apart:3,ruddy:.76,lines:.52,stubble:.44,mouth:1.14},
+      {name:'Scarred',scar:2,rings:.34,stubble:.35,nose:1.23,jaw:1.08,chin:1.21,cheeks:-6,eyes:.94,apart:-3,full:.78},
+      {name:'Mature',nose:1.18,jaw:1.17,eyes:.98,cheeks:12,high:-1,lines:.62,rings:.3,stubble:.45,mouth:1.05},
+      {name:'Old',lines:1,spots:.54,nose:1.4,jaw:1.07,hollow:.53,eyes:.89,high:-2,slant:-.06,mouth:.93,full:.75},
+      {name:'Grim',nose:1.09,jaw:1.23,chin:1.44,eyes:.9,apart:-2,slant:.08,cheeks:-5,hollow:.4,rings:.65,lines:.43,mouth:1.2},
+    ],
+  ],
 ];
 /** The face a look has. */
 export const faceOf=(look:Look):Face=>FACES[look.folk]?.[look.body]?.[look.face]??FACES[0][0][0];
@@ -162,7 +185,7 @@ export function facePixels(look:Look){
   const rosy=face.blush??(look.body?.05:.26);
   const {kohl=0,freckles=0,lines=0,hollow=0,ruddy=0,stubble=0,spots=0,rings=0,mouth=1,full=1,nose=1}=face;
   // The mouth is as wide as the face says, and the nostrils lie as far apart as the nose is broad.
-  const wide=37*mouth, wing=13*(1+.26*(nose-1));
+  const wide=37*mouth, wing=(look.folk===2?(look.body?20:16):13)*(1+.26*(nose-1));
   const lidColour=new T.Color(face.lids?.[0]??'#000000'), lidHold=face.lids?.[1]??0;
   const sunburn=new T.Color('#b8503c'), freckle=base.clone().lerp(new T.Color('#7a4226'),.6), spot=base.clone().lerp(new T.Color('#5e4030'),.55);
   const bristle=base.clone().lerp(new T.Color('#3d4048'),.8);
@@ -200,11 +223,21 @@ export function facePixels(look:Look){
       const jaw=smooth(-y,70,88)*(1-smooth(x,112,148))*(1-smooth(-y,150,174)), lip=bell(x/36,(y+81)/7);
       c.lerp(bristle,.58*stubble*Math.min(1,jaw+lip)*(.7+.3*speck(i,j)));
     }
+    if(look.folk===2){
+      c.lerp(sunburn,.43*bell(x/33,(y+51)/18)+.16*bell((x-83)/37,(y+48)/28));
+      c.lerp(lidColour,.2*bell((x-58)/35,(y-2)/11));
+      // Warm reflected light at the wings of the nose, with the nostril
+      // and the line from cheek to mouth picked out in the wash.
+      c.lerp(sunburn,.24*bell((x-wing)/12,(y+59)/10));
+      c.multiplyScalar(1-.12*near(x,y,wing+10,-60,44,-98,4)
+        -.18*bell((x-wing)/6,(y+64)/3)+.09*bell((x-77)/28,(y+39)/9)
+        +.032*(speck(i,j)-.5));
+    }
     if(painted)c.lerp(dye,.96);
     // Colour on the lid, over the eye.
     if(lidHold&&y>-16&&y<24) c.lerp(lidColour,lidHold*bell((x-58)/27,(y-3)/9));
-    let dark=.97*shadow+.13*bell(x/22,(y+70)/6)+.31*bell(x/32,(y+117)/9)
-      +.68*bell((x-wing)/(6*nose),(y+65)/(2.6*Math.sqrt(nose)))-.18*bell(x/10,(y+54)/7)
+    let dark=(look.folk===2?.52:.97)*shadow+.13*bell(x/22,(y+70)/6)+.31*bell(x/32,(y+117)/9)
+      +(look.folk===2?.44:.68)*bell((x-wing)/(6*nose),(y+65)/(2.6*Math.sqrt(nose)))-.18*bell(x/10,(y+54)/7)
       +.19*bell((x-90)/23,(y+66)/19)-.13*bell((x-65)/24,(y+43)/14);
     if(kohl) dark+=.5*kohl*bell((x-58)/33,(y+8)/12)*(1-shadow);
     if(rings) dark+=.38*rings*bell((x-56)/21,(y+30)/7);

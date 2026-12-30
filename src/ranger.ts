@@ -1,4 +1,6 @@
 import {coversEars,hairstyle} from './hair.ts';
+import {dwarfHand} from './dwarfHand.ts';
+import {dwarfEar,dwarfRig} from './dwarf.ts';
 import {faceOf} from './portrait.ts';
 import {armOut,bodyMap,rigBody,shoulderX,SHOULDER,trousered,wearMap,type Garb} from './body.ts';
 import {fabric} from './fabric.ts';
@@ -29,6 +31,7 @@ export type Strike='swing'|'throw'|'loose'|'flinch'|'self';
  */
 const MAN_ARMS=.25;
 /** A human beside an elf: how much broader, how much less tall, how much deeper. */
+export const buildHeight=(folk=0)=>folk===2?.81:folk===1?HUMAN_BUILD[1]:1;
 export const HUMAN_BUILD:[number,number,number]=[1.09,.93,1.07];
 
 /** Project the iris, pupil and glint onto the white of an eye, clipping at the lid. */
@@ -63,19 +66,21 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     parent.add(j);
     return j;
   }
-  const group=new T.Group(), hips=joint(group,0,.91), chest=joint(hips,0,.04), head=joint(chest,0,.651,.033);
+  const dwarf=l.folk===2, human=l.folk>0, male=l.body===1;
+  const build=dwarf?dwarfRig(male):undefined;
+  const group=new T.Group(), hips=joint(group,0,.91), chest=joint(hips,0,.04), head=joint(chest,0,build?.head??.651,.033);
   const lower=joint(hips,0,0);
   lower.scale.set(...LEGS.stretch);
+  if(build)lower.scale.set(1,build.leg,1);
   const material=(color:string)=>new T.MeshStandardMaterial({color});
   const skin=material(choices.skin[l.skin]), cloth=new T.Color(choices.tunic[l.tunic]);
   const gold=material('#efb854'), ink=material('#181426'), lip=material('#392338');
   const pearl=material('#322546');
   // An elf's eyes have a colour and a soft shine of their own; they are not lamps. A human's are plain eyes: the
   // white, an iris in brown, blue or green, a dark pupil, and no light in them.
-  const human=l.folk===1;
-  const eyeColour=(human?['#6b4423','#3f76a8','#5f8a5c']:['#d9962e','#5fb7c9','#cfd6e6'])[l.gaze];
+  const eyeColour=(dwarf?['#985529','#23758a','#749139']:human?['#6b4423','#3f76a8','#5f8a5c']:['#d9962e','#5fb7c9','#cfd6e6'])[l.gaze];
   pearl.color.set(eyeColour);
-  pearl.emissive.set(human?'#000000':eyeColour);
+  pearl.emissive.set(human&&!dwarf?'#000000':eyeColour);
   pearl.emissiveIntensity=.3;
   const white=material('#ece6dc');
   white.roughness=.45;
@@ -88,7 +93,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     o.position.set(x,y,z); o.scale.set(w,h,d); o.castShadow=true; p.add(o);
     return o;
   }
-  const male=l.body===1, width=male?1.02:.84;
+  const width=dwarf?1:male?1.02:.84;
   chest.scale.x=width;
   head.scale.x=1/width;
   function detail(p:T.Object3D,m:T.Material,g:T.BufferGeometry){
@@ -102,7 +107,8 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   skin.roughness=.7;
   const jewel=new T.OctahedronGeometry();
   if(male) lip.color.lerp(skin.color,.35).multiplyScalar(.65);
-  head.scale.multiply(new T.Vector3(male?.64:.574,.687,.692));
+  if(build)head.scale.setScalar(build.skull);
+  else head.scale.multiply(new T.Vector3(male?.64:.574,.687,.692));
   const earSkin=skin.clone();
   earSkin.vertexColors=true;
   const limbs=[-1,1].map(s=>{
@@ -110,63 +116,77 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       detail(parent,m,sweep(pts.map(([x,y,z,r])=>[x*s,y,z,r])));
     // A human's small ear lies under hair that is let down; shown, it would poke through it (Antonia, 2026-12-29).
     const eared=!(human&&coversEars(l.style));
-    if(eared) detail(head,earSkin,ear(s,human));
+    if(eared) detail(head,earSkin,dwarf?dwarfEar(s):ear(s,human));
     // Earrings are a woman's ornament here: a gold bead, and for an elf a glowing stone under it.
     // A human's bead hangs at the lobe of the small round ear, close to the head.
     if(!male&&eared){
-      if(human) shape(head,gold,s*.123,-.061,-.017,.01,.01,.01);
+      if(dwarf){
+        shape(head,gold,s*.133,-.067,.002,.009,.011,.009);
+        shape(head,gold,s*.134,-.086,.004,.013,.018,.01,jewel);
+      }else if(human) shape(head,gold,s*.123,-.061,-.017,.01,.01,.01);
       else{
         shape(head,gold,s*.162,-.075,-.039,.013,.013,.013);
         shape(head,gem,s*.162,-.1,-.039,.009,.021,.009,jewel);
       }
     }
     // Where the eyes sit, how large they are and how they slant is the face's (`FACES` in src/portrait.ts).
-    const eye=joint(head,s*(.055+apart/1000),-.015+high/1000,.115-.00044*apart);
+    const eye=joint(head,s*(.055+apart/1000),-.015+high/1000,(dwarf?.114:.115)-.00044*apart);
     eye.scale.setScalar(eyeSize);
     eye.rotation.y=s*.42;
     eye.rotation.z=s*((human?(male?.04:.075):male?.11:.214)+slant);
     if(human){
       // Keep pupils round after head scaling and rotation.
-      const [w,h]=male?[.0245,.0108]:[.026,.012];
-      const round=(.687*HUMAN_BUILD[1])/((male?.64:.574)*HUMAN_BUILD[0]*Math.cos(.42));
-      const r=h*.92;
+      const [w,h]=dwarf?(male?[.026,.0125]:[.029,.014]):male?[.0245,.0108]:[.026,.012];
+      const round=dwarf?1.1:(.687*HUMAN_BUILD[1])/((male?.64:.574)*HUMAN_BUILD[0]*Math.cos(.42));
+      const r=h*(dwarf?.97:.92);
       shape(eye,white,0,0,.001,w,h,.007);
-      detail(eye,pearl,onEye(w,h,.007,r*round,r,.0012));
-      detail(eye,ink,onEye(w,h,.007,r*.4*round,r*.4,.0022));
-      detail(eye,white,onEye(w,h,.007,r*.15*round,r*.15,.003,-r*.34*round,r*.34));
+      if(dwarf)detail(eye,ink,onEye(w,h,.007,r*round*1.12,r*1.12,.0011));
+      detail(eye,pearl,onEye(w,h,.007,r*round,r,dwarf?.0016:.0012));
+      detail(eye,ink,onEye(w,h,.007,r*(dwarf?.51:.4)*round,r*(dwarf?.51:.4),.0022));
+      detail(eye,white,onEye(w,h,.007,r*(dwarf?.21:.15)*round,r*(dwarf?.21:.15),.003,-r*.34*round,r*.34));
     }else shape(eye,pearl,0,0,.001,male?.029:.033,male?.0105:.014,.007);
-    if(human&&male) line(eye,ink,[-.0245,-.001,.002,.001],[-.012,.0093,.006,.0032],[.009,.0106,.006,.0035],[.0255,.004,.003,.0005]);
+    if(dwarf){
+      const size=male?1:1.12;
+      line(eye,ink,[-.026*size,-.002,.002,.0008],[-.014*size,.009*size,.005,.0028],
+        [.007*size,.012*size,.005,.0033],[.023*size,.006*size,.004,.003],[.031*size,.008,.001,.0002]);
+      line(eye,lip,[-.023,-.003,.002,.0003],[0,-.012*size,.003,.0016],[.024*size,0,.002,.0003]);
+    }else if(human&&male) line(eye,ink,[-.0245,-.001,.002,.001],[-.012,.0093,.006,.0032],[.009,.0106,.006,.0035],[.0255,.004,.003,.0005]);
     else if(male) line(eye,ink,[-.029,-.001,.002,.001],[-.014,.0095,.006,.0035],[.011,.011,.006,.004],[.03,.004,.003,.0005]);
     else if(human) line(eye,ink,[-.027,-.001,.002,.001],[-.013,.0108,.006,.0027],[.009,.0124,.006,.0033],[.028,.004,.003,.001]);
     else line(eye,ink,[-.033,-.001,.002,.001],[-.016,.012,.006,.003],[.011,.014,.006,.004],[.031,.006,.003,.004],[.049,.012,0,.0001]);
     // The long lashes drawn out past the corner are an elf woman's.
     if(!male&&!human) for(let i=0;i<3;i++) line(eye,ink,[.02+i*.004,.011-i*.003,.006,.0025],[.034+i*.006,.02-i*.004,.002,.0001]);
-    if(human) line(eye,lip,[-.021,-.005,.002,.0003],[0,male?-.0104:-.0114,.003,.001],[male?.025:.027,.002,.002,.001]);
-    else line(eye,lip,[-.026,-.006,.002,.0003],[0,-.014,.003,.001],[.032,.002,.002,.001]);
+    if(human&&!dwarf) line(eye,lip,[-.021,-.005,.002,.0003],[0,male?-.0104:-.0114,.003,.001],[male?.025:.027,.002,.002,.001]);
+    else if(!dwarf) line(eye,lip,[-.026,-.006,.002,.0003],[0,-.014,.003,.001],[.032,.002,.002,.001]);
     // His brows are heavy and nearly straight, low over the eyes; hers are fine and sweep up and out. That sweep,
     // far out past the temple, is an elf's: a human's brow follows the bone over the eye and ends at its corner.
     // The brow goes with the eye it lies over: as much higher, as much further out.
     const brow=(...pts:[number,number,number,number][])=>line(head,lock,...pts.map(([x,y,z,r]):[number,number,number,number]=>{
       const arch=Math.sin(Math.PI*T.MathUtils.clamp((x-.014)/.105,0,1));
-      const lift=high*.001+(x-.055)*slant-.005*age+arch*(.00045*cheeks-.006*hollow);
-      return [x+apart*.001,y+lift,z-.00044*apart,r*(1-.23*age-.021*cheeks-.28*hollow)];
+      const cut=l.brow??0;
+      const shape=cut===2?.012*arch:cut===3?(x-.05)*.17:cut===1?-.004*arch:0;
+      const weight=[1,1.5,.87,1.22,.56][cut]*(dwarf?1.29:1);
+      const lift=shape+high*.001+(x-.055)*slant-.005*age+arch*(.00045*cheeks-.006*hollow);
+      return [x+apart*.001,y+lift,z-.00044*apart,r*weight*(1-.23*age-.021*cheeks-.28*hollow)];
     }));
-    if(human&&male) brow([.014,.014,.141,.004],[.042,.022,.141,.014],[.085,.029,.135,.011],[.12,.021,.124,.0004]);
+    if(dwarf&&male) brow([.012,.003,.139,.005],[.032,.009,.14,.012],[.064,.019,.13,.013],[.087,.025,.113,.009],[.106,.02,.086,.0005]);
+    else if(dwarf) brow([.017,.012,.135,.002],[.042,.024,.132,.007],[.073,.031,.116,.007],[.098,.023,.089,.001]);
+    else if(human&&male) brow([.014,.014,.141,.004],[.042,.022,.141,.014],[.085,.029,.135,.011],[.12,.021,.124,.0004]);
     else if(human) brow([.018,.017,.139,.002],[.045,.031,.138,.008],[.085,.037,.133,.007],[.118,.027,.123,.0004]);
     else if(male) brow([.012,.012,.14,.004],[.04,.017,.14,.017],[.09,.028,.134,.014],[.128,.03,.128,.007],[.152,.02,.118,.0002]);
     else brow([.014,.009,.137,.002],[.042,.028,.136,.01],[.095,.045,.13,.009],[.144,.059,.146,.005],[.195,.044,.119,.0002]);
     // The arm turns about the middle of the shoulder ball, not about its top: then the ball stays where it is when
     // the arm swings forward, as a real shoulder does.
-    const arm=joint(chest,s*shoulderX(l.body),SHOULDER,-.012), elbow=joint(arm,0,.069-SHOULDER);
+    const arm=joint(chest,s*(build?.shoulder??shoulderX(l.body)),SHOULDER,-.012), elbow=joint(arm,0,.069-SHOULDER);
     // Keep scale off the elbow so flexion cannot inflate the forearm.
-    elbow.rotation.z=s*Math.atan(.27);
+    elbow.rotation.z=dwarf?0:s*Math.atan(.27);
     // The skin is bound with the arm where it was shaped: held out, for a man.
-    arm.rotation.z=s*armOut(l.body);
+    arm.rotation.z=s*(build?.out??armOut(l.body));
     const mount=joint(elbow,0,0);
     mount.scale.set(male?.96:.78,1.19,male?.9:.72);
     const hand=joint(mount,0,.014,.025);
     hand.scale.y=.978;
-    const leg=joint(lower,s*.098,0), knee=joint(leg,0,-LEGS.thigh), foot=joint(knee,0,-LEGS.shin);
+    const leg=joint(lower,s*(build?.hip??.098),0), knee=joint(leg,0,-LEGS.thigh), foot=joint(knee,0,-LEGS.shin);
     return {s,arm,elbow,mount,hand,leg,knee,foot,eye};
   });
 
@@ -177,9 +197,10 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // Each hand is one surface (palm, fingers, thumb) in two poses. It is modelled in metres, so the
   // stretch of the forearm joint it hangs on is taken out again; the left hand is the mirrored right.
   const palms=limbs.map(({s,hand,mount})=>{
-    const made=createHand(mitt);
+    const made=createHand(mitt,dwarf?dwarfHand:undefined);
     made.group.position.y=-.262;
     made.group.scale.set(s/mount.scale.x,1/(mount.scale.y*hand.scale.y),1/mount.scale.z);
+    if(dwarf)made.group.scale.multiplyScalar(male?1.22:1.1);
     // The hand turns on the wrist: first bent back or forward, then twisted about the forearm.
     made.group.rotation.order='YXZ';
     hand.add(made.group);
@@ -191,7 +212,8 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // which are painted onto the body, so they get no skirt.
   // Only those who wear the long robe have a skirt that swings: by their calling, until the cut of what they put
   // on says otherwise (`skirt`).
-  let drape=l.outfit||trousered(l)?null:robe(hips,cloth,bodyMesh);
+  const legLength=lower.scale.y/LEGS.stretch[1];
+  let drape=l.outfit||trousered(l)?null:robe(hips,cloth,bodyMesh,legLength);
   const sparks=showcase?limbs.map(({mount})=>{
     const palm=joint(mount,0,-.353,.083);
     const fire=new T.MeshBasicMaterial({color:new T.Color(4,2.4,.28)});
@@ -312,7 +334,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // What is worn over the look: gear changes the colours of the painted clothes and of the skirt.
   let garb:Garb={}, garbKey='{}', outfitNow=l.outfit;
   // What is worn beyond the painted clothes (attire.ts), each built when first worn.
-  let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Object3D|undefined, lamp:T.Group|undefined, lampGlow:boolean|string=false;
+  let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Object3D|undefined, lamp:T.Group|undefined, lampGlow:boolean|string=false, wayLamp:T.Group|undefined, wayGlow=0;
   // The shoulder plates of plate armour, one for each arm in the order of `limbs`, and how far they turn with it.
   let shoulders:T.Mesh[]=[], patch:T.Mesh|undefined;
   const SHOULDER_FOLLOWS=.55;
@@ -324,7 +346,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // The long skirt comes and goes with what is worn: a gown has it on anyone, a shirt or armour on nobody.
   function skirt(){
     const on=!outfitNow&&!trousered(l,garb);
-    if(on&&!drape)drape=robe(hips,cloth,bodyMesh);
+    if(on&&!drape)drape=robe(hips,cloth,bodyMesh,legLength);
     if(!drape)return;
     drape.mesh.visible=on;
     if(on)drape.update(time,run,phase);
@@ -333,7 +355,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // are less tall than elves and more stout (Antonia, 2026-12-29).
   const whole=new T.Group();
   whole.add(group);
-  if(human) group.scale.set(...HUMAN_BUILD);
+  if(l.folk===1) group.scale.set(...HUMAN_BUILD);
   return {group:whole,
     /** The figure itself inside `group`: a druid's shape stands in its place while this is put away (src/forms.ts). */
     figure:group,bodyMesh,belt,
@@ -380,7 +402,10 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       };
       if(cape)drop(cape.group);
       cape=next.mantle?cloak(next.mantle):undefined;
-      if(cape)chest.add(cape.group);
+      if(cape){
+        if(dwarf)cape.group.position.z=male?-.084:-.052;
+        chest.add(cape.group);
+      }
       // The cloak's cord is painted round the neck; painting is slow, so only when the cloak changes.
       if(next.mantle!==cordWorn){
         cordWorn=next.mantle;
@@ -388,12 +413,23 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       }
       if(ring)drop(ring);
       ring=next.band?fingerRing(next.band):undefined;
-      if(ring)palms[0].group.add(ring);
+      if(ring){
+        if(dwarf)ring.scale.setScalar(1.35);
+        palms[0].group.add(ring);
+      }
       if(crown)drop(crown);
       // A head piece is a full helm, a hat, the open helm or a circlet; one that is only an eye patch is none of them.
       crown=!next.circlet?undefined:typeof next.helm==='string'?fullHelm(next.circlet,next.helm,{colour:eyeColour,glow:!human})
         :next.hat==='bandana'?bandana(next.circlet,hair.mesh.geometry):next.hat?tricorn(next.circlet):next.helm?helm(next.circlet):next.patch?undefined:circlet(next.circlet);
-      if(crown)head.add(crown);
+      if(crown){
+        if(dwarf&&next.helm)crown.scale.multiply(new T.Vector3(1.06,1,typeof next.helm==='string'?1.16:1.13));
+        head.add(crown);
+      }
+      if(dwarf){
+        // Tuck the crown and any high coils under a helm. Keep the lengths
+        // below the ears free, and carry the mane outside a worn mantle.
+        hair.fit(!!next.helm,!!next.mantle);
+      }
       if(patch)drop(patch);
       patch=next.patch?eyePatch():undefined;
       if(patch)head.add(patch);
@@ -404,6 +440,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       shoulders.forEach(drop);
       shoulders=next.pauldrons?limbs.map(({s,arm})=>{
         const plate=pauldron(next.pauldrons!,s,!male);
+        if(dwarf)plate.scale.setScalar(male?1.64:1.28);
         plate.position.copy(arm.position);
         plate.quaternion.identity().slerp(arm.quaternion,SHOULDER_FOLLOWS);
         chest.add(plate);
@@ -415,6 +452,19 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         lamp=next.lantern?lantern(typeof next.lantern==='string'?next.lantern:undefined):undefined;
         if(lamp)group.add(lamp);
         palms[0].setPose(lamp?'grip':'rest');
+      }
+      // A waylight hangs at the back of the belt, a little to one side, and goes where the hips go.
+      if((next.waylight||0)!==wayGlow){
+        if(wayLamp)drop(wayLamp);
+        wayGlow=next.waylight||0;
+        wayLamp=wayGlow?lantern('#ffcf7a'):undefined;
+        if(wayLamp){
+          wayLamp.scale.setScalar(.8);
+          wayLamp.position.set(-.16,.05,-.2);
+          // Its light is small: it shows the lantern, it does not light the wearer's back.
+          for(const part of wayLamp.children)if(part instanceof T.PointLight){part.intensity=.25+.2*Math.min(wayGlow,6);part.distance=3.5;}
+          hips.add(wayLamp);
+        }
       }
       staffMake=next.staff;
       tintStaff?.();
@@ -679,13 +729,15 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     if(Math.abs(faded-shown)>.004||(veiled&&(fadeCheck+=dt)>.6)){
       shown=faded; fadeCheck=0;
       group.traverse(o=>{
-        const m=(o as T.Mesh).material as T.Material|undefined;
-        if(!m||Array.isArray(m))return;
-        m.userData.full??={opacity:m.opacity,transparent:m.transparent};
-        const full=m.userData.full as {opacity:number;transparent:boolean};
-        const clear=shown<.996;
-        if(m.transparent!==(clear||full.transparent)){m.transparent=clear||full.transparent;m.needsUpdate=true;}
-        m.opacity=full.opacity*(clear?shown:1);
+        const used=(o as T.Mesh).material;
+        if(!used)return;
+        for(const m of Array.isArray(used)?used:[used]){
+          m.userData.full??={opacity:m.opacity,transparent:m.transparent};
+          const full=m.userData.full as {opacity:number;transparent:boolean};
+          const clear=shown<.996;
+          if(m.transparent!==(clear||full.transparent)){m.transparent=clear||full.transparent;m.needsUpdate=true;}
+          m.opacity=full.opacity*(clear?shown:1);
+        }
       });
     }
     time+=dt; phase+=dt*10.5*(1-.4*sneak)*stride;
@@ -720,7 +772,9 @@ export function ranger(l: Look, showcase=false, startAt=0) {
       p.scale.setScalar(Math.max(.001,(cast-.28)*1.36*(1+.11*Math.sin(time*8+i))));
       p.rotation.set(time*1.6,time*2,i+time*.8);
     });
-    hips.position.y=LEGS.hip*lower.scale.y+run*(.037*Math.cos(2*phase)*-1-.014);
+    // With short shins the weight settles earlier, as the leading heel lands.
+    const rise=dwarf?.003+.022*Math.sin(2*phase):-.037*Math.cos(2*phase)-.014;
+    hips.position.y=LEGS.hip*lower.scale.y+run*rise;
     const shift=.018*Math.sin(time*.94)*(1-run);
     bodyMesh.morphTargetInfluences![0]=.5*(1+breath);
     chest.position.x=shift*.52;
@@ -760,7 +814,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     // Sitting down and getting up: the hips travel back and down over the planted feet, and the back leans
     // forward on the way, as it does when someone lowers themselves onto a seat.
     sat=T.MathUtils.clamp(sat+(sitting?dt:-dt)/SIT_DOWN,0,1);
-    const sit=ease(sat,0,1), pose=seated(perch.top,sit), full=seated(perch.top);
+    const sit=ease(sat,0,1), pose=seated(perch.top,sit,lower.scale.y,lower.scale.z), full=seated(perch.top,1,lower.scale.y,lower.scale.z);
     hips.position.y-=pose.drop;
     hips.position.z=-pose.back;
     if(sit>0){
@@ -791,7 +845,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
     for(const {s,arm,elbow,leg,knee,foot,eye} of limbs){
       eye.scale.y=eyeSize*(1-.2*age)*Math.min(1,Math.abs(time%4.7-3)*13+.05);
       arm.position.y=SHOULDER+.0035*breath;
-      arm.rotation.set(s*swing*.74+.15*run+(.127+.033*s*Math.sin(time*1.28))*idle*(1-cast),0,s*((male?MAN_ARMS-.06*run:.202)+.015*breath+cast*(.83+.082*Math.sin(time*2+s))));
+      arm.rotation.set(s*swing*.74+.15*run+(.127+.033*s*Math.sin(time*1.28))*idle*(1-cast),0,s*((dwarf?.32-.06*run:male?MAN_ARMS-.06*run:.202)+.015*breath+cast*(.83+.082*Math.sin(time*2+s))));
       elbow.rotation.set(-.258-run*.862-cast*.342,0,s*(-.09*(1-run)+cast*(.75+.12*Math.sin(time*2))));
       if(s<0){
         elbow.rotation.x-=speech*(.84+.25*Math.sin(time*3.4));
@@ -900,13 +954,18 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         knee.rotation.x=mix(knee.rotation.x,(s>0?1.5:.84)*stride,gather);
         foot.rotation.x=mix(foot.rotation.x,(s>0?.25:-.42)*stride,gather);
       }
+      if(dwarf){
+        // A broad planted stance closes up for a stride or a seat.
+        leg.rotation.z=s*.103*(1-run)*(1-sit)*(1-afloat)*(1-stoop)*under;
+        foot.rotation.z=-leg.rotation.z;
+      }
       if(thrust>.001){
         // The raised leg comes down in front, the other one steps back behind it.
         leg.rotation.x=mix(leg.rotation.x,(s>0?-.38:.42)*stride,thrust);
         leg.rotation.z=mix(leg.rotation.z,s>0?0:.12*stride,thrust);
         knee.rotation.x=mix(knee.rotation.x,(s>0?.3:.38)*stride,thrust);
         foot.rotation.x=mix(foot.rotation.x,(s>0?.08:.2)*stride,thrust);
-      }else leg.rotation.z=s*.07*st*under;
+      }else if(!dwarf)leg.rotation.z=s*.07*st*under;
       if(sit>.001){
         // The thighs lie on the seat and the shins hang from the knees, one foot a little before the other. The
         // feet stand flat, or point down where the seat is too high for them to reach the floor.
@@ -914,6 +973,18 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         knee.rotation.x=mix(knee.rotation.x,full.thigh-full.shin-s*.05,sit);
         foot.rotation.x=mix(foot.rotation.x,full.shin+s*.05+Math.min(full.hang*4,.55),sit);
       }
+    }
+    if(build&&run>0&&run<.98){
+      // A slow step has no flight phase. Evaluate the heel or toe of each
+      // foot in the leg frame and carry the hips over the supporting boot.
+      let support=0;
+      for(const {leg,knee,foot} of limbs){
+        const thigh=leg.rotation.x, shin=thigh+knee.rotation.x, tilt=shin+foot.rotation.x;
+        const sole=(LEGS.hip-LEGS.thigh-LEGS.shin)*Math.cos(tilt)+(tilt>0?.227:-.082)*Math.sin(tilt);
+        support=Math.max(support,build.leg*(LEGS.thigh*Math.cos(thigh)+LEGS.shin*Math.cos(shin)+sole));
+      }
+      const walking=ease(run,0,.1)*(1-ease(run,.65,.98))*(1-sit)*(1-afloat)*(1-aloft)*(1-stoop)*(1-sneak)*(1-gather)*(1-thrust)*(1-st);
+      hips.position.y=mix(hips.position.y,support,walking);
     }
     if(sit>.001){
       // Seated, the hands rest on the legs: the fingertips at the knees, on top of a skirt if one is worn, the

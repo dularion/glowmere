@@ -4,9 +4,13 @@ import { keepClear } from './isleplan.ts';
 import { GATHER_FOLK, GATHER_STORY, GATHER_THINGS } from './gathering.ts';
 import { HOLD_CHESTS, HOLD_STORY } from './wreckers.ts';
 import { WILDS_CHESTS, WILDS_STORY } from './wilds.ts';
+import { TANGLE_FOLK, TANGLE_STORY, TANGLE_THINGS } from './tangle.ts';
 import type { Quest } from './quests.ts';
 import { SHEAF_CHESTS, SHEAF_FOLK, SHEAF_STORY, SHEAF_THINGS } from './sheaflands.ts';
 import { DROVE_FOLK, DROVE_STORY, DROVE_THINGS } from './drove.ts';
+import { SPIRE_FOLK, SPIRE_STORY, SPIRE_THINGS } from './spirestory.ts';
+import { FROST_FOLK, FROST_STORY, FROST_THINGS } from './frost.ts';
+import { GLOOM_FOLK, GLOOM_STORY, GLOOM_THINGS } from './gloom.ts';
 import { STAG_FOLK, STAG_STORY, STAG_THINGS } from './stagwall.ts';
 import { CALLING_BESIDE } from './stagcallings.ts';
 
@@ -148,8 +152,16 @@ export const FOLK: Folk[] = [
 FOLK.push(...SHEAF_FOLK, ...STAG_FOLK);
 // The Drovers' Road between them (src/drove.ts), added after everyone else.
 FOLK.push(...DROVE_FOLK);
+// The keeper of the Lantern Spire (src/spirestory.ts).
+FOLK.push(...SPIRE_FOLK);
+// The dwarves and gnomes of the Whitestair and its mine (src/frost.ts).
+FOLK.push(...FROST_FOLK);
+// Staveholt, the palisade village of Vinegloom, the dim land south of the Tangle (src/gloom.ts).
+FOLK.push(...GLOOM_FOLK);
 // The envoys of the four peoples in Pirate Cove (src/gathering.ts).
 FOLK.push(...GATHER_FOLK);
+// The compact's camp on the mainland behind the Landward Gate, and the Tangle round it (src/tangle.ts).
+FOLK.push(...TANGLE_FOLK);
 
 // Nobody stands inside a house: whoever was placed within a building's terrace steps out to its edge.
 for (const one of FOLK) {
@@ -164,7 +176,7 @@ for (const one of FOLK) {
 
 /** What a thing a quest asks for looks like. */
 export type Shape = 'crate' | 'sack' | 'grain' | 'flour' | 'drift' | 'candle' | 'trap' | 'notice' | 'cask' | 'root' | 'rune' | 'apple' | 'cat' | 'steel'
-  | 'brazier' | 'mote' | 'post' | 'straw' | 'pot' | 'banner' | 'quartz' | 'spot' | 'book' | 'barrel' | 'board' | 'spade' | 'bottle' | 'idol' | 'cage' | 'cannon' | 'chart' | 'bell' | 'lantern' | 'ears' | 'pennon';
+  | 'brazier' | 'mote' | 'post' | 'straw' | 'pot' | 'banner' | 'quartz' | 'spot' | 'book' | 'barrel' | 'board' | 'spade' | 'bottle' | 'idol' | 'cage' | 'cannon' | 'chart' | 'bell' | 'lantern' | 'ears' | 'pennon' | 'nest' | 'burrow' | 'snowdrift' | 'ice' | 'gauge' | 'icehole' | 'nugget' | 'dross' | 'firebowl' | 'stake' | 'setting';
 
 /** The things quests ask the player to pick up or use: each kind with its shape and every place one lies. */
 export const THINGS: {
@@ -184,6 +196,8 @@ export const THINGS: {
   turn?: number;
   /** It can only be worked by someone who carries this item (a quest hands it out: `carries`). */
   needs?: string;
+  /** What is said when a thing that changes has been worked, where it is no lamp ("The lamp wakes." otherwise): in English, German in the word table. */
+  told?: string;
 }[] = [
   { ware: 'stolen-crate', shape: 'crate', work: 'Gathering', spots: [[-90, -31], [-99, -45], [-104, -33], [-86, -48], [-94, -52], [-108, -42]].map(([x, z]) => inLand('road', x, z)) },
   { ware: 'seed-sack', shape: 'sack', work: 'Gathering', spots: [[-6, -110], [-14, -62], [8, -20], [-4, 8], [2, 52], [9, 104], [-12, -84]].map(([x, z]) => inLand('road', x, z)) },
@@ -263,9 +277,15 @@ export const THINGS: {
   // The Sheaflands.
   ...SHEAF_THINGS,
   ...DROVE_THINGS,
+  ...SPIRE_THINGS,
+  ...FROST_THINGS,
+  // Vinegloom and the Sunken Watch.
+  ...GLOOM_THINGS,
   ...STAG_THINGS,
   // The Gathering in Pirate Cove.
   ...GATHER_THINGS,
+  // The Tangle.
+  ...TANGLE_THINGS,
 ];
 
 /** Treasure chests beyond the glade. */
@@ -1449,6 +1469,12 @@ export const STORY: Quest[] = [
   ...SHEAF_STORY,
   // The Drovers' Road, between the Sheaflands and Stagwall.
   ...DROVE_STORY,
+  // The Lantern Spire: Hearthmoor's Great Lantern.
+  ...SPIRE_STORY,
+  // The Whitestair and the Brightseam Mine, the dwarves' and gnomes' snowed-in valley.
+  ...FROST_STORY,
+  // Vinegloom: what became of the Gilded Gull's landing party and of the Pale Watch (src/gloom.ts).
+  ...GLOOM_STORY,
   ...STAG_STORY,
   // The Gathering: the four peoples meet in Pirate Cove (src/gathering.ts).
   ...GATHER_STORY,
@@ -1456,4 +1482,6 @@ export const STORY: Quest[] = [
   ...HOLD_STORY,
   // The Howling Wilds, the jungle dungeon inland of Pirate Cove (src/wilds.ts).
   ...WILDS_STORY,
+  // The Tangle: the mainland jungle behind the Landward Gate (src/tangle.ts).
+  ...TANGLE_STORY,
 ];

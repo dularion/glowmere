@@ -20,8 +20,8 @@ export interface PeoplesHost {
  * sheet). How they were made: `_automatic_testing/peoples/make.ts`.
  */
 const LEAGUES = [
-  { id: 'accord', name: 'The Dawnward Accord', peoples: ['Elf', 'Human', 'Gnome', 'Dwarf'] },
-  { id: 'pact', name: 'The Duskbound Pact', peoples: ['Undead', 'Troll', 'Orc', 'Goblin'] },
+  { id: 'accord', name: 'The Dawn', peoples: ['Elf', 'Human', 'Gnome', 'Dwarf'] },
+  { id: 'pact', name: 'The Dusk', peoples: ['Undead', 'Troll', 'Orc', 'Goblin'] },
 ];
 /** How far off the picture behind is seen from, and how far its view sways to either side. */
 const VIEW = { far: 8.5, high: 1.5, sway: 0.3, pace: 0.06 };

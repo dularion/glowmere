@@ -120,20 +120,23 @@ export const MASSES: Mass[] = [
       [222, 664], [188, 631], [156, 593], [132, 550], [122, 503], [134, 459], [160, 430], [148, 395], [126, 361], [130, 322], [152, 291], [176, 272],
     ],
     areas: [
-      { name: 'The Hook Coast', levels: [18, 22], ground: 'sand', city: 'Pirate Cove', wild: 'jungle', lands: ['isle', 'grotto', 'hold', 'wilds', 'heron'], at: [222, 220], slight: 1.3, heart: [212, 212] },
-      { name: 'Parrotwood', levels: [20, 24], ground: 'jungle' },
+      { name: 'The Hook Coast', levels: [18, 25], ground: 'sand', city: 'Pirate Cove', wild: 'jungle', lands: ['isle', 'tangle', 'grotto', 'hold', 'wilds', 'heron'], at: [222, 220], slight: 1.3, heart: [212, 212] },
+      // South of the Hook Coast, where the old road leaves the Tangle: the first land under the Dimming
+      // (src/gloomplan.ts). By its gate from the Tangle the land's middle would lie at 237, 258; it is set a few
+      // steps south-west of that, so that all of it lies on this area's ground (_automatic_testing/gloom/world.ts).
+      { name: 'Vinegloom', levels: [26, 30], ground: 'jungle', lands: ['gloom', 'sunken'], heart: [232, 262] },
       { name: 'Monkeyvale', levels: [23, 27], ground: 'jungle' },
       { name: 'Pearl Strand', levels: [22, 26], ground: 'sand' },
       { name: 'Thunderpalm Cape', levels: [24, 28], ground: 'jungle' },
       { name: 'Redmesa', levels: [34, 38], ground: 'rock' },
-      { name: 'Vinegloom', levels: [26, 30], ground: 'jungle' },
+      { name: 'Parrotwood', levels: [20, 24], ground: 'jungle' },
       { name: 'Orchid Falls', levels: [27, 31], ground: 'jungle' },
       { name: 'Saltfen', levels: [19, 23], ground: 'fen' },
       { name: 'Bonewhite Dunes', levels: [22, 26], ground: 'sand' },
       { name: 'The Goldgrass', levels: [30, 34], ground: 'grass' },
       { name: 'Tawny Plains', levels: [20, 24], ground: 'grass' },
       // The humans' homeland: the Sheaflands, and east of them their city behind its wall.
-      { name: 'Hearthmoor', levels: [1, 18], ground: 'fields', peoples: ['humans'], city: 'Stagwall', lands: ['fields', 'drove', 'stagwall', 'granary', 'staginn'], heart: [362, 385] },
+      { name: 'Hearthmoor', levels: [1, 18], ground: 'fields', peoples: ['humans'], city: 'Stagwall', lands: ['fields', 'drove', 'spire', 'stagwall', 'granary', 'staginn'], heart: [362, 385] },
       { name: 'Drywind Flats', levels: [19, 23], ground: 'rock' },
       { name: 'Stonecircle Downs', levels: [21, 25], ground: 'grass' },
       { name: 'Millrace Meadows', levels: [22, 26], ground: 'fields' },
@@ -143,7 +146,8 @@ export const MASSES: Mass[] = [
       { name: 'Owlwood', levels: [24, 28], ground: 'wood' },
       { name: 'Heron Lakes', levels: [36, 40], ground: 'fen' },
       { name: 'Lilymere', levels: [44, 48], ground: 'willow', city: 'Mossbridge' },
-      { name: 'Greystair Highlands', levels: [1, 18], ground: 'peaks', peoples: ['dwarves'], city: 'Hammerdeep' },
+      // The Whitestair, the valley both peoples set out in, lies on the highlands' side of the border with the Hollow Hills.
+      { name: 'Greystair Highlands', levels: [1, 18], ground: 'peaks', peoples: ['dwarves'], city: 'Hammerdeep', lands: ['frost', 'mine'], heart: [190, 572] },
       { name: 'Mistmarsh', levels: [26, 30], ground: 'fen' },
       { name: 'Windharp Moor', levels: [40, 44], ground: 'grass' },
       { name: 'Frostfern Vale', levels: [48, 52], ground: 'wood' },

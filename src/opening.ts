@@ -14,8 +14,8 @@ import { CAVE, CAVE_OUTSIDE, POND } from './world.ts';
  * named in `voiced` once it exists), or as long as it takes to read. A new people needs an entry here, its German
  * in src/de.ts and, to be heard, its recordings.
  *
- * The story it tells is the game's frame (docs/story.md): the peoples stand in two leagues, the Dawnward Accord
- * and the Duskbound Pact, and under their quarrel something older spreads, the Dimming.
+ * The story it tells is the game's frame (docs/story.md): the peoples stand in two leagues, the Dawn and the Dusk
+ * (German: Morgenbund, Abendpakt), and under their quarrel something older spreads, the Dimming.
  */
 
 type Spot = [x: number, y: number, z: number];
@@ -56,7 +56,7 @@ export const OPENINGS: Record<number, Opening> = {
         to: { at: [-25, 16, -30], look: [0, 3, 4] },
       },
       {
-        line: 'Out there the peoples drew up in two great leagues, the Dawnward Accord and the Duskbound Pact, and watched each other across every river. Their quarrel never reached the glade.',
+        line: 'Out there the peoples drew up in two great leagues, the Dawn and the Dusk, and watched each other across every river. Their quarrel never reached the glade.',
         from: { at: [7, 10, 26], look: [0, 3, 80] },
         to: { at: [2, 6.5, 58], look: [0, 3, 118] },
       },
@@ -96,7 +96,7 @@ export const OPENINGS: Record<number, Opening> = {
         to: { at: sheaf(62, 19, 44), look: sheaf(0, 2, 0) },
       },
       {
-        line: 'The great leagues, the Dawnward Accord and the Duskbound Pact, kept their quarrel far away. Here there was a mill to feed, and a bell that rang for supper.',
+        line: 'The great leagues, the Dawn and the Dusk, kept their quarrel far away. Here there was a mill to feed, and a bell that rang for supper.',
         from: { at: sheaf(-36, 10, 24), look: sheaf(-62, 3, -3) },
         to: { at: sheaf(-47, 6, 13), look: sheaf(-64, 3, -2) },
       },

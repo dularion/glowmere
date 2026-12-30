@@ -1,10 +1,9 @@
 import * as THREE from 'three';
 import { GROVES, grove } from './treekinds.ts';
-import { houseSign } from './character.ts';
-import { tr } from './lang.ts';
 import { grassTexture } from './textures.ts';
 import { ship } from './ship.ts';
 import { WRECK, wreck } from './wreck.ts';
+import { landwardGate } from './tanglethings.ts';
 import { CRAG, DECK, ISLE_REACH, MAINLAND, MOORING, NECK, NECK_WAY, PIER, SEA, WALKS, isleHeight, isleShore, keptClear, lagoonShore, mainlandHeight, mainlandShore, neckAt, seaShore, trailAway } from './isleplan.ts';
 import { PORCH, fernShape, frondTexture, harbourThings, jungleTree, palmShapes, plankHouse, sandTexture, seaSheet, shoreline, starShape, surf, tuftShape } from './cove.ts';
 
@@ -61,7 +60,7 @@ const LAMP_POSTS: [x: number, z: number, turn: number][] = [
 
 /** The Light on the bay's east horn, the Battery on its west horn, the shrine, the cave's mouth, and the mouth of the Wreckers' Hold at the west foot of the crag. The wreck has its own place (`WRECK` in src/wreck.ts). */
 export const SIGHTS = {
-  light: { x: 47, z: -92 }, battery: { x: -41, z: -90 }, shrine: { x: 6, z: 74 }, grotto: { x: -103, z: 36 }, grove: { x: 22, z: 8 }, hollow: { x: -48, z: 76 }, hold: { x: 51, z: 60 }, wilds: { x: 4, z: 36 },
+  light: { x: 47, z: -92 }, battery: { x: -41, z: -90 }, shrine: { x: 6, z: 74 }, grotto: { x: -103, z: 36 }, grove: { x: 22, z: 8 }, hollow: { x: -48, z: 76 }, hold: { x: 51, z: 60 },
 };
 
 const seeded = (seed: number): (() => number) => {
@@ -164,55 +163,6 @@ function mainland(rand: () => number, palm: { trunk: THREE.BufferGeometry; crown
     fronds.setMatrixAt(i, dummy.matrix);
   });
   group.add(canopy, trunks, fronds);
-  return group;
-}
-
-/**
- * The Landward Gate: a palisade of sharpened logs right across the Neck, a doorway with its two leaves shut and
- * barred, and a torch to either side. It is built with the Neck running along its own +z, towards the mainland.
- */
-function landwardGate(): THREE.Group {
-  const group = new THREE.Group();
-  const [bark, plank, iron] = [flat('#5a4230'), flat('#8a6a44'), flat('#3a3632')];
-  const stakes: [number, number][] = [];
-  for (let x = -9; x <= 9.01; x += 0.62) if (Math.abs(x) > 1.75) stakes.push([x + Math.sin(x * 3.1) * 0.08, 2.9 + Math.sin(x * 5.3) * 0.35]);
-  const logs = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.26, 0.3, 1, 6).translate(0, 0.5, 0), bark, stakes.length);
-  const tips = new THREE.InstancedMesh(new THREE.ConeGeometry(0.26, 0.6, 6).translate(0, 0.3, 0), bark, stakes.length);
-  const dummy = new THREE.Object3D();
-  stakes.forEach(([x, high], i) => {
-    // The outermost logs stand in the water at the Neck's shoulders, so they are sunk deeper.
-    const foot = -1.4 * smooth(4.5, 9, Math.abs(x));
-    dummy.position.set(x, foot, Math.sin(x * 1.7) * 0.12);
-    dummy.rotation.set(Math.sin(x * 2.9) * 0.05, x, Math.cos(x * 4.1) * 0.05);
-    dummy.scale.set(1, high - foot, 1);
-    dummy.updateMatrix();
-    logs.setMatrixAt(i, dummy.matrix);
-    dummy.position.y = high;
-    dummy.scale.set(1, 1, 1);
-    dummy.updateMatrix();
-    tips.setMatrixAt(i, dummy.matrix);
-  });
-  group.add(logs, tips);
-  const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number): THREE.Mesh => {
-    const mesh = new THREE.Mesh(geometry, material);
-    mesh.position.set(x, y, z);
-    group.add(mesh);
-    return mesh;
-  };
-  // Two posts and a beam frame the doorway; its leaves are shut, with a bar across both.
-  for (const side of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.34, 0.4, 4.2, 7), bark, side * 1.75, 2.1, 0);
-    add(new THREE.BoxGeometry(1.42, 3.1, 0.14), plank, side * 0.72, 1.6, 0.05);
-    for (const y of [0.7, 2.5]) add(new THREE.BoxGeometry(1.42, 0.16, 0.2), iron, side * 0.72, y, 0.05);
-  }
-  add(new THREE.BoxGeometry(4.4, 0.4, 0.5), bark, 0, 4.2, 0);
-  add(new THREE.BoxGeometry(3.3, 0.22, 0.24), bark, 0, 1.55, -0.14);
-  // The torches: a post, a cage, a flame.
-  const flame = new THREE.MeshBasicMaterial({ color: '#ffb45a' });
-  for (const side of [-1, 1]) {
-    add(new THREE.CylinderGeometry(0.09, 0.11, 2.6, 6), iron, side * 2.9, 1.3, -1.3);
-    add(new THREE.ConeGeometry(0.28, 0.5, 6), flame, side * 2.9, 2.85, -1.3);
-  }
   return group;
 }
 
@@ -497,11 +447,6 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
   houses.forEach(({ spec, turn }, at) => {
     const built = plankHouse(spec, at + 1);
     const house = built.group;
-    if ('label' in spec && typeof spec.label === 'string') {
-      const sign = houseSign(tr(spec.label), 1.9);
-      sign.position.set(0, built.ridge + 1.1, spec.deep / 2 + 0.6);
-      house.add(sign);
-    }
     house.position.set(cx + spec.x, isleHeight(spec.x, spec.z), spec.z);
     house.rotation.y = turn;
     group.add(house);
@@ -635,54 +580,21 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     return mouth;
   };
   caveMouth(SIGHTS.grotto, 1);
-  // The gate into the Howling Wilds, in the jungle a few steps west of the jungle path: two great trunks that lean
-  // into an arch, a third across them, vines hanging from it, and green dark between. It looks east, at the path.
-  {
-    const gate = new THREE.Group();
-    const trunk = flat('#4a3a2a');
-    const vines = flat('#3a6a2f');
-    const mossy = flat('#4f6a3a');
-    const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, turn: [number, number, number] = [0, 0, 0]): void => {
-      const mesh = new THREE.Mesh(geometry, material);
-      mesh.position.set(x, y, z);
-      mesh.rotation.set(...turn);
-      gate.add(mesh);
-    };
-    for (const side of [-1, 1]) {
-      part(new THREE.CylinderGeometry(0.42, 0.7, 6.4, 8), trunk, side * 2.5, 2.9, 0, [0, 0, side * 0.32]);
-      part(new THREE.DodecahedronGeometry(1.1, 0), mossy, side * 3.6, 0.5, 0.5, [side, 1, 0.4]);
-    }
-    part(new THREE.CylinderGeometry(0.34, 0.4, 5.6, 7), trunk, 0, 5.5, 0, [0, 0, Math.PI / 2 + 0.06]);
-    for (let i = 0; i < 9; i++) part(new THREE.BoxGeometry(0.07, 1.4 + (i % 3) * 0.9, 0.07), vines, -2 + i * 0.5, 5.2 - (1.4 + (i % 3) * 0.9) / 2, 0.15 * (i % 2 ? 1 : -1));
-    // Between the trunks the green dark of the way in, cut to the shape of the opening; and behind and beside it a
-    // thicket, so that the gate stands in a wall of leaves and not alone in the open.
-    const opening = new THREE.Shape([new THREE.Vector2(-3.1, 0), new THREE.Vector2(3.1, 0), new THREE.Vector2(1.5, 5.3), new THREE.Vector2(-1.5, 5.3)]);
-    const dark = new THREE.Mesh(new THREE.ShapeGeometry(opening), new THREE.MeshBasicMaterial({ color: '#081a0d' }));
-    dark.position.set(0, 0, -0.45);
-    gate.add(dark);
-    const thicket = flat('#1f4a22');
-    const deep = flat('#17381b');
-    for (const [x, y, z, big, far] of [[-4.6, 1.6, -1.6, 2.4, 0], [4.7, 1.7, -1.5, 2.5, 1], [-3.4, 4.6, -1.9, 2.2, 1], [3.5, 4.8, -1.8, 2.3, 0], [0, 6.6, -1.9, 2.6, 1], [-6.4, 3.2, -2.4, 2.8, 0], [6.6, 3.4, -2.3, 2.9, 1], [0, 3, -3.2, 3.4, 1]]) {
-      part(new THREE.DodecahedronGeometry(big, 0), far ? deep : thicket, x, y, z, [x, y, z]);
-    }
-    gate.position.set(cx + SIGHTS.wilds.x - 3.2, isleHeight(SIGHTS.wilds.x, SIGHTS.wilds.z) - 0.2, SIGHTS.wilds.z);
-    gate.rotation.y = Math.PI / 2;
-    group.add(gate);
-    for (const side of [-1, 1]) kit.obstacles.push({ x: cx + SIGHTS.wilds.x - 3.2, z: SIGHTS.wilds.z + side * 2.6, r: 0.9 });
-  }
   const holdMouth = caveMouth(SIGHTS.hold, -1);
   const falseLight = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({ color: '#ffd27a' }));
   falseLight.position.set(-3.4, 3.1, 1.6);
   holdMouth.add(falseLight);
   lights.push([SIGHTS.hold.x + 1.6, isleHeight(SIGHTS.hold.x, SIGHTS.hold.z) + 2.9, SIGHTS.hold.z - 3.4]);
 
-  // The Landward Gate across the Neck. Its line of logs is a wall to walkers, from the water on one side to the other.
+  // The Landward Gate across the Neck (built in src/tanglethings.ts, the same gate stands on the mainland's side).
+  // Its line of logs is a wall to walkers, from the water on one side to the other; its doorway is the way to the
+  // Tangle (a door of src/lands.ts lies in it).
   const gateAt: [number, number] = [NECK.from[0] + NECK_WAY[0] * NECK.gate, NECK.from[1] + NECK_WAY[1] * NECK.gate];
   const gate = landwardGate();
   gate.position.set(cx + gateAt[0], isleHeight(gateAt[0], gateAt[1]) - 0.05, gateAt[1]);
   gate.rotation.y = Math.atan2(NECK_WAY[0], NECK_WAY[1]);
   group.add(gate);
-  for (let across = -9; across <= 9.01; across += 1.2) kit.obstacles.push({ x: cx + gateAt[0] + NECK_WAY[1] * across, z: gateAt[1] - NECK_WAY[0] * across, r: 0.9 });
+  for (let across = -9; across <= 9.01; across += 1.2) if (Math.abs(across) > 1.7) kit.obstacles.push({ x: cx + gateAt[0] + NECK_WAY[1] * across, z: gateAt[1] - NECK_WAY[0] * across, r: 0.9 });
   kit.occluder(gate, cx + gateAt[0], gateAt[1], 5);
   for (const side of [-1, 1]) lights.push([gateAt[0] + NECK_WAY[1] * side * 2.9 - NECK_WAY[0] * 1.3, isleHeight(gateAt[0], gateAt[1]) + 2.9, gateAt[1] - NECK_WAY[0] * side * 2.9 - NECK_WAY[1] * 1.3]);
 

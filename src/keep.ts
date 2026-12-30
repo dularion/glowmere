@@ -1,5 +1,5 @@
 import { tr } from './lang.ts';
-import { SAVED_KINDS, cleanName, isPin, type CharacterSummary, type KeepReply, type KeepRequest, type KeptCharacter, type Look } from '../shared/protocol.ts';
+import { SAVED_KINDS, cleanName, isPin, type Board, type CharacterSummary, type KeepReply, type KeepRequest, type KeptCharacter, type Look, type Score } from '../shared/protocol.ts';
 
 /**
  * The player's account on the game server and the characters kept there, so they get back to their game from
@@ -77,6 +77,24 @@ function ask(request: KeepRequest): Promise<KeepReply | null> {
     socket.addEventListener('close', () => finish(null));
     socket.addEventListener('error', () => finish(null));
   });
+}
+
+/**
+ * Deletes a character for good: on the server, which puts its last game aside first, and then everything this
+ * device holds of it. Returns nothing, or why it did not work as a line for the player; nothing is taken off the
+ * device while the server still has it.
+ */
+export async function dropCharacter(name: string): Promise<string | null> {
+  if (isKept(name)) {
+    const who = account();
+    if (!who) return 'Sign in first.';
+    const reply = await ask({ t: 'keep', op: 'drop', user: who.user, pin: who.pin, name });
+    if (!reply?.ok) return reason(reply, 'elf');
+  }
+  // Everything kept for one character ends in its name; an account's drafts end in the account's.
+  const tail = `.${name}`;
+  for (const key of Object.keys(localStorage)) if (key.startsWith('glimmerholt.') && !key.startsWith('glimmerholt.drafts.') && key.endsWith(tail)) localStorage.removeItem(key);
+  return null;
 }
 
 /** Everything the browser has saved for a character. */
@@ -158,6 +176,14 @@ export async function overview(): Promise<CharacterSummary[] | string> {
   return reply?.ok ? (reply.overview ?? []) : reason(reply);
 }
 
+/** A stretch of one leaderboard from place `from` on, and where the character `name` stands on it; or the reason there is no answer. */
+export async function board(name: string, score: Score, from: number): Promise<Board | string> {
+  const me = account();
+  if (!me) return 'Sign in';
+  const reply = await ask({ t: 'keep', op: 'board', user: me.user, pin: me.pin, name, board: score, from });
+  return reply?.ok && reply.board ? reply.board : reason(reply);
+}
+
 /** Saves one character under the account. Returns nothing when it worked, otherwise the reply to look at. */
 async function save(name: string, look: Look, state: Record<string, string>): Promise<KeepReply | null> {
   const me = account();
@@ -187,8 +213,11 @@ export async function upload(name: string, look: Look): Promise<string> {
   return reply?.ok ? '' : reason(reply, 'elf');
 }
 
-/** While the game runs: whenever something changed, the character is saved on the server again. */
-export function keepSaving(name: string, look: () => Look, toast: (text: string) => void): void {
+/**
+ * While the game runs: whenever something changed, the character is saved on the server again. Gives back a way
+ * to save at once, for whoever is about to ask the server something that goes by the saved game.
+ */
+export function keepSaving(name: string, look: () => Look, toast: (text: string) => void): () => Promise<void> {
   let sent = '';
   let busy = false;
   let stopped = false;
@@ -212,6 +241,7 @@ export function keepSaving(name: string, look: () => Look, toast: (text: string)
     if (document.visibilityState === 'hidden') void again();
   });
   void again();
+  return again;
 }
 
 /** The small page that asks before something is done, with a line for what went wrong. */

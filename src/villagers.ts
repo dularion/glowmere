@@ -7,10 +7,10 @@ import type { NpcId } from './quests.ts';
 
 // Presets refer to the creator's actual options, so reordering swatches won't
 // change a villager's identity. Only the player protocol needs numeric indices.
-type Preset = { [K in Exclude<keyof Look, 'calling' | 'beard' | 'folk' | 'face'>]: (typeof choices)[K][number] };
+type Preset = { [K in Exclude<keyof Look, 'calling' | 'beard' | 'folk' | 'face' | 'brow'>]: (typeof choices)[K][number] };
 /** `face` is which of the people's eight faces they have (`FACES` in src/portrait.ts), counted from nought. */
 function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None', folk: (typeof choices.folk)[number] = 'Elf', face = 0): Look {
-  const look = { calling: 0, folk: choices.folk.indexOf(folk), beard: choices.beard.indexOf(beard), face } as Look;
+  const look = { calling: 0, brow: 0, folk: choices.folk.indexOf(folk), beard: choices.beard.indexOf(beard), face } as Look;
   for (const key of Object.keys(values) as (keyof Preset)[]) {
     const options: readonly string[] = choices[key];
     look[key] = options.indexOf(values[key]);
@@ -21,6 +21,9 @@ function preset(values: Preset, beard: (typeof choices)['beard'][number] = 'None
 // Five of Pirate Cove's people go in the pirates' outfits (`worn`: items of src/bag.ts by slot): the harbourmaster in
 // the captain's coat and hat, the gunner with a patch over his eye and a saber, the lookout in the hat that has both,
 // the cook as a deckhand in a hooped shirt and head cloth, the beachcomber in the dark Blackwater vest.
+/** What the people of a land under snow wear: a jerkin over long hide leggings, boots and a hooded cloak. */
+const WINTER: Partial<Record<Slot, string>> = { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots', mantle: 'hooded-cloak' };
+
 export const villagers = {
   nell: { height: 0.97, offset: 1.2, look: preset({body:'Female', style:'High knot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human') },
   orren: { height: 1.07, offset: 3.8, look: preset({body:'Male', style:'Windswept', hair:'#e9e3fa', skin:'#975c46', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Full', 'Human') },
@@ -88,13 +91,49 @@ export const villagers = {
   ashby: { height: 1.01, offset: 3.3, look: preset({body:'Female', style:'Windswept', hair:'#231f1d', skin:'#b99a6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human') },
   sedge: { height: 0.95, offset: 2.2, look: preset({body:'Female', style:'High knot', hair:'#e6e2da', skin:'#f0c4a0', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
   hewer: { height: 1.11, offset: 1.7, look: preset({body:'Male', style:'Topknot', hair:'#4a3324', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Braided', 'Human') },
+  // The keeper of the Lantern Spire (src/spirestory.ts).
+  longwatch: { height: 0.97, offset: 3.9, look: preset({body:'Female', style:'High knot', hair:'#9a9590', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human') },
   garrow: { height: 1.03, offset: 4.7, look: preset({body:'Female', style:'Twins', hair:'#7a5636', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human') },
+  // The Four Banners Camp and the Tangle round it (src/tangle.ts): the compact's people on the mainland. The dwarf
+  // and the gnome are the players' figure set shorter and broader, like the envoys below.
+  thornbrook: { height: 1.05, offset: 1.9, look: { ...preset({body:'Female', style:'High knot', hair:'#7a5636', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human'), calling: 1 }, worn: { tunic: 'mail-hauberk', leggings: 'hide-leggings', boots: 'leather-boots', mantle: 'watch-cloak', weapon: 'iron-sword' } },
+  dewlight: { height: 1.02, offset: 3.1, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Pearl', mark:'Ivy', dye:'#f2f0ea', outfit:'Robe', tunic:'#126963'}) },
+  flintbraid: { height: 0.74, girth: 1.24, offset: 0.7, look: preset({body:'Female', style:'War braids', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'None', 'Human', 3) },
+  brassbutton: { height: 0.56, girth: 1.06, offset: 4.4, look: preset({body:'Male', style:'Bob', hair:'#e6e2da', skin:'#f3e6d4', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'Short', 'Human', 4) },
+  saltbread: { height: 1.03, offset: 2.6, look: preset({body:'Male', style:'Ponytail', hair:'#231f1d', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'Full', 'Human') },
+  finch: { height: 0.98, offset: 5.0, look: preset({body:'Female', style:'Bob', hair:'#b08d5c', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human') },
+  quickbrook: { height: 1.0, offset: 0.9, look: { ...preset({body:'Female', style:'Ponytail', hair:'#231f1d', skin:'#d8cbe4', gaze:'Amber', mark:'Thorn', dye:'#184540', outfit:'Robe', tunic:'#29303c'}), calling: 3 }, worn: { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots', mantle: 'hooded-cloak' } },
   // The envoys in Pirate Cove (src/gathering.ts). The dwarf and the gnome are something simple on purpose: a human's
   // look, set shorter and broader by `height` and `girth`. Wat is a farmer of Wheelbrook, Faelan an elf of the glade.
   ottar: { height: 0.74, girth: 1.24, offset: 1.3, look: preset({body:'Male', style:'War braids', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Braided', 'Human', 5) },
   nettie: { height: 0.56, girth: 1.06, offset: 2.9, look: preset({body:'Female', style:'Twin coils', hair:'#e6e2da', skin:'#f3e6d4', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human', 2) },
   faelan: { height: 1.03, offset: 4.7, look: preset({body:'Female', style:'Crown braid', hair:'#075c71', skin:'#b7c4ae', gaze:'Amber', mark:'Thorn', dye:'#83af27', outfit:'Robe', tunic:'#344691'}, 'None', 'Elf', 3) },
   barleymow: { height: 1.05, offset: 0.9, look: preset({body:'Male', style:'Crop', hair:'#7a5636', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Short', 'Human', 1) },
+  // The Whitestair (src/frost.ts): dwarves and gnomes as the envoys are, a human's look set short and broad or small, in winter clothes.
+  brunna: { height: 0.74, girth: 1.24, offset: 0.6, look: preset({body:'Female', style:'War braids', hair:'#9a9590', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human', 5), worn: { ...WINTER, tunic: 'festival-gown' } },
+  sigga: { height: 0.74, girth: 1.24, offset: 2.1, look: preset({body:'Female', style:'High knot', hair:'#ac5831', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'None', 'Human', 3), worn: { tunic: 'linen-shirt', leggings: 'hide-leggings', boots: 'leather-boots' } },
+  ketil: { height: 0.74, girth: 1.24, offset: 3.4, look: { ...preset({body:'Male', style:'Crop', hair:'#231f1d', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Full', 'Human', 4), calling: 1 }, worn: { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots' } },
+  marit: { height: 0.74, girth: 1.24, offset: 4.9, look: preset({body:'Female', style:'Ponytail', hair:'#7a5636', skin:'#f0c4a0', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human', 2), worn: WINTER },
+  tilly: { height: 0.56, girth: 1.06, offset: 1.1, look: preset({body:'Female', style:'Twins', hair:'#e2ad58', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human', 1), worn: { tunic: 'huntsman-shirt', leggings: 'hide-leggings', boots: 'leather-boots' } },
+  wendel: { height: 0.56, girth: 1.06, offset: 2.7, look: preset({body:'Male', style:'High brow', hair:'#e6e2da', skin:'#f3e6d4', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'Goatee', 'Human', 6), worn: WINTER },
+  posy: { height: 0.56, girth: 1.06, offset: 5.5, look: preset({body:'Female', style:'Bob', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human', 2), worn: WINTER },
+  hroald: { height: 0.74, girth: 1.24, offset: 0.2, look: { ...preset({body:'Male', style:'Bristle', hair:'#4a3324', skin:'#b99a6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Braided', 'Human', 5), calling: 1 }, worn: { tunic: 'mail-hauberk', leggings: 'hide-leggings', boots: 'leather-boots', mantle: 'hooded-cloak' } },
+  cobb: { height: 0.56, girth: 1.06, offset: 3.9, look: preset({body:'Male', style:'Short fringe', hair:'#9a9590', skin:'#f3e6d4', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Sideburns', 'Human', 7), worn: WINTER },
+  tove: { height: 0.74, girth: 1.24, offset: 6.1, look: { ...preset({body:'Female', style:'Twins', hair:'#231f1d', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'None', 'Human', 1), calling: 1 }, worn: { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots' } },
+  dagny: { height: 0.74, girth: 1.24, offset: 1.8, look: preset({body:'Female', style:'Mane', hair:'#e6e2da', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human', 6), worn: WINTER },
+  kolli: { height: 0.74, girth: 1.24, offset: 4.3, look: preset({body:'Male', style:'Windswept', hair:'#e6e2da', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Long', 'Human', 7), worn: WINTER },
+  hallgerd: { height: 0.74, girth: 1.24, offset: 5.0, look: { ...preset({body:'Female', style:'High knot', hair:'#7a5636', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human', 4), calling: 1 }, worn: { tunic: 'mail-hauberk', leggings: 'iron-greaves', boots: 'leather-boots', mantle: 'hooded-cloak', circlet: 'iron-helm' } },
+  // Staveholt, the palisade village of Vinegloom (src/gloom.ts): woodcutters and people the old road left behind,
+  // an elf of the Lantern Isle, a dwarf smith (the players' figure set short and broad, like the envoys below), a child.
+  stakewright: { height: 1.04, offset: 2.3, look: { ...preset({body:'Male', style:'Crop', hair:'#9a9590', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'Full', 'Human', 6), calling: 1 }, worn: { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots', mantle: 'staveholt-cloak', weapon: 'iron-sword' } },
+  ladlewell: { height: 0.98, offset: 0.9, look: preset({body:'Female', style:'High knot', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'None', 'Human', 5), worn: { tunic: 'festival-gown' } },
+  ashreed: { height: 1.04, offset: 4.1, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Pearl', mark:'Ivy', dye:'#f2f0ea', outfit:'Robe', tunic:'#29303c'}, 'None', 'Elf', 2), worn: { mantle: 'hooded-cloak' } },
+  marling: { height: 0.95, offset: 3.3, look: preset({body:'Male', style:'Windswept', hair:'#e6e2da', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'Long', 'Human', 7), worn: { tunic: 'deckhand-shirt', leggings: 'deckhand-breeches', boots: 'leather-boots', circlet: 'deckhand-bandana' } },
+  rivetbrand: { height: 0.74, girth: 1.24, offset: 5.2, look: { ...preset({body:'Female', style:'War braids', hair:'#231f1d', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human', 4), calling: 1 }, worn: { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots' } },
+  bitterroot: { height: 0.99, offset: 1.6, look: preset({body:'Female', style:'Ponytail', hair:'#231f1d', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human', 6), worn: { tunic: 'linen-shirt', leggings: 'hide-leggings', boots: 'leather-boots' } },
+  halfpenny: { height: 1.0, offset: 2.8, look: preset({body:'Male', style:'Bob', hair:'#7a5636', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Goatee', 'Human', 3), worn: { tunic: 'huntsman-shirt', leggings: 'hide-leggings', boots: 'leather-boots' } },
+  greyfletch: { height: 1.02, offset: 4.6, look: { ...preset({body:'Female', style:'Ponytail', hair:'#9a9590', skin:'#cc8b6a', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'None', 'Human', 4), calling: 1 }, worn: { tunic: 'huntsman-shirt', leggings: 'hide-leggings', boots: 'leather-boots', mantle: 'hooded-cloak' } },
+  wrenkin: { height: 0.66, offset: 0.4, look: preset({body:'Female', style:'Twins', hair:'#e2ad58', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human', 1), worn: { tunic: 'linen-shirt' } },
 } satisfies Record<string, {height:number; girth?:number; offset:number; look:Look; worn?:Partial<Record<Slot,string>>}>;
 
 /** Anyone without a preset gets a look of their own, always the same for the same id. */
@@ -108,11 +147,12 @@ function lookFor(id:string){
   const first=seed;
   for(const key of Object.keys(choices) as (keyof Look)[]){
     // Keep the fallback villagers and their random sequence unchanged.
-    if(key==='beard'||key==='folk'||key==='face')continue;
+    if(key==='beard'||key==='folk'||key==='brow'||key==='face')continue;
     // Skin and hair are drawn from the tones there were when these people were made: the ones added since for
     // humans come after them and would give everyone else a new face.
     look[key]=Math.floor(rand()*(key==='style'?6:key==='skin'?10:key==='hair'?9:choices[key].length));
   }
+  look.brow=0;
   look.folk=0;
   look.face=0;
   // Most men wear a beard, and every third one of the men's hairstyles.

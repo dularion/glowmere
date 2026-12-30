@@ -29,6 +29,11 @@ export interface Trappings {
   helm?: boolean | FullHelm;
   /** A lit lantern hanging from the hand that holds no weapon: `true` glows green-white as the elves' lamps do, a colour glows in that colour. */
   lantern?: boolean | string;
+  /**
+   * A waylight at the belt: the small lantern of whoever has woken a Great Lantern, lit from its flame. The number
+   * is how many they have woken, and it burns brighter for each.
+   */
+  waylight?: number;
   /** A staff of a make of its own: the colour of its wood and of the light in its stone. */
   staff?: [wood: string, stone: string];
   /** Plate armour is worn: a plate of this metal on each shoulder. */

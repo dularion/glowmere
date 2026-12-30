@@ -537,11 +537,41 @@ kbd {
 #gate-calling fieldset {display:flex;gap:0.4rem;min-width:0;margin:0;padding:0;border:none}
 #gate-calling legend {margin:0 auto;padding:0 0.6rem;color:var(--ink-soft);font-size:1.05rem}
 #gate-calling button {flex:none;min-width:5.6rem;padding:0.4rem 0.8rem}
+/* What the chosen calling is: a card at the picture's right edge, beside the figure. Its painted picture on top with
+   the name written over its foot, how it plays as rows of pips, a few words on its place in the world and in a
+   party, and the first skills as pictures. */
+.calling-about {position:fixed;top:50%;right:2.2%;transform:translateY(-50%);width:min(21rem,25vw);max-height:90%;overflow-y:auto;padding:0 0 0.9rem;border:1px solid var(--edge);border-radius:0.9rem;background:rgba(10,20,24,.9);color:var(--ink);text-align:left;scrollbar-width:thin;scrollbar-color:var(--edge) transparent}
+.calling-about[hidden] {display:none}
+.calling-about::-webkit-scrollbar {width:8px}
+.calling-about::-webkit-scrollbar-thumb {border-radius:4px;background:var(--edge)}
+.calling-picture {position:relative;margin:0;aspect-ratio:3/2;overflow:hidden;border-radius:0.85rem 0.85rem 0 0;background:#0b171c}
+.calling-painted {display:block;width:100%;height:100%;object-fit:cover}
+.calling-caption {position:absolute;inset:auto 0 0;padding:2.4rem 1.1rem 0.5rem;background:linear-gradient(transparent,rgba(6,12,15,.94))}
+.calling-name {margin:0;font-size:1.9rem;line-height:1.1;color:#ffdf9e}
+.calling-role {margin:0.15rem 0 0;font-size:1.05rem;font-style:italic}
+.calling-marks {list-style:none;margin:0.8rem 1.1rem 0;padding:0;display:grid;gap:0.35rem}
+.calling-mark {display:flex;align-items:center;justify-content:space-between;font-size:1.05rem}
+.calling-pips {display:flex;gap:0.3rem}
+.calling-pip {width:1.3rem;height:0.5rem;border-radius:0.25rem;background:rgba(255,255,255,.12)}
+.calling-pip-on {background:linear-gradient(#ffe6a8,#e0a84a);box-shadow:0 0 0.4rem rgba(255,200,110,.5)}
+.calling-lore {margin:0.8rem 1.1rem 0;font-size:1.02rem;line-height:1.35;color:var(--ink-soft)}
+.calling-party {margin:0.5rem 1.1rem 0;font-size:1.05rem;color:#ffdf9e}
+.calling-head {margin:0.8rem 1.1rem 0.35rem;font-size:0.9rem;font-weight:600;letter-spacing:0.08em;text-transform:uppercase;color:#ffd78c}
+.calling-skills {list-style:none;margin:0 1.1rem;padding:0;display:flex;gap:0.5rem}
+.calling-skill {position:relative;width:3.4rem;height:3.4rem;border:1px solid var(--edge);border-radius:0.5rem;overflow:hidden}
+.calling-skill-icon {display:block;width:100%;height:100%}
+.calling-skill-level {position:absolute;right:0.2rem;bottom:0;font-size:0.95rem;font-weight:700;color:#fff;text-shadow:0 1px 2px #000,0 0 4px #000}
 /* A look by chance: the first thing in the panel. */
 #options .gate-random {display:block;width:100%;margin:0 0 0.7rem;padding:0.45rem 0.6rem;color:#ffdf9e}
 @media(max-width:719px) and (orientation:portrait){
   .gate {top:auto;width:100%;height:50%;padding:12px 6%;border-top:1px solid var(--edge)}
   #gate-calling {bottom:51%;left:50%}
+  /* On an upright phone the panel fills the lower half: the card lies along the top, and keeps to what it is and how it plays. */
+  .calling-about {top:1.5%;right:3%;left:3%;transform:none;width:auto;max-height:27%;padding:0 0 0.5rem}
+  .calling-picture {aspect-ratio:5/1}
+  .calling-lore,.calling-party,.calling-skills,.calling-head {display:none}
+  .calling-name {font-size:1.4rem}
+  .calling-marks {margin-top:0.5rem;grid-template-columns:1fr 1fr;column-gap:1.2rem}
   .gate-title {font-size:32px}
   #options fieldset {padding:4px 0}
 }
@@ -1293,15 +1323,6 @@ button.talk-reward {
   background: var(--panel);
 }
 
-.bar-info {
-  position: absolute;
-  left: 0.9rem;
-  bottom: calc(100% + 0.3rem + var(--bar-upper));
-  margin: 0;
-  font-size: 1.1rem;
-  text-shadow: 0 1px 3px #000;
-}
-
 /* The level bar: a groove in a golden rim between two small medallions, the level now and the one to come. Ten
    notches divide it. What is filled is coloured glass with a bright leading edge, a gleam passes along it now and
    then, and it changes colour the further it fills. `--level-high` is its height: the bar's upper row of places
@@ -1977,6 +1998,14 @@ button.tile:focus-visible {
   width: 24.5rem;
 }
 
+/*
+ * With a talk open the sheet stands beside it, not under it: a reward can then be held against what is worn (a
+ * playtester, 2026-12-30: "i cant open my character sheet when i choose quest rewards").
+ */
+body:has(#talk:not([hidden])) .panel-sheet {
+  left: calc(1.8rem + min(28rem, 100% - 2rem));
+}
+
 .panel-gear {
   width: auto;
 }
@@ -2193,9 +2222,13 @@ button.tile:focus-visible {
 }
 
 /* The moment a level is reached. */
+/*
+ * A new level: its news stands high in the middle, where a fight does not need the screen, and lets clicks
+ * through. Opened again from the button above the bar it can be closed by its cross.
+ */
 .levelup {
   position: fixed;
-  top: 30%;
+  top: 15%;
   left: 50%;
   translate: -50% 0;
   padding: 0.8rem 2.2rem 1rem;
@@ -2204,7 +2237,78 @@ button.tile:focus-visible {
   background: rgba(16, 24, 28, 0.9);
   box-shadow: 0 0 40px rgba(242, 192, 107, 0.45);
   text-align: center;
-  animation: talk-in 0.3s ease-out;
+  pointer-events: none;
+  animation: levelup-in 0.55s cubic-bezier(0.2, 1.4, 0.4, 1);
+}
+
+@keyframes levelup-in {
+  from {
+    opacity: 0;
+    scale: 0.6;
+  }
+  to {
+    opacity: 1;
+    scale: 1;
+  }
+}
+
+.levelup-close {
+  position: absolute;
+  top: 0.4rem;
+  right: 0.5rem;
+  display: none;
+  pointer-events: auto;
+}
+
+.levelup-kept {
+  pointer-events: auto;
+}
+
+.levelup-kept .levelup-close {
+  display: block;
+}
+
+/* A golden glow over the whole picture for a moment, brightest about the figure. */
+.levelup-glow {
+  position: fixed;
+  inset: 0;
+  z-index: 2;
+  pointer-events: none;
+  background: radial-gradient(ellipse at 50% 60%, rgba(255, 216, 124, 0.46), rgba(255, 200, 90, 0.14) 42%, transparent 72%);
+  animation: levelup-glow 1.7s ease-out forwards;
+}
+
+@keyframes levelup-glow {
+  0% {
+    opacity: 0;
+  }
+  14% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+/* The small button above the bar that calls a level's news up again, for as long as it has not been read. */
+.levelup-again {
+  position: absolute;
+  left: 0.9rem;
+  bottom: calc(100% + 0.35rem + var(--bar-upper));
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--amber);
+  border-radius: 1rem;
+  background: rgba(16, 24, 28, 0.9);
+  box-shadow: 0 0 14px rgba(242, 192, 107, 0.4);
+  font: inherit;
+  font-size: 1rem;
+  color: #ffe3a3;
+  cursor: pointer;
+}
+
+.levelup-again:hover,
+.levelup-again:focus-visible {
+  background: rgba(60, 44, 18, 0.95);
 }
 
 .levelup-over {
@@ -3452,6 +3556,25 @@ body.touch .setting-look,
   text-shadow: none;
 }
 
+/* Deleting the chosen character: small and plain under the way into the game, red only when it is meant. */
+.chosen-drop {
+  margin-top: 0.5rem;
+  padding: 0.15rem 0.7rem;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 0.95rem;
+  color: var(--ink-soft);
+  text-decoration: underline;
+  text-underline-offset: 0.15em;
+  cursor: pointer;
+}
+
+.chosen-drop:hover,
+.chosen-drop:focus-visible {
+  color: #ff9a86;
+}
+
 .roll {
   grid-area: roll;
   display: grid;
@@ -3800,9 +3923,28 @@ body.touch .setting-look,
     0 0 1.4rem rgba(242, 192, 107, 0.4);
 }
 
-/* A people nobody can play yet shows its face like the others, and is not chosen: its picture says so, faintly, along its foot. */
+/*
+ * A people nobody can play yet is not chosen, and looks it (Antonia, 2026-12-30: "make the unplayable ones more
+ * obviously grayed out. Veil over them."): its face is grey and dull where the others are warm sepia, a cold
+ * veil lies over the whole card, name and all, and neither the pointer nor the keys bring it its colours. What
+ * says why stands over the veil, along the picture's foot.
+ */
 .people-waiting {
+  border-color: rgba(160, 172, 178, 0.16);
   cursor: default;
+}
+
+.people-waiting:hover,
+.people-waiting:focus-visible {
+  border-color: rgba(160, 172, 178, 0.34);
+}
+
+.people-waiting::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(to bottom, rgba(58, 70, 77, 0.5), rgba(22, 30, 35, 0.66));
+  pointer-events: none;
 }
 
 .people-waits {
@@ -3810,6 +3952,7 @@ body.touch .setting-look,
   top: 0;
   left: 0;
   right: 0;
+  z-index: 1;
   display: grid;
   place-items: end center;
   height: var(--people);
@@ -3819,7 +3962,7 @@ body.touch .setting-look,
   font-style: italic;
   letter-spacing: 0.14em;
   text-transform: uppercase;
-  color: rgba(246, 236, 214, 0.58);
+  color: rgba(246, 236, 214, 0.74);
   text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
   pointer-events: none;
 }
@@ -3834,9 +3977,13 @@ body.touch .setting-look,
 }
 
 /* Only the pointer (or the keys' focus) brings a face its colours: the chosen one is known by its frame. */
-.people-card:hover .people-art,
-.people-card:focus-visible .people-art {
+.people-card:not(.people-waiting):hover .people-art,
+.people-card:not(.people-waiting):focus-visible .people-art {
   filter: none;
+}
+
+.people-waiting .people-art {
+  filter: grayscale(1) brightness(0.8) contrast(0.82);
 }
 
 .people-label {
@@ -4768,6 +4915,369 @@ body.touch .spirit-rise {
 }
 
 /* Not learned yet: the picture is grey and the page says what it takes. */
+/* The bestiary: a creature's picture where a skill has its icon, and under its lines what it carries. */
+.beast-face {
+  object-fit: cover;
+  background: radial-gradient(circle at 50% 40%, #6a5a3c, #2a2014);
+}
+
+.beast-face-none {
+  display: block;
+}
+
+.beast-drops {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.3rem;
+  margin-top: 0.2rem;
+}
+
+.beast-drop {
+  width: 2.1rem;
+  height: 2.1rem;
+  border: 1px solid #8a6a3c;
+  border-radius: 0.35rem;
+}
+
+.beast-drop-unknown {
+  display: grid;
+  place-items: center;
+  background: rgba(90, 67, 31, 0.14);
+  font-size: 1.2rem;
+  font-weight: 700;
+  color: #8a6a3c;
+}
+
+.bestiary-none {
+  margin: 0;
+  font-size: 1.15rem;
+}
+
+/* The ways from the character sheet to the bestiary, the achievements and the leaderboards, side by side. */
+.sheet-mores {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.35rem;
+  margin-top: 0.6rem;
+}
+
+.sheet-more {
+  width: 100%;
+  padding: 0.35rem 0.3rem;
+  font-size: 0.95rem;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+/* Achievements: a heavy ink mark standing straight on the page's paper where a skill has its icon, the points
+   on a tag at its foot. While it is locked the mark is faint, as if not yet inked; unlocked, it stands in full
+   ink. The hidden ones' row has a question mark. */
+.book-sum {
+  margin: 0 0.8rem 0 auto;
+  font-size: 1rem;
+  color: #ffe3a3;
+}
+
+.feat-art {
+  position: relative;
+  display: grid;
+  place-items: center;
+  width: 4.2rem;
+  height: 4.2rem;
+}
+
+.feat .feat-art,
+.feat .feat-medal {
+  grid-row: 1 / 3;
+}
+
+.feat-icon {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.feat-locked .feat-icon {
+  opacity: 0.3;
+}
+
+/* In the banner the mark stands on a round of the page's paper, since the banner itself is dark. */
+.feat-won .feat-art {
+  width: 4rem;
+  height: 4rem;
+  border: 2px solid var(--amber);
+  border-radius: 50%;
+  background: radial-gradient(circle at 40% 35%, #f6ecd0, #e3d0a2);
+}
+
+.feat-won .feat-icon {
+  width: 78%;
+  height: 78%;
+}
+
+.feat-points {
+  position: absolute;
+  right: -0.4rem;
+  bottom: -0.3rem;
+  display: grid;
+  place-items: center;
+  min-width: 1.45rem;
+  height: 1.45rem;
+  padding: 0 0.25rem;
+  border: 1px solid #8a7a5c;
+  border-radius: 999px;
+  background: #efe5cb;
+  font-size: 0.82rem;
+  font-weight: 700;
+  font-variant-numeric: lining-nums;
+  color: #5a4a30;
+}
+
+.feat-art-won .feat-points {
+  border-color: #8a5a10;
+  background: #f2c06b;
+  color: #3a2204;
+}
+
+.feat-medal {
+  display: grid;
+  place-items: center;
+  width: 4.2rem;
+  height: 4.2rem;
+  border: 2px solid #6a5a8a;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 30%, #b9a8dc, #6c5a96);
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #f3ecff;
+}
+
+.feat .book-name {
+  font-size: 1.25rem;
+}
+
+.feat-locked .book-name,
+.feat-locked .book-line {
+  color: #7a6c52;
+}
+
+.feat-secret {
+  font-size: 0.85rem;
+  font-weight: 600;
+  color: #6c5a96;
+}
+
+.feat-head {
+  margin-top: 0.3rem;
+  padding-bottom: 0.15rem;
+  border-bottom: 1px solid rgba(90, 67, 31, 0.35);
+  font-size: 1.05rem;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #6a4a22;
+}
+
+/* An achievement that has just been unlocked: a banner high in the middle, under the place of a new level's. */
+.feat-won {
+  position: fixed;
+  top: 13%;
+  left: 50%;
+  translate: -50% 0;
+  z-index: 8;
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+  padding: 0.5rem 1.8rem 0.5rem 0.6rem;
+  border: 1px solid var(--amber);
+  border-radius: 999px;
+  background: var(--panel);
+  box-shadow: 0 0 1.6rem rgba(242, 192, 107, 0.35);
+  pointer-events: none;
+  animation: talk-in 0.35s ease-out;
+}
+
+.feat-won-words {
+  display: grid;
+}
+
+.feat-won-label {
+  font-size: 0.9rem;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: #cdb98a;
+}
+
+.feat-won-name {
+  font-size: 1.5rem;
+  font-weight: 700;
+  color: #ffe3a3;
+  text-shadow: 0 0 14px rgba(242, 192, 107, 0.6);
+}
+
+body.opening .feat-won {
+  display: none;
+}
+
+/* The leaderboards: a row of tabs, what the chosen board counts, the list, and where the player stands. */
+.board-tabs {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 0.3rem;
+}
+
+.board-tab {
+  padding: 0.25rem 0.5rem;
+  border: 1px solid #8a6a3c;
+  border-radius: 999px;
+  background: rgba(90, 67, 31, 0.1);
+  font: inherit;
+  font-size: 1rem;
+  color: #5a431f;
+  cursor: pointer;
+}
+
+.board-tab-on {
+  border-color: #a8761c;
+  background: linear-gradient(180deg, #ffe3a3, #f2c06b);
+  font-weight: 700;
+  color: #2a1c08;
+}
+
+.board-tab:focus-visible {
+  outline: 2px solid #a8761c;
+  outline-offset: 2px;
+}
+
+.board-about,
+.board-mine {
+  margin: 0;
+  font-size: 1rem;
+  color: #5a431f;
+}
+
+.board-mine {
+  font-weight: 700;
+}
+
+/* The list grows by a stretch at every "Load more": it scrolls by itself, so the tabs and the player's place stay put. */
+.board-list {
+  list-style: none;
+  display: grid;
+  align-content: start;
+  gap: 0.15rem;
+  max-height: min(27rem, calc(100vh - 26rem - var(--bar-upper)));
+  margin: 0;
+  padding: 0.15rem 0.35rem 0.15rem 0.15rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #a8894e rgba(90, 67, 31, 0.12);
+}
+
+.board-list::-webkit-scrollbar {
+  width: 0.5rem;
+}
+
+.board-list::-webkit-scrollbar-track {
+  border-radius: 0.25rem;
+  background: rgba(90, 67, 31, 0.12);
+}
+
+.board-list::-webkit-scrollbar-thumb {
+  border-radius: 0.25rem;
+  background: #a8894e;
+}
+
+.board-count {
+  margin: 0;
+  font-size: 0.95rem;
+  text-align: right;
+  color: #6a4a22;
+}
+
+/* The button that fetches the next lines, at the list's end, and the player's own line under the list. */
+.board-more-row {
+  display: grid;
+  padding: 0.45rem 0.5rem 0.3rem;
+}
+
+.board-more {
+  justify-self: center;
+  font-size: 1.05rem;
+  font-weight: 600;
+}
+
+.board-more:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+/* As far in from the right as the list's lines are, which make room for the list's scrollbar. */
+.board-own {
+  margin: 0 0.95rem 0 0.15rem;
+}
+
+.board-row {
+  display: grid;
+  grid-template-columns: 2.4rem 1fr auto auto;
+  column-gap: 0.7rem;
+  align-items: baseline;
+  padding: 0.2rem 0.5rem;
+  border-radius: 0.35rem;
+  font-size: 1.15rem;
+}
+
+.board-row:nth-child(odd) {
+  background: rgba(90, 67, 31, 0.07);
+}
+
+.board-rank {
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-align: right;
+  color: #6a4a22;
+}
+
+.board-name {
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.board-who {
+  font-size: 0.95rem;
+  color: #6a4a22;
+}
+
+.board-score {
+  min-width: 3rem;
+  font-weight: 700;
+  font-variant-numeric: lining-nums tabular-nums;
+  text-align: right;
+}
+
+.board-row-first .board-rank {
+  color: #a8761c;
+}
+
+.board-row-mine {
+  outline: 2px solid #a8761c;
+  outline-offset: -2px;
+  background: rgba(242, 192, 107, 0.3);
+}
+
+.board-row-mine:nth-child(odd) {
+  background: rgba(242, 192, 107, 0.3);
+}
+
+.board-none {
+  padding: 0.6rem 0.5rem;
+  font-size: 1.1rem;
+  color: #6a4a22;
+}
+
 .book-locked .book-icon {
   filter: grayscale(1) brightness(0.75);
 }
@@ -5536,6 +6046,15 @@ body.touch .bar-forms {
   text-shadow: 0 1px 2px #000, 0 0 4px #000;
 }
 
+/* The same signs under the chosen creature's frame: what lies on it. */
+.target-woes {
+  margin-top: 0.4rem;
+}
+
+.target-woes:empty {
+  display: none;
+}
+
 /* The companion a druid has picked for their help. */
 .party-card.party-picked {
   border-color: #8fe07a;
@@ -5544,4 +6063,69 @@ body.touch .bar-forms {
 
 .book-always .book-key {
   font-style: italic;
+}
+
+/* A trade between two players (src/trade.ts): the window stands where a merchant's does, the bag beside it. Two
+   halves: what this player lays in, and what the other does. */
+.trade-sides {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 1rem;
+  flex: 1;
+  min-height: 0;
+}
+
+.trade-side + .trade-side {
+  padding-left: 1rem;
+  border-left: 1px solid var(--edge);
+}
+
+/* A long name stays on its line, so the two halves' fields stand level. */
+.trade-side .panel-sub {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.trade-tiles {
+  grid-template-columns: repeat(4, 3.1rem);
+}
+
+.trade-tiles .tile {
+  width: 3.1rem;
+  height: 3.1rem;
+}
+
+.trade-coins {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  min-height: 2.2rem;
+  margin: 0.6rem 0 0;
+  font-size: 1.05rem;
+}
+
+.trade-coins-field {
+  width: 6rem;
+  padding: 0.25rem 0.4rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.4rem;
+  background: rgba(0, 0, 0, 0.35);
+  font: inherit;
+  color: var(--ink);
+}
+
+.trade-coins-field:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.trade-state {
+  margin: 0.4rem 0 0;
+  font-size: 1.05rem;
+  color: var(--ink-soft);
+}
+
+.trade-state.trade-ready {
+  color: #9be870;
 }

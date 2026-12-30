@@ -1,4 +1,4 @@
-import { PROTOCOL, type Look, type ClientMessage, type PlayerState, type ServerMessage } from '../shared/protocol.ts';
+import { PROTOCOL, type Look, type ClientMessage, type PlayerState, type ServerMessage, type TradeOp } from '../shared/protocol.ts';
 
 export interface NetHandlers {
   onWelcome(id: number): void;
@@ -18,6 +18,8 @@ export interface NetHandlers {
   onInvited(from: number, name: string): void;
   /** Another player hands this one a thing from their bag. */
   onGiven(from: number, name: string, item: string, back: boolean): void;
+  /** A word about a trade from another player (src/trade.ts). */
+  onTrade(from: number, name: string, op: TradeOp, items?: string[], coins?: number, seal?: string): void;
   /** What another player's figure is doing. */
   onAct(from: number, kind: string, foe?: number, skill?: string, amount?: number): void;
   /** A gathering place has been emptied for everyone: `by` got what was there (nought: it was empty already), and it is back in `back` seconds. */
@@ -61,6 +63,7 @@ export class Net {
       else if (message.t === 'act') this.handlers.onAct(message.from, message.kind, message.foe, message.skill, message.amount);
       else if (message.t === 'invited') this.handlers.onInvited(message.from, message.name);
       else if (message.t === 'given') this.handlers.onGiven(message.from, message.name, message.item, message.back);
+      else if (message.t === 'trade') this.handlers.onTrade(message.from, message.name, message.op, message.items, message.coins, message.seal);
       else if (message.t === 'picked') this.handlers.onPicked(message.node, message.by, message.back);
       else if (message.t === 'nodes') this.handlers.onNodes(message.list);
       else if (message.t === 'old') this.handlers.onOld();

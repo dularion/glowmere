@@ -69,7 +69,7 @@ const BUTTONS = { a: 0, b: 1, x: 2, y: 3, lb: 4, rb: 5, lt: 6, rt: 7, back: 8, s
  * Every window of the game, the foremost first: the pad works in the first one that is open. The screens before
  * the game (title, sign-in, menu, characters) and the creator come last: they fill the page.
  */
-export const WINDOWS = ['.pad-keys', '#ask', '#settings', '#keep', '#admin', '#talk', '#loot', '#levelup', '#shop', '#trades', '#questbook', '#spells', '#gear', '#sheet', '#bigmap', '#gate', '#peoples', '#front'];
+export const WINDOWS = ['.pad-keys', '#ask', '#settings', '#keep', '#admin', '#talk', '#loot', '#levelup', '#shop', '#trades', '#questbook', '#spells', '#bestiary', '#feats', '#board', '#gear', '#sheet', '#bigmap', '#gate', '#peoples', '#front'];
 /** These stand side by side (a merchant's wares beside the bag, the bag beside the character): the pad walks all that are open. */
 const SIDE_BY_SIDE = ['#shop', '#trades', '#spells', '#gear', '#sheet', '#bigmap'];
 /** What a pad can choose in a window. */

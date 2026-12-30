@@ -38,8 +38,9 @@ export function createPreview(canvas: HTMLCanvasElement, look: Look): Preview {
   let angle = 0.35;
 
   const camera = new T.PerspectiveCamera(27, canvas.width / canvas.height, 0.1, 20);
-  camera.position.set(0, 1.05, 5.3);
-  camera.lookAt(0, 1.0, 0);
+  const middle = look.folk === 2 ? .86 : 1;
+  camera.position.set(0, middle + .05, 5.3 * middle);
+  camera.lookAt(0, middle, 0);
 
   return {
     frame(dt) {
@@ -75,8 +76,9 @@ export function portraitOf(look: Look): string {
   figure.group.rotation.y = 0.3;
   scene.add(figure.group);
   const camera = new T.PerspectiveCamera(24, canvas.width / canvas.height, 0.1, 20);
-  camera.position.set(0, 1.72, 2.25);
-  camera.lookAt(0, 1.66, 0);
+  const middle = look.folk === 2 ? 1.31 : 1.66;
+  camera.position.set(0, middle + .06, 2.25);
+  camera.lookAt(0, middle, 0);
   renderer.render(scene, camera);
   const picture = canvas.toDataURL('image/png');
   renderer.dispose();

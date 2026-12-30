@@ -8,7 +8,7 @@ import {
   SNAPSHOT_HZ,
   clampToWorld,
   PARTY_SIZE,
-  cleanName, cleanLook, isGear, isToken, type Look,
+  cleanName, cleanLook, isGear, isToken, isTradeOp, SCORES, TRADE_THINGS, type Look, type Score,
   type ClientMessage,
   type PlayerState,
   type ServerMessage,
@@ -54,13 +54,22 @@ function parse(raw: string | Buffer): ClientMessage | null {
       return { t: 'join', name: cleanName(m.name), look: cleanLook(m.look), v: typeof m.v === 'number' ? m.v : 1, key: isToken(m.key) ? m.key : undefined, x: spot(m.x), z: spot(m.z) };
     }
     // A character to keep or to fetch: the store looks at every part of it itself.
-    if (m.t === 'keep' && (m.op === 'register' || m.op === 'login' || m.op === 'save' || m.op === 'overview') && typeof m.user === 'string' && typeof m.pin === 'string') {
-      return { t: 'keep', op: m.op, user: m.user, pin: m.pin, name: typeof m.name === 'string' ? m.name : undefined, look: m.look as Look | undefined, state: m.state as Record<string, string> | undefined, rev: typeof m.rev === 'number' ? m.rev : undefined };
+    if (m.t === 'keep' && (m.op === 'register' || m.op === 'login' || m.op === 'save' || m.op === 'overview' || m.op === 'drop' || m.op === 'board') && typeof m.user === 'string' && typeof m.pin === 'string') {
+      return { t: 'keep', op: m.op, user: m.user, pin: m.pin, name: typeof m.name === 'string' ? m.name : undefined, look: m.look as Look | undefined, state: m.state as Record<string, string> | undefined, rev: typeof m.rev === 'number' ? m.rev : undefined, board: SCORES.includes(m.board as Score) ? (m.board as Score) : undefined, from: typeof m.from === 'number' && Number.isFinite(m.from) ? m.from : undefined };
     }
     if (m.t === 'invite' && Number.isInteger(m.to)) return { t: 'invite', to: m.to as number };
     if (m.t === 'accept' && Number.isInteger(m.from)) return { t: 'accept', from: m.from as number };
     if (m.t === 'leave') return { t: 'leave' };
     if (m.t === 'give' && Number.isInteger(m.to) && isToken(m.item)) return { t: 'give', to: m.to as number, item: m.item, back: m.back === true };
+    if (m.t === 'trade' && Number.isInteger(m.to) && isTradeOp(m.op)) {
+      const coins = m.coins;
+      return {
+        t: 'trade', to: m.to as number, op: m.op,
+        items: Array.isArray(m.items) ? m.items.filter(isToken).slice(0, TRADE_THINGS) : undefined,
+        coins: typeof coins === 'number' && Number.isInteger(coins) && coins >= 0 && coins <= 100_000_000 ? coins : undefined,
+        seal: isToken(m.seal) ? m.seal : undefined,
+      };
+    }
     if (m.t === 'move') {
       const { x, z, ry } = m;
       if (typeof x !== 'number' || typeof z !== 'number' || typeof ry !== 'number') return null;
@@ -281,6 +290,14 @@ Bun.serve<Seat>({
         const target = [...sockets].find((other) => other.data.joined && other.data.id === m.to && other !== ws);
         const giver = players.get(ws.data.id);
         if (target && giver) send(target, { t: 'given', from: ws.data.id, name: giver.name, item: m.item, back: m.back === true });
+      }
+      else if (m.t === 'trade') {
+        // A word about a trade goes to the one player it is meant for; what it means is the two games' business.
+        const target = [...sockets].find((other) => other.data.joined && other.data.id === m.to && other !== ws);
+        const trader = players.get(ws.data.id);
+        if (target && trader) send(target, { t: 'trade', from: ws.data.id, name: trader.name, op: m.op, items: m.items, coins: m.coins, seal: m.seal });
+        // Nobody there to trade with: the asker is told so, as if they had been turned down.
+        else if (trader && m.op === 'ask') send(ws, { t: 'trade', from: m.to, name: '', op: 'no' });
       }
       else if (ws.data.joined) {
         // A quest step or a quest taken is passed on to everyone else; each game decides whether it counts there.

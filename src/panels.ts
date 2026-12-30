@@ -1,7 +1,7 @@
-import { BAG_SIZE, CARRIED, ITEMS, SLOTS, buyPrice, coinsOf, icon, itemFacts, qualityClass, showQuality, useOf, type Bag, type Slot } from './bag.ts';
+import { BAG_SIZE, CARRIED, ITEMS, SLOTS, buyPrice, coinsOf, icon, itemFacts, showQuality, useOf, type Bag, type Slot } from './bag.ts';
 import { TRADES, type TradeId } from './trades.ts';
 import { tr } from './lang.ts';
-import { describe, describeItem, hideTip, type Compared } from './tip.ts';
+import { describe, describeItem, hideTip, wornBeside, type Compared } from './tip.ts';
 
 /**
  * The character sheet (figure in the middle, gear slots around it, numbers below), the bag and the
@@ -10,6 +10,8 @@ import { describe, describeItem, hideTip, type Compared } from './tip.ts';
 
 export interface PanelsHost {
   bag: Bag;
+  /** While a trade with another player is open: whom the things of the bag are offered to by a click. */
+  offering(): { name: string; give(id: string): void } | null;
   toast(text: string): void;
   /** The backpack sound: opening a bag, or putting gear on and taking it off. */
   rustle(what: 'open' | 'equip'): void;
@@ -45,6 +47,8 @@ export interface Panels {
   use(id: string): void;
   /** Opens the bag for handing things to another player: a click on a thing gives it away. Ends when the bag is closed. */
   giveTo(name: string, give: (id: string) => void): void;
+  /** Brings the bag up beside an open trade, where a merchant's wares would stand, and draws it anew. */
+  showBag(): void;
   /** Opens a merchant's wares under their name and face. */
   openShop(keeper: string, face: string, wares: string[]): void;
   closeShop(): void;
@@ -71,20 +75,23 @@ function span(className: string, text: string): HTMLSpanElement {
 /** The picture that stands, greyed, in an empty gear place. */
 const GHOSTS: Record<Slot, string> = { circlet: 'reed-circlet', charm: 'dewglass-charm', mantle: 'dusk-mantle', tunic: 'moss-tunic', wraps: 'thornhide-wraps', gloves: 'weaver-gloves', sash: 'cord-sash', leggings: 'moss-leggings', boots: 'reed-boots', band: 'humming-band', weapon: 'birch-wand', offhand: 'glow-lantern' };
 
+/** What each number of the character sheet means, for its card. */
+const NUMBERS: Record<string, string[]> = {
+  Level: ['Grows with the experience that quests and fights bring.', 'Each level gives more health, harder blows and, now and then, a new skill.'],
+  Health: ['How much you can take before you fall.', 'It comes back by itself once a fight is over; food and tonics bring it back sooner.'],
+  Might: ['How much harder all your skills hit and heal than they did at level one.', 'It grows with every level, with gear that gives Might, and for a while with a blessing.'],
+  Defence: ['The share of every blow that your practised defence turns.', 'It grows a little with every blow you take, more slowly each time.'],
+};
+
 /** What is worn in each place right now; set when the panels are built. */
 let wornNow: (slot: Slot) => string | undefined = () => undefined;
 /** The line a card shows about how sound a piece of gear is; nothing while it is as new. Set once the bag is known. */
 let soundness: (id: string) => string[] = () => [];
 
 /** For a piece of gear: what is worn in its place at the moment, as a card to compare with. */
-function worn(id: string): Compared | null {
-  const slot = ITEMS[id].slot;
-  const current = slot ? wornNow(slot) : undefined;
-  if (!current || current === id) return null;
-  return { label: 'Worn now', picture: icon(current, 'tip-picture'), title: ITEMS[current].name, lines: itemFacts(current), look: qualityClass(current) };
-}
+const worn = (id: string): Compared | null => wornBeside(id, wornNow);
 
-function tile(id: string | undefined, count: number, action: string, act?: () => void): HTMLElement {
+export function tile(id: string | undefined, count: number, action: string, act?: () => void): HTMLElement {
   const made = document.createElement(act ? 'button' : 'div');
   made.className = id ? 'tile' : 'tile tile-empty';
   if (!id) return made;
@@ -206,18 +213,32 @@ export function buildPanels(host: PanelsHost): Panels {
     return made;
   }
 
+  /**
+   * The sheet's numbers, each with a card that says what it is (a playtester, 2026-12-30: "when I hover over
+   * Might i cant see what it means"). They are drawn anew twice a second while the sheet is open, so a box keeps
+   * its rows for as long as it shows the same things and only the figures are set: a card stays up while it is read.
+   */
   function drawNumbers(): void {
     const { base, skills } = host.numbers();
-    const rows = (lines: [string, string][]): HTMLElement[] =>
-      lines.flatMap(([label, value]) => {
-        const term = document.createElement('dt');
-        term.textContent = tr(label);
-        const figure = document.createElement('dd');
-        figure.textContent = value;
-        return [term, figure];
+    const fill = (box: HTMLElement, lines: [string, string][], about: (label: string) => string[]): void => {
+      const shown = lines.map(([label]) => label).join('|');
+      if (box.dataset.shown !== shown) {
+        box.dataset.shown = shown;
+        box.replaceChildren(...lines.flatMap(([label]) => {
+          const term = document.createElement('dt');
+          term.textContent = tr(label);
+          const figure = document.createElement('dd');
+          for (const part of [term, figure]) describe(part, label, () => about(label));
+          return [term, figure];
+        }));
+      }
+      lines.forEach(([, value], row) => {
+        const figure = box.children[row * 2 + 1];
+        if (figure.textContent !== value) figure.textContent = value;
       });
-    byId('sheet-base').replaceChildren(...rows(base));
-    byId('sheet-skills').replaceChildren(...rows(skills));
+    };
+    fill(byId('sheet-base'), base, (label) => NUMBERS[label] ?? []);
+    fill(byId('sheet-skills'), skills, () => ['What this skill does at one blow right now, from its weakest to its strongest.', 'It grows with your level and with Might.']);
   }
 
   function draw(): void {
@@ -234,6 +255,9 @@ export function buildPanels(host: PanelsHost): Panels {
     const places = bag.places;
     const filled = ({ id, count }: { id: string; count: number }): HTMLElement => {
       const item = ITEMS[id];
+      // While a trade is open, a click lays a thing into it (src/trade.ts).
+      const trading = host.offering();
+      if (trading) return tile(id, count, `Click to offer it to ${trading.name}.`, () => trading.give(id));
       const to = giving;
       if (to) return tile(id, count, `Click to give it to ${to.name}.`, () => to.give(id));
       if (selling) return tile(id, count, `Click to sell one for ${item.worth} glimmer.`, () => bag.sell(id));
@@ -284,8 +308,10 @@ export function buildPanels(host: PanelsHost): Panels {
     byId('bag-count').textContent = tr(`${places.filter(Boolean).length} of ${places.length} places`);
     drawBags();
     const hint = byId('gear-hint');
-    hint.hidden = giving === null;
-    if (giving) hint.textContent = tr(`Giving to ${giving.name}: click what you want to hand over.`);
+    const trading = host.offering();
+    hint.hidden = giving === null && !trading;
+    if (trading) hint.textContent = tr(`Trading with ${trading.name}: click what you want to offer.`);
+    else if (giving) hint.textContent = tr(`Giving to ${giving.name}: click what you want to hand over.`);
     // The merchant's wares as a list: picture, name and price, two to a row. What costs too much shows its price in red.
     // There is always the same number of fields, the unused ones empty, so the window is the same size at every merchant's.
     byId('shop-wares').replaceChildren(
@@ -329,13 +355,24 @@ export function buildPanels(host: PanelsHost): Panels {
     gear.hidden = true;
     giving = null;
   });
-  byId('sheet-close').addEventListener('click', () => (sheet.hidden = true));
-  byId('shop-close').addEventListener('click', () => {
-    shop.hidden = true;
-    draw();
+  byId('sheet-close').addEventListener('click', () => {
+    sheet.hidden = true;
+    brought = false;
   });
+  /** Whether the open wares brought the bag up with them: then it goes when they go. */
+  let lent = false;
+  function closeShop(): void {
+    if (shop.hidden) return;
+    shop.hidden = true;
+    if (lent) gear.hidden = true;
+    lent = false;
+    draw();
+  }
+  byId('shop-close').addEventListener('click', closeShop);
 
   drawBags();
+  /** Whether the open bag brought the character sheet up with it: only then does it go when the bag goes. */
+  let brought = false;
   return {
     draw,
     use,
@@ -346,21 +383,33 @@ export function buildPanels(host: PanelsHost): Panels {
       sinceNumbers = 0;
       drawNumbers();
     },
-    // The bag brings the character sheet with it, so putting something on is seen at once.
+    // The bag brings the character sheet with it, so putting something on is seen at once. A sheet that was open
+    // already stays when the bag goes again (a playtester, 2026-12-30: "if i have my inventory open, then open my
+    // bag and close it again, the inventory will also close").
     toggleBag() {
       gear.hidden = !gear.hidden;
       giving = null;
-      sheet.hidden = gear.hidden;
-      if (!gear.hidden) host.rustle('open');
+      if (!gear.hidden) {
+        brought = !!sheet.hidden;
+        sheet.hidden = false;
+        host.rustle('open');
+      } else if (brought) sheet.hidden = true;
       draw();
     },
     toggleSheet() {
       sheet.hidden = !sheet.hidden;
+      // Opened or closed by hand, it is the player's own: the bag no longer takes it along.
+      brought = false;
       if (!sheet.hidden) host.rustle('open');
       draw();
     },
     get sheetOpen() {
       return !sheet.hidden;
+    },
+    showBag() {
+      shop.hidden = true;
+      gear.hidden = false;
+      draw();
     },
     giveTo(name, give) {
       giving = { name, give };
@@ -374,15 +423,13 @@ export function buildPanels(host: PanelsHost): Panels {
       byId('shop-name').textContent = keeper;
       byId<HTMLImageElement>('shop-face').src = face;
       shop.hidden = false;
+      // The wares bring the bag up with them; a bag that was open already is the player's own and stays later.
+      lent = !!gear.hidden;
       gear.hidden = false;
       host.rustle('open');
       draw();
     },
-    closeShop() {
-      if (shop.hidden) return;
-      shop.hidden = true;
-      draw();
-    },
+    closeShop,
     closeAll() {
       const open = !gear.hidden || !shop.hidden || !sheet.hidden;
       gear.hidden = shop.hidden = sheet.hidden = true;

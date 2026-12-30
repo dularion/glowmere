@@ -32,23 +32,6 @@ export function nameplate(name: string, color: string): THREE.Sprite {
   return sprite;
 }
 
-/** The names that float over houses, and whether they show: the opening tells its story over a land without them. */
-const HOUSE_SIGNS: THREE.Sprite[] = [];
-let houseSignsShown = true;
-/** The name over a house: a name plate in the houses' gold, `size` times as large as a person's. */
-export function houseSign(name: string, size = 2.1): THREE.Sprite {
-  const sign = nameplate(name, '#ffe3a3');
-  sign.scale.multiplyScalar(size);
-  sign.visible = houseSignsShown;
-  HOUSE_SIGNS.push(sign);
-  return sign;
-}
-/** Shows the names over all houses, or puts them away. */
-export function showHouseSigns(on: boolean): void {
-  houseSignsShown = on;
-  for (const sign of HOUSE_SIGNS) sign.visible = on;
-}
-
 let blobMap: THREE.CanvasTexture | null = null;
 
 /** A soft dark patch on the ground under a figure. It stands in for a cast shadow. */

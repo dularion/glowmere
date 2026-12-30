@@ -34,6 +34,10 @@ const REALM_LOOKS: Partial<Record<ZoneId, { tint: string; sign: 'trees' | 'willo
   isle: { tint: '#dcc070', sign: 'palms' },
   fields: { tint: '#d2b55c', sign: 'trees' },
   drove: { tint: '#c2b06a', sign: 'trees' },
+  spire: { tint: '#b9a67a', sign: 'town' },
+  tangle: { tint: '#8fae62', sign: 'palms' },
+  gloom: { tint: '#8a8f7c', sign: 'trees' },
+  frost: { tint: '#dfe6ee', sign: 'trees' },
   stagwall: { tint: '#c9b48a', sign: 'town' },
 };
 /** How each crop of the Sheaflands is inked on that land's map. */
@@ -66,6 +70,52 @@ function findArt(item: string): HTMLImageElement | null {
   }
   return picture.complete && picture.naturalWidth ? picture : null;
 }
+
+/**
+ * A dungeon's sign on a map (Antonia, 2026-12-30: "On the map, dungeon should have a special icon"): a round of
+ * dark red in a golden rim, the colours of the ribbon a frame wears in a dungeon, with a black archway in it and a
+ * golden keystone over the arch. Drawn round nought; `r` is its radius in the pen's own units.
+ */
+function dungeonSign(pen: CanvasRenderingContext2D, r: number): void {
+  pen.save();
+  pen.shadowColor = 'rgba(214, 60, 72, 0.75)';
+  pen.shadowBlur = r * 0.9;
+  const cloth = pen.createRadialGradient(0, -r * 0.3, r * 0.1, 0, 0, r);
+  cloth.addColorStop(0, '#a52a3a');
+  cloth.addColorStop(1, '#4a0f18');
+  pen.beginPath();
+  pen.arc(0, 0, r, 0, Math.PI * 2);
+  pen.fillStyle = cloth;
+  pen.fill();
+  pen.shadowBlur = 0;
+  pen.lineWidth = r * 0.2;
+  pen.strokeStyle = '#e0b85a';
+  pen.stroke();
+  // The archway: a doorway with a round head, black.
+  const [half, foot, spring] = [r * 0.42, r * 0.58, -r * 0.08];
+  pen.beginPath();
+  pen.moveTo(-half, foot);
+  pen.lineTo(-half, spring);
+  pen.arc(0, spring, half, Math.PI, 0);
+  pen.lineTo(half, foot);
+  pen.closePath();
+  pen.fillStyle = '#12060a';
+  pen.fill();
+  pen.lineWidth = r * 0.1;
+  pen.strokeStyle = '#e0b85a';
+  pen.stroke();
+  // The keystone.
+  pen.beginPath();
+  pen.arc(0, spring - half - r * 0.12, r * 0.1, 0, Math.PI * 2);
+  pen.fillStyle = '#ffe3a3';
+  pen.fill();
+  pen.restore();
+}
+/** How large the sign is on a land's maps, in the map's own pixels. */
+const DUNGEON_SIGN = 13;
+/** The ways out of a land that lead into a dungeon: where each door stands and which dungeon lies behind it. */
+const dungeonDoors = (zone: ZoneId): { x: number; z: number; to: ZoneId }[] =>
+  DOORS.filter((door) => door.zone === zone && LANDS[zoneAt(door.to[0])].dungeon).map((door) => ({ x: door.x, z: door.z, to: zoneAt(door.to[0]) }));
 
 function badge(pen: CanvasRenderingContext2D, text: string, active: boolean, r: number): void {
   if (active) {
@@ -129,6 +179,12 @@ const SKETCH_INK = 'rgba(190, 172, 132, 0.17)';
 export interface MapsHost {
   name: string;
   me: { x: number; z: number; ry: number };
+  /**
+   * The way the view looks, as a walker's facing. The player's arrow on both maps points there, not where the
+   * figure faces (a playtester, 2026-12-30: "the minimap should rotate with my camera movement not with the
+   * direction my character is facing"): it is the way W leads.
+   */
+  heading(): number;
   targets: Target[];
   /** The area the player is in: each has a map of its own. */
   zone(): ZoneId;
@@ -394,7 +450,7 @@ export function buildMaps(host: MapsHost): Maps {
     const disc = zoneDisc(zone);
     outline(pen, zone);
     // Farm country is pale pasture where the other lands are deep meadow, and its fields lie on it as tilted patches.
-    pen.fillStyle = zone === 'fields' || zone === 'drove' ? '#7f9552' : MEADOW;
+    pen.fillStyle = zone === 'frost' ? '#dbe3ec' : zone === 'fields' || zone === 'drove' || zone === 'spire' ? '#7f9552' : MEADOW;
     pen.fill();
     if (zone === 'fields') {
       for (const field of FIELDS) {
@@ -911,7 +967,7 @@ export function buildMaps(host: MapsHost): Maps {
       const view = realmView(big.width);
       return insides().flatMap((inside) => {
         const at = view.spot(inside.zone, inside.x, inside.z);
-        return at ? [{ x: at.x, y: at.y, r: 9, card: () => ({ title: inside.name, lines: [known(inside.to), 'Click to see its map'] }) }] : [];
+        return at ? [{ x: at.x, y: at.y, r: 9, card: () => ({ title: inside.name, lines: [...(LANDS[inside.to].dungeon ? ['Dungeon'] : []), known(inside.to), 'Click to see its map'] }) }] : [];
       });
     }
     const zone = small ? host.zone() : shown();
@@ -949,6 +1005,10 @@ export function buildMaps(host: MapsHost): Maps {
       // A party mate too far off sits on the small map's rim; anyone else shows only while in view.
       const at = place(other.x, other.z, other.friend ? rim * 0.875 : undefined);
       if (at) list.push({ x: at.x, y: at.y, r: other.friend ? 9 : 5, card: () => ({ title: other.name, lines: [`Level ${other.level}`, other.friend ? 'In your party' : 'Another player'] }) });
+    }
+    for (const door of dungeonDoors(zone)) {
+      const at = place(door.x, door.z);
+      if (at) list.push({ x: at.x, y: at.y, r: DUNGEON_SIGN + 1, card: () => ({ title: LANDS[door.to].name, lines: ['Dungeon', 'What falls there stays down while anybody is inside.', 'Go with a party.'] }) });
     }
     for (const find of host.finds()) {
       if (zoneAt(find.x) !== zone) continue;
@@ -1047,7 +1107,17 @@ export function buildMaps(host: MapsHost): Maps {
       }
       // Things a quest wants are not drawn one by one; the numbered badge says where to look.
     }
-    const { x, z, ry } = host.me;
+    const { x, z } = host.me;
+    const ry = host.heading();
+    // The way into a dungeon wears the dungeon's sign, on the big map always and on the small one while it is in view.
+    for (const door of dungeonDoors(here)) {
+      if (Math.hypot(door.x - x, door.z - z) > reach) continue;
+      pen.save();
+      pen.translate(door.x, door.z);
+      pen.scale(unit, unit);
+      dungeonSign(pen, DUNGEON_SIGN);
+      pen.restore();
+    }
     // The gathering places found so far: the bag's icon of what grows or lies there, in a small round frame.
     for (const find of host.finds()) {
       if (zoneAt(find.x) !== here || Math.hypot(find.x - x, find.z - z) > reach) continue;
@@ -1750,6 +1820,14 @@ export function buildMaps(host: MapsHost): Maps {
     for (const inside of insides()) {
       const at = view.spot(inside.zone, inside.x, inside.z);
       if (!at) continue;
+      // A dungeon's way in wears the dungeon's sign instead of the dot.
+      if (LANDS[inside.to].dungeon) {
+        pen.save();
+        pen.translate(at.x, at.y);
+        dungeonSign(pen, size * 0.013);
+        pen.restore();
+        continue;
+      }
       pen.beginPath();
       pen.arc(at.x, at.y, size * 0.007, 0, Math.PI * 2);
       pen.fillStyle = 'rgba(46, 28, 10, 0.92)';
@@ -1823,7 +1901,7 @@ export function buildMaps(host: MapsHost): Maps {
       const unit = size * 0.0012;
       pen.save();
       pen.translate(here.x, here.y);
-      pen.rotate(-host.me.ry + Math.PI);
+      pen.rotate(-host.heading() + Math.PI);
       pen.beginPath();
       pen.moveTo(0, -unit * 14);
       pen.lineTo(unit * 9.5, unit * 10);

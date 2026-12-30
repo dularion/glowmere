@@ -114,6 +114,16 @@ function tint(mesh: THREE.InstancedMesh, tones: string[], pick: (i: number) => n
  * Adds the forest: slender saplings in loose groves, giants standing far apart. Each giant's trunk has
  * a material of its own, so one that stands between the camera and the player can fade by itself.
  */
+/**
+ * Where a land's small trees stand in a walker's way (a playtester, 2026-12-30: "i can walk through trees"): a
+ * ring round each trunk, as wide as the tree is tall allows, none for a tree that lost its size to something
+ * built in its spot. Whoever sows a wood adds these to the land's obstacles. Until the small trees became real
+ * trees (src/treekinds.ts) a walker passed through them, which suited the thin sprays they were.
+ */
+export function trunks(saplings: TreeSpot[]): { x: number; z: number; r: number }[] {
+  return saplings.filter((tree) => tree.size > 0).map((tree) => ({ x: tree.x, z: tree.z, r: Math.max(0.38, 0.5 * Math.min(tree.size / 7, 1.2)) }));
+}
+
 export function forest(saplings: TreeSpot[], giants: TreeSpot[], bark: THREE.MeshStandardMaterial, tones?: { saplings: string[]; giants: string[] }, kinds?: TreeKind[]): { group: THREE.Group; trunks: THREE.MeshStandardMaterial[] } {
   const group = new THREE.Group();
   const leaves = new THREE.MeshStandardMaterial({ map: leafTexture(), alphaTest: 0.4, side: THREE.DoubleSide, roughness: 1 });

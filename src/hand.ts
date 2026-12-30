@@ -138,13 +138,13 @@ export interface Hand {
 }
 
 /** A hand ready to hang on a wrist joint: both poses are there, one of them visible. */
-export function createHand(skin: T.Material): Hand {
+export function createHand(skin: T.Material, geometry = handGeometry): Hand {
   const group = new T.Group();
   // A pose's surface is only made when a hand first takes it: most hands never cast or grip.
   const meshes = new Map<HandPose, T.Mesh>();
   const show = (pose: HandPose): void => {
     if (!meshes.has(pose)) {
-      const mesh = new T.Mesh(handGeometry(pose), skin);
+      const mesh = new T.Mesh(geometry(pose), skin);
       mesh.castShadow = true;
       group.add(mesh);
       meshes.set(pose, mesh);

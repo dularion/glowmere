@@ -24,6 +24,9 @@ import { scorpion } from './scorpion.ts';
 import { gorilla } from './gorilla.ts';
 import { monkey } from './monkey.ts';
 import { strawHollow, weevil } from './fieldfolk.ts';
+import { dummy } from './dummy.ts';
+import { orc } from './orc.ts';
+import { wraith } from './wraith.ts';
 
 /**
  * The creatures beyond the glade. Each is built from a few plain shapes and moves by itself: it breathes and looks
@@ -177,6 +180,11 @@ export interface KindOf {
   cloth?: string;
   /** It leaves a walker alone until it is struck. */
   tame?: boolean;
+  /**
+   * It neither walks nor strikes nor falls, whatever is done to it: a training dummy. A blow takes its health
+   * down, which comes back by itself, and it never turns on anybody.
+   */
+  still?: boolean;
   /** It is only there while a quest hunts for it. */
   wakes?: boolean;
   /** How high its name floats, and how wide its shadow is. */
@@ -257,6 +265,17 @@ const WRECKER_WEARS: Partial<Record<Slot, string>>[] = [
   { tunic: 'leather-jerkin', circlet: 'blackwater-bandana', leggings: 'hide-leggings', boots: 'leather-boots', offhand: 'false-light' },
   { tunic: 'deckhand-shirt', circlet: 'blackwater-bandana', leggings: 'blackwater-breeches', boots: 'leather-boots' },
 ];
+/**
+ * What the Blacksail smugglers of the Tangle wear: dark and tarred like the wreckers, with no lantern in the hand,
+ * since they work by a covered light.
+ */
+const BLACKSAIL_WEARS: Partial<Record<Slot, string>>[] = [
+  { tunic: 'blackwater-vest', circlet: 'blackwater-bandana', leggings: 'blackwater-breeches', boots: 'leather-boots' },
+  { tunic: 'blackwater-vest', circlet: 'tricorn-hat', leggings: 'blackwater-breeches', boots: 'leather-boots' },
+  { tunic: 'deckhand-shirt', circlet: 'blackwater-bandana', leggings: 'blackwater-breeches', boots: 'leather-boots' },
+  { tunic: 'blackwater-vest', circlet: 'eye-patch', leggings: 'striped-breeches', boots: 'leather-boots' },
+  { tunic: 'leather-jerkin', circlet: 'blackwater-bandana', leggings: 'blackwater-breeches', boots: 'leather-boots' },
+];
 /** The two bosuns, Hob and Nail, turn about: one under a red hat with a patch over his eye, the other under a black one. */
 let bosuns = 0;
 /** The Redtide crew: sea-burnt, in red and black. The first of them is their captain. */
@@ -273,6 +292,22 @@ const DUELLISTS: Partial<Look>[] = [
   { folk: 0, body: 1, calling: 1, skin: 1, hair: 4, style: 7, beard: 1, tunic: 5 },
   { folk: 0, body: 1, calling: 3, skin: 0, hair: 6, style: 2, tunic: 6 },
 ];
+/** A dwarf among the creatures: the players' figure set short and broad. */
+const DWARF = { size: 0.78, wide: 1.22 };
+/** The Night Shift of the Brightseam Mine: dwarves in miners' leather, a cloth over the hair against the dust. */
+const NIGHT_SHIFT: Partial<Look>[] = [
+  { folk: 1, body: 1, calling: 1, skin: 1, hair: 9, style: 11, beard: 2, tunic: 6 },
+  { folk: 1, body: 0, calling: 1, skin: 2, hair: 8, style: 7, tunic: 5 },
+  { folk: 1, body: 1, calling: 1, skin: 3, hair: 13, style: 12, beard: 4, tunic: 6 },
+  { folk: 1, body: 0, calling: 1, skin: 1, hair: 10, style: 3, tunic: 6 },
+];
+const NIGHT_WEARS: Partial<Record<Slot, string>>[] = [
+  { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots', circlet: 'blackwater-bandana' },
+  { tunic: 'leather-jerkin', leggings: 'hide-leggings', boots: 'leather-boots' },
+  { tunic: 'blackwater-vest', leggings: 'hide-leggings', boots: 'leather-boots', circlet: 'blackwater-bandana' },
+  { tunic: 'huntsman-shirt', leggings: 'hide-leggings', boots: 'leather-boots' },
+];
+
 /** The Pennymen of the Drovers' Road: men and women in what a toll collector might wear, gone a little ragged. */
 const PENNYMEN: Partial<Look>[] = [
   { folk: 1, body: 1, calling: 1, skin: 2, hair: 3, style: 8, beard: 3, tunic: 4 },
@@ -396,9 +431,62 @@ export const BEASTS: Record<string, KindOf> = {
   grithollow: { name: 'Grit Hollow', level: 9, health: 196, hit: [16, 22], speed: 3.3, xp: 60, spoils: 'blighted-straw', tall: 2.4, shadow: 0.6, voice: 'rustle', make: () => strawHollow({ straw: '#9a968a', coat: '#4a4850', sack: '#b4b0a4', hat: '#33313a', eyes: '#b98cff' }) },
   pennyman: { name: 'Pennyman', level: 8, health: 108, hit: [9, 13], band: true, speed: 4.4, xp: 46, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(PENNYMEN, 'mace') },
   pennybow: { name: 'Pennyman Bowman', level: 8, health: 90, hit: [8, 12], band: true, speed: 4.4, xp: 46, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'pennyman', voice: 'twang', make: () => humanoid(PENNYMEN, 'bow', undefined, true) },
+  // A training dummy: stands in a city's yard, never strikes, never falls, and teaches whoever has leave to train there.
+  dummy: { name: 'Training Dummy', level: 1, health: 400, hit: [0, 0], speed: 0, xp: 0, spoils: 'blighted-straw', tame: true, still: true, tall: 2.2, shadow: 0.5, voice: 'rustle', make: () => dummy({ wood: '#6a4a30', sack: '#c9b48a', band: '#7a2a1c' }) },
   farthing: { name: 'Old Farthing', level: 10, health: 600, hit: [20, 28], speed: 4.2, xp: 210, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.6, shadow: 0.85, elite: true, make: () => humanoid([{ folk: 1, body: 1, calling: 1, skin: 3, hair: 3, style: 8, beard: 2, tunic: 4 }], 'mace', { size: 1.16, wide: 1.1 }) },
   // The wreck of the Grey Heron on Pirate Cove (src/belowdecks.ts; Antonia, 2026-12-30: "lets add a boss skeleton in
   // here with a good drop"): her bosun, who keeps his fire and his watch in her hold. Added last, so every other
   // creature keeps its number. Her captain and crew are the drowned of the Drowned Stair. Names are proposals.
   heronbosun: { name: 'Bosun Marrow, the Last Watch', health: 1800, hit: [38, 50], speed: 3.8, xp: 450, spoils: 'old-bone', prizes: ['last-watch-lantern', 'bosun-tricorn', 'heron-watch-ring'], elite: true, voice: 'rattle', tall: 3.1, shadow: 0.95, make: () => undead({ skin: '#d9d2bc', cloth: '#4a2622', eyes: '#ff9648', hat: true, size: 1.5 }) },
+  // The Tangle, the mainland jungle behind Pirate Cove's Landward Gate (src/tangleplan.ts; Antonia, 2026-12-30:
+  // "let's make more use of the rest of this land"), levels 22 to 25. Added after every other kind, so each keeps
+  // its number. All shapes there were, in new coats; the Warden only stands while its quest hunts it, the
+  // smugglers' captain is her camp's chief. Names are proposals.
+  dunestinger: { name: 'Dune Scorpion', level: 24, health: 580, hit: [33, 42], speed: 3.8, xp: 128, spoils: 'chitin-plate', tall: 2.2, shadow: 1.3, reach: 2.4, voice: 'clack', make: () => scorpion({ shell: '#b08a52', belly: '#e0c890', sting: '#d8502a', eyes: '#1a1a1a' }) },
+  poolviper: { name: 'Pool Viper', level: 23, health: 410, hit: [31, 41], speed: 4.4, xp: 112, spoils: 'venom-sac', tall: 1.4, shadow: 0.8, voice: 'hiss', make: () => snake({ back: '#2f6a70', belly: '#cfe0c8', mark: '#17363a', eyes: '#ffd24a' }) },
+  glasslurker: { name: 'Glass Lurker', level: 23, health: 460, hit: [28, 36], speed: 4.8, xp: 112, spoils: 'lurker-scale', swims: true, tall: 1.0, shadow: 0.5, voice: 'snap', make: () => lurker({ back: '#4a7a8a', belly: '#e0e8d8', eyes: '#9fe8ff' }) },
+  blacksail: { name: 'Blacksail Smuggler', level: 23, health: 330, hit: [20, 26], band: true, speed: 4.6, xp: 108, spoils: 'smugglers-token', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(REDTIDE.slice(1), 'saber', undefined, false, BLACKSAIL_WEARS) },
+  blacksailshot: { name: 'Blacksail Lookout', level: 23, health: 260, hit: [19, 25], band: true, speed: 4.4, xp: 104, spoils: 'smugglers-token', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'blacksail', voice: 'twang', make: () => humanoid(REDTIDE.slice(1), 'bow', undefined, true, BLACKSAIL_WEARS) },
+  vinehollow: { name: 'Vine Hollow', level: 25, health: 520, hit: [34, 44], speed: 3.4, xp: 132, spoils: 'dimmed-vine', tall: 2.4, shadow: 0.6, voice: 'rustle', make: () => strawHollow({ straw: '#4f7a3a', coat: '#2a3a26', sack: '#7a8a5a', hat: '#1f2a1c', eyes: '#b98cff' }) },
+  mosswarden: { name: 'The Mossbound Warden', level: 25, health: 2600, hit: [44, 58], speed: 3.6, xp: 700, spoils: 'dimmed-vine', elite: true, wakes: true, tall: 3.6, shadow: 1.3, reach: 2, voice: 'troll', make: () => troll({ hide: '#8a8a7c', moss: '#3f7a3a', eyes: '#b98cff', size: 1.25 }) },
+  screecher: { name: 'Scarlet Screecher', level: 22, health: 300, hit: [24, 31], speed: 6.2, xp: 100, spoils: 'bright-feather', tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#c0392b', sheen: '#f2b632', beak: '#e8dcc0', eyes: '#1a1a1a' }) },
+  howlscout: { name: 'Howler Scout', level: 22, health: 380, hit: [25, 33], speed: 6, xp: 100, spoils: 'howler-tooth', tall: 1.3, shadow: 0.55, voice: 'monkey', make: () => monkey({ coat: '#4a3326', face: '#c08a5e', belly: '#8a6a4a', eyes: '#ffb347', size: 1.1 }) },
+  tanglecat: { name: 'Tangle Stalker', level: 24, health: 470, hit: [30, 39], speed: 6.3, xp: 124, spoils: 'saber-fang', pelt: 'heavy-hide', tall: 1.6, shadow: 0.85, voice: 'snarl', make: () => cat({ coat: '#2f4a2c', belly: '#9aa878', eyes: '#ffe08a' }) },
+  blackwake: { name: 'Captain Nell Blackwake', level: 25, health: 1500, hit: [38, 50], speed: 4.4, xp: 380, spoils: 'smugglers-token', prizes: ['blackwake-coat', 'blackwake-cutlass', 'smugglers-compass'], cloth: 'linen-scrap', elite: true, chief: true, tall: 2.6, shadow: 0.9, make: () => humanoid(REDTIDE.slice(1, 2), 'saber', { size: 1.14, wide: 1.06 }, false, [{ tunic: 'captain-coat', circlet: 'corsair-hat', leggings: 'blackwater-breeches', boots: 'leather-boots' }]) },
+  // The Whitestair and the Brightseam Mine (Antonia, 2026-12-30: "snow bears, snow hares, other snow animals ...
+  // The mines should, of course, have rats ... and maybe bandits ... flickers of the evil creeping in"), added
+  // last so every other creature keeps its number. Shapes there are already, in winter coats; the Night Shift
+  // are dwarves, the players' figure set short and broad. Names are proposals.
+  snowhare: { name: 'Snow Hare', health: 40, hit: [2, 4], speed: 6, xp: 14, spoils: 'hare-meat', pelt: 'light-hide', tame: true, tall: 0.95, shadow: 0.35, voice: 'squeak', make: () => hare({ coat: '#f2f4f7', belly: '#ffffff', skin: '#d9b0aa', eyes: '#2a1a10', size: 1.2 }) },
+  icetusk: { name: 'Icetusk Boar', health: 105, hit: [10, 15], speed: 4.4, xp: 34, spoils: 'boar-meat', pelt: 'light-hide', tame: true, tall: 1.2, shadow: 0.8, voice: 'grunt', make: () => boar({ coat: '#c9ced4', belly: '#e9edf1', eyes: '#3a2410', size: 0.9 }) },
+  fellstag: { name: 'Highland Stag', health: 80, hit: [4, 7], speed: 5.8, xp: 20, spoils: 'venison', pelt: 'light-hide', tame: true, tall: 1.9, shadow: 0.7, make: () => deer(true) },
+  snowsaber: { name: 'Snow Sabercat', level: 5, health: 140, hit: [10, 14], speed: 6, xp: 44, spoils: 'saber-fang', pelt: 'light-hide', tame: true, tall: 1.6, shadow: 0.85, voice: 'snarl', make: () => cat({ coat: '#e4e8ee', belly: '#ffffff', eyes: '#9fd8ff' }) },
+  snowbear: { name: 'Snow Bear', level: 5, health: 170, hit: [13, 19], speed: 4.4, xp: 52, spoils: 'bear-claw', pelt: 'heavy-hide', tall: 2.1, shadow: 1.2, voice: 'bear', make: () => bear({ coat: '#eef1f5', muzzle: '#cdd3db', eyes: '#2a1a10', size: 0.92 }) },
+  rimewolf: { name: 'Rime Wolf', level: 4, health: 112, hit: [11, 16], speed: 5.2, xp: 40, spoils: 'wolf-fang', pelt: 'light-hide', tall: 1.5, shadow: 0.8, voice: 'bark', make: () => wolf({ coat: '#dfe5ec', belly: '#ffffff', eyes: '#9fd8ff', size: 0.94 }) },
+  frostcrow: { name: 'Frost Crow', health: 58, hit: [6, 10], speed: 5.6, xp: 22, spoils: 'crow-feather', tall: 2.0, shadow: 0.35, voice: 'caw', make: () => crow({ coat: '#e6eaf0', sheen: '#aebccd', beak: '#3a3d44', eyes: '#ffe27a', size: 0.88 }) },
+  rimehollow: { name: 'Rime Hollow', level: 5, health: 125, hit: [13, 19], speed: 3.3, xp: 42, spoils: 'grey-rime', tall: 2.4, shadow: 0.6, voice: 'rustle', make: () => strawHollow({ straw: '#cfe1f0', coat: '#3a3550', sack: '#e4ecf5', hat: '#2a2838', eyes: '#b98cff' }) },
+  rimebound: { name: 'The Rimebound One', level: 6, health: 400, hit: [17, 24], speed: 3.5, xp: 160, spoils: 'grey-rime', wakes: true, tall: 3.4, shadow: 0.9, voice: 'rustle', make: () => strawHollow({ straw: '#b9cbe0', coat: '#28233a', sack: '#cfd8e6', hat: '#17141f', eyes: '#d9a8ff', size: 1.45 }) },
+  seamrat: { name: 'Seam Rat', health: 80, hit: [8, 12], speed: 5.2, xp: 26, tame: true, spoils: 'rat-tail', tall: 0.8, shadow: 0.45, voice: 'rat', make: () => rat({ coat: '#5c5a62', belly: '#928e98', skin: '#b08880', eyes: '#ffd24a', girth: 1.25, size: 0.76 }) },
+  shaftbat: { name: 'Shaft Bat', health: 70, hit: [7, 11], speed: 6, xp: 26, spoils: 'bat-wing', tall: 2.3, shadow: 0.35, voice: 'screech', make: () => bat({ fur: '#4c4852', skin: '#383240', eyes: '#ffd24a', size: 0.8 }) },
+  pitlight: { name: 'Pit Light', level: 7, health: 120, hit: [12, 17], speed: 4.6, xp: 44, spoils: 'wisp-dust', tall: 2.0, shadow: 0.4, voice: 'wail', make: () => wisp('#c9b8ff') },
+  nightdigger: { name: 'Night Shift Digger', health: 92, hit: [9, 13], band: true, speed: 4.2, xp: 40, spoils: 'gold-dust', cloth: 'linen-scrap', tall: 1.75, shadow: 0.6, make: () => humanoid(NIGHT_SHIFT, 'mace', DWARF, false, NIGHT_WEARS) },
+  nightshot: { name: 'Night Shift Lookout', health: 78, hit: [8, 12], band: true, speed: 4.2, xp: 40, spoils: 'gold-dust', cloth: 'linen-scrap', tall: 1.75, shadow: 0.6, shoots: 12, as: 'nightdigger', voice: 'twang', make: () => humanoid(NIGHT_SHIFT, 'bow', DWARF, true, NIGHT_WEARS) },
+  pennyweight: { name: 'Shift-Boss Dolf Pennyweight', health: 560, hit: [20, 28], speed: 4, xp: 210, spoils: 'gold-dust', cloth: 'linen-scrap', tall: 2.1, shadow: 0.85, elite: true, make: () => humanoid([{ folk: 1, body: 1, calling: 1, skin: 2, hair: 13, style: 12, beard: 2, tunic: 6 }], 'mace', { size: 0.9, wide: 1.3 }, false, [{ tunic: 'mail-hauberk', leggings: 'hide-leggings', boots: 'leather-boots' }]) },
+  // Vinegloom, the dim land south of the Tangle, and the Sunken Watch under its old elven watch (src/gloomplan.ts;
+  // Antonia, 2026-12-30: "On the outside, there are these harpies and orcs", "a cave with ghosts ... the spirits of
+  // fallen elves or something that fights us"), levels 26 to 30. Added after every other kind, so each keeps its
+  // number. Wolf, crow, the risen, harpy and light are shapes there were, in new coats; the orcs (src/orc.ts) and
+  // the spirits (src/wraith.ts) are shapes of their own. The orcs stand in groups; their warchief is their camp's
+  // chief; the pirates' captain keeps the last vault. Names are proposals.
+  gloomwolf: { name: 'Ashpelt Wolf', level: 26, health: 540, hit: [34, 44], speed: 5.6, xp: 140, spoils: 'wolf-fang', pelt: 'heavy-hide', tall: 1.6, shadow: 0.85, voice: 'bark', make: () => wolf({ coat: '#4a4a4e', belly: '#8a8782', eyes: '#d8e0ff', size: 1.12 }) },
+  gloomcrow: { name: 'Dusk Crow', level: 26, health: 380, hit: [28, 36], speed: 6.2, xp: 124, spoils: 'crow-feather', tall: 2.2, shadow: 0.4, voice: 'caw', make: () => crow({ coat: '#1f2026', sheen: '#3a4458', beak: '#6a665e', eyes: '#cfd8ff' }) },
+  risen: { name: 'Risen Watchman', level: 27, health: 600, hit: [38, 48], speed: 3.7, xp: 150, spoils: 'old-bone', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, voice: 'rattle', make: () => undead({ skin: '#cfd2c8', cloth: '#2f4046', eyes: '#9fd4ff', hood: true }) },
+  gloomharpy: { name: 'Tor Harpy', level: 27, health: 520, hit: [36, 46], speed: 5.8, xp: 150, spoils: 'harpy-feather', tall: 3.5, shadow: 0.6, voice: 'shriek', make: () => harpy({ plume: '#3c3a44', breast: '#8a8690', skin: '#b9b0aa', eyes: '#ffb347' }) },
+  merelight: { name: 'Mere Light', level: 27, health: 430, hit: [36, 46], speed: 4.8, xp: 146, spoils: 'wisp-dust', tall: 2.0, shadow: 0.4, voice: 'wail', make: () => wisp('#8fc4ff') },
+  cindertusk: { name: 'Cindertusk Raider', level: 28, health: 520, hit: [31, 40], band: true, speed: 4.4, xp: 156, spoils: 'notched-tusk', cloth: 'linen-scrap', tall: 2.5, shadow: 0.75, voice: 'grunt', make: () => orc({ skin: '#6f7a52', paint: '#8a2f24', eyes: '#ffb347', arms: 'axe' }) },
+  cinderspear: { name: 'Cindertusk Spearthrower', level: 28, health: 430, hit: [29, 37], band: true, speed: 4.3, xp: 152, spoils: 'notched-tusk', cloth: 'linen-scrap', tall: 2.5, shadow: 0.75, shoots: 15, as: 'cindertusk', voice: 'grunt', make: () => orc({ skin: '#7a8058', paint: '#8a2f24', eyes: '#ffb347', arms: 'spear' }) },
+  palewarden: { name: 'Warden of the Pale Watch', level: 29, health: 700, hit: [44, 56], speed: 4.2, xp: 172, spoils: 'watch-leaf', tall: 2.8, shadow: 0.45, reach: 1.8, voice: 'wail', make: () => wraith({ kind: 'warden', glow: '#9fd8ff' }) },
+  gullcorsair: { name: 'Corsair of the Gilded Gull', level: 29, health: 680, hit: [45, 57], speed: 4.4, xp: 172, spoils: 'gull-doubloon', tall: 2.3, shadow: 0.45, voice: 'wail', make: () => wraith({ kind: 'corsair', glow: '#a4e8d4' }) },
+  oakum: { name: 'Captain Oakum of the Gilded Gull', level: 30, health: 3600, hit: [54, 70], speed: 4.2, xp: 1000, spoils: 'gull-doubloon', prizes: ['oakum-coat', 'gilded-gull-cutlass', 'oakum-hat'], elite: true, tall: 3.8, shadow: 0.8, reach: 2.3, voice: 'bellow', make: () => wraith({ kind: 'captain', glow: '#a4e8d4', stone: '#ffb060', size: 1.5 }) },
+  cinderchief: { name: 'Dromm, Warchief of the Cindertusks', level: 29, health: 2000, hit: [46, 60], speed: 4.2, xp: 520, spoils: 'notched-tusk', prizes: ['cinder-warbelt', 'dromm-maul', 'warchief-tusk-ring'], cloth: 'linen-scrap', elite: true, chief: true, tall: 3.1, shadow: 1.0, reach: 1.8, voice: 'bellow', make: () => orc({ skin: '#5f6a48', paint: '#c9a23a', eyes: '#ffb347', arms: 'maul', chief: true, size: 1.2 }) },
 };

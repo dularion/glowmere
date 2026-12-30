@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {choices,type Look} from '../shared/protocol.ts';
 import {CROWN} from './portrait.ts';
+import {dwarfHair} from './dwarfHair.ts';
 import {beardGeometry} from './beard.ts';
 import {dressHair,type HairGrid} from './braids.ts';
 
@@ -12,7 +13,7 @@ const lerp=T.MathUtils.lerp;
 // the ends. Keep the fine grain in the texture rather than in individual tubes.
 // How many locks lie side by side across the texture. The shell has two columns to a lock.
 const LOCKS=7;
-function fibres(short=false){
+function fibres(short=false,dwarf=false){
   const w=1024,h=256,data=new Uint8Array(w*h*4);
   for(let j=0;j<h;j++)for(let i=0;i<w;i++){
     const u=i/w,v=j/h;
@@ -30,11 +31,23 @@ function fibres(short=false){
     const shade=(short?.64+.18*ridge+.46*tone+1.6*strands+.15*sheen:.5+.36*ridge+tone+strands+.24*sheen)
       *(.42+.58*smooth(v,.02,.3)-.4*smooth(v,.6,1));
     const k=(j*w+i)*4;
-    data.fill(Math.min(255,255*shade),k,k+3);data[k+3]=255;
+    if(dwarf){
+      // Long wavering ribbons and fine bristles run down both the mane and
+      // the beard. Colour varies along a fold, even on the dark hair swatches.
+      const strand=a+.023*Math.sin(a*7+v*5)+.008*Math.sin(a*16-v*7);
+      const bundle=.77+.14*Math.cos(13*strand+v*7)+.09*Math.sin(26*strand-v*3);
+      const grain=.075*Math.sin(119*strand)+.06*Math.cos(48*strand+v*4)+.036*Math.sin(232*strand);
+      const light=shade*(bundle+grain+.12);
+      data[k]=Math.min(255,255*light);
+      data[k+1]=Math.min(255,255*light*(.84+.16*bundle));
+      data[k+2]=Math.min(255,255*light*(.79+.21*bundle));
+    }else data.fill(Math.min(255,255*shade),k,k+3);
+    data[k+3]=255;
   }
   return data;
 }
 const grain=fibres(), shortGrain=fibres(true);
+let dwarfGrain:Uint8Array|undefined;
 
 // The skull under the hair, read off the head's own rings: for each height its half width, its middle from front
 // to back and its half depth there.
@@ -153,6 +166,9 @@ const STYLES:Style[]=[
   {line:PARTED,lift:.012,bound:true,strands:[-1,1].map(s=>({
     path:[[s*.077,.11,.08,.019],[s*.111,.049,.082,.021],[s*.119,-.048,.084,.013],[s*.098,-.157,.092,.001]],
     sway:[0,.12] as [number,number]}))},
+  // Bald: no hair is put on the head at all (`hairstyle`). The shape is the crop's and only serves whatever is
+  // fitted over hair (a head cloth).
+  {line:CROPPED,lift:.009,short:'crop'},
 ];
 
 // How deep each point at the end of hanging hair is cut: the same row of points on every head.
@@ -275,7 +291,8 @@ export const coversEars=(style:number):boolean=>{
 
 /** Attach a hairstyle, its matching fastenings and an optional beard to the same head joint. */
 export function hairstyle(head:T.Group,l:Look,body:T.BufferGeometry){
-  const map=new T.DataTexture(STYLES[l.style]?.short?shortGrain:grain,1024,256);
+  const strands=l.folk===2?(dwarfGrain??=fibres(false,true)):STYLES[l.style]?.short?shortGrain:grain;
+  const map=new T.DataTexture(strands,1024,256);
   map.wrapS=T.RepeatWrapping;
   map.magFilter=T.LinearFilter;
   map.minFilter=T.LinearMipmapLinearFilter;
@@ -283,8 +300,14 @@ export function hairstyle(head:T.Group,l:Look,body:T.BufferGeometry){
   map.colorSpace=T.SRGBColorSpace;
   map.needsUpdate=true;
   const color=new T.Color(choices.hair[l.hair]).multiplyScalar(1.94).lerp(new T.Color('#acb9e8'),.026);
+  if(l.folk===2)color.multiplyScalar(.62);
   // The strands also stand a little proud of the surface, so light catches them one by one.
   const material=new T.MeshStandardMaterial({color,map,bumpMap:map,bumpScale:.7,roughness:.5,side:T.DoubleSide});
+  if(l.folk===2){
+    material.emissive.copy(color);
+    material.emissiveMap=map;
+    material.emissiveIntensity=.042;
+  }
   const style=l.style;
   // Hair moves where it is drawn: every corner is pushed by the same small drift, as far as it is free to move.
   // Backwards when the figure runs, up when it falls and down when it leaps, found from how the head itself moves.
@@ -304,7 +327,7 @@ export function hairstyle(head:T.Group,l:Look,body:T.BufferGeometry){
     m.customProgramCacheKey=()=>'hair-drift-2';
     return m;
   }
-  const {hair,metal}=shapeOf(style,l.body===1,l.folk===1&&coversEars(style));
+  const {hair,metal}=l.folk===2?dwarfHair(style):shapeOf(style,l.body===1,l.folk===1&&coversEars(style));
   const mesh=new T.Mesh(hair,moving(material));
   mesh.castShadow=true;
   const where=new T.Vector3();
@@ -318,11 +341,16 @@ export function hairstyle(head:T.Group,l:Look,body:T.BufferGeometry){
     drift.value.set(0,T.MathUtils.clamp(lag*(lag>0?.8:.35),-.07,.15),-.3*pulled);
   };
   if(l.body===1&&l.beard){
-    const beard=new T.Mesh(beardGeometry(body,l),material);
+    const geometry=beardGeometry(body,l);
+    const beard=new T.Mesh(geometry,geometry.groups.length?[material,moving(new T.MeshStandardMaterial({
+      color:'#eeb458',metalness:.48,roughness:.31,side:T.DoubleSide
+    }))]:material);
+    if(choices.style[style]==='Bald')beard.onBeforeRender=mesh.onBeforeRender;
     beard.castShadow=true;
     head.add(beard);
   }
-  head.add(mesh);
+  // A bald head carries no hair; a beard stays.
+  if(choices.style[style]!=='Bald')head.add(mesh);
   if(metal){
     const trim=new T.Mesh(metal,moving(new T.MeshStandardMaterial({
       vertexColors:true,metalness:.38,roughness:.27,side:T.DoubleSide
@@ -331,7 +359,9 @@ export function hairstyle(head:T.Group,l:Look,body:T.BufferGeometry){
     head.add(trim);
   }
   // `mesh` is the hair itself, for whatever has to fit over it (a head cloth: `bandana` in src/attire.ts).
-  return {mesh,stream(amount:number){
+  return {mesh,fit(helm:boolean,cloak:boolean){
+    mesh.geometry=dwarfHair(style,helm,cloak).hair;
+  },stream(amount:number){
     pulled=amount;
     if(metal){
       turn.makeRotationFromQuaternion(head.quaternion).transpose().scale(head.scale).premultiply(inverseScale);

@@ -3,6 +3,7 @@ import {MarchingCubes} from 'three/addons/objects/MarchingCubes.js';
 import {choices,type Look} from '../shared/protocol.ts';
 import {facePixels,joinHead,shapeHead} from './portrait.ts';
 import {applyDabs,DABS} from './dabs.ts';
+import { dwarfBody } from './dwarf.ts';
 import { steady } from './steady.ts';
 
 /** How high the shoulder joint lies: in the middle of the shoulder ball. */
@@ -336,7 +337,12 @@ export function bodyMap(l:Look,garb:Garb={}){
     // .139 at .26, .125 at .30, .143 at .34, .156 at .36, .163 at .38, .172 at .40), and there the picture lies
     // askew on the body. An edge drawn straight up through it came out wavy. The bow keeps a hand's breadth of a
     // hundredth clear of it at every height.
-    const armhole=Math.min(.165-.05*Math.exp(-(((y-.295)/.07)**2)),side-.028*smooth(y,.15,.2))-x;
+    // On a dwarf the chest and sleeve share a projection over the shoulder.
+    // Follow the broader shoulder in one curve and close it under the arm.
+    const armhole=(l.folk===2
+      ? T.MathUtils.lerp(l.body?.127:.142,l.body?.162:.17,smooth(Math.abs(y-.299),0,.109))
+      : Math.min(.165-.05*Math.exp(-(((y-.295)/.07)**2)),side-.028*smooth(y,.15,.2)))-x;
+    const panelEdge=l.body||l.folk===2?(y>.19?armhole:1):(y>.29?.168-x:1);
     // The armhole's dark hem and its golden edge begin where it is cut, not down the whole side.
     const hemmed=smooth(y,.14,.19);
     // What is worn on the chest may be cut otherwise than the short tunic (`Cut`): then it has sleeves to the wrist.
@@ -467,7 +473,7 @@ export function bodyMap(l:Look,garb:Garb={}){
       }else if(vest){
         // A leather vest over the shirt: open in front, cut away at the arms (a man's along the bow his own vest's
         // armhole follows), faced darker along the opening and set with pewter buttons. Shoulders and throat are shirt.
-        const open=back?-1:.03+.045*smooth(y,.06,.36), edge=x-open, arm=y>(l.body?.19:.29)?(l.body?armhole:.168-x):1;
+        const open=back?-1:.03+.045*smooth(y,.06,.36), edge=x-open, arm=panelEdge;
         if(edge<0||arm<0){
           if(piping<.014)c.multiplyScalar(.7);
           if(!back&&x<.011&&y>throat-.08){
@@ -519,7 +525,7 @@ export function bodyMap(l:Look,garb:Garb={}){
       }else{
         // How far in from the edge of the breastplate at the arm a point lies; beyond it the shoulder's plates begin.
         // A man's edge is the bow his vest's armhole follows, the one line there on which the picture lies true.
-        const edge=y>(l.body?.19:.29)?(l.body?armhole:.168-x):1;
+        const edge=panelEdge;
         if(edge<0){
           // The pauldron. Its lames fade out towards the breastplate: a hard line there would come out wavy.
           const lame=((.41-y)/.05)%1, out=smooth(-edge,0,.03);
@@ -780,22 +786,27 @@ export function wearMap(material:T.MeshStandardMaterial,map:T.DataTexture){
 }
 
 /** Makes a material read the front half of the body's picture on the front of the figure and the back half behind. */
-function frontAndBack(material:T.MeshStandardMaterial){
+function frontAndBack(material:T.MeshStandardMaterial,dwarf:boolean){
   material.onBeforeCompile=shader=>{
     shader.vertexShader='varying float vDepth;\n'+shader.vertexShader.replace('#include <begin_vertex>','#include <begin_vertex>\n  vDepth=position.z;');
     shader.fragmentShader='varying float vDepth;\n'+shader.fragmentShader.replace('#include <map_fragment>',`#ifdef USE_MAP
       diffuseColor*=texture2D(map,vMapUv+vec2(vDepth<-.004?.5:0.,0.));
     #endif`);
+    // A little cool bounce in the sockets and under the brows. Use the
+    // sampled skin so freckles, scars and the darker complexions keep their contrast.
+    if(dwarf)shader.fragmentShader=shader.fragmentShader.replace('#include <opaque_fragment>',`
+      outgoingLight+=diffuseColor.rgb*vec3(.043,.051,.064)*smoothstep(.64,.7,vMapUv.y);
+      #include <opaque_fragment>`);
   };
-  material.customProgramCacheKey=()=>'body-front-and-back';
+  material.customProgramCacheKey=()=>dwarf?'dwarf-front-and-back':'body-front-and-back';
 }
 
 export function rigBody(chest:T.Group,joints:T.Group[],look:Look){
-  const geometry=sculpt(look.body,joints[10]);
+  const geometry=look.folk===2?dwarfBody(look,joints[10]):sculpt(look.body,joints[10]);
   // The head takes the shape of this figure's face: its jaw, its chin, its nose.
-  shapeHead(geometry,look);
+  if(look.folk!==2)shapeHead(geometry,look);
   const material=new T.MeshStandardMaterial({map:bodyMap(look)});
-  frontAndBack(material);
+  frontAndBack(material,look.folk===2);
   const mesh=new T.SkinnedMesh(geometry,material);
   const bones=[chest,...joints].map(parent=>{
     const bone=new T.Bone();

@@ -1,4 +1,4 @@
-import type { Skill } from './combat.ts';
+import type { Skill, Woe } from './combat.ts';
 import type { Form } from './forms.ts';
 
 /**
@@ -77,8 +77,8 @@ export const DRUID_SKILLS: Skill[] = [
   { id: 'bond', key: '11', name: 'Root Bond', range: 0, cast: 0, cooldown: 20, level: 7, power: [0, 0], cls: DRUID, form: 'natural', effect: 'bond', aims: 'a companion', does: 'For 15 seconds a third of what a companion is dealt lands on you instead. One bond at a time.', colour: '#c8a878' },
   { id: 'instinct', key: '12', name: "Predator's Instinct", range: 0, cast: 0, cooldown: 30, level: 11, power: [0, 0], cls: DRUID, form: 'natural', effect: 'instinct', aims: 'a companion', does: "A companion's next blow or spell within 8 seconds, or your own, strikes 30% harder.", colour: '#ffb860' },
   // The two shapes that do not last.
-  { id: 'roots', key: '13', name: 'Deep Roots', range: 0, cast: 0, cooldown: 60, level: 14, power: [0, 0], cls: DRUID, form: 'ancient', effect: 'roots', does: 'For up to 6 seconds you stand as an old tree: you take half the harm, your party nearby a quarter less. You cannot move or strike; a step, or the skill again, ends it.', colour: '#8fc070' },
-  { id: 'avatar', key: '14', name: 'Avatar of the Wild', range: 0, cast: 0, cooldown: 180, level: 16, power: [0, 0], cls: DRUID, form: 'primal', effect: 'avatar', does: 'For 8 seconds you are a great spirit bear: half of what your party nearby is dealt lands on you, you take far less harm, and all of you attack and cast a quarter quicker.', colour: '#7df0c4' },
+  { id: 'roots', key: '13', name: 'Deep Roots', range: 0, cast: 0, cooldown: 60, level: 14, power: [0, 0], cls: DRUID, form: 'ancient', aims: 'your party', effect: 'roots', does: 'For up to 6 seconds you stand as an old tree: you take half the harm, your party nearby a quarter less. You cannot move or strike; a step, or the skill again, ends it.', colour: '#8fc070' },
+  { id: 'avatar', key: '14', name: 'Avatar of the Wild', range: 0, cast: 0, cooldown: 180, level: 16, power: [0, 0], cls: DRUID, form: 'primal', aims: 'your party', effect: 'avatar', does: 'For 8 seconds you are a great spirit bear: half of what your party nearby is dealt lands on you, you take far less harm, and all of you attack and cast a quarter quicker.', colour: '#7df0c4' },
 ];
 
 /** What a druid has without doing anything, in every shape: for the spellbook. */
@@ -116,7 +116,7 @@ export interface WildHost {
   players(): Person[];
   send(message: { t: 'act'; kind: string; foe?: number; amount?: number }): void;
   toast(text: string): void;
-  cue(kind: 'druid-bear' | 'spirit-bear' | 'bark' | 'howl' | 'shimmer' | 'whoosh'): void;
+  cue(kind: 'druid-bear' | 'spirit-bear' | 'bark' | 'howl' | 'whoosh'): void;
   /** The companion the player has picked for their help by a click on their frame, if any. */
   friend(): number | null;
   nameOf(id: number): string;
@@ -311,8 +311,9 @@ export function buildWild(host: WildHost) {
       if ((skill.effect === 'bond' || skill.effect === 'leap') && !mates(RULES.near).length) return 'Nobody of your party is near';
       return null;
     },
-    /** A skill that does nothing to a creature. True when it was one of the druid's and is done. */
-    release(skill: Skill): boolean {
+    /** A skill that does nothing to a creature. False when it is none of the druid's; else whom it went to (a player's number), or true where it is the druid's own or the whole party's. */
+    release(skill: Skill): number | boolean {
+      let went: number | true = true;
       if (skill.effect === 'pelt') {
         pelt = RULES.pelt.lasts;
         host.cue('druid-bear');
@@ -320,21 +321,21 @@ export function buildWild(host: WildHost) {
       } else if (skill.effect === 'vigor') {
         const to = whom(true, longestWithout) ?? mine();
         vigored.set(to, ++given);
-        host.cue('shimmer');
         tell('vigor', to);
+        went = to;
         said(skill.name, to);
       } else if (skill.effect === 'bond') {
         const to = whom(false, weakest);
         if (to === null) return true;
         if (bond && bond.to !== to) host.send({ t: 'act', kind: 'unbond', foe: bond.to });
         bond = { to, left: RULES.bond.lasts };
-        host.cue('shimmer');
         tell('bond', to);
+        went = to;
         said(skill.name, to);
       } else if (skill.effect === 'instinct') {
         const to = whom(true, nearest) ?? mine();
-        host.cue('shimmer');
         tell('instinct', to);
+        went = to;
         said(skill.name, to);
       } else if (skill.effect === 'howl') {
         host.cue('howl');
@@ -352,11 +353,11 @@ export function buildWild(host: WildHost) {
         host.cue('whoosh');
         host.leap(at);
         tell('ward', to);
+        went = to;
         said(skill.name, to);
       } else if (skill.effect === 'roots') {
         enter('ancient', RULES.roots.lasts);
         beat = 0;
-        host.cue('shimmer');
         host.toast('You take root');
       } else if (skill.effect === 'avatar') {
         enter('primal', RULES.avatar.lasts);
@@ -364,11 +365,19 @@ export function buildWild(host: WildHost) {
         host.cue('spirit-bear');
         host.toast('The wild stands in you');
       } else return false;
-      return true;
+      return went;
     },
     /** A druid's blow has landed on these creatures: they are marked for the party. */
     mark(struck: number[]): void {
       if (druid) for (const index of struck) if (index >= 0) tell('mark', index);
+    },
+    /** The druid's signs on a creature, for the row under its frame: the party's mark, and a hide a paw has rent. */
+    woes(index: number): Woe[] {
+      const list: Woe[] = [];
+      const [mark, torn] = [marks.get(index) ?? 0, rent.get(index) ?? 0];
+      if (mark > 0) list.push({ id: 'mark', icon: 'huntmark', name: 'Mark of the Hunt', does: 'You and your party strike it 10% harder, and the plain attack comes a fifth sooner against it.', left: mark });
+      if (torn > 0) list.push({ id: 'rent', icon: 'paw', name: 'Rent hide', does: 'Everybody strikes it 10% harder.', left: torn });
+      return list;
     },
     /** Whether a creature carries the party's mark. */
     marked: (index: number): boolean => (marks.get(index) ?? 0) > 0,

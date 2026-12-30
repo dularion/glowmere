@@ -2,12 +2,10 @@ import { type CityRace, bridgeCrown, streetLanterns, guildSign, moonHouse } from
 import { GROVES } from './treekinds.ts';
 import * as THREE from 'three';
 import { zoneDisc } from '../shared/protocol.ts';
-import { houseSign } from './character.ts';
-import { tr } from './lang.ts';
 import { horizon } from './horizon.ts';
 import { VERGE, shadeOver, vergeOver } from './shade.ts';
 import { FRAYED, cobbleRelief, cobbleTexture, grassTexture, softDot } from './textures.ts';
-import { forest, rooted, type TreeSpot } from './trees.ts';
+import { forest, rooted, type TreeSpot, trunks } from './trees.ts';
 import { WORKSHOPS } from './workshop.ts';
 import type { LandKit, Place } from './lands.ts';
 import { HALL_BLOCKS, PAVILION_BENCH, bridge, fountain, houseSize, pavilion, stairwell, townHall, townHouse, treeLanterns, type TownLooks } from './townparts.ts';
@@ -131,9 +129,6 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
     const stairs = stairwell(well, looks, 4117);
     stairs.group.position.set(disc.x + well.x, 0, well.z);
     group.add(stairs.group);
-    const sign = houseSign(tr('The Sunken Cellars'), 1.7);
-    sign.position.set(disc.x + well.x, 2.75, well.z - well.long - 0.2);
-    group.add(sign);
   }
   geometry.setAttribute('color', new THREE.BufferAttribute(colours, 3));
   geometry.computeVertexNormals();
@@ -279,10 +274,6 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
           built.add(cloth);
         }
       }
-      const sign = houseSign(tr(place.label));
-      const out = hall ? TERRACE.deep / 2 + 0.8 : deep / 2 + 1.5;
-      sign.position.set(disc.x + place.x + fx * out, hall ? 7.9 : eave + 1.0, place.z + fz * out);
-      group.add(sign);
     }
   });
 
@@ -344,6 +335,8 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
   // (It keeps its place in the list with no size, because a tree's colour goes by its number.)
   for (const tree of saplings) if (late.some((item) => Math.hypot(tree.x - disc.x - item.x, tree.z - item.z) < (item.kind === 'graveyard' ? 9.5 : 3))) tree.size = 0;
   group.add(forest(saplings, giants, kit.bark, palette, elven ? GROVES.elven : GROVES.farmland).group);
+  // A small tree stands in a walker's way too, by its trunk.
+  for (const trunk of trunks(saplings)) blocks(trunk.x - disc.x, trunk.z, trunk.r);
   // A great tree's crown is too high to be seen in its shadow: only its trunk darkens the ground.
   for (const [x, z, trunk] of GIANTS) dusk.round(x, z, trunk * 2.4, 10, trunk * 1.8);
   for (const tree of saplings) if (tree.size > 0) dusk.round(tree.x - disc.x, tree.z, tree.size * 0.3, tree.size * 0.6, 0.3);

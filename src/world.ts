@@ -7,10 +7,11 @@ import { budHall, type HallLooks, type HallPlan } from './buildings.ts';
 import { plant, type Spot } from './flora.ts';
 import { GROVES } from './treekinds.ts';
 import { horizonsAt } from './horizon.ts';
-import { cave, forest, rooted, type TreeSpot } from './trees.ts';
+import { cave, forest, rooted, type TreeSpot, trunks } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
 import { DOORS, LANDS, roadHeight, roadWater, buildLands, raise, tickLand, whenEntered } from './lands.ts';
 import { GLADE_GRAVES, graveyard } from './graveyard.ts';
+import { runeRing, type RuneStone } from './standingstones.ts';
 import { TURNING, airAt, hourNow, skyAt } from './daylight.ts';
 import { seat } from './seats.ts';
 import { drawnOn, stoneWays } from './paving.ts';
@@ -19,6 +20,10 @@ import { WATER_LEVEL, townHeight, shore } from './townplan.ts';
 import { SEA, deckHeight, isleHeight, isleWater } from './isleplan.ts';
 import { fieldsHeight, fieldsWater } from './fieldplan.ts';
 import { droveHeight, droveWater } from './droveplan.ts';
+import { spireHeight } from './spireplan.ts';
+import { frostHeight, frostWater } from './frostplan.ts';
+import { tangleHeight, tangleWater } from './tangleplan.ts';
+import { gloomHeight, gloomWater } from './gloomplan.ts';
 import { belowHeight, belowWater } from './belowplan.ts';
 import { stagwallHeight } from './stagwallplan.ts';
 import { rim } from './rim.ts';
@@ -158,7 +163,9 @@ export const OBSTACLES: { x: number; z: number; r: number }[] = [
 
 const townCentre = zoneDisc('town').x, innCentres = [zoneDisc('inn').x, zoneDisc('staginn').x];
 const roadCentre = zoneDisc('road').x;
-const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x, stagwallCentre = zoneDisc('stagwall').x, droveCentre = zoneDisc('drove').x, heronCentre = zoneDisc('heron').x;
+const spireCentre = zoneDisc('spire').x;
+const frostCentre = zoneDisc('frost').x;
+const isleCentre = zoneDisc('isle').x, seaCentre = zoneDisc('sea').x, fieldsCentre = zoneDisc('fields').x, stagwallCentre = zoneDisc('stagwall').x, droveCentre = zoneDisc('drove').x, heronCentre = zoneDisc('heron').x, tangleCentre = zoneDisc('tangle').x, gloomCentre = zoneDisc('gloom').x;
 /** Where the glade's rim stays level: the gate in the south, where the way leaves for the Willow Road. */
 const GLADE_GATES = [{ x: 0, z: 126, r: 7 }];
 
@@ -181,6 +188,11 @@ export function groundHeight(x: number, z: number, afloat = false): number {
   if (Math.abs(x - fieldsCentre) < 500) return fieldsHeight(x - fieldsCentre, z);
   if (Math.abs(x - stagwallCentre) < 500) return stagwallHeight(x - stagwallCentre, z);
   if (Math.abs(x - droveCentre) < 500) return droveHeight(x - droveCentre, z);
+  // The Lantern Spire: its stair and platform, and the ground round it.
+  if (Math.abs(x - spireCentre) < 500) return spireHeight(x - spireCentre, z);
+  if (Math.abs(x - frostCentre) < 500) return frostHeight(x - frostCentre, z);
+  if (Math.abs(x - tangleCentre) < 500) return tangleHeight(x - tangleCentre, z);
+  if (Math.abs(x - gloomCentre) < 500) return gloomHeight(x - gloomCentre, z);
   // The Grey Heron's hold lies heeled over: its floor slants.
   if (Math.abs(x - heronCentre) < 500) return belowHeight(x - heronCentre, z);
   if (x > 500) return 0;
@@ -217,6 +229,9 @@ export function waterLevel(x: number, z: number): number {
   if (Math.abs(x - roadCentre) < 500) return roadWater(x - roadCentre, z);
   if (Math.abs(x - fieldsCentre) < 500) return fieldsWater(x - fieldsCentre, z);
   if (Math.abs(x - droveCentre) < 500) return droveWater(x - droveCentre, z);
+  if (Math.abs(x - tangleCentre) < 500) return tangleWater(x - tangleCentre, z);
+  if (Math.abs(x - gloomCentre) < 500) return gloomWater(x - gloomCentre, z);
+  if (Math.abs(x - frostCentre) < 500) return frostWater(x - frostCentre, z);
   if (Math.abs(x - heronCentre) < 500) return belowWater(x - heronCentre, z);
   if (Math.abs(x - isleCentre) < 500) return isleWater(x - isleCentre, z);
   if (Math.abs(x - seaCentre) < 500) return SEA;
@@ -388,6 +403,8 @@ function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardM
     saplings.push({ x, y: groundHeight(x, z) - 0.1, z, turn: rand() * 6.28, size: 5 + rand() * 5 });
   }
   const wood = forest(saplings, giants, bark, undefined, GROVES.elven);
+  // A small tree stands in a walker's way too, by its trunk.
+  OBSTACLES.push(...trunks(saplings));
   scene.add(wood.group);
   giants.forEach((giant, i) => OCCLUDERS.push({ x: giant.x, z: giant.z, r: giant.size * 2.2, materials: [wood.trunks[i]] }));
   // The bushes were in the way and are no longer planted. Their places are still drawn, so that everything
@@ -414,23 +431,24 @@ function flora(scene: THREE.Scene, rand: () => number, bark: THREE.MeshStandardM
   }
 }
 
-/** The ring of leaning stones in the middle of the glade, each with a rune band that glows. */
-function stoneRing(rand: () => number, stone: THREE.Material): { group: THREE.Group; runes: THREE.MeshStandardMaterial } {
-  const group = new THREE.Group();
+/**
+ * The ring of leaning stones in the middle of the glade, each with a rune band that glows: rough slabs that
+ * the elves keep whole (src/standingstones.ts), round the stone a newcomer stands on.
+ */
+function stoneRing(rand: () => number, stone: THREE.MeshStandardMaterial): { group: THREE.Group; runes: THREE.MeshStandardMaterial; walls: { x: number; z: number; r: number }[] } {
   const runes = new THREE.MeshStandardMaterial({ color: '#0d2b2a', emissive: '#58f3dc', emissiveIntensity: 2.2 });
-  for (let i = 0; i < 7; i++) {
-    const angle = (i / 7) * Math.PI * 2 + 0.3;
-    const height = 3 + rand() * 1.6;
-    const pillar = new THREE.Mesh(new THREE.CylinderGeometry(0.42, 0.62, height, 5), stone);
-    pillar.position.set(Math.sin(angle) * 6.4, height / 2 - 0.1, Math.cos(angle) * 6.4);
-    pillar.rotation.set((rand() - 0.5) * 0.25, rand() * 6, (rand() - 0.5) * 0.25);
-    pillar.castShadow = true;
-    const band = new THREE.Mesh(new THREE.TorusGeometry(0.52, 0.035, 6, 5), runes);
-    band.rotation.x = Math.PI / 2;
-    band.position.y = height * 0.18;
-    pillar.add(band);
-    group.add(pillar);
-  }
+  // Seven round the ring, three of them moved a little along it: the stones stand in a walker's way now, and
+  // one stood in the mouth of the north-west way, two more at the edge of a way's stones. Every way leaves the
+  // ring between two stones.
+  const moved = [0, -0.17, 0, 0, -0.3, 0, 0.12];
+  const stones = Array.from({ length: 7 }, (_, i): RuneStone => {
+    const angle = (i / 7) * Math.PI * 2 + 0.3 + moved[i];
+    // The glade's dice are asked four times a stone, as they always were: every plant sown after the ring
+    // stands where it stood. Whatever else a stone needs comes from dice of the ring's own.
+    const [high, leans, turns, way] = [rand(), rand(), rand(), rand()];
+    return { x: Math.sin(angle) * 6.4, z: Math.cos(angle) * 6.4, turn: angle + (turns - 0.5) * 0.6, tall: 3 + high * 1.6, wide: 1 + ((leans * 7) % 1) * 0.32, deep: 0.5 + ((way * 5) % 1) * 0.16, lean: 0.02 + leans * 0.07, toward: way * Math.PI * 2 };
+  });
+  const { group, walls } = runeRing(stones, 77, groundHeight, 'dusk', stone, runes);
   const dais = new THREE.Mesh(new THREE.CylinderGeometry(2.2, 2.5, 0.25, 9), stone);
   dais.position.y = 0.1;
   dais.receiveShadow = true;
@@ -438,7 +456,7 @@ function stoneRing(rand: () => number, stone: THREE.Material): { group: THREE.Gr
   seal.rotation.x = Math.PI / 2;
   seal.position.y = 0.25;
   group.add(dais, seal);
-  return { group, runes };
+  return { group, runes, walls };
 }
 
 function pond(): THREE.Mesh {
@@ -664,6 +682,8 @@ export function buildWorld(scene: THREE.Scene): World {
   scene.add(buildLands({ stone, bark, wood: benchWood, hall, obstacles: OBSTACLES, occluder }));
   occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r);
   scene.add(hollow.group);
+  // The ring's stones stand in a walker's way, like every old stone. Said here, after everything is sown.
+  OBSTACLES.push(...ring.walls);
   // The glade's graveyard (src/graveyard.ts): where the beaten rise as spirits. It throws none of the glade's dice.
   {
     const [cos, sin] = [Math.cos(GLADE_GRAVES.turn), Math.sin(GLADE_GRAVES.turn)];

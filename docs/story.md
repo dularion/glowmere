@@ -8,10 +8,12 @@ Alles hier ist eigene Erfindung. Die Namen sind mein Vorschlag und stehen an gen
 
 Die Völker der Welt stehen in zwei Bünden. Keiner von beiden ist „die Bösen“: Beide halten sich für die, die das Richtige tun, und beide kann man später spielen.
 
+Die englischen Namen hat Antonia am 30.12.2026 gewählt (aus vier Vorschlägen: „The Dawn / The Dusk“). Bis dahin hießen sie The Dawnward Accord und The Duskbound Pact, was ihr zu lang und schwer auszusprechen war („Alliance and Horde: that was just clear“). Die deutschen Namen sind geblieben.
+
 | | Englisch | Deutsch | Haltung |
 |---|---|---|---|
-| Bund 1 | The Dawnward Accord | Der Morgenbund | Hüten und bewahren: Lichter am Brennen halten, Grenzen schließen, das Alte schützen. |
-| Bund 2 | The Duskbound Pact | Der Abendpakt | Wagen und nutzen: dem Dunkel entgegengehen, seine Kraft erforschen und gebrauchen, bevor es einen holt. |
+| Bund 1 | The Dawn | Der Morgenbund | Hüten und bewahren: Lichter am Brennen halten, Grenzen schließen, das Alte schützen. |
+| Bund 2 | The Dusk | Der Abendpakt | Wagen und nutzen: dem Dunkel entgegengehen, seine Kraft erforschen und gebrauchen, bevor es einen holt. |
 
 Der Streit zwischen ihnen ist alt und dreht sich um Flüsse, Grenzen und die Frage, wie man mit dem Dunkel umgeht. Er ist der Hintergrund für alles, was später zwischen Spielern beider Seiten geschieht.
 

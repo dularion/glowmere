@@ -19,6 +19,8 @@ export const DROVE_REACH = 160;
 /** The west gate, towards the Sheaflands, and the east gate, towards Stagwall. */
 export const DROVE_WEST = { x: -146, z: 6, r: 9 };
 export const DROVE_EAST = { x: 146, z: -4, r: 9 };
+/** The gate to the Lantern Spire, north of the Drovers' Stones. */
+export const SPIRE_DOOR = { x: 12, z: -112 };
 /** The market cross the hamlet is named for. */
 export const PENNYCROSS = { x: 6, z: 2 };
 /** The old toll tower and the camp round it, the stones on the heath, the colliers' kilns, the mere, the quarry. */
@@ -72,6 +74,8 @@ export const DROVE_WATERS = [{ x: REEDMERE.x, z: REEDMERE.z, r: 11 }, { x: 90, z
 export type DroveProp = { kind: string; x: number; z: number; turn?: number; sells?: string; late?: boolean };
 export const DROVE_PROPS: DroveProp[] = [
   { kind: 'gate', x: -149, z: 6, turn: Math.PI / 2 }, { kind: 'gate', x: 149, z: -4, turn: Math.PI / 2 },
+  // The gate to the Lantern Spire: set down after the land's trees were sown, so it moves none of them.
+  { kind: 'gate', x: SPIRE_DOOR.x, z: SPIRE_DOOR.z - 2, turn: 0, late: true },
   // Pennycross: the cross, the well, two stalls, the yard of the inn and the barn's troughs and pen.
   { kind: 'cross', x: PENNYCROSS.x + 1.5, z: PENNYCROSS.z + 1.5 }, { kind: 'stonewell', x: -1.5, z: 7.5 },
   { kind: 'stall', x: 0.5, z: -6, turn: 0.5, sells: 'bread' }, { kind: 'stall', x: 13, z: 7.5, turn: -2.2, sells: 'pots' },

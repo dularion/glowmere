@@ -34,7 +34,21 @@ The shared palette in `shared/protocol.ts` uses numeric indices on the wire. App
 
 Music: `public/audio/dusk-village.mp3`, an instrumental composed for Glowmere with Artlist (Lyria 3 Pro,
 2026-12-26), looped by `src/audio.ts`; loudness is the Sound slider. Fights with an elite creature play
-`public/audio/fight-boss.mp3` (Artlist, Lyria 3 Pro, 2026-12-28). Open: greetings have no voice yet (Antonia has to
+`public/audio/fight-boss.mp3` (Artlist, Lyria 3 Pro, 2026-12-28). In an inn (`INNS`) the score gives way to
+`public/audio/tavern.mp3` (`tavern` in `src/audio.ts`, level `INN_VOLUME`): "Oakbeam Tavern", two and a half
+minutes, which Antonia brought on 2026-12-30 ("tavern background music"); her file was downloaded from
+aimusicgen.ai, a music generator. It took the
+place of a 43-second loop (`kettle-loop.mp3`, removed; it is in the history). A long piece is played as an
+`<audio>` element through the music's faders, not decoded whole (that would be some 58 MB in memory); it rests
+when the player leaves and goes on from there. That site's music needs its commercial licence before it is in
+a public game (`docs/sound-sources.md`). A land can have a piece of its own in place of the score
+(`PLACE_MUSIC` and `LAND_MUSIC` in `src/audio.ts`): Vinegloom with the vaults under it, and since the evening of
+2026-12-30 Amberford (`public/audio/amberford.mp3`, harp, flute and strings in three-four time, composed with
+Artlist as a test when Antonia asked "can we add more music for more areas?" and chose "One as a test"). Seven
+more pieces are planned in `docs/todo.md` and wait for her word on this one. A new piece is a file in
+`public/audio`, a line in `PLACE_MUSIC` with its level, its lands in `LAND_MUSIC`, a row in
+`docs/sound-sources.md` and a line in `PIECES` of the Music tab; the music stays Glowmere's own, so it is
+composed, not taken from a sound library (`AGENTS.md`). Open: greetings have no voice yet (Antonia has to
 pick the voices), there is no fight music, and the merchant's panel, wearing gear and choosing a reward were not
 tested in the browser yet.
 
@@ -215,6 +229,198 @@ tested in the browser yet.
   shed 45 m beyond that or when nobody is in its land. Measured on the dev copy: 10 to 23 of Amberford's 51
   people built at a time, 13 to 15 of the world's 547 creatures shaped. Their names' plates, health bars and
   the whole simulation are still there for every creature; only the shapes come and go.
+- **What a playtest asked for** (a playtester, 2026-12-30; Antonia passed his list on: "i got cool feedback from a
+  playtest"). Built from it, each checked in a headless browser (`_automatic_testing/playtest/*.js`):
+  - **The maps' arrow points where the view looks** (`heading` in `MapsHost`, `view.yaw + Math.PI`), not where
+    the figure faces: it is the way W leads. The maps themselves stay north up.
+  - **A merchant's wares close when the walker leaves the merchant** (`trading` in `src/main.ts`, six metres, like
+    a talk), and the bag goes with them if they brought it up (`lent` in `src/panels.ts`).
+  - **The bag no longer takes along a character sheet that was open before it** (`brought` in `src/panels.ts`);
+    the bag opens with I as well as B.
+  - **A reward can be held against what is worn**: reward cards on the talk pages have a card with the piece's
+    facts and "Worn now" beside it (`compare` in `src/dialogue.ts`, `wornBeside` in `src/tip.ts`, which the bag
+    and the merchants use too), and with a talk open the character sheet stands beside it, not under it
+    (`body:has(#talk:not([hidden])) .panel-sheet`). The hand-in page no longer lists what was asked for: it
+    pushed the rewards below the page's edge.
+  - **A skill on the bar has a card** (what it does, reach, cast, cooldown, what it deals now); the line of facts
+    that used to show above the bar (`#bar-info`) is gone. **The character sheet's numbers have cards too**
+    (`NUMBERS` in `src/panels.ts`); the boxes keep their rows while they show the same things, so a card stays
+    up although the figures are set anew twice a second.
+  - **A new level** shows high in the middle for six seconds (nine with a new skill), lets clicks through, comes
+    with a golden glow over the picture (`#levelup-glow`) and golden motes round the figure (`RISEN` in
+    `src/sparks.ts`; `mending(tones)` takes its colours now), and leaves a small button above the bar
+    (`#levelup-again`) that calls its news up again until closed. Others do not see the motes.
+  - **Small trees stand in a walker's way** (`trunks` in `src/trees.ts`, added to the obstacles by the glade,
+    Amberford and every land `buildOpen` raises): a ring of 0.38 to 0.6 m round each trunk. Until the small
+    trees became real trees a walker passed through them. Pirate Cove's palms are not in it. Fences already
+    stopped a walker (`FENCES`). In the development copy `glowmereObstacles` is the list.
+  - **A character can be deleted** from the characters' screen ("Delete character" under "Play"): asked a second
+    time with "Keep" set apart, then `dropCharacter` in `src/keep.ts` asks the server (`drop` among the `keep`
+    ops: the last saved game goes into `character_history` with `why` "deleted" first, so it can be brought back
+    by hand, and the name is free again) and takes everything the device holds of it (`forget` in
+    `src/roster.ts`). Nothing goes from the device while the server cannot be reached.
+  The larger wishes of the same list were built the same day ("do everything now except the house"), see the
+  next four entries; the house is not built, and the goal to crave is being talked over (`docs/roadmap.md`).
+- **The Great Lanterns: a goal of a character's own** (Antonia, 2026-12-30, of the playtester's wish for "a
+  purpose or ultimate goal": "die persönliche sache find ich gut - aber dann muss das auch verbunden werden mit
+  einem epischen turm mit wendeltreppe oder so", and of a flame the whole server keeps burning: "lass erst mal
+  weg"). Every region is to have one Great Lantern that the Dimming put out; a character wakes it once, for
+  themselves, at the end of the region's story. The first is Hearthmoor's, in the Lantern Spire.
+  - **The Lantern Spire** (zone `spire`, `src/spireplan.ts`, `src/spire.ts`): a land of its own north of the
+    Drovers' Road (a gate north of the Drovers' Stones, `SPIRE_DOOR` in `src/droveplan.ts`), raised by
+    `buildOpen` like farm country (`spired`), with the tower added at the end. The ground of this game is one
+    height over every spot, so the stair winds round the OUTSIDE of a tower that draws in with every turn: a
+    stepped spiral, 4.29 turns, 47 m high, 50 m across at its foot, each turn a ledge 3 m wide with a kerb at
+    its outer edge and the wall of the next turn at its inner one (`towerHeight`: the turn a spot lies on is
+    worked out from its distance and angle; `SPIRE` holds the numbers). A walker gets over neither kerb nor
+    wall (`TOO_STEEP`), so nobody falls off. `spireTower` lays the tower as a ribbon along the spiral (a cut
+    through band, kerb and floor every 1.2 m, each triangle turned to face the way it is meant to) in the farm
+    country's stone and setts, and builds the lantern house on the platform. `farSpire` is the tower as the
+    Drovers' Road sees it, a dark needle on the northern skyline, taller and nearer than it really is. Climbing
+    it on foot takes about 66 seconds. `bun _automatic_testing/spire/check.ts` checks the stair (unbroken,
+    kerbs and walls hold). The story says "four turns of stair and a bit" and hangs a lantern on each of four
+    turns: keep the number of turns when the tower's numbers change.
+  - **The tower's walls** (Antonia, 2026-12-30, of the first tower, sixty metres across and all of one stone
+    picture: "the pattern on the tower does look weird. It does look very bad from a distance", and "just a
+    little less wide"). A wall that large shows a stone picture hundreds of times, and the eye finds its one
+    dark stone at once. `unrepeated` in `src/spire.ts` patches the stone material's shader: the picture is read
+    at two places that change from patch to patch of wall (the patches' borders wander and follow the joints),
+    the normal map with it, and the whole wall is a little lighter here and darker there. Use it for any
+    other wall that is much larger than a house. Each turn carries a band and a kerb of pale dressed stone
+    (no picture, block by block in slightly different tones, `BAND`), and every fourth piece of a wall that is
+    high enough has a blind pointed arch (`NICHE`, `arch`): a niche half a metre deep, framed and silled in
+    the dressed stone, dark inside. In the first turn the arches grow with the wall as it rises out of the
+    ground. Shade is painted into the corners' colours (under the bands, in the niches, on the floor under
+    the next turn's wall), since no shadow is worked out. About 36,000 triangles for tower, lantern house and
+    lantern. The niches are in the wall above a sill of 1.4 m and take nothing from the stair's width.
+  - **The Great Lantern is a thing of its own** (`greatLantern` in `src/spire.ts`; the same day, of the plain
+    glass drum under a cone that stood there: "can you decorate the lantern more?"): a stepped plinth with a
+    brass rosette on each of its eight sides, a cage of brass rods that draws in towards the top (a cross in
+    each pane's foot, a pointed arch in its head, as in the tower's walls), smoky glass one sees through, a
+    swept hood with a drop and a spike at each corner, a ball, a ring and a chain to the roof, and inside a
+    burner with a grey heart. Everything still is joined by material (`fuse`). `burn` lights it: the heart
+    glows, two tongues of flame stand over it and move, the glass takes a little of the colour. The glow
+    sprite that is seen from the ground thins out as the camera comes near (`onBeforeRender`), or it lies as
+    a white sheet before the lantern for whoever stands on the platform. A second Great Lantern can use it.
+  - **A human land's ways are paved once** (`buildOpen` in `src/lands.ts`): the elves' field stones are laid
+    only where the land is not `human`. Until 2026-12-30 the Drovers' Road and the Lantern Spire carried both
+    pavings on one way, and the two flickered through each other in stripes.
+  - **The lantern burns for whoever has lit it**: `lightSpire(on)` in `src/spire.ts`, told by `keepLights` in
+    `src/main.ts` whenever the quest log changes. Other players see it dark or lit by their own log.
+  - **Its story** (`src/spirestory.ts`, German `src/de-spire.ts`, by hand): Sergeant Garrow sends the player
+    after `drove-report` (`spire-call`); the keeper Hesta Longwatch has them carry a flame up the stair, four
+    small lanterns lit in their order (`spire-stair`), and light the Great Lantern at its fire bowl
+    (`spire-lantern`; the quest thing shape `firebowl` is new, a bowl that can be lit). Rank: "Light of
+    Hearthmoor", which stands before the callings' ranks in `RANKS`.
+  - **The waylight** (`waylight` in `Trappings`, `src/attire.ts`; `adorn` in `src/ranger.ts`): whoever has woken
+    a Great Lantern carries a small lit lantern at the back of the belt, brighter for each one woken
+    (`GREAT_LANTERNS` lists the quests that count). Others see it: it travels after the worn things in the gear
+    line as `|w<n>`. A second Great Lantern is a land, a quest whose id goes into `GREAT_LANTERNS`, and a call
+    like `lightSpire` for its own tower.
+  - Not there: an enemy at the end (the climb and the lighting are all there is), the tower on the land's own
+    map, a Great Lantern the elves can reach, voices, a painted loading picture, and anything shared by the
+    whole server. All names are proposals. The probe copy for long browser tests is
+    `_automatic_testing/camps/probe.config.ts` (5207 with a game server on 5206, no reload when files are saved):
+    the climb test (`_automatic_testing/spire/climb.js`) needs it, because the shared dev copy reloads the page
+    whenever any session saves.
+- **Skills grow by use** (`src/practice.ts`; the playtester: "each time I hit someone with the whirlwind spell, I
+  gain 1 whirlwind XP ... it always doubles the requirement ... i can also practice my defense the same way").
+  Every skill that deals or mends counts the times it landed (`drilled` in `src/combat.ts`: a blow that hits, a
+  shot let fly, a mending cast, a sweep once for each creature it caught and three at most). Ten bring the first
+  level of practice, each further level takes twice as many (`practised`), each level makes the skill one
+  percent stronger (`rangeOf` is what a skill does now: power, strength, practice). There is no last level.
+  Being struck practises `DEFENCE` the same way: one percent of every blow turned a level, `DEFENCE_MOST` (40
+  percent) at most; the character sheet shows it as "Defence". A new level is said in a toast and heard. Where
+  it stands is a line on the skill's card on the bar and in the spellbook ("Practice 3 (+3%): 12/40 to the
+  next"; German by a pattern in `src/de.ts`, which has to stand before the plain "Label: …" patterns). Kept as
+  `glimmerholt.practice.<name>`, kind `practice` in `SAVED_KINDS`.
+- **Training dummies** (`src/dummy.ts`, the kind `dummy` with `still: true` in `src/beasts.ts`, `CAMPS_DUMMIES`
+  in `src/lands.ts`): two on Stagwall's tiltyard, two by Amberford's drill sergeant. A `still` kind neither
+  walks nor strikes nor falls: a blow takes its health down to one at most, it is whole again in four seconds,
+  no taunt turns it, and it never counts as a fight. Blows on it practise a skill like any other, but only once
+  the land's quest for it is handed in (`TRAINING` in `src/combat.ts`: `stag-quintain` in Stagwall, `callings`
+  in Amberford); before that a toast says which quest. They are creatures, so they came with a new `PROTOCOL`
+  (20; another session's Heron hold took 19 the same hour) and stand at the very end of `CAMPS`. A camp of one
+  lands within about five metres of the spot named for it.
+- **The bestiary** (`src/bestiary.ts`, key J or the button on the character sheet, `drawBestiary` in
+  `src/main.ts`, `#bestiary`): a page for every kind the character brought down while it was there and on its
+  feet (`felled` in `src/combat.ts`), the most often felled first: its picture (the one the quest lists use),
+  how many, and what it carries (`spoils`, `prizes`, `pelt`, `cloth`): a thing had off it shows as itself, one
+  never had as "?". After 100, 500 and 2500 of a kind (`KNOWN`) blows land 5, 10 and 15 percent harder on that
+  kind (`bestiary.edge` in `hurt`). Kept as `glimmerholt.beasts.<name>`, kind `beasts` in `SAVED_KINDS`.
+- **Achievements** (`src/feats.ts`; Antonia, 2026-12-30: "add achievements, both regular ones you can see, and
+  hidden ones you can unlock"). Sixty so far, nine of them hidden, each worth 5 to 40 points; names and texts
+  stand there in English and German side by side (`inTongue`), all proposals. Every achievement is a count
+  against a number (`goal`), so the list shows how far along each is. Most counts are read from what the game
+  keeps anyway: `tallyNow` in `src/main.ts` gathers level, quests handed in (`finished` of the quest log),
+  practice and the bestiary (`tally()` of the fight code), trades, the purse and the Great Lanterns woken. What
+  nobody else counts is counted by the achievements themselves (`feats.count(what)`, `feats.mark(what)`): jumps,
+  sitting down, swimming, being beaten and rising, the homestone, blows on a training dummy (the fight's host
+  `feat`), a trade between players (the trade's host `dealt`), things made, cooked, caught and gathered
+  (`countWork`, fed by what the trades tell the quest log), lands set foot in (`land:<zone>`). `keepFeats` runs
+  every two seconds: it unlocks what the character has now done enough for and shows a banner for each
+  (`#feat-won`, one after the other). A character that had no record yet gets those for what it has already
+  done with one line and no banners. The window is `#feats` (key Y, or the button on the character sheet): its
+  picture with the points on a tag, name, what it takes, progress. A hidden one shows only once unlocked,
+  marked "Hidden"; the last row counts how many are found. An achievement that is a quest handed in names the
+  quest's title (`quest`), so it needs no text of its own. Kept as `glimmerholt.feats.<name>`, kind `feats` in
+  `SAVED_KINDS`.
+  **Each has a picture: a heavy ink mark on the page's paper** (`public/feats/<id>.webp`). It took three
+  styles on 2026-12-30. Thin sepia outlines she turned down ("doesn't look like it fits the game. It's too
+  thin. I want it to be a bit more like runes etched in stone"); runes carved into stone discs she saw in the
+  book and answered with a picture of her own ("can we use more a style like this?",
+  `_automatic_testing/feats/style.png`): thick, dark, rough strokes like a woodcut or an ink stamp, standing
+  bare on the paper with no disc or frame round them. That is what they are now, and she approved it
+  ("yeah its good"): keep to this style for any further achievement, and for similar small marks on paper. A locked achievement's mark
+  is faint, as if not yet inked; an unlocked one stands in full ink (`.feat-locked .feat-icon`); the banner,
+  which is dark, shows the mark on a round of paper. They were drawn by gpt-image-2 as five sheets of twelve
+  on white with her picture handed over as the style to keep (`--seed-image`; words alone gave fine hatching
+  or smooth clean stamps), by `sh _automatic_testing/feats/make.sh all` or one sheet by its letter, and cut by
+  `python3 -I _automatic_testing/feats/cut.py _automatic_testing/feats public/feats
+  _automatic_testing/feats/contact.png`, which finds each mark by the white round it and turns darkness into
+  ink of one sepia. She had asked for Artlist, whose connector did not connect that day. Count what a sheet
+  shows before using it: "four pennants" came back as three, a plain star as a pentagram. A new achievement
+  is an entry in `FEATS` and a picture: a place on a sheet in `make.sh` and its id in `IDS` of `cut.py`.
+  `bun _automatic_testing/feats-words.ts` checks ids, both languages, the quests named, the pictures and the
+  windows' German. The two styles she turned down are kept in `_automatic_testing/feats/ink/` and `stone/`.
+- **Leaderboards** (the same message: "leaderboards for the following: levels, skill points (the infinite
+  scaling stuff), quests completed, bestiary points, achievement points, bosses killed"). Six numbers a
+  character (`SCORES` in `shared/protocol.ts`): its level, the practice levels of all its skills together with
+  Defence, quests handed in, bestiary points (`points` in `src/bestiary.ts`: one for every kind brought down,
+  5, 10 and 25 more at 100, 500 and 2500 of it), achievement points, and strong creatures brought down (every
+  kind marked `elite`, read from the bestiary's counts). The game writes them down as the saved kind `scores`
+  whenever they change (`keepFeats`), so they go to the server with the saved game. The server keeps them in a
+  column of their own beside each character (`scoresOf` in `server/store.ts`; the column is added to an old
+  file by itself and filled from the saved games), and takes level and quests from the saved game itself,
+  whatever the game claims. The other four are the game's word: a saved game lives on its player's device, so
+  whoever changes it there can stand higher than they should. **A board holds every character of the server
+  and is fetched a stretch at a time** (the same day, dictated and first misheard as "a lot more": "don't
+  limit it to a certain amount of players. Show all players and the entire server with a load more"): `board`
+  among the `keep` requests names a board and a place to begin at, and the server answers with `BOARD_PAGE`
+  (50) lines from there, how many characters stand on that board in all, and where the asker's own character
+  stands on it (`Board` in `shared/protocol.ts`; `orderOf` and `board` in `server/store.ts`: the characters are
+  read anew when a save has changed somebody's numbers and every five seconds anyway, each board's order is
+  worked out when it is first asked for after that). Whoever has nought of something does not stand on its
+  board. The window is `#board` (key O, or the button on the character sheet; `drawBoard`, `loadBoard`,
+  `boardSeen` in `src/main.ts`): six tabs, what the chosen one counts, "Your place: 54 of 134", the list in a
+  scroll area of its own with "Load more" at its end, the player's own line under the list for as long as the
+  list has not come to it (`#board-own`), and "Shown: 50 of 134". What was fetched of a board stays while
+  the window is open; opening it anew fetches afresh, and saves the character first (`keepSaving` hands back
+  a way to save at once), so its newest numbers are on the boards. A guest and a character that is only on
+  the device see the boards without a place. **The characters of admin and test
+  accounts stand on no board** (the same day: "Testfiguren und Admin-Konten nicht auf die Liste"): the server
+  leaves them out, and tells such an account so (`off` of a `Board`), and the window says it. A test account
+  is marked on the server like an admin: `bun run tester <user>` (`... off` takes it back; with `GAME_DB` for
+  another file than the play copy's), or by naming accounts in `GAME_TESTERS`. On a hosted game, run `bun server/grant.ts --test <user>` where its server runs. Spellbook, bestiary, achievements and leaderboards share the middle of the screen:
+  one is open at a time (`turnTo`). A server from before this does not answer the request, and the window
+  says the server cannot be reached. Checks: `bun _automatic_testing/board-store.ts <throwaway.sqlite>` (the
+  server's part), and in the browser `_automatic_testing/board/play.js` (run with `const LANG = 'en';` or
+  `'de'` put before it), `more.js` ("Load more" with 134 characters, the same way), `book.js` and `hidden.js`, both on the probe copy (5207 with a throwaway game server on 5206).
+- **Fleetfoot** (the skill `dash`, for every calling but the druid, who has their own running: `except` on a
+  `Skill`): from level 4, thirty seconds between uses, ten seconds at 1.42 times the pace (`FLEET`; the game
+  server lets a step be half as long again as a walk and no more, so no pace goes beyond 1.46). Its icon was
+  painted by gpt-image-2 with the Whirlwind icon as the reference. "Hit recovery", which the playtester named
+  with it, is nothing the game has.
 - **Paper and drum** (Antonia, 2026-12-30): `audio.paper()` (`public/audio/paper.mp3`, the first sound of a
   foley recording she chose, cut with `ffmpeg -ss 0.06 -t 0.70`) sounds when the quest book opens or closes,
   when a talk's window comes up and when a quest's page is turned to; two within 150 ms are one. The drum is
@@ -311,7 +517,9 @@ tested in the browser yet.
   seconds after the last `guard`. The test page shows it with `guard=1`:
   `_automatic_testing/sit.html?sat=0&bench=0&guard=1&calling=1&wield=sword&shield=1&angles=0.7,1.57,2.5,3.14`.
 - **The frame story and the opening** (Antonia, 2026-12-29; `docs/story.md`): the peoples stand in two leagues, the
-  Dawnward Accord and the Duskbound Pact (German: Morgenbund, Abendpakt; names proposed, not yet confirmed), and
+  Dawn and the Dusk (German: Morgenbund, Abendpakt; the English names are Antonia's choice of 2026-12-30, out of
+  four proposals: the first ones, the Dawnward Accord and the Duskbound Pact, were "mouthfuls and hard to
+  pronounce. I mean, Alliance and Horde: that was just clear"; keep league and faction names that short), and
   under their quarrel something older spreads, the Dimming (das Verglimmen), which the game's main quest line
   already fights. The elves were left alone until it reached their glade. A new character's first entry plays the
   opening of its people (`OPENINGS` by `choices.folk` in `src/opening.ts`, played by `beginOpening` in
@@ -320,7 +528,9 @@ tested in the browser yet.
   subtitles (German in `src/de.ts`) and recordings (`public/voice/<de/>opening/<name>-<n>.mp3`, listed in
   `voiced`; a line lasts as long as its recording, or as long as it takes to read). The recordings so far were
   spoken by `bun _automatic_testing/opening-voice.ts` (OpenAI's speech model, voice "fable"), because Artlist's
-  storyteller voice costs 136 credits a language and 78 were left. It plays once (`glimmerholt.opening.<name>`
+  storyteller voice costs 136 credits a language and 78 were left. One changed line is spoken anew with
+  `bun _automatic_testing/opening-voice.ts fable elf 2 en` (opening, line numbers, language), as the two lines
+  that name the leagues were on 2026-12-30. It plays once (`glimmerholt.opening.<name>`
   on the device, and only for a character with no experience and no quests), holds walking and the keys, hides
   the game's bars (`body.opening`), ends on Escape, Enter, Space or the Skip button. It could be watched again
   from the Esc menu until 2026-12-30; that button is gone, so it plays once. A new people needs an entry in `OPENINGS`, its German,
@@ -349,6 +559,17 @@ tested in the browser yet.
   The options are the game's own settings panel (`showOptions`); the admin area lists everyone with `playerList`
   from `src/admin.ts`. Its classes are `roll-*` and `chosen-*`: `.cast` is the casting bar's. A character only
   known from the server stands after those played here (`remember(name, look, 0)` in `onRoster`).
+- **Leaving the game, and what comes back by itself** (Antonia, 2026-12-30: "if I've exited the game manually
+  with Escape and Leave Game, I don't want to auto-join next time. The auto-join is only for a sudden
+  disconnect", and "on leaving the game, I want to go to my character list immediately, not to the start
+  screen where I have to first press Enter Game"). "Leave game" (`settings-leave` in `src/main.ts`) forgets
+  `glimmerholt.playing` and loads the page anew at the characters' list. The page only goes back into a game
+  by itself while that key names a character: after a reload, a crash, or a tab closed in the middle of a game
+  and opened again (also days later: nothing limits that yet). A line that drops is mended in place by `Net`.
+  Which screen before the game a tab was on is kept in the tab (`FRONT_SCREEN` in `sessionStorage`, written by
+  `showFront`, cleared at the title and on entering the world): a reload on the characters' list, in the admin
+  area or after a changed language comes back to that screen, a fresh tab begins at the title. Browser check:
+  a throwaway account and character on 5197, as in `_automatic_testing/leave/` (one picture).
 - **Creator**: three steps. First the people (`src/peoples.ts`, Antonia, 2026-12-29: "during character creation,
   first choose race visually with a global male/female switcher", then of the 3D figures that stood there: "this
   should instead be generated AI images", "8 images, that turn colorful on hover (otherwise sepia)", and a
@@ -356,12 +577,15 @@ tested in the browser yet.
   lifelike faces: "a bit less realistic looking and a bit more sketched / drawn", and of the woman/man switch
   that stood above them: "leave out this at this point"). Eight cards, each a
   painted face seen from very near with the people's name and a line under it, four to a league (`LEAGUES`:
-  the Dawnward Accord with Elf, Human, Gnome, Dwarf; the Duskbound Pact with Undead, Troll, Orc, Goblin; her
+  the Dawn with Elf, Human, Gnome, Dwarf; the Dusk with Undead, Troll, Orc, Goblin; her
   words were "alliance (good folk)" and "horde (evil side)", which are another game's names, so the screen
-  uses the frame story's own two leagues, still proposals). A face is sepia until the pointer rests on its
+  uses the frame story's own two leagues). A face is sepia until the pointer rests on its
   card, the chosen people's too ("should all be sapia until hover"): that one is known by its golden frame.
   Only a people named in `choices.folk` can be chosen; on the others' pictures "Not yet playable" is written
-  faintly along the foot (`.people-waits`; "put the 'not playable yet' in a faint font in the image instead"). "Continue" (or a double
+  faintly along the foot (`.people-waits`; "put the 'not playable yet' in a faint font in the image instead"),
+  and their cards are greyed out (2026-12-30: "make the unplayable ones more obviously grayed out. Veil over
+  them."): the face grey and dull where the others are warm sepia, a cold slate veil over the whole card with
+  its name (`.people-waiting::after`), and no colours under the pointer or the keys. "Continue" (or a double
   click) opens the look as a woman of that people; woman or man is chosen there, not here.
   Behind the cards the camera rests on the glade's ring. The faces are `public/peoples/<people>.webp`, painted
   by OpenAI's gpt-image-2 in two passes: `bun _automatic_testing/peoples/make.ts paint elf` paints the first
@@ -502,7 +726,28 @@ tested in the browser yet.
   `strides`, and the fight loop then leaves out its own bobbing. Every creature is to walk (rule in `AGENTS.md`).
 - **All animated things on one page**: `_automatic_testing/animations.html` on the dev copy shows every creature,
   the elf's movements and a few effects live, with switches for standing, walking, running, attack and hit. A new
-  kind in `BEASTS` appears there by itself.
+  kind in `BEASTS` appears there by itself. Its second tab, "Sounds" (`…/animations.html#sounds`,
+  `_automatic_testing/sounds-tab.ts`; Antonia, 2026-12-30: "an HTML page where I can listen to the sound
+  effects", "maybe that animation HTML, and we add tabs"), plays every sound the game makes through the game's
+  own sound code: buffs, fights, quests, windows, the druid, each creature voice once with the kinds that make
+  it. A new creature voice appears there by itself; any other new sound is a line in `BOARD` there. Its third
+  tab, "Music" (`…/animations.html#music`, `_automatic_testing/music-tab.ts`; the same day: "let's make a
+  similar page like the sound page for music"), shows every piece of music: what the game plays, what it played
+  before (the files of those lie in `_automatic_testing/music/`) and, once there are any, pieces to choose from.
+  Each has a picture of its loudness over its length, all on one scale; a click on the picture plays from
+  there, "Round its end" plays the last seconds and on into the start. A switch sets sound and pictures to the
+  level the game gives each piece (`MUSIC_VOLUME`, `INN_VOLUME`, `FIGHT_VOLUME`, exported from `src/audio.ts`)
+  or to the files' own. A new piece is a line in `PIECES` there. On top it
+  shows recordings that are still to be chosen from, in a block for each thing they are for (a buff by its
+  skill's id, `glow`, `roar`): each recording with a number to answer by, a picture of its loudness, whole and
+  as cut for the game, and what is heard for it in the game today. Since 2026-12-30 ("add for all buffs and
+  roar") 27 recordings from Pixabay stand there, two for each of the eleven buffs and for the warrior's roar;
+  numbers 1 (the glow) and 4 (the Blessing) are in the game. A chosen one goes in like this: cut it into
+  `public/audio/boon-<skill id>.mp3`, give the skill a line in `BOON_CLIPS` (`src/audio.ts`), a row in
+  `docs/sound-sources.md`, and in `GROUPS` its number as `chosen` and `own` in place of `chime`. More to choose from: download into a folder of its own, name it in
+  `GROUPS` of `_automatic_testing/boon-sounds-make.py` and run
+  `python3 -I _automatic_testing/boon-sounds-make.py <folder of downloads> _automatic_testing/boon-sounds`
+  (it copies, cuts, measures and writes `candidates.json`; `chosen` there marks what went into the game).
 - **What a kind can do beyond walking up and biting** is three fields of `KindOf` (`src/beasts.ts`), heeded in the
   fight loop (`src/combat.ts`): `shoots` (metres: it stops within 85 % of that, draws and shoots; `loose` sends the
   arrow that everyone sees, the Robber Archer), `swims` (it lives where its pool is `SWIM.deep` deep, lies
@@ -628,7 +873,7 @@ tested in the browser yet.
   Being left alone and let go (`refuge`) holds in a city only, that is the glade's village: not under ground and not
   round a lone house or person, where the rings only keep creatures from living there (Antonia, 2026-12-28: "it only
   applies to cities"). A creature that was struck (`provoked`) fights back wherever its attacker stands.
-  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (19 now, since the bosun in the Grey Heron's wreck on 2026-12-30; 18 the same day for the Drovers' Road; before that 17: 13 on 2026-12-29
+  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (20 now: 19 for the bosun in the Grey Heron's wreck and 20 for trading between players, both on 2026-12-30; 18 the same day for the Drovers' Road; before that 17: 13 on 2026-12-29
   when Pirate Cove's lagoon was reshaped, 14 and 15 the same night for the shared gathering places, 16 on
   2026-12-30 for the Wreckers' Hold and the Howling Wilds, 17 the same day for the groups and the camps' chiefs)
   and restart the servers.
@@ -1404,6 +1649,12 @@ tested in the browser yet.
   the creature it hits, which comes for the thrower alone for six seconds. That is the effect `draw`: a taunt
   on one creature, told to the leading game as an `act` of that kind and applied in `act()` like `stun` and
   `slow`. Its icon was painted by gpt-image-2 with the Stab icon as reference.
+- **A dungeon has its own sign on the maps** (Antonia, 2026-12-30: "On the map, dungeon should have a special
+  icon"; `dungeonSign`, `dungeonDoors`, `DUNGEON_SIGN` in src/maps.ts): a round of dark red in a golden rim with
+  a black archway, the colours of the ribbon a frame wears in a dungeon. It stands at the dungeon's door on the
+  land's big map, on the small map while the door is in view, and on the region's sheet in place of the dark
+  dot an inside gets; pointed at, it says the dungeon's name, "Dungeon" and its rule. A door of any land that
+  leads into a land marked `dungeon` gets it by itself.
 - **Recorded sounds from Pixabay** (the same day: "Did u look for sounds in pixabay?"; list with pages, makers
   and licence in docs/sound-sources.md): `hiss.mp3` (snakes; the Great Coil plays it slower, voice
   `hiss-great`), `gorilla.mp3` (the Thunderback, voice `pound`), `monkey.mp3` (howlers and the island's palm
@@ -2018,6 +2269,415 @@ over for others, no mending. Seen on a test copy of its own; nobody has played i
   `create.js` (a druid made in the creator, levels 1 to 16, the spellbook, German), `looks.js` (the shapes in
   the glade, a tablet). The icons were painted as two sheets by gpt-image-2 and cut by
   `python3 -I _automatic_testing/druid/icons/cut.py <folder with the sheets> public/icons <contact sheet>`.
+
+## A playtester's list (a playtester, 2026-12-30)
+
+Antonia passed on five points from a playtester after his first hour with the druid. Built on the development copy the
+same day; names and texts are proposals.
+
+- **What a calling is, in the creator** ("There is no information about the different callings ... gameplay wise
+  and lore wise"; Antonia the same day: "did you make that very visual? I like visual storytelling"): a card at
+  the picture's right edge (`#gate-about`, `tell` in `src/creator.ts`, `.calling-*` in `src/style.css`). On top
+  the calling's painted picture with its name over the picture's foot; under it how the calling plays as four
+  rows of five pips (`MARKS`: harm, hardiness, help for others, reach); two sentences on where it stands in the
+  world; its part in a party; and the four skills it learns first as their icons with the level of each (read
+  from the fight code; pointed at, a card says what the skill does). `src/callings.ts` holds picture, line,
+  lore, marks and party line for each calling; German in `src/de-callings.ts`. The card shows the chosen calling,
+  or the one whose button the pointer rests on. The pictures are `public/callings/<name>.webp`, painted by
+  gpt-image-2 with a people's portrait as the style to keep (`sh _automatic_testing/callings/make.sh <folder
+  with a stub "open">`, then `python3 -I _automatic_testing/callings/cut.py _automatic_testing/callings
+  public/callings`); the figure's face is hidden in each, so a picture fits every people. While "Druid" is
+  chosen, a bear and a wolf stand behind the figure in the fur its hair gives them (`accompany` in
+  `src/creator.ts`). A new calling needs an entry in both files and a picture. The lore lines keep to what
+  the quests already say (the glimmerwrights, the Town Watch, the Keepers of the Small Lights, the Quiet Hand);
+  the druid's is new.
+- **A bald head**: `'Bald'` is the last of `choices.style`. No hair is put on the head (`hairstyle` in
+  `src/hair.ts`; its entry in `STYLES` has the crop's shape only so that a head cloth still fits); a beard stays.
+  Nobody is bald by chance: the creator's "Randomize" leaves it out. A game server started before this does not
+  know the style (`cleanLook`): restart it with the build.
+- **The spellbook lists skills in the order they are learned** (`drawSpells` in `src/main.ts`), what needs a
+  weapon after the calling's own.
+- **What lies on the chosen creature shows under its frame** ("show debuffs applied to enemies in the top-left
+  ... hover over the debuffs to see what they do, and see their duration"): `WOES` in `src/combat.ts` names what
+  a skill or a thrown thing can lay on a creature (stun, daze, slow, lingering hurt, taunt) with its duration,
+  which the leading game's rules now read from the same table. Every game keeps the signs (`ail`, `woes` on a
+  `Foe`), though only the leading one acts on them; the `act` message carries the skill's id for the icon. A
+  druid's mark and a rent hide come from `wild.woes`. `#foe-woes` shows them like the signs under the party's
+  frames: one helper draws both rows (`drawSigns` in `src/main.ts`) and counts the seconds down in place, so a
+  card that is being read stays. A new lasting effect on creatures is a row in `WOES`.
+- **Trading between players** (`src/trade.ts`, the `trade` message in `shared/protocol.ts`, relayed to the one
+  player by `server/index.ts`): a right click on another player's face offers "Trade" (for a companion of the
+  party beside "Give something", for anybody else beside "Invite to party"). The other is asked; with a yes a
+  window opens for both where a merchant's stands (`#trade`, classes `panel-shop panel-trade`), the bag beside
+  it. A click on a thing of the bag lays it in (the bag asks `offering()` of its host), a click on it in the
+  window takes it back; copper is typed in. Any change to either offer takes both "ready" back. Nothing changes
+  hands until both games hold their own seal and the other's on the very same deal (`sealOf`, the `done` word):
+  an offer that crosses a "ready" on the wire ends in two seals that differ, and nothing happens. Bags live on
+  each device, so each game takes out what it gives and puts in what it gets; the server only passes the words
+  on. Up to `TRADE_MOST` (8) kinds of things a side and `TRADE_THINGS` (64) in all; begun within 12 m, off beyond 25 m or when one of them goes.
+  No server restart, no trade: a server that does not know the message drops it.
+- **A boon is seen and heard** (Antonia, 2026-12-30: "when casting buffs ... there should be a sound, and ...
+  either an AOE across the floor or like a little particle effect on each member of the party that received it
+  ... the icon ... semi-transparent floating above their heads for a short moment, maybe pulsating"): whoever
+  lays a boon says so to every game with the `act` message `boon` (`announce` in `src/combat.ts`: the skill's or
+  the thing's id, and the one player it went to where it is for one). Each game works out whom it reached (that
+  one; the caster and their party within 20 m for a skill whose `aims` is the party, and for a blessing; else
+  the caster) and shows it (`showBoon` in `src/main.ts`, `boonSign`, `boonRing`, `boonTones` in `src/sparks.ts`):
+  the boon's icon as a round sign over each head that beats, drifts up and fades in under two seconds, a rise of
+  motes in the skill's colour, a wash of light that runs out 12 m over the ground as it lies from whoever called
+  a boon for a whole party (no hard edge: a bright crest, a short soft front, a long tail that thins out inward;
+  she asked for "more like a gradient" of the first one, a plain band; `RING_ROWS` is its brightness across;
+  it is heard too, as `audio.wash`: `public/audio/boon-wash.mp3`, a shimmering swell from Pixabay she chose from
+  three on the Sounds tab), and two climbing notes (`boon` in `src/audio.ts`, each kind of boon in notes of its
+  own, fainter with distance). A boon named in `BOON_CLIPS` there is heard as a recording of its own in place of
+  the notes: so far the Blessing (`public/audio/boon-bless.mp3`, "i like 4 Holy Healing Spell"; taking the
+  notes' place and not lying under them was the agent's choice). So far: the druid's Vigor, Bond, Instinct, Leap, Howl, Run, Winter Pelt, Deep
+  Roots and Avatar, the priest's Blessing, the warrior's Shield Wall, and scrolls and elixirs of blessing and
+  warding. A new boon needs nothing but a call to `announce`.
+- Checks on the druid's test copy: `_automatic_testing/druid/feedback.js` (card, bald, spellbook), `words.ts`
+  (every new text has its German) and `duo.ts`: two headless Chromes of the test's own, driven over their
+  debugging ports, because the shared browser tool stalled (a trade to the end with a late change, one that is
+  ended, the signs for the one who laid them and for a companion).
+
+## The Tangle, the mainland behind the Landward Gate (built 2026-12-30)
+
+Antonia, of the Hook Coast's map: "let's make more use of the rest of this land", and of the sketch that answered
+it (`_automatic_testing/tangle/proposal.jpg`): "the land sketch, please build it". Zone `tangle`, "The Tangle"
+(German "Das Dickicht"), levels 22 to 25, for all peoples together. All names are proposals.
+
+- **Where it lies**: Pirate Cove's Landward Gate stands open now (`landwardGate` in `src/tanglethings.ts`, the same
+  gate on both sides, its leaves swung back); a door of `src/lands.ts` lies in its doorway on the island
+  (`LANDWARD`) and leads to the Tangle's gate in its north-west (`TANGLE_GATE`, `TANGLE_IN` in
+  `src/tangleplan.ts`). The gate waits for no quest: say `after: 'pact-sworn'` and a `shut` line on the island's
+  door if it should only open to whoever has seen the compact through. **The gate of the Howling Wilds stands in
+  the Tangle's south-east** (`WILDS_GATE`; `jungleGate` in `src/tanglethings.ts`), no longer on the island: the
+  dungeon's two doors, its quests' texts and summaries in both languages say so, and the island's `SIGHTS.wilds`
+  is gone.
+- **Its shape** is numbers in `src/tangleplan.ts`, raised by `buildOpen` as a `jungly` land: lush ground with its
+  own tints (`tangleGround`: sand on the flats and the cove's beach, trodden earth in the camp, wet earth at the
+  pools, deep shade in the old wood, rock on the hill), bare earth ways without paving, **no lamps along the
+  ways**, the hot coast's trees (`GROVES.jungle`: kapok, palm, mangrove, acacia), the air `GREENDUSK`. Places: the
+  Four Banners Camp (tents, fire, forge, the sutler's stall, a graveyard of the shore's kind), the fork, three
+  Mirror Pools, the Scorpion Flats, the Old Stones (a ring, a roofless house, fallen pillars), Parrot Hill (bald,
+  nine metres, walkable from every side) with the Old Lookout, Smugglers' Landing on a cove whose far half lies
+  under the rim's hills (boats built in `tanglethings.ts`), and the Wilds' gate. Its loading picture is the
+  jungle's. `bun _automatic_testing/tangle/check.ts` checks the layout; what the dice sowed can only be read in
+  the running game (`glowmereObstacles` against the skeleton's spots).
+- **Creatures** (the last kinds of `BEASTS`, `CAMPS_TANGLE` at the very end of `CAMPS`, `PROTOCOL` 21): Dune
+  Scorpions, Pool Vipers and Glass Lurkers, the Blacksail smugglers in groups of three with their lookouts and
+  their chief Captain Nell Blackwake (three pieces, one rare), three Vine Hollows at the stones and the Mossbound
+  Warden, who only stands while its quest hunts it, Scarlet Screechers on the hill, Howler Scouts before the
+  Wilds' gate, Tangle Stalkers in the deep wood. All shapes there were, in new coats.
+- **People, things and fifteen quests `tangle-*`** are `src/tangle.ts` and `src/de-tangle.ts`, **made by a
+  script**: `_automatic_testing/tangle/spec.json` is the skeleton, `texts-a.json` and `texts-b.json` the prose
+  in both languages (written to `WRITERS.md` there), and `bun _automatic_testing/tangle/merge.ts` writes both
+  files, the quests' summaries and the things' names. Change those, not the two files. One quest leads in from
+  Pirate Cove (Faelan Reedlight, after `pact-sworn`); in camp the marshal's first piece of work comes before
+  everything else: **light the six way lanterns** (`stays`: they burn for that player from then on, and are the
+  only lights along the land's ways). Then, all at once: the parrots' nests and a bearing from the hill with the
+  gnome's sextant (`carries`, `needs`), chitin plates and four burrows to blow in with the dwarf's charges, three
+  vials from the pools in order (`inOrder`) and venom for an antidote, the old stones (rubbings, four stone
+  lamps in the order east, north, west, south, and the Warden), the smugglers (ten of them, five stolen crates,
+  their captain), and the howlers' scouts before the dungeon's gate. Two new quest shapes: `nest`, `burrow`
+  (`src/village.ts`).
+- **A quest can ask for what creatures carry** (new with this land): a goal `got:<item>` used to count only what a
+  trade gathers. Now a thing that comes off a fallen creature into the bag counts too (`taken` in
+  `src/combat.ts`, for the leading game and for whoever is handed the piece), each piece once and for that
+  player alone. A creature carries its spoils 65 times in 100, so six plates take about nine scorpions.
+  `_automatic_testing/questbook/check.ts` lets such a goal go without a trade when the item is some kind's
+  `spoils`.
+- **A lit quest lantern lights the ground** (`kindle` of the shape `lantern`, `src/village.ts`): it gets a point
+  light of its own when lit, in every land that uses the shape (the Sheaflands' field lanterns too).
+- Seen in a headless browser of its own on a copy without hot reload (`_automatic_testing/tangle/probe.config.ts`:
+  5227 with a throwaway game server on 5226; `_enter.js` there enters as a guest and sets up `window.t`, the other
+  `*.js` are run after it with `_automatic_testing/hold/cdp.ts`): through the Landward Gate on foot from the
+  island, the camp and its people, the marshal's offer page, the six lanterns lit one by one and their light at
+  night, the hand-in and the seven quests offered after it, plates counting as they are taken off scorpions, the
+  sextant, the charges and the four burrows, the vials' order, charcoal and paper, the four stone lamps' order,
+  the Warden waking for its quest, five nests, five crates, into the Howling Wilds and back out into the Tangle,
+  and a beaten guest rising as a spirit at the camp's graveyard. Not seen: a fight with the Warden or the
+  captain, each quest handed in by talk (only the first was), a party, a tablet, German on the screen (the data
+  check `bun _automatic_testing/tangle/words.ts` finds every word translated).
+- Not there: herbs, veins and dig sites, voices, a painted map, a loading picture of its own, a branch for
+  `tangle-` in the quest mindmap's script, an inn, sea beyond the cove.
+
+- **Old stones are built as stone, not as boxes** (Antonia, 2026-12-30, with a picture of the Old Stones:
+  "improve the look of these rocks"; `src/standingstones.ts`). The prop `stones` is in five lands (Willow Road,
+  Drovers' Road, Lantern Spire, Tangle, Whitestair) and was seven dark boxes. `stoneRing(seed, lie, weather,
+  stone)` now builds it, called from `dress` in `src/lands.ts` like the graveyard: seven rough slabs (`monolith`:
+  broad faces, narrow sides, drawn in to a slanted top, each on its own ground and 0.9 m deep in it), one the
+  tallest of its ring, one short and broad, one leaning hard, one broken off with its length lying beside the
+  stump; small stones at every foot; soft dark patches on the ground under them (`shades`). The weather is
+  painted into the corners by where a spot ended up (`tone`): damp earth at the foot, rain streaks, and by land
+  (`OLD_STONE` in `src/lands.ts`, the type `Weathering`) lichen and ochre, heavy moss with cushions on tops and
+  feet, or snow caps and small drifts. Each face is laid as four so that a patch has an edge. The stones wear
+  the land's stone picture and relief (`kit.stone`). One mesh a ring, 6,100 to 7,300 triangles (`bun _automatic_testing/stones/count.ts`). It asks no land's
+  dice (`diceOf`), so no tree moved. `ringPlan(seed)` is the ring as numbers; the stones keep the old places
+  (seven round 7.2 m, never further out) and now stand in a walker's way (`walls`). `fallenColumn` is a column
+  that broke where it fell (fluted drums, the slab it stood on, pieces): the Tangle's three use it
+  (`src/tanglethings.ts`). The roofless ruin's moss cushions (`ruin` in `src/stead.ts`) lie on its wall heads
+  now; they used to hang in the air beside them. `bun _automatic_testing/stones/near.ts` lists what stands near
+  every ring and column and fails when something stands in a stone; the test page
+  `_automatic_testing/stones/stones.html?weather=lichen,moss,snow&views=ring,walk,near,fell,column` (`walls`
+  shows the rings on the ground) shows all three weatherings; `visit.js` and `walk.js` there are the checks in
+  the game (pictures in five lands; a guest walked at every stone and stopped 0.45 to 0.76 m from its middle).
+- **The Dawnglade's ring is built of the same stones and keeps its runes** (the same evening: "glade ring:
+  improve"; `stoneRing` in `src/world.ts`, `runeRing` and `runeBand` in `src/standingstones.ts`). It was seven
+  smooth five-sided pillars with a glowing hoop each. Now seven tall rough slabs in the weathering `dusk` (pale
+  stone, a little moss, no ochre), none broken, and on each a band of runes in the ring's own glowing material:
+  a narrow strip that runs level round the stone at two thirds of its height, cut where it meets the stone's own
+  faces (so it lies on them, a finger's breadth off), and under it at eye level a mark of a few strokes
+  (`MARKS`, our own, no alphabet) on every side broad enough. The dais, its seal and the way the runes burn
+  brighter once "The Humming Stones" is done are as they were. **The glade's dice are asked four times a stone,
+  as before** (height, lean, turn, the way it leans), so no plant moved; everything else comes from the ring's
+  own dice. Three stones were moved a little along the ring (`moved`): the stones stand in a walker's way now
+  (`ring.walls`, pushed into `OBSTACLES` after everything is sown), and one stood in the mouth of the
+  north-west way. Seen in the game: by day, in the evening, from the middle, on the title screen; a guest walked
+  out of the ring along all five ways without being held up and was stopped at every stone
+  (`_automatic_testing/stones/walk-glade.js`, on a copy without hot reload). The creator's and the characters'
+  screens, which stand a figure on the dais, were not looked at again.
+
+## The Whitestair and the Brightseam Mine (built 2026-12-30)
+
+Antonia: "create a winter, rocky area for the dwarves and the gnomes. It's supposed to be snowy, with snow bears,
+snow hares, other snow animals, and snow-related and ice-related tasks. Also, there should be a mine, like a
+mining situation. The mines should, of course, have rats, and they should have gold, and they should have maybe
+bandits. Overall, there should also be flickers of the evil creeping in somehow." All names are proposals.
+
+- **Two lands**: `frost` (the Whitestair, an open land, level 3) and `mine` (the Brightseam Mine, a warren, level
+  6), the last two zone ids. They lie in the Greystair Highlands (`lands` and `heart` in `src/worldplan.ts`), on
+  the border with the gnomes' Hollow Hills, and are meant as the land dwarves and gnomes set out in. **Nobody
+  can be a dwarf or a gnome yet, and no door leads there from another land**: it is reached as a guest from the
+  admin area (`glowmereVisit('frost', 4, 1, 1)` in the development copy) or by an admin's map travel. Making the
+  two peoples playable (figure, creator, opening, `hearthOf`, `stageOf`) is the step that opens it.
+- **The plan** is `src/frostplan.ts`, numbers like the Drovers' Road's: the village Coldkettle with the hot spring
+  called the Kettle (the land's only open water; it lies beside the way to the lake, before the Kettleworks), the
+  Brightseam Crag across the north (`crag`, `cragFoot`, `cragHigh`: too steep to climb, `onCrag`) with the mine's
+  mouth, the Hanging Ice on it, the frozen lake Glassmere (`onGlassmere`, `ICE_LEVEL`: level ground that is walked
+  on, not water), the Bear Steps, the Hushwood, the ridge Windscour, the Grey Drift round the Old Stamp Mill, and
+  the Stair Gate in the east. `boulders()` gives every boulder's place from `FROST_BOULDERS`, so a check can read
+  them without a browser. `frostGround` says where ice, rock, grey snow and thawed earth lie.
+- **A land under snow is `snowy` in `buildOpen`** (`src/lands.ts`): white ground with `snowTexture` in place of
+  the grass picture, no slate on high ground (mountains stay white), `frostGround`'s tints, the village's setts
+  on every way in a cold grey, the trees of `GROVES.snow` (firs and spruces under snow, a birch, a bare oak: the
+  pine under snow looked like an umbrella and was taken out), iron lanterns on posts as in Stagwall
+  (`streetLamps`), and `frostThings` for the rest. Its air (`WINTER`) is a winter dusk, violet to rose. Another
+  snow land needs its zone added there and its own plan. A land's per-frame things now get the time, the frame's
+  length and the spot looked at (`ticks` in `buildOpen`), which the snowfall needs.
+- **Rock is built from `src/rock.ts`** (Antonia, 2026-12-30, of two grey balls under discs of snow at the mine:
+  "this does not look like rock formations"). Two shapes: `rockShape`, a ball that planes were struck off (a few
+  broad flat faces, a flattish top; for boulders, rubble and overhanging lumps, never stretched tall: a tall one
+  turns into a spike), and `slabShape`, an upright block with six to nine unlike sides that draws in as it rises,
+  usually in two lifts with a ledge, under a top that lies askew (for cliffs; `keep` clips its ground by upright
+  planes, and what is left too small or too thin is left out). `dress` colours a placed rock face by face (one
+  tone a face, by the way it looks; beds of lighter and darker stone level through it; darker where it looks
+  down), lays the rock's own picture on each face from the side it looks to, and takes every face that looks up
+  out as snow. A `rockery` gathers rocks (`put`, `slab`, `drift` for a heap of snow, `add` for any other shape)
+  and builds one mesh of stone and one of snow. Rock has no normals of its own (it is flat-shaded) and is joined
+  by stretch, so that a stretch out of view is not drawn. Any other land's rock can use it (the Old Cut of the
+  Drovers' Road is still tinted ground).
+- **`src/frostcrag.ts`**: the crag is three great steps of slabs standing in each other over the steep ground
+  (`CRAG_STEPS`, `ledgeHigh`; each step set back behind the one below, snow banked on every ledge: the stair the
+  land is named for), built in stretches of 36 m, left out where the mountains at the land's edge have buried
+  it; `mineSpur` is the rock the mine is driven into (two masses beside the timbered adit and a great brow over
+  its roof, cut where the timbering stands); `strewnBoulders` the boulders, a mesh a field; `bluffRocks` the rock
+  of Coldkettle that has no house in it (`FROST_BLUFFS`).
+- **`src/icefall.ts`**: the Hanging Ice (the same day, of a first one that was upright six-sided columns: "this
+  does not look like hanging ice"). One sheet of ice laid down the crag's three steps where the stream ran
+  (`outline`: over each step a brow that swells out, a curtain under it, a bulge where it lands), fluted like
+  wax that ran down a candle, smooth and with a little light of its own; long icicles hang from each brow before
+  the curtain, rows of shorter ones from the steps' edges at either side, and a mound of ice lies at its foot.
+  Nothing of it stands upright. `icicle(long, thick, seed)` is one hanging spike, used on the houses' eaves too.
+  Where the fall hangs the crag's steps are cut straight (`FALL_WIDE`), so the ice lies clear of the rock.
+- **Coldkettle is hewn into the rock** (the same day, with a painted picture of a gnomish village among snowed
+  rocks and two of another game's snow land: "this is how i want the city to look like - carved into the rock",
+  then: "spend energy to make houses, new 3d models well designed and modelled"; only the idea is taken from the
+  pictures: a village in a hollow of rock, snow on everything, warm windows, brass domes). Its square lies
+  between masses of rock, and each of its six houses is the front half of a building that comes out of one of
+  them, the rest being inside (`src/delve.ts`, `hewn(style, place, seed)`; a place of the plan says `rock`: from
+  where to where the rock reaches across, how far back, how high, and how far before the house's middle the hewn
+  wall stands). Five buildings: the dwarves' gabled hall (`hewn-hall`: leaning walls, stepped corner buttresses,
+  a round arch in three orders with the double door, tall arched windows, a round one and the banner in the
+  gable, steps between two fire bowls), the smithy (`hewn-forge`: its workshop open under a pent roof on two
+  piers with the furnace and its stack, the smith's gabled house beside it, an anvil for a sign), the gnomes'
+  Kettleworks (`hewn-works`: a round tower under a ribbed dome of brass with a glass lantern and a wind gauge
+  that turns, a stair turret under a pointed roof, round windows and a round door in rings of brass, copper
+  pipes, a dial, and the wheel that the spring turns in its stone race), a home (`hewn-home`: door under a hood,
+  shuttered window, bench, wood stack, shovel; door left or right and its paint by the seed) and the barn
+  (`hewn-barn`: a great arch with one leaf open, the loft's hatch under a hoist, a lean-to with a sledge). What
+  they are built of is in that file for further houses: `batter` (a block whose walls lean in), `arched`,
+  `archway`, `gable`, `faced` (lays the wall stone on any shape at its real size), and inside `hewn`: `window`,
+  `shuttered`, `doorway`, `lantern`, `pitched` and `pent` (roofs of slate under a load of snow, icicles along
+  the eaves), `chimney` (with smoke), `barrel`. Dressed stone is the farm country's photographed wall in a cool
+  grey. The rock round a building is slabs in two ranks: the front rank hangs over the hewn wall above the
+  building (`under(x)` says how high the building reaches there) and stands forward at either hand of it. A
+  hewn house says where its name hangs (`sign`) and where it fades for the camera (`veil`: rings over rock and
+  building). **Where rock and buildings stand in a walker's way is the plan's to say** (`rockRings` in
+  `src/frostplan.ts`, with `hewnGround` for each building's ground), so that the layout check can read it
+  without a browser; `FROST_FIRS` are the great firs behind the rock.
+- **`src/frostthings.ts`** puts it together: the lake's ice (one glossy sheet a little over the ground, drawn
+  with `polygonOffset`), crag, boulders, bluffs, rings and firs, the timbered mouth of the mine with rails and
+  an ore cart under its spur, the Hanging Ice, the Stair Gate (a wall with two towers and a shut door; a row of
+  obstacles keeps everybody before it), dead trees and a lantern with a violet flame in the Grey Drift, steam
+  over the Kettle, white mountains beyond (`horizon`), and the snowfall: 1,500 points in a box round the spot
+  looked at, each with its own place in the world, so walking does not drag the snow along. The houses out on
+  the land (Assay House, Smokehouse, Trapper's Hut, Stair Watch, the ruin) are still the field stone houses of
+  `src/stead.ts` with pale roofs.
+- **Test page for all of it**, without the game: `_automatic_testing/frost/rocks.html?show=…&at=x,y,z&to=x,y,z`
+  (`&dusk`, `&fov=`), with the shows `rocks`, `pile`, `crag`, `ice`, `hewn&style=hewn-hall` (each house by
+  itself) and `village` (Coldkettle as a whole on the land's ground, a post for every person; `&rings` draws
+  where the rock stands in the way). A show is a file in `_automatic_testing/frost/shows/`.
+  `bun _automatic_testing/frost/near.ts` lists what stands round each village house in the house's own measure.
+- **`src/minethings.ts`** (`furnishMine`, called when the mine is first entered): timber sets along every gallery
+  (`MINE_GALLERIES` in `src/lands.ts`), rails and ore carts from the adit to the crosscut, the windlass and
+  stores in the Winding Hall, veins of gold in the walls of the working chambers, the Night Shift's camp, their
+  powder, the counting table in the Deep Gallery, and in the Dull Seam the same veins in grey, hoarfrost on the
+  floor and lamps with dead flames. The warren's own crystals are gold coloured (`WARREN_LOOKS.mine`).
+- **Creatures** (the last kinds of `BEASTS`, camps `CAMPS_FROST` at the very end of `CAMPS`; `PROTOCOL` went up
+  by one for them): Snow Hare, Icetusk Boar, Highland Stag and Snow Sabercat leave a walker alone; Snow Bear,
+  Rime Wolf and Frost Crow do not; round the Old Stamp Mill the Rime Hollows (the Dimming's figures, here of
+  hoarfrost in miners' coats) and The Rimebound One, which wakes for its quest. In the mine Seam Rats and Shaft
+  Bats above, the Night Shift below (dwarves: the players' figure through `humanoid` with the build `DWARF`,
+  short and broad; Digger, Lookout, and Shift-Boss Dolf Pennyweight, elite), Pit Lights in the last chamber.
+  All are existing shapes in new coats. Nothing makes its home on the crag (`onCrag` in `roomFor`).
+- **People, things and quests** are `src/frost.ts` and `src/de-frost.ts`, MADE BY A SCRIPT:
+  `python3 -I _automatic_testing/frost/spec.py` writes the skeleton `spec.json` (13 people, 7 things, 18 quests
+  `frost-*`, the German of roles, things and names), the prose is `texts.json` beside it (written to
+  `WRITERS.md` there), and `bun _automatic_testing/frost/merge.ts` makes both files of them and puts the
+  summaries and the things' names into `src/briefs.ts`, `src/de-briefs.ts` and `src/thingnames.ts`. That merge
+  script reads everything from the skeleton (zone, inside, warren, prefix), so another land can use it with its
+  own folder. Change skeleton and texts, not the two files. `bun _automatic_testing/frost/check.ts` checks
+  that everybody and everything stands on reachable ground, out of houses, Coldkettle's rock and firs, boulders
+  and the crag, that the rock keeps off ways, small things and the spring, and that givers, chains, goals, gifts
+  and wares exist; `bun _automatic_testing/frost/world.ts` that the land's rim
+  lies on its region.
+- **The story**: shovelling the village out, hares for the pot, clear ice from the Hanging Ice for the gnomes'
+  Kettleworks, iced-over weather gauges, way lanterns, fishing lines under the lake's ice, bears and wolves;
+  then the mine (rats, the day shift's gold, the Night Shift and its boss). The Dimming shows itself in
+  flickers only: a lantern that burns while the snow round it stays dark, a gauge that reads a cold that is no
+  weather, gold from the deepest seam that stays grey under a lamp, Pit Lights, the Rime Hollows. The word
+  "the Dimming" is first said in `frost-pitlights`. The last quest carries word to the Stair Gate, which is
+  snowed shut: the cities Hammerdeep and Brasswick are not built.
+- **Dwarves and gnomes among the villagers** are what the envoys of the Gathering are: a human's look set short
+  and broad (`height` .74, `girth` 1.24) or small (.56, 1.06) in `src/villagers.ts`, here in winter clothes
+  (`WINTER`). They greet plainly (`plain: true`).
+- **Six shapes of quest thing** came with it (`thing` in `src/village.ts`): `snowdrift`, `ice`, `gauge`,
+  `icehole`, `nugget`, `dross`. Ten items (two spoils, eight pieces of gear) show other items' icons.
+- Not there: the two peoples as players, a door from another land, a loading picture of snow (the land shows
+  the forest's, the mine the cave's), gold as something a miner digs (the gold is quest things, spoils and the
+  look of the walls), Glassmere and Coldkettle's rock on the land's drawn map (a hewn house is drawn as a plain
+  house), voices, sounds of wind, an inn, teachers of trades, herbs and veins, a branch for `frost-` in the quest
+  mindmap's script, houses to go into (every hewn house is a front), and hewn fronts for the houses out on the
+  land (the Assay House would sit well in the crag).
+
+## Vinegloom and the Sunken Watch (built 2026-12-30)
+
+Antonia, after two proposals of mine that leaned on spooky tricks: "I think we should do it less spooky ... just have
+the world look a little less bright. Things just kind of look like the soil and the earth have gotten darker. It's
+all gloomier, and in the day/night cycles, the day almost looks like night", "The villages are smaller, people
+huddle together more, and ... put up a wall because they're scared of the undead on the outside. On the outside,
+there are these harpies and orcs", "a cave with ghosts ... the spirits of fallen elves or something that fights us",
+"what has happened there? ... maybe something like pirate-ish"; and of the build: "spend some energy on making new
+models and enemies well modelled in 3d". **The rule for every land under the Dimming: gloomy and sad, never
+gruesome, no horror tricks** (no footprints that lead one way, nobody dead without knowing it, nothing that moves
+when one looks away: those were turned down). Children play this. All names are proposals.
+
+- **Two lands**: `gloom` (Vinegloom, German "Rankendunkel", an open land, levels 26 to 30) and `sunken` (the Sunken
+  Watch, a warren, an ordinary cave and no dungeon), the last two zone ids. `PROTOCOL` went to 23. They are the
+  area Vinegloom of the world plan, which changed places with Parrotwood for it (both are jungle, so no painted
+  sheet lost its mark): the dim land now lies right south of the Hook Coast, where the old road leaves the Tangle.
+  Its `heart` is set a few steps south-west of where its gate would put it, so that all of it lies on its own
+  area's ground (`bun _automatic_testing/gloom/world.ts`).
+- **The way in**: the old road leaves the Tangle through a gap in its southern hills (`TANGLE_SOUTH`,
+  `TANGLE_OLD_ROAD` in `src/tangleplan.ts`: it branches off the way up Parrot Hill and keeps clear of the old
+  stones) and comes into Vinegloom from the north. The same broken arch of pale stone stands on both sides
+  (`oldRoadGate` in `src/oldroad.ts`, which also has `pointedArch`, `pier` and `Heap`, a helper that gathers many
+  small shapes into one mesh a material); the doorway lies under it, a thicket closes the gap to either side
+  (green on the jungle's side, dead thorn on the dim land's).
+- **A way that is laid into a land after its trees were sown** is named in the plan's `late` (`OpenPlan` in
+  `src/lands.ts`: `ways`, `clearings`, and `sown`, the ground as it was then): the sowing goes by the land as it
+  was, so the dice fall as before, and a tree that would stand on the new way only loses its size. The Tangle's
+  old road is the first; the Tangle's camps kept their numbers (counted with the road and without).
+- **The plan** is `src/gloomplan.ts`: Staveholt in the north behind its palisade (`STAVEHOLT`, `palisadeAt`,
+  `beyondPalisade`, `HOLT_GATE`), the old road down to the way stone (`CROSS`), the Old Rows (the watch's grave
+  field), the Harpy Tors (three low knolls, `torRocks`), Cinderstead (a burnt farm, the orcs' camp), the
+  Stillmere, Gull's Rest (the pirates' old camp), the hill of the Pale Watch and the doorway at its south-east
+  foot (`WATCH`, `WATCH_DOOR`). `gloomHeight`, `gloomWater`, `gloomGround`.
+- **How a land is made dim**: its `Air` (`GLOOM` in `src/lands.ts`) is a low grey sky with the haze close, and
+  says `dim` (0.26): `airAt` in `src/daylight.ts` lets only that share of the day through, so noon is hardly
+  brighter than dusk. Where the day does not turn yet (everywhere but the development copy) the land simply
+  shows its own dim air. In `buildOpen` it is `gloomy`: dark earth and dull grass, bare ways without paving,
+  **no lamps along the ways**, black water, the trees of `GROVES.gloom` (what lives of the old jungle between
+  trees that died standing; the hanging tree is left out on purpose), the burnt farm's stone sooty, and dark
+  mountains beyond (`horizon`). The only lights are the village's windows, lanterns, torches and fire, the orcs'
+  fire and the cold light under the hill: warmth lives inside the wall. Another dim land needs its zone added to
+  `gloomy` and a plan of its own.
+- **`src/gloomthings.ts`** builds what the plan's small things cannot say: the palisade (pointed logs as instanced
+  meshes in six stretches, each fading by itself; its line goes into `FENCES`, so nobody steps over it), the gate
+  with its leaves swung in and two torches, three watch stands, the six houses (Pirate Cove's `plankHouse` with
+  dark roofs: a place of the plan whose `style` is `own` is built by the land's own things, not by `buildOpen`),
+  fires that flicker (`campfire`), the grave stones of the Old Rows, the tors' boulders and nests, the orcs' hide
+  tents, totem and spiked logs, the pirates' longboat on rollers with anchor and flag, the Pale Watch (every
+  stretch of wall, the arch and the tower stump fade by themselves) and the doorway under the hill.
+  `furnishSunken` furnishes the vaults when somebody first goes in: pillars, the armoury, the roll stone, the
+  cistern, the plunder heap, the rubble of the court under a shaft of dull daylight.
+- **Two new creature shapes**, each built and checked by a helper agent on a test page of its own:
+  - **The orc** (`src/orc.ts`, `orc({ skin, paint, eyes, arms, chief, size })`): one rounded skin over 25 bones with
+    a second, faceted skin of iron on the same skeleton; `arms` is `axe` (with a round shield), `spear` (it throws:
+    `aim` cocks the arm) or `maul` (two hands); `chief` adds a helm of horn and a pelt. It follows the people's
+    painted face (`public/peoples/orc.webp`). About 6,000 triangles, three draw calls. Its right is -x.
+    `_automatic_testing/gloom/orc.html` (parameters in `orc-page.ts`).
+  - **The spirit** (`src/wraith.ts`, `wraith({ kind, glow, stone, size })`): `warden` (an elf of the watch: helm,
+    spear, leaf shield), `corsair` (hat or head cloth by turns, cutlass), `captain` (great hat, coat, the stolen
+    stone warm in his hand). It hovers and frays into mist below; one see-through skin drawn in two passes (depth,
+    then light), so no inner face shows; unlit, with a fourth number a corner for how much light is there.
+    `_automatic_testing/gloom/wraith.html`.
+- **Creatures** (the last kinds of `BEASTS`, `CAMPS_GLOOM` at the very end of `CAMPS`): Ashpelt Wolves, Dusk
+  Crows, Risen Watchmen (the watch's long-buried dead, on the Old Rows), Tor Harpies, Mere Lights, the Cindertusk
+  orcs in groups of three with their spearthrowers and their chief Dromm (three pieces, one rare), and the
+  spirits: three Wardens on the hill, in the vaults nine Wardens, twelve Corsairs and Captain Oakum, elite, in the
+  last one (`fixed` camps: exactly who is named; an elite under ground is back after ten minutes). Wolf, crow,
+  risen, harpy and light are shapes there were, in new coats.
+- **People, things and eighteen quests `gloom-*`** are `src/gloom.ts` and `src/de-gloom.ts`, MADE BY A SCRIPT:
+  `python3 -I _automatic_testing/gloom/spec.py` writes the skeleton `spec.json`, the prose is `texts.json` beside
+  it (written by a helper agent to `WRITERS.md` there), and `bun _automatic_testing/gloom/merge.ts` makes both
+  files and puts the summaries and the things' names into `src/briefs.ts`, `src/de-briefs.ts` and
+  `src/thingnames.ts`. Change skeleton and texts, not the two files. The first quest comes from Harbourmaster
+  Ondra Vane after `isle-watch` ("Forty Hands Short"); in Staveholt the warden's first piece of work is the wall
+  (six loose stakes), then everybody has work: watch fires, wolves, the risen, the grave stones' names, harpies'
+  nests and harpies, the lights at the mere, the orcs and their chief, and two threads that meet under the hill:
+  the elf Sylen Ashreed's (what became of the watch) and Old Pip Marling's (he was the pirates' cabin boy).
+- **What happened** (told piece by piece): forty years ago the landing party of the pirate ship Gilded Gull
+  marched up the old road to plunder the Pale Watch, an elven watch that kept the Heart of the Watch. Captain
+  Oakum pried the Heart out of its setting, the court fell in and took both sides down into the vaults. Since
+  then the light has thinned. The player lays wardens and crew to rest, takes the Heart from the captain and sets
+  it back (`gloom-heart`: the setting on the hill then gives a warm light for that player for good). The last
+  line carries on: the Heart was cracked from inside before the captain ever touched it, and the old road goes
+  on south.
+- **New for every land**: a quest thing may say `told` (what the toast says when it has been worked, where "The
+  lamp wakes." does not fit); the shapes `stake` (a loose log of a palisade, upright and wedged once worked) and
+  `setting` (the Heart's, lit once worked) in `thing`, `src/village.ts`; a land may have music of its own
+  (`audio.score(place)` in `src/audio.ts`, `PLACE_MUSIC`: the inns' piece and Vinegloom's, crossfaded with the
+  village score; `audio.tavern` is gone); the loading scene `gloom`.
+- **Music and picture**: `public/audio/gloom.mp3` was composed for the land with Artlist (Lyria 3 Pro,
+  instrumental, 2:56, 300 credits, 2026-12-30; Antonia asked for it and said yes to the price) and plays in
+  Vinegloom and in the vaults. `public/loading/gloom.webp` was painted by gpt-image-2 with the jungle's loading
+  picture as the style to keep (source: `_automatic_testing/gloom/loading-gloom-source.png`). Neither was asked
+  to be judged yet: she has the piece as a file, and has not seen the picture.
+- **Checks**: `bun _automatic_testing/gloom/check.ts` (everybody and everything on reachable ground, houses inside
+  the wall, the skeleton hangs together), `words.ts` (every text has its German), `world.ts` (where the land lies).
+  In a browser on a copy of its own (`_automatic_testing/gloom/probe.config.ts`: 5237 with a throwaway game server
+  on 5236; the scripts are run with the Playwright tool): `look.js`, `look2.js`, `look3.js` (pictures of every
+  place, the vaults, a census), `flow.js` (in from the Tangle on foot and back, stakes, fires, kills counting,
+  stones, nests, chests, leaves, the vaults by hand, the roll, the captain, the Heart refused to who does not
+  carry it), `talk.js` (the first offer, a hand-in with a choice, the Heart set, the graveyard, the maps, German).
+- **Seen in the browser**: all of the above, without an error in the console. **Not seen or done**: a real fight
+  with anything (creatures were felled by the leading game's hand), the warchief's and the captain's loot, the
+  loading picture on the way in, the music heard, a party, a tablet, the frame rate (the palisade is some 300
+  logs, the orcs 6,000 triangles each), each quest handed in by talk (one was), the Tangle's trees counted before
+  and after (they keep their places by how `late` works, which was not measured). Not there: herbs, veins and dig
+  sites, an inn to go into, voices, a painted map, trades' teachers, a branch for `gloom-` in the quest mindmap's
+  script, anything beyond the hill in the south.
 
 ## Rules for ground, ways and bridges (Antonia, 2026-12-28)
 

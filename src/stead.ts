@@ -284,12 +284,15 @@ export function stead(style: Stead, place: { r: number; h: number; roof: string 
       // The old granary: its roof is gone, its walls stand to different heights, and ivy and moss have the rest.
       const [w, d] = [r * 1.9, r * 1.35];
       const heights = [h, h * 0.72, h * 0.4, h * 0.86, h * 0.55, h * 0.3];
+      // Where each piece of wall ends: its middle and how high it stands.
+      const heads: [x: number, top: number, z: number][] = [];
       const stretch = (x: number, z: number, long: number, along: 'x' | 'z', n: number): void => {
         const pieces = Math.max(Math.round(long / 2.4), 1);
         for (let k = 0; k < pieces; k++) {
           const tall = heights[(n * 3 + k * 2 + Math.floor(pick(n + k) * 3)) % heights.length];
           const at = -long / 2 + (long / pieces) * (k + 0.5);
           box(along === 'x' ? long / pieces : 0.5, tall + 0.7, along === 'x' ? 0.5 : long / pieces, kit.wall, x + (along === 'x' ? at : 0), (tall - 0.7) / 2, z + (along === 'z' ? at : 0));
+          heads.push([x + (along === 'x' ? at : 0), tall, z + (along === 'z' ? at : 0)]);
         }
       };
       stretch(0, -d / 2, w, 'x', 1);
@@ -302,7 +305,11 @@ export function stead(style: Stead, place: { r: number; h: number; roof: string 
       // Charred beams lie where the roof came down, and moss sits on the wall heads.
       box(w * 0.8, 0.22, 0.22, look.dark, 0.3, 0.5, -d * 0.1, [0.12, 0.3, 0.1]);
       box(w * 0.6, 0.2, 0.2, look.dark, -0.6, 0.3, d * 0.16, [-0.08, -0.4, 0.06]);
-      for (let n = 0; n < 6; n++) add(new THREE.SphereGeometry(0.4, 6, 4).scale(1.4, 0.35, 1), look.moss, (pick(n + 50) - 0.5) * w, heights[n] * 0.98, -d / 2 + (n % 2 ? 0 : 0.1), [0, n, 0]);
+      for (let n = 0; n < 6; n++) {
+        // Each cushion lies on the head of a piece of wall, not at a height of its own in the air beside one.
+        const [x, top, z] = heads[Math.floor(pick(n + 50) * heads.length) % heads.length];
+        add(new THREE.SphereGeometry(0.4, 6, 4).scale(1.1, 0.35, 0.8), look.moss, x + (pick(n + 60) - 0.5) * 0.5, top - 0.02, z, [0, n, 0]);
+      }
       blocks = r * 0.95;
       break;
     }

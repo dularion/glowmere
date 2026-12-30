@@ -686,6 +686,11 @@ export const GROVES = {
   elven: ['lanterntree', 'moonbloom', 'duskwillow', 'lanterntree', 'moonbloom', 'birch', 'lanterntree'],
   farmland: ['oak', 'linden', 'birch', 'maple', 'apple', 'poplar', 'linden', 'oak', 'pine'],
   shore: ['acacia', 'acacia', 'mangrove'],
+  jungle: ['kapok', 'palm', 'kapok', 'mangrove', 'palm', 'acacia', 'kapok'],
+  // The land under the Dimming: what still lives of the old jungle, between trees that died standing.
+  gloom: ['kapok', 'snag', 'ashpine', 'kapok', 'bonewood', 'mangrove', 'snag', 'ashpine', 'pine', 'hollow', 'blightwood'],
+  // The high valleys under snow: firs and spruces carrying it, a birch in hoarfrost, a bare oak.
+  snow: ['snowspruce', 'fir', 'fir', 'snowspruce', 'winterbirch', 'fir', 'frostoak'],
 } satisfies Record<string, TreeKind[]>;
 
 /** How many trees of each kind are grown: every spot shows one of them. */

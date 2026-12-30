@@ -10,7 +10,8 @@
     "build": "tsc --noEmit && vite build --outDir dist-next && rsync -a --delete-after dist-next/ dist/",
     "play": "concurrently -k -n server,web -c blue,green \"GAME_PORT=5200 bun server/index.ts\" \"vite preview\"",
     "typecheck": "tsc --noEmit",
-    "admin": "bun server/grant.ts"
+    "admin": "bun server/grant.ts",
+    "tester": "bun server/grant.ts --test"
   },
   "dependencies": {
     "@fontsource/cormorant-garamond": "^6.0.0",

@@ -1,5 +1,5 @@
 import { tr } from './lang.ts';
-import { ITEMS, qualityClass, withCoins } from './bag.ts';
+import { ITEMS, icon, itemFacts, qualityClass, withCoins, type Slot } from './bag.ts';
 
 /**
  * The small card that shows while something is pointed at or focused: a title and a few lines.
@@ -15,6 +15,17 @@ export interface Compared {
   lines: string[];
   /** Classes for the title, such as a thing's quality. */
   look?: string;
+}
+
+/**
+ * For a piece of gear: what is worn in its place at the moment, as a card to compare with. Nothing where the place
+ * is bare or holds that very piece. The bag, a merchant's wares and a quest's rewards all show it.
+ */
+export function wornBeside(id: string, wornIn: (slot: Slot) => string | undefined): Compared | null {
+  const slot = ITEMS[id].slot;
+  const current = slot ? wornIn(slot) : undefined;
+  if (!current || current === id) return null;
+  return { label: 'Worn now', picture: icon(current, 'tip-picture'), title: ITEMS[current].name, lines: itemFacts(current), look: qualityClass(current) };
 }
 
 /** A line of a card: plain text, or text in a tone of its own (a class `tip-<tone>`), with a small sign before it (the path of a drawing 24 units wide and high). */

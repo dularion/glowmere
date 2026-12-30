@@ -125,12 +125,18 @@ export function flare(): { group: THREE.Group; update(dt: number): boolean } {
 const MEND_MOTES = 64;
 const MEND_TIME = 2.1;
 
+/** The colours of a rise of motes: the light that swells about the figure and how strong it gets, the motes and the few pale ones, and their size. */
+export interface Rising { glow: string; swell: number; mote: string; pale: string; size: number }
+const MENDING: Rising = { glow: '#6dffa0', swell: 0.3, mote: '#7dff9c', pale: '#e6ffe9', size: 0.2 };
+/** A new level: the same rise in gold, larger and brighter (a playtester, 2026-12-30: "more visual feedback when you level up"). */
+export const RISEN: Rising = { glow: '#ffcf6a', swell: 0.62, mote: '#ffd27a', pale: '#fff6dc', size: 0.3 };
+
 /**
  * Mending: green motes rise round the figure in a slow spiral, from the feet to over the head, and a soft green
  * light swells about it and fades. Used like `flare`: add `group` to the figure, call `update` every frame until
  * it returns false, then take the group away again.
  */
-export function mending(): { group: THREE.Group; update(dt: number): boolean } {
+export function mending(tones: Rising = MENDING): { group: THREE.Group; update(dt: number): boolean } {
   sparkDot ??= softDot();
   const group = new THREE.Group();
   const position = new THREE.BufferAttribute(new Float32Array(MEND_MOTES * 3), 3);
@@ -138,9 +144,9 @@ export function mending(): { group: THREE.Group; update(dt: number): boolean } {
   const geometry = new THREE.BufferGeometry();
   geometry.setAttribute('position', position);
   geometry.setAttribute('color', colour);
-  const points = new THREE.Points(geometry, new THREE.PointsMaterial({ map: sparkDot, size: 0.2, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  const points = new THREE.Points(geometry, new THREE.PointsMaterial({ map: sparkDot, size: tones.size, vertexColors: true, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   points.frustumCulled = false;
-  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkDot, color: '#6dffa0', transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
+  const glow = new THREE.Sprite(new THREE.SpriteMaterial({ map: sparkDot, color: tones.glow, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, fog: false }));
   glow.position.y = 1.05;
   group.add(glow, points);
   // Each mote sets out a little later than the last, at its own distance from the body, and climbs at its own pace.
@@ -152,7 +158,7 @@ export function mending(): { group: THREE.Group; update(dt: number): boolean } {
     spin: (Math.random() < 0.5 ? -1 : 1) * (1.6 + Math.random() * 1.6),
     beat: Math.random() * 6.28,
     // Most are leaf green, a few almost white.
-    tone: new THREE.Color(Math.random() < 0.22 ? '#e6ffe9' : '#7dff9c'),
+    tone: new THREE.Color(Math.random() < 0.22 ? tones.pale : tones.mote),
   }));
   let age = 0;
   return {
@@ -173,7 +179,7 @@ export function mending(): { group: THREE.Group; update(dt: number): boolean } {
       position.needsUpdate = true;
       colour.needsUpdate = true;
       const swell = Math.min(age / 0.25, 1) * Math.max(1 - age / 1.6, 0);
-      glow.material.opacity = 0.3 * swell;
+      glow.material.opacity = tones.swell * swell;
       glow.scale.set(1.4 + 0.4 * Math.min(age / 0.6, 1), 2.4 + 0.5 * Math.min(age / 0.6, 1), 1);
       if (age < MEND_TIME) return true;
       geometry.dispose();
@@ -240,3 +246,121 @@ export function spellOrb(): { group: THREE.Group; tint(colour: string): void; up
     },
   };
 }
+
+/**
+ * A boon laid on someone (Antonia, 2026-12-30: "the icon that you chose to show the buff ... semi-transparent
+ * floating above their heads for a short moment, maybe pulsating, then going away again"): the boon's icon as a
+ * round sign that comes up over the head, beats a few times, drifts up and fades. One picture a kind of icon,
+ * kept; `picture` is the address of the icon as the bars show it. Used like `flare`: add `sign`, call `update`
+ * every frame until it returns false, then take it away.
+ */
+const boonPictures = new Map<string, THREE.CanvasTexture>();
+const BOON_SHOWN = 1.9;
+function boonPicture(picture: string): THREE.CanvasTexture {
+  const kept = boonPictures.get(picture);
+  if (kept) return kept;
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 128;
+  const texture = new THREE.CanvasTexture(canvas);
+  texture.colorSpace = THREE.SRGBColorSpace;
+  boonPictures.set(picture, texture);
+  const image = new Image();
+  image.onload = () => {
+    const pen = canvas.getContext('2d');
+    if (!pen) return;
+    // The icon in a round frame with a pale rim, so it reads as a sign and not as a tile.
+    pen.save();
+    pen.beginPath();
+    pen.arc(64, 64, 58, 0, Math.PI * 2);
+    pen.clip();
+    pen.drawImage(image, 0, 0, 128, 128);
+    pen.restore();
+    pen.lineWidth = 5;
+    pen.strokeStyle = 'rgba(255, 240, 200, 0.9)';
+    pen.beginPath();
+    pen.arc(64, 64, 58, 0, Math.PI * 2);
+    pen.stroke();
+    texture.needsUpdate = true;
+  };
+  image.src = picture;
+  return texture;
+}
+export function boonSign(picture: string, high: number): { sign: THREE.Sprite; update(dt: number): boolean } {
+  const sign = new THREE.Sprite(new THREE.SpriteMaterial({ map: boonPicture(picture), transparent: true, opacity: 0, depthWrite: false, fog: false }));
+  sign.position.y = high;
+  let age = 0;
+  return {
+    sign,
+    update(dt) {
+      age += dt;
+      const size = 0.62 * (0.5 + 0.5 * Math.min(age / 0.18, 1)) * (1 + 0.09 * Math.sin(age * 10));
+      sign.scale.set(size, size, 1);
+      sign.position.y = high + 0.22 * age;
+      sign.material.opacity = 0.8 * Math.min(age / 0.15, 1) * (1 - THREE.MathUtils.smoothstep(age, BOON_SHOWN - 0.6, BOON_SHOWN));
+      if (age < BOON_SHOWN) return true;
+      sign.material.dispose();
+      return false;
+    },
+  };
+}
+
+/**
+ * A wash of light that runs out over the ground from where a boon for a whole party was called, and fades as it
+ * goes (Antonia, 2026-12-30, of the first one, a band with two hard edges: "can the glow over the ground be more
+ * like a gradient?"). It has no edge anywhere: brightest at its crest, a short soft front before that, and behind
+ * it a long tail that thins out towards the caster. It lies on the ground as it finds it (`ground` gives the
+ * height at a spot), so it runs over rises and into dips and no part of it is buried.
+ */
+const RING_RUNS = 1.25;
+const RING_REACH = 12;
+const RING_PARTS = 72;
+/** Across the wash from the tail's end (0) over the crest (1) to the front's end (2): how bright it is there. */
+const RING_ROWS: [along: number, bright: number][] = [[0, 0], [0.25, 0.08], [0.5, 0.22], [0.72, 0.44], [0.88, 0.72], [1, 0.95], [1.35, 0.5], [1.7, 0.14], [2, 0]];
+export function boonRing(colour: string, at: { x: number; z: number }, ground: (x: number, z: number) => number): { ring: THREE.Mesh; update(dt: number): boolean } {
+  const rows = RING_ROWS.length;
+  const place = new THREE.BufferAttribute(new Float32Array((RING_PARTS + 1) * rows * 3), 3);
+  // The light is added to the picture, so a corner's grey is how much of the colour shows there.
+  const bright = new Float32Array((RING_PARTS + 1) * rows * 3);
+  for (let i = 0; i <= RING_PARTS; i++) for (const [r, [, share]] of RING_ROWS.entries()) bright.fill(share, (i * rows + r) * 3, (i * rows + r) * 3 + 3);
+  const shape = new THREE.BufferGeometry();
+  shape.setAttribute('position', place);
+  shape.setAttribute('color', new THREE.BufferAttribute(bright, 3));
+  const faces: number[] = [];
+  for (let i = 0; i < RING_PARTS; i++) for (let r = 0; r < rows - 1; r++) {
+    const [here, next] = [i * rows + r, (i + 1) * rows + r];
+    faces.push(here, here + 1, next, here + 1, next + 1, next);
+  }
+  shape.setIndex(faces);
+  const look = new THREE.MeshBasicMaterial({ color: colour, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, side: THREE.DoubleSide, fog: false });
+  const ring = new THREE.Mesh(shape, look);
+  ring.frustumCulled = false;
+  let age = 0;
+  return {
+    ring,
+    update(dt) {
+      age += dt;
+      const gone = Math.min(age / RING_RUNS, 1);
+      // Quick at first, slower as it spreads; the tail grows longer and the front softer as it goes.
+      const crest = 0.6 + (RING_REACH - 0.6) * (1 - (1 - gone) ** 2);
+      const [tail, front] = [2 + 4 * gone, 0.6 + 0.8 * gone];
+      for (let i = 0; i <= RING_PARTS; i++) {
+        const turn = (i / RING_PARTS) * Math.PI * 2;
+        const [sin, cos] = [Math.sin(turn), Math.cos(turn)];
+        for (const [r, [along]] of RING_ROWS.entries()) {
+          const far = Math.max(along <= 1 ? crest - tail * (1 - along) : crest + front * (along - 1), 0);
+          const [x, z] = [at.x + sin * far, at.z + cos * far];
+          place.setXYZ(i * rows + r, x, ground(x, z) + 0.1, z);
+        }
+      }
+      place.needsUpdate = true;
+      look.opacity = 0.8 * Math.min(age / 0.1, 1) * (1 - gone) ** 1.2;
+      if (age < RING_RUNS) return true;
+      shape.dispose();
+      look.dispose();
+      return false;
+    },
+  };
+}
+
+/** The colours of the rise of motes round whoever a boon reaches: the boon's own. */
+export const boonTones = (colour: string): Rising => ({ glow: colour, swell: 0.34, mote: colour, pale: '#ffffff', size: 0.2 });

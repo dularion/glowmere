@@ -1,7 +1,6 @@
 /** The druid's German (src/druid.ts), by its English wording; merged into the word table at the end of de.ts. */
 export const DE_DRUID: Record<string, string> = {
   Druid: 'Druide/Druidin',
-  'A bear, a wolf and an old tree: you stand in front and make your party stronger. No mending.': 'Ein Bär, ein Wolf und ein alter Baum: Du stehst vorn und machst deine Gruppe stärker. Keine Heilung.',
   'Rowan Staff': 'Ebereschenstab',
   // Skills.
   'Wild Blow': 'Wilder Hieb',
@@ -60,6 +59,20 @@ export const DE_DRUID: Record<string, string> = {
   'A tenth quicker on its feet, and makes the pack quick.': 'Ein Zehntel schneller auf den Beinen und macht das Rudel schnell.',
   'Old tree': 'Alter Baum',
   'Spirit bear': 'Geisterbär',
+  // What lies on a creature, under its frame.
+  'What lies on your target': 'Was auf deinem Ziel liegt',
+  Stunned: 'Betäubt',
+  Dazed: 'Benommen',
+  'It can neither move nor strike.': 'Er kann sich weder bewegen noch zuschlagen.',
+  Slowed: 'Verlangsamt',
+  'It moves half as fast.': 'Er bewegt sich halb so schnell.',
+  'Lingering hurt': 'Anhaltender Schmerz',
+  'It loses health every second.': 'Er verliert jede Sekunde Leben.',
+  Taunted: 'Verspottet',
+  'It attacks whoever drew it on.': 'Er greift an, wer ihn auf sich gezogen hat.',
+  'Rent hide': 'Aufgerissenes Fell',
+  'Everybody strikes it 10% harder.': 'Jeder trifft ihn 10 % härter.',
+  'You and your party strike it 10% harder, and the plain attack comes a fifth sooner against it.': 'Du und deine Gruppe treffen ihn 10 % härter, und der einfache Angriff kommt gegen ihn ein Fünftel früher wieder.',
   // What the game says.
   'Your pelt thickens': 'Dein Pelz wird dicht',
   'The pack is quick': 'Das Rudel ist schnell',

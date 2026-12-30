@@ -1,6 +1,7 @@
 import { lang } from './lang.ts';
 import { whispers, type Whispers } from './whispers.ts';
 import type { Voice } from './beasts.ts';
+import type { ZoneId } from '../shared/protocol.ts';
 
 /**
  * The glade's sound: its own score (public/audio/dusk-village.mp3, composed for Glowmere) on a loop,
@@ -8,8 +9,22 @@ import type { Voice } from './beasts.ts';
  */
 
 const midi = (note: number): number => 440 * 2 ** ((note - 69) / 12);
-const MUSIC_VOLUME = 0.7;
-const FIGHT_VOLUME = 0.6;
+export const MUSIC_VOLUME = 0.7;
+export const FIGHT_VOLUME = 0.6;
+/** How loud an inn's music is against the village score's place: it is a steady piece, set to lie well under the score's loud passages. */
+export const INN_VOLUME = 0.65;
+/** How loud Vinegloom's own piece is against the village score's place: it is about as loud as the score, and plays a little under it. */
+export const GLOOM_VOLUME = 0.85;
+/** How loud Amberford's own piece is against the village score's place: it measures as loud as the score, and plays a little under it, for the long stays in town. */
+export const AMBERFORD_VOLUME = 0.9;
+/** The pieces that take the village score's place somewhere: each with its file in public/audio and how loud it plays. */
+const PLACE_MUSIC = { tavern: ['tavern.mp3', INN_VOLUME], gloom: ['gloom.mp3', GLOOM_VOLUME], amberford: ['amberford.mp3', AMBERFORD_VOLUME] } as const;
+export type PlaceMusic = keyof typeof PLACE_MUSIC;
+/**
+ * The lands with music of their own, and which piece each plays (several lands may share one). An inn plays the
+ * inns' piece by being an inn; a land that is not named here plays the village score.
+ */
+export const LAND_MUSIC: Partial<Record<ZoneId, PlaceMusic>> = { gloom: 'gloom', sunken: 'gloom', town: 'amberford' };
 const VOLUME_KEY = 'glimmerholt.volume';
 /** Where the three wingbeats lie in public/audio/flap.mp3: start and length in seconds. */
 const FLAPS: [from: number, long: number][] = [[0.06, 0.3], [0.86, 0.36], [1.85, 0.34]];
@@ -21,13 +36,18 @@ const CALM_AFTER = 4000;
 /** The villagers whose greetings are recorded, in public/voice. */
 const VOICED = ['maren', 'tavik', 'odra', 'pell'];
 
+/**
+ * The boons that are heard as a recording of their own in place of the chime, by the skill that lays them:
+ * public/audio/boon-<skill>.mp3, and how loud it is played (docs/sound-sources.md says where each comes from).
+ */
+const BOON_CLIPS: Record<string, number> = { bless: 1 };
+
 export class GladeAudio {
   private ctx: AudioContext | null = null;
   private master: GainNode | null = null;
-  private inInn = false;
+  private place: PlaceMusic | null = null;
   private villageGain: GainNode | null = null;
-  private innGain: GainNode | null = null;
-  private innLoading = false;
+  private readonly pieces = new Map<PlaceMusic, { music: HTMLAudioElement; gain: GainNode; rest: number }>();
   private musicGain: GainNode | null = null;
   private hush: GainNode | null = null;
   private saidAt = 0;
@@ -63,17 +83,9 @@ export class GladeAudio {
     this.dim = ctx.createGain();
     ctx.createMediaElementSource(music).connect(this.villageGain).connect(musicGain).connect(hush).connect(this.dim).connect(ctx.destination);
     this.hush = hush;
-    // A game that came back by itself after a reload had no click yet: the sound then starts with the first one.
-    void music.play().catch(() => {
-      const wake = (): void => {
-        void ctx.resume();
-        void music.play().catch(() => {});
-      };
-      window.addEventListener('pointerdown', wake, { once: true });
-      window.addEventListener('keydown', wake, { once: true });
-    });
+    this.begin(music);
     this.musicGain = musicGain;
-    if (this.inInn) this.tavern(true);
+    if (this.place) this.score(this.place);
 
     // The fight music is a short loop (public/audio/fight-loop.wav); a decoded buffer loops without a gap.
     const fightGain = ctx.createGain();
@@ -83,7 +95,9 @@ export class GladeAudio {
     void fetch(`${import.meta.env.BASE_URL}audio/fight-loop.wav`)
       .then((response) => response.arrayBuffer())
       .then((bytes) => ctx.decodeAudioData(bytes))
-      .then((buffer) => (this.fightLoop = buffer));
+      .then((buffer) => (this.fightLoop = buffer))
+      // Without the file a fight is simply fought without drums.
+      .catch(() => {});
     // A fight with a strong creature has music of its own (public/audio/fight-boss.mp3). While that file is not
     // there, such a fight is played to the ordinary fight loop.
     void fetch(`${import.meta.env.BASE_URL}audio/fight-boss.mp3`)
@@ -93,32 +107,52 @@ export class GladeAudio {
       .catch(() => {});
   }
 
-  /** Crossfade before the common music fader, so combat and success cues still take priority. */
-  tavern(inside: boolean): void {
-    this.inInn = inside;
+  /**
+   * Starts a piece of music. A game that came back by itself after a reload had no click yet, and a browser plays
+   * nothing before one: the piece then starts with the first click or key, if `still` holds by then.
+   */
+  private begin(music: HTMLAudioElement, still: () => boolean = () => true): void {
+    void music.play().catch(() => {
+      const wake = (): void => {
+        void this.ctx?.resume();
+        if (still()) void music.play().catch(() => {});
+      };
+      window.addEventListener('pointerdown', wake, { once: true });
+      window.addEventListener('keydown', wake, { once: true });
+    });
+  }
+
+  /**
+   * Where a place has music of its own, the village score gives way to it: in an inn to the inns' piece
+   * (public/audio/tavern.mp3, "Oakbeam Tavern", which Antonia brought on 2026-12-30), in Vinegloom and the vaults
+   * under it to that land's (public/audio/gloom.mp3, composed for it with Artlist the same day), in Amberford to
+   * the town's (public/audio/amberford.mp3, composed the same way that evening). `place` names the piece
+   * (`LAND_MUSIC` says which land plays which), null brings the village score back. The two are crossfaded before
+   * the common music fader, so combat and success cues still take priority. A piece is minutes long: it is played
+   * as it arrives and not decoded whole, rests once the player has left, and goes on from there at the next visit.
+   */
+  score(place: PlaceMusic | null): void {
+    this.place = place;
     const ctx = this.ctx;
     const music = this.musicGain;
     if (!ctx || !music || !this.villageGain) return;
-    if (inside && !this.innGain && !this.innLoading) {
-      this.innLoading = true;
-      void fetch(`${import.meta.env.BASE_URL}audio/kettle-loop.mp3`)
-        .then(response => response.arrayBuffer())
-        .then(bytes => ctx.decodeAudioData(bytes))
-        .then(buffer => {
-          const loop = ctx.createBufferSource();
-          loop.buffer = buffer;
-          loop.loop = true;
-          this.innGain = ctx.createGain();
-          this.innGain.gain.value = 0;
-          loop.connect(this.innGain).connect(music);
-          loop.start();
-          this.tavern(this.inInn);
-        })
-        .catch(() => { this.innLoading = false; });
+    if (place && !this.pieces.has(place)) {
+      const piece = new Audio(`${import.meta.env.BASE_URL}audio/${PLACE_MUSIC[place][0]}`);
+      piece.loop = true;
+      const gain = ctx.createGain();
+      gain.gain.value = 0;
+      ctx.createMediaElementSource(piece).connect(gain).connect(music);
+      this.pieces.set(place, { music: piece, gain, rest: 0 });
     }
-    if (!this.innGain) return;
-    this.villageGain.gain.setTargetAtTime(inside ? 0 : 1, ctx.currentTime, 0.42);
-    this.innGain.gain.setTargetAtTime(inside ? 0.87 : 0, ctx.currentTime, 0.42);
+    for (const [key, piece] of this.pieces) {
+      const on = key === place;
+      window.clearTimeout(piece.rest);
+      if (on) this.begin(piece.music, () => this.place === key);
+      // Away from its place it plays on until it has faded, then rests.
+      else if (!piece.music.paused) piece.rest = window.setTimeout(() => piece.music.pause(), 2500);
+      piece.gain.gain.setTargetAtTime(on ? PLACE_MUSIC[key][1] : 0, ctx.currentTime, 0.42);
+    }
+    this.villageGain.gain.setTargetAtTime(place ? 0 : 1, ctx.currentTime, 0.42);
   }
 
   /** Switches between the village score and the fight loop. Leaving a fight waits a moment, so a short lull does not flip the music. */
@@ -674,6 +708,30 @@ export class GladeAudio {
   }
 
   /** The small sounds of fights and trades that have no recording: each is a tone or two, shaped to suggest the thing. */
+  /**
+   * A boon lands (a blessing, a ward, a druid's gift); `from` is the skill or the thing that laid it, `share` how
+   * loud, from 0 to 1. One with a recording of its own (`BOON_CLIPS`) is heard as that. Any other chimes: two
+   * bright notes that climb, and a soft one over them, in one of five pitches by the letters of `from`, so each
+   * kind of boon has its own.
+   */
+  boon(share: number, from: string): void {
+    const level = BOON_CLIPS[from];
+    if (level !== undefined) return this.clip(`boon-${from}`, level * share);
+    const note = [523, 587, 659, 784, 880][[...from].reduce((sum, letter) => sum + letter.charCodeAt(0), 0) % 5];
+    this.glide('sine', note, note * 1.5, 0.26, 0.085 * share);
+    this.glide('sine', note * 1.5, note * 2, 0.34, 0.07 * share, 0.11);
+    this.glide('triangle', note * 3, note * 4, 0.5, 0.022 * share, 0.16);
+  }
+
+  /**
+   * The wash of light that a boon for a whole party sends over the ground, heard under the boon's own sound
+   * (public/audio/boon-wash.mp3: a shimmering swell from Pixabay that Antonia chose on 2026-12-30,
+   * docs/sound-sources.md), a touch higher or lower each time. `share`, from 0 to 1, is how near it was called.
+   */
+  wash(share: number): void {
+    this.clip('boon-wash', 0.9 * share, 0.96 + Math.random() * 0.08);
+  }
+
   /** `share`, from 0 to 1, is how loud a druid's voice is heard: another player's is fainter the further off they stand. */
   cue(kind: 'growl' | Voice | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost' | 'mend' | 'clink' | 'splash' | 'howl' | 'druid-bear' | 'druid-roar' | 'spirit-bear', share = 1): void {
     if (kind === 'growl') this.glide('sawtooth', 95, 52, 0.32, 0.1);

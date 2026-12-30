@@ -35,10 +35,7 @@ export function seat(made: Omit<Seat, 'zone'>): void {
  * that stretch and the lengths of thigh and shin before it; the figure (`src/ranger.ts`) is built from the same numbers.
  */
 export const LEGS = { stretch: [0.9, 1.22, 0.96], hip: 0.911, thigh: 0.42, shin: 0.402 } as const;
-const [UP, DOWN] = [LEGS.thigh * LEGS.stretch[1], LEGS.shin * LEGS.stretch[1]];
-const [UP_AHEAD, DOWN_AHEAD] = [LEGS.thigh * LEGS.stretch[2], LEGS.shin * LEGS.stretch[2]];
-/** How high the ankles are over the floor, and the hip joints over what the figure sits on. */
-const ANKLE = LEGS.hip * LEGS.stretch[1] - UP - DOWN;
+/** Hip clearance above the seat. */
 const PADDING = 0.095;
 
 /**
@@ -47,18 +44,20 @@ const PADDING = 0.095;
  * one, so the feet stand on the floor; a seat too high for that leaves them hanging by `hang`. The feet stay where
  * they stood: `drop` and `back` say how far the hips have gone down and back from over them.
  */
-export function seated(top: number, sat = 1): { thigh: number; shin: number; hang: number; drop: number; back: number } {
+export function seated(top: number, sat = 1, vertical: number = LEGS.stretch[1], forward: number = LEGS.stretch[2]): { thigh: number; shin: number; hang: number; drop: number; back: number } {
+  const up = LEGS.thigh * vertical, down = LEGS.shin * vertical;
+  const ankle = LEGS.hip * vertical - up - down;
   const lean = 0.1;
   const hips = top + PADDING;
-  const level = Math.acos(THREE.MathUtils.clamp((hips - ANKLE - DOWN * Math.cos(lean)) / UP, -0.45, 0.14));
-  const hang = Math.max(0, hips - UP * Math.cos(level) - DOWN * Math.cos(lean) - ANKLE) * sat;
+  const level = Math.acos(THREE.MathUtils.clamp((hips - ankle - down * Math.cos(lean)) / up, -0.45, 0.14));
+  const hang = Math.max(0, hips - up * Math.cos(level) - down * Math.cos(lean) - ankle) * sat;
   const [thigh, shin] = [level * sat, lean * sat];
   return {
     thigh,
     shin,
     hang,
-    drop: UP * (1 - Math.cos(thigh)) + DOWN * (1 - Math.cos(shin)) - hang,
-    back: UP_AHEAD * Math.sin(thigh) + DOWN_AHEAD * Math.sin(shin),
+    drop: up * (1 - Math.cos(thigh)) + down * (1 - Math.cos(shin)) - hang,
+    back: LEGS.thigh * forward * Math.sin(thigh) + LEGS.shin * forward * Math.sin(shin),
   };
 }
 

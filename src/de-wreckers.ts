@@ -81,6 +81,8 @@ export const DE_HOLD_NAMES: Record<string, string> = {
   "Keeper's Crook": 'Krummstab des Hüters',
   "Wrecker's Whisper": 'Strandräuberflüstern',
   Dungeon: 'Verlies',
+  'What falls there stays down while anybody is inside.': 'Was dort fällt, bleibt liegen, solange jemand drin ist.',
+  'Go with a party.': 'Geh mit einer Gruppe.',
   'Dungeon · cleared': 'Verlies · geräumt',
   'A dungeon: what falls here stays down. It fills again once it has stood empty for three minutes.': 'Ein Verlies: Was hier fällt, bleibt liegen. Es füllt sich erst wieder, wenn es drei Minuten leer gestanden hat.',
   "The Wreckers' Hold is no place to go alone: its crew is many and its four keepers are strong. Go with a party.":

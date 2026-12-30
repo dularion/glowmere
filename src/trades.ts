@@ -461,7 +461,7 @@ export function buildTrades(host: TradesHost): Trades {
       part('book-key', skill ? `${skill} / ${SKILL_MOST}` : ''),
       part('book-line', tr(trade.about)),
       part('book-line book-power', skill ? (station ? `${tr(station.where)}${here ? '' : ` · ${tr('Go there to make something')}`}` : '') : host.level() < TRADE_LEVEL ? tr(`Learned in Amberford from level ${TRADE_LEVEL}`) : ''),
-      part('book-line', skill ? (FREE.includes(id) ? tr('Does not count towards your two trades') : '') : `${tr(host.folk() === 1 ? STARTS_HUMAN[id] : trade.start)}${FREE.includes(id) ? ` ${tr('Does not count towards your two trades')}.` : ''}`),
+      part('book-line', skill ? (FREE.includes(id) ? tr('Does not count towards your two trades') : '') : `${tr(host.folk() > 0 ? STARTS_HUMAN[id] : trade.start)}${FREE.includes(id) ? ` ${tr('Does not count towards your two trades')}.` : ''}`),
     );
     if (skill) carried(head, `trade:${id}`);
     rows.push(head);

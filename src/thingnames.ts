@@ -129,6 +129,35 @@ const NAMES: Record<string, [string, string]> = {
   'sweet-flag': ['Sweet Flag Root', 'Kalmuswurzel'],
   'mason-tool': ['Quarry Tools', 'Steinbruchwerkzeug'],
   'drove-notice': ['Warning Post', 'Warnpfosten'],
+  // The Lantern Spire.
+  'spire-lamp': ['Stair Lantern', 'Treppenlaterne'],
+  'great-lantern': ['Great Lantern', 'Große Laterne'],
+  // The Tangle.
+  'tangle-lantern': ['Way Lantern', 'Weglaterne'],
+  'tangle-nest': ["Parrot's Nest", 'Papageiennest'],
+  'tangle-bearing': ['Lookout Point', 'Ausguckpunkt'],
+  'tangle-burrow': ['Scorpion Burrow', 'Skorpionbau'],
+  'tangle-vial': ['Still Water', 'Stilles Wasser'],
+  'tangle-carving': ['Carved Stone', 'Bildstein'],
+  'tangle-stonelamp': ['Stone Lamp', 'Steinlampe'],
+  'tangle-cargo': ['Stolen Supply Crate', 'Gestohlene Vorratskiste'],
+  // The Whitestair.
+  'frost-snowdrift': ['Snowdrift', 'Schneewehe'],
+  'frost-ice': ['Block of Clear Ice', 'Klareisblock'],
+  'frost-gauge': ['Weather Gauge', 'Wettermesser'],
+  'frost-lantern': ['Way Lantern', 'Wegelaterne'],
+  'frost-icehole': ['Ice Hole', 'Eisloch'],
+  'frost-nugget': ['Gold Nugget', 'Goldklumpen'],
+  'frost-dullgold': ['Dull Gold', 'Taubes Gold'],
+  // Vinegloom.
+  'gloom-stake': ['Loose Stake', 'Loser Pfahl'],
+  'gloom-watchfire': ['Watch Fire', 'Wachfeuer'],
+  'gloom-gravestone': ['Grave Stone of the Watch', 'Grabstein der Wacht'],
+  'gloom-nest': ['Harpy Nest', 'Harpyiennest'],
+  'gloom-chest': ['Sea Chest', 'Seekiste'],
+  'gloom-leaf': ["Leaf of the Gull's Log", 'Blatt aus dem Logbuch der Möwe'],
+  'gloom-roll': ['The Roll of the Watch', 'Die Rolle der Wacht'],
+  'gloom-setting': ['The Empty Setting', 'Die Leere Fassung'],
 };
 
 /** The wares that have a name, for the check. */

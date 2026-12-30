@@ -6,10 +6,16 @@ import { BRIEFS } from './briefs.ts';
 import { DE_BRIEFS } from './de-briefs.ts';
 import { DE_SHEAF_FOLK, DE_SHEAF_NAMES, DE_SHEAF_QUESTS } from './de-sheaf.ts';
 import { DE_DROVE_FOLK, DE_DROVE_NAMES, DE_DROVE_QUESTS } from './de-drove.ts';
+import { DE_SPIRE_FOLK, DE_SPIRE_NAMES, DE_SPIRE_QUESTS } from './de-spire.ts';
+import { DE_FROST_FOLK, DE_FROST_NAMES, DE_FROST_QUESTS } from './de-frost.ts';
+import { DE_GLOOM_FOLK, DE_GLOOM_NAMES, DE_GLOOM_QUESTS } from './de-gloom.ts';
+import { DE_TANGLE_FOLK, DE_TANGLE_NAMES, DE_TANGLE_QUESTS } from './de-tangle.ts';
 import { DE_STAG_FOLK, DE_STAG_NAMES, DE_STAG_QUESTS } from './de-stagwall.ts';
 import { DE_CALLING_FOLK, DE_CALLING_NAMES, DE_CALLING_QUESTS } from './de-stagcallings.ts';
 import { FOLK, STORY } from './story.ts';
 import { DE_DRUID } from './de-druid.ts';
+import { DE_CALLINGS } from './de-callings.ts';
+import { DE_TRADE, DE_TRADE_PATTERNS } from './de-trade.ts';
 /** German for every text of the game, keyed by the English text as it stands in the code. */
 
 export const WORDS: Record<string, string> = {
@@ -28,7 +34,7 @@ export const WORDS: Record<string, string> = {
   'Search the map: a name, a trade, a ware': 'Karte durchsuchen: ein Name, ein Beruf, eine Ware', 'Search the map': 'Karte durchsuchen', 'Shown on the maps': 'Auf den Karten gezeigt', 'Click to stop showing it.': 'Klick, um es nicht mehr zu zeigen.',
   'Your search shows this. Switch it off at the map.': 'Deine Suche zeigt das. An der Karte schaltest du sie aus.', Person: 'Person', Teacher: 'Lehrer', Workplace: 'Werkplatz', 'Sold by': 'Verkauft von', Gathered: 'Zum Sammeln', Made: 'Zum Herstellen', Place: 'Ort', Profession: 'Beruf',
   Randomize: 'Zufälliges Aussehen',
-  'Choose your people': 'Wähle dein Volk', 'Not yet playable': 'Noch nicht spielbar', 'The Dawnward Accord': 'Der Morgenbund', 'The Duskbound Pact': 'Der Abendpakt',
+  'Choose your people': 'Wähle dein Volk', 'Not yet playable': 'Noch nicht spielbar', 'The Dawn': 'Der Morgenbund', 'The Dusk': 'Der Abendpakt',
   Gnome: 'Gnom', Dwarf: 'Zwerg', Undead: 'Untote', Troll: 'Troll', Orc: 'Ork', Goblin: 'Goblin',
   'Your characters': 'Deine Charaktere', Play: 'Spielen', 'You have no character yet.': 'Du hast noch keinen Charakter.', 'Not played on this device yet': 'Auf diesem Gerät noch nicht gespielt',
   'Create new character': 'Neuen Charakter erstellen',
@@ -58,13 +64,15 @@ export const WORDS: Record<string, string> = {
   None: 'Keine',
   Thorn: 'Dorn',
   Wing: 'Flügel',
+  Eyebrows: 'Augenbrauen', Natural: 'Natürlich', Heavy: 'Buschig', Arched: 'Geschwungen', Stern: 'Streng', Fine: 'Fein',
+  'Twin braids': 'Doppelzopf', 'High king': 'Hochkönig', Anvil: 'Amboss', 'Oath knot': 'Schwurknoten', 'Three braids': 'Dreizopf',
   Flame: 'Flamme',
   Rain: 'Regen',
   Ivy: 'Efeu',
   Previous: 'Zurück', Next: 'Weiter', 'Knot and braids': 'Knoten mit Zöpfen', 'Swept crest': 'Windkamm',
   Riverfall: 'Flussfall', Mane: 'Mähne', 'War braids': 'Kriegerzöpfe', Topknot: 'Dutt mit Mähne', Beard: 'Bart', Short: 'Kurz', Full: 'Voll', Long: 'Lang', Braided: 'Geflochten',
   Horseshoe: 'Hufeisenbart', Goatee: 'Kinnbart', Boxed: 'Konturenbart', Handlebar: 'Zwirbelbart', Forked: 'Gabelbart', Sideburns: 'Koteletten',
-  'Side braid': 'Seitenzopf', 'Crown braid': 'Flechtkranz', 'High braid': 'Hoher Zopf', 'Twin coils': 'Doppeldutt',
+  'Side braid': 'Seitenzopf', 'Crown braid': 'Flechtkranz', 'High braid': 'Hoher Zopf', 'Twin coils': 'Doppeldutt', Bald: 'Glatze',
   'High knot': 'Hoher Knoten',
   Windswept: 'Windzerzaust',
   Twins: 'Zwillingszöpfe',
@@ -212,10 +220,6 @@ export const WORDS: Record<string, string> = {
   Warrior: 'Krieger/in',
   Priest: 'Priester/in',
   Rogue: 'Dieb/in',
-  'Thorn, light, fire and ice from afar, and a little mending.': 'Dornen, Licht, Feuer und Eis aus der Ferne, dazu ein wenig Heilung.',
-  'Close blows, a thick hide, and a taunt that draws every creature to you.': 'Hiebe aus der Nähe, ein dickes Fell und ein Spott, der jeden Gegner auf dich zieht.',
-  'A little wrath and a great deal of mending, for you and your party.': 'Ein wenig Zorn und sehr viel Heilung, für dich und deine Gruppe.',
-  'Quick blades, best from behind, and a way of not being seen.': 'Schnelle Klingen, am besten von hinten, und die Kunst, nicht gesehen zu werden.',
   'Frost Shard': 'Frostsplitter',
   Cleave: 'Spalthieb',
   'Shield Bash': 'Schildschlag',
@@ -377,13 +381,13 @@ export const WORDS: Record<string, string> = {
   Skip: 'Überspringen',
   // The humans' opening.
   'For as long as anyone has kept a tally, the people of the Sheaflands have asked little of the world: rain in spring, sun at harvest, and a fair price for their corn in Amberford.': 'Solange hier jemand Buch führt, haben die Menschen der Garbenlande wenig von der Welt verlangt: Regen im Frühjahr, Sonne zur Ernte und einen gerechten Preis für ihr Korn in Amberford.',
-  'The great leagues, the Dawnward Accord and the Duskbound Pact, kept their quarrel far away. Here there was a mill to feed, and a bell that rang for supper.': 'Die großen Bünde, der Morgenbund und der Abendpakt, trugen ihren Streit weit fort aus. Hier gab es eine Mühle, die Korn brauchte, und eine Glocke, die zum Abendessen rief.',
+  'The great leagues, the Dawn and the Dusk, kept their quarrel far away. Here there was a mill to feed, and a bell that rang for supper.': 'Die großen Bünde, der Morgenbund und der Abendpakt, trugen ihren Streit weit fort aus. Hier gab es eine Mühle, die Korn brauchte, und eine Glocke, die zum Abendessen rief.',
   'But this year the corn came up strange. One field went grey and would not be cut, and its scarecrows no longer stand where they were set.': 'Doch in diesem Jahr ging das Korn seltsam auf. Ein Feld wurde grau und ließ sich nicht schneiden, und seine Vogelscheuchen stehen nicht mehr dort, wo man sie hingestellt hat.',
   'On the ridge, hungry neighbours have turned thieves. And someone is paying them to leave the village nothing to sow.': 'Auf dem Kamm sind hungrige Nachbarn zu Dieben geworden. Und jemand bezahlt sie dafür, dem Dorf nichts zum Säen zu lassen.',
   'The elves have a name for what is reaching into these fields. They call it the Dimming, and it does not stop at a hedge.': 'Die Elfen haben einen Namen für das, was in diese Felder greift. Sie nennen es das Verglimmen, und es macht an keiner Hecke halt.',
   'A cart has just come in by the east gate. This is where your part begins.': 'Eben ist ein Karren durch das Osttor gekommen. Hier beginnt dein Teil.',
   'For longer than the oldest lamp has burned, the elves of the Dawnglade kept to themselves. They tended their lights, and the world beyond the hills left them alone.': 'Länger, als die älteste Lampe brennt, blieben die Elfen der Dämmerlichtung unter sich. Sie hüteten ihre Lichter, und die Welt hinter den Hügeln ließ sie in Ruhe.',
-  'Out there the peoples drew up in two great leagues, the Dawnward Accord and the Duskbound Pact, and watched each other across every river. Their quarrel never reached the glade.': 'Dort draußen stellten sich die Völker in zwei großen Bünden auf, dem Morgenbund und dem Abendpakt, und belauerten einander über jeden Fluss hinweg. Ihr Streit kam nie bis in die Lichtung.',
+  'Out there the peoples drew up in two great leagues, the Dawn and the Dusk, and watched each other across every river. Their quarrel never reached the glade.': 'Dort draußen stellten sich die Völker in zwei großen Bünden auf, dem Morgenbund und dem Abendpakt, und belauerten einander über jeden Fluss hinweg. Ihr Streit kam nie bis in die Lichtung.',
   'But something older than any quarrel has woken under the hills. The elves call it the Dimming: a dark that drinks light, and leaves hollow things behind.': 'Doch unter den Hügeln ist etwas erwacht, das älter ist als jeder Streit. Die Elfen nennen es das Verglimmen: ein Dunkel, das Licht trinkt und hohle Dinge zurücklässt.',
   'It spreads from below, from cellar to barrow to root. And now the lamps of the glade burn thin.': 'Es breitet sich von unten aus, vom Keller zur Gruft zur Wurzel. Und nun brennen die Lampen der Lichtung dünn.',
   'Someone has to hold it back. Light by light, land by land.': 'Jemand muss es aufhalten. Licht um Licht, Land um Land.',
@@ -432,6 +436,41 @@ export const WORDS: Record<string, string> = {
   'The Gloom Cave': 'Die Düsterhöhle',
   'Too far away': 'Zu weit weg',
   'Something is in the way.': 'Da ist etwas im Weg.',
+  // Skills that grow by use, the skill for speed, the training dummies and the bestiary.
+  Fleetfoot: 'Leichtfuß', 'For 10 seconds you run nearly half as fast again.': 'Zehn Sekunden lang läufst du fast anderthalbmal so schnell.', 'You run like the wind': 'Du rennst wie der Wind',
+  'Training Dummy': 'Übungspuppe', 'The Tiltyard': 'Der Turnierplatz', 'The Drill Yard': 'Der Übungshof',
+  Defence: 'Abwehr', 'You learn nothing here yet. Finish this first:': 'Hier lernst du noch nichts. Schließ zuerst das ab:',
+  'The share of every blow that your practised defence turns.': 'Der Anteil jedes Schlags, den deine geübte Abwehr abfängt.',
+  'It grows a little with every blow you take, more slowly each time.': 'Sie wächst mit jedem Schlag, den du einsteckst, ein wenig, jedes Mal langsamer.',
+  Bestiary: 'Bestiarium', Felled: 'Erlegt', 'Not found yet': 'Noch nicht gefunden',
+  // Achievements and leaderboards (the achievements' own names and texts are in src/feats.ts).
+  Achievements: 'Erfolge', Achievement: 'Erfolg', Leaderboards: 'Bestenlisten', Practice: 'Übung', points: 'Punkte', Hidden: 'Versteckt', 'Hidden achievements': 'Versteckte Erfolge',
+  'They say nothing of themselves until you have done what they are for.': 'Sie verraten nichts über sich, bis du getan hast, wofür es sie gibt.',
+  'Complete the quest:': 'Schließe die Quest ab:', 'The way': 'Der Weg', Fights: 'Kämpfe', Bosses: 'Bosse',
+  "A character's level.": 'Die Stufe einer Figur.',
+  'The levels of practice of all skills together, Defence included.': 'Die Übungsstufen aller Fähigkeiten zusammen, die Verteidigung eingeschlossen.',
+  'Quests handed in.': 'Abgegebene Quests.',
+  'Bestiary points: one for every kind brought down, and 5, 10 and 25 more at 100, 500 and 2500 of it.': 'Bestiarium-Punkte: einer für jede erlegte Art, dazu 5, 10 und 25 bei 100, 500 und 2500 Erlegten dieser Art.',
+  'The points of all achievements unlocked.': 'Die Punkte aller freigeschalteten Erfolge.',
+  'Strong creatures (★) brought down.': 'Erlegte starke Kreaturen (★).',
+  'Nobody stands on this board yet.': 'Auf dieser Liste steht noch niemand.', 'Load more': 'Mehr laden', 'Asking the server': 'Der Server wird gefragt',
+  'This character is not kept on the server, so it stands on no board.': 'Diese Figur ist nicht auf dem Server gespeichert und steht deshalb auf keiner Liste.',
+  'Your character does not stand on this board yet.': 'Deine Figur steht noch nicht auf dieser Liste.',
+  'Characters of admin and test accounts stand on no board.': 'Figuren von Admin- und Testkonten stehen auf keiner Liste.',
+  'It carries something you have not had off it yet.': 'Es trägt etwas bei sich, das du ihm noch nicht abgenommen hast.',
+  'No page yet. Every kind of creature you bring down gets one: how many fell, what it carries, and what you have learned about fighting it.': 'Noch keine Seite. Jede Art, die du erlegst, bekommt eine: wie viele gefallen sind, was sie bei sich trägt und was du über den Kampf gegen sie gelernt hast.',
+  'Delete character': 'Charakter löschen', 'Delete this character for good?': 'Diesen Charakter endgültig löschen?', 'Everything it has done and owns is lost.': 'Alles, was er erlebt hat und besitzt, geht verloren.',
+  'Delete for good': 'Endgültig löschen', Keep: 'Behalten', deleted: 'gelöscht', 'Sign in first.': 'Melde dich zuerst an.',
+  'what is new?': 'was ist neu?',
+  // The character sheet's numbers, explained on their cards.
+  'Grows with the experience that quests and fights bring.': 'Wächst mit der Erfahrung aus Quests und Kämpfen.',
+  'Each level gives more health, harder blows and, now and then, a new skill.': 'Jede Stufe bringt mehr Leben, härtere Schläge und ab und zu eine neue Fähigkeit.',
+  'How much you can take before you fall.': 'So viel hältst du aus, bevor du fällst.',
+  'It comes back by itself once a fight is over; food and tonics bring it back sooner.': 'Nach einem Kampf kommt es von selbst zurück; Essen und Tränke bringen es schneller zurück.',
+  'How much harder all your skills hit and heal than they did at level one.': 'So viel stärker treffen und heilen alle deine Fähigkeiten als auf Stufe eins.',
+  'It grows with every level, with gear that gives Might, and for a while with a blessing.': 'Sie wächst mit jeder Stufe, mit Ausrüstung, die Stärke gibt, und für eine Weile durch einen Segen.',
+  'What this skill does at one blow right now, from its weakest to its strongest.': 'Was diese Fähigkeit gerade mit einem Schlag bewirkt, vom schwächsten bis zum stärksten.',
+  'It grows with your level and with Might.': 'Es wächst mit deiner Stufe und mit Stärke.',
   'Not yet. Wheelbrook still needs you: see the harvest through before you take the road to Stagwall.': 'Noch nicht. Wheelbrook braucht dich noch: Bring erst die Ernte zu Ende, bevor du die Straße nach Stagwall nimmst.',
   'This way is not open to you yet.': 'Dieser Weg ist für dich noch nicht offen.',
   'That seat is taken': 'Der Platz ist besetzt',
@@ -804,11 +843,13 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^★ (.+)$/, (m, tr) => `★ ${tr(m[1])}`],
   [/^(.+) \(you\)$/, (m) => `${m[1]} (du)`],
   [/^Level (\d+) elf of the Dawnglade$/, (m) => `Elf der Dämmerlichtung, Stufe ${m[1]}`],
+  [/^Level (\d+) dwarf of the Sheaflands$/, (m) => `Zwerg der Garbenlande, Stufe ${m[1]}`],
   [/^Level (\d+) human of the Sheaflands$/, (m) => `Mensch der Garbenlande, Stufe ${m[1]}`],
   [/^Level (\d+) Keeper of the Small Lights$/, (m) => `Die Kleinen Lichter hütend, Stufe ${m[1]}`],
   [/^Level (\d+) Glimmerwright$/, (m) => `Vom Glimmerwerk, Stufe ${m[1]}`],
   [/^Level (\d+) Shield of Amberford$/, (m) => `Schild von Amberford, Stufe ${m[1]}`],
   [/^Level (\d+) Quiet Hand$/, (m) => `Stille Hand, Stufe ${m[1]}`],
+  [/^Level (\d+) Light of Hearthmoor$/, (m) => `Licht von Hearthmoor, Stufe ${m[1]}`],
   [/^Level (\d+) Sword of Stagwall$/, (m) => `Schwert von Stagwall, Stufe ${m[1]}`],
   [/^Level (\d+) Keeper of the First Sheaf$/, (m) => `Die Erste Garbe hütend, Stufe ${m[1]}`],
   [/^Level (\d+) Adept of the Hart Court$/, (m) => `Vom Hirschhof, Stufe ${m[1]}`],
@@ -882,6 +923,15 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^Damage (\S+)$/, (m) => `Schaden ${m[1]}`],
   [/^Heals (\S+)$/, (m) => `Heilt ${m[1]}`],
   [/^(\d+)\/(\d+) (.+)$/, (m, tr) => `${m[1]}/${m[2]} ${tr(m[3])}`],
+  // Practice (src/practice.ts) and the bestiary (src/bestiary.ts): before the plain "Label: …" patterns, which would take them.
+  [/^Practice (\d+) \(\+(\d+)%\): (\d+)\/(\d+) to the next$/, (m) => `Übung ${m[1]} (+${m[2]} %): ${m[3]}/${m[4]} bis zur nächsten`],
+  [/^practice level (\d+)$/, (m) => `Übungsstufe ${m[1]}`],
+  [/^Your place: (\d+) of (\d+)$/, (m) => `Dein Platz: ${m[1]} von ${m[2]}`],
+  [/^Shown: (\d+) of (\d+)$/, (m) => `Angezeigt: ${m[1]} von ${m[2]}`],
+  [/^Achievements for what you have done so far: (\d+)$/, (m) => `Erfolge für das, was du schon getan hast: ${m[1]}`],
+  [/^Known: \+(\d+)% damage against its kind$/, (m) => `Bekannt: +${m[1]} % Schaden gegen diese Art`],
+  [/^At (\d+) felled: \+(\d+)% damage$/, (m) => `Bei ${m[1]} Erlegten: +${m[2]} % Schaden`],
+  [/^you know its kind better now \(\+(\d+)% damage\)$/, (m) => `du kennst diese Art jetzt besser (+${m[1]} % Schaden)`],
   // What a quest counts, with how far it is: the line that shows when something counts, and under a creature, a thing or a person a running quest wants.
   [/^(.+): (\d+)\/(\d+)$/, (m, tr) => `${tr(m[1])}: ${m[2]}/${m[3]}`],
   [/^\+(\d+) ([A-Z].+)$/, (m, tr) => `+${m[1]} ${tr(m[2])}`],
@@ -895,9 +945,9 @@ Object.assign(DE_QUESTS, DE_SHEAF_QUESTS, DE_STAG_QUESTS, DE_CALLING_QUESTS);
 Object.assign(DE_FOLK, DE_SHEAF_FOLK, DE_STAG_FOLK, DE_CALLING_FOLK);
 Object.assign(DE_NAMES, DE_SHEAF_NAMES, DE_STAG_NAMES, DE_CALLING_NAMES);
 // The Drovers' Road between the Sheaflands and Stagwall (de-drove.ts).
-Object.assign(DE_QUESTS, DE_DROVE_QUESTS);
-Object.assign(DE_FOLK, DE_DROVE_FOLK);
-Object.assign(DE_NAMES, DE_DROVE_NAMES);
+Object.assign(DE_QUESTS, DE_DROVE_QUESTS, DE_SPIRE_QUESTS, DE_FROST_QUESTS, DE_GLOOM_QUESTS);
+Object.assign(DE_FOLK, DE_DROVE_FOLK, DE_SPIRE_FOLK, DE_FROST_FOLK, DE_GLOOM_FOLK);
+Object.assign(DE_NAMES, DE_DROVE_NAMES, DE_SPIRE_NAMES, DE_FROST_NAMES, DE_GLOOM_NAMES);
 // So does the Gathering in Pirate Cove (de-gathering.ts).
 Object.assign(DE_QUESTS, DE_GATHER_QUESTS);
 Object.assign(DE_FOLK, DE_GATHER_FOLK);
@@ -905,6 +955,10 @@ Object.assign(DE_NAMES, DE_GATHER_NAMES);
 // And the Wreckers' Hold, Pirate Cove's dungeon (de-wreckers.ts).
 Object.assign(DE_QUESTS, DE_HOLD_QUESTS, DE_WILDS_QUESTS);
 Object.assign(DE_NAMES, DE_HOLD_NAMES, DE_WILDS_NAMES);
+// The Tangle, the mainland behind the Landward Gate (de-tangle.ts).
+Object.assign(DE_QUESTS, DE_TANGLE_QUESTS);
+Object.assign(DE_FOLK, DE_TANGLE_FOLK);
+Object.assign(DE_NAMES, DE_TANGLE_NAMES);
 for (const quest of STORY) {
   const de = DE_QUESTS[quest.id];
   if (!de) continue;
@@ -918,6 +972,8 @@ for (const one of FOLK) {
   if (one.role && de.role) WORDS[one.role] = de.role;
   one.barks.forEach((bark, i) => (WORDS[bark] = de.barks[i] ?? bark));
 }
-Object.assign(WORDS, DE_NAMES, DE_DRUID);
+Object.assign(WORDS, DE_NAMES, DE_DRUID, DE_CALLINGS, DE_TRADE);
+// Trading between players: its texts with a name in them come before the general patterns.
+PATTERNS.unshift(...DE_TRADE_PATTERNS);
 // Each quest's summary, by its id (briefs.ts, de-briefs.ts).
 for (const [id, brief] of Object.entries(BRIEFS)) if (DE_BRIEFS[id]) WORDS[brief] = DE_BRIEFS[id];

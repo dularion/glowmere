@@ -3,7 +3,7 @@ import { choices } from '../shared/protocol.ts';
 import { CALLING_KIT, ITEMS, attireOf, shownOf, type Slot } from './bag.ts';
 import { FLOOR } from './creator.ts';
 import { tr } from './lang.ts';
-import { HUMAN_BUILD, ranger } from './ranger.ts';
+import { buildHeight, ranger } from './ranger.ts';
 import { ago, story, type Character, type Draft } from './roster.ts';
 
 /** What the screen needs from the game. */
@@ -18,6 +18,8 @@ export interface ChoosingHost {
   play(character: Character): void;
   /** Into the creator: for a new character, or to go on with one that was begun. */
   create(from?: Draft): void;
+  /** Deletes a character, once the player has said so a second time; `gone` is called when it is done. */
+  drop(character: Character, gone: () => void): void;
   /** Where the chosen character stands in the picture: the floor under its feet. */
   spot: { x: number; y: number; z: number };
 }
@@ -162,6 +164,15 @@ export function choosing(scene: T.Scene, host: ChoosingHost) {
   }
 
   el('chosen-play').addEventListener('click', play);
+  // Deleting the chosen character: the host asks again first. Afterwards the list is drawn anew and the next one is chosen.
+  el('chosen-drop').addEventListener('click', () => {
+    const character = who();
+    if (!character) return;
+    host.drop(character, () => {
+      chosen = undefined;
+      draw();
+    });
+  });
   el('roll-new').addEventListener('click', () => host.create());
   // The figure turns with a finger or the pointer drawn across the picture.
   let held: number | null = null;
@@ -218,7 +229,7 @@ export function choosing(scene: T.Scene, host: ChoosingHost) {
       // The figure's middle comes to the middle of the free part, and it is as large as fits there from head to
       // foot. The heights were found on an elf in the creator; a human's middle lies lower by their build.
       camera.setViewOffset(w, h, w / 2 - (free.left + free.width / 2), h / 2 - (free.top + free.height / 2), w, h);
-      const middle = FLOOR + (1.245 - FLOOR) * (who()?.look.folk === 1 ? HUMAN_BUILD[1] : 1), lift = stage.position.y - FLOOR;
+      const middle = FLOOR + (1.245 - FLOOR) * buildHeight(who()?.look.folk), lift = stage.position.y - FLOOR;
       camera.zoom = 1.5;
       camera.updateProjectionMatrix();
       const far = camera.zoom * Math.max((2.42 * h) / Math.max(free.height, 1), (1.88 * h) / Math.max(free.width, 1));

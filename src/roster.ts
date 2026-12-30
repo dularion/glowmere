@@ -62,6 +62,11 @@ export function remember(name: string, look: Look, played = Date.now()): void {
   localStorage.removeItem(OLD_KEY);
 }
 
+/** Takes a character off this device's list: it was deleted. */
+export function forget(name: string): void {
+  localStorage.setItem(KEY, JSON.stringify(loadRoster().filter((character) => character.name !== name)));
+}
+
 /** Notes that a character is being played right now, and with how many in its party. Its portrait stays as it is. */
 export function touch(name: string, party: number): void {
   const list = loadRoster();

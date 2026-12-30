@@ -1,5 +1,6 @@
 import * as T from 'three';
 import {choices,type Look} from '../shared/protocol.ts';
+import {dwarfBeard} from './dwarfHair.ts';
 import {faceOf} from './portrait.ts';
 
 const {lerp,smoothstep:smooth}=T.MathUtils;
@@ -46,6 +47,11 @@ export function beardGeometry(body:T.BufferGeometry,l:Look){
   const key=[l.folk,l.face,l.beard].join('/'), known=shapes.get(key);
   if(known)return known;
   const radius=profile(body,l), cut=choices.beard[l.beard];
+  if(l.folk===2){
+    const g=dwarfBeard(l.beard,radius);
+    shapes.set(key,g);
+    return g;
+  }
   // Both peoples use the lip seam in portrait.ts.
   const mouth=-97;
   const xyz:number[]=[], uv:number[]=[], sway:number[]=[], index:number[]=[];

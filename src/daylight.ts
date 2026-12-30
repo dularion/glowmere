@@ -57,7 +57,7 @@ const known = new Map<Air, Looks>();
 function looksOf(base: Air, haze: string, zenith: string): Looks {
   let looks = known.get(base);
   if (looks) return looks;
-  const own: Required<Air> = { ...base, fog: base.fog || haze, heaven: base.heaven ?? [zenith, haze], time: base.time ?? 'night' };
+  const own: Required<Air> = { ...base, fog: base.fog || haze, heaven: base.heaven ?? [zenith, haze], time: base.time ?? 'night', dim: base.dim ?? 1 };
   if (own.time === 'evening') {
     looks = {
       warm: own,
@@ -95,7 +95,9 @@ export function airAt(base: Air, hour: number, haze: string, zenith: string): Re
   const looks = looksOf(base, haze, zenith);
   if (!base.sky || !TURNING) return base.time === 'evening' ? looks.warm : looks.night;
   const { day, warm } = lightAt(hour);
-  return between(between(looks.night, looks.day, day), looks.warm, warm);
+  // A land under the Dimming gets only a share of the day (`dim`): its noon is hardly brighter than its dusk.
+  const share = base.dim ?? 1;
+  return between(between(looks.night, looks.day, day * share), looks.warm, warm * share);
 }
 
 /** Where the moon stands all night: where the light of the elven lands has always come from, so their painted shadows hold. */

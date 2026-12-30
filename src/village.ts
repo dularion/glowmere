@@ -85,6 +85,8 @@ export interface Target {
   kindle?: () => void;
   /** Once worked it stays as it was left, also after its quest is handed in. */
   stays?: boolean;
+  /** What is said when it has been worked, where it is no lamp. */
+  told?: string;
   /** A treasure chest: what it holds, and how its lid swings open. */
   chest?: { coins: number; item: string };
   unlock?: () => void;
@@ -273,6 +275,116 @@ function thing(shape: Shape, nth = 0): { object: THREE.Group; kindle?: () => voi
     case 'steel':
       for (let i = 0; i < 3; i++) add(new THREE.BoxGeometry(0.9, 0.06, 0.3), new THREE.MeshStandardMaterial({ color: '#b8c0c8', roughness: 0.35, metalness: 0.7 }), 0, 0.05 + i * 0.07, 0).rotation.y = i * 0.12;
       break;
+    case 'nest':
+      // A parrot's nest among rocks: a ring of sticks, three bright feathers, and something in it that glints.
+      add(new THREE.TorusGeometry(0.34, 0.11, 5, 9), plain('#6a5236'), 0, 0.12, 0).rotation.x = Math.PI / 2;
+      add(new THREE.TorusGeometry(0.26, 0.08, 5, 8), plain('#8a6e48'), 0, 0.2, 0).rotation.set(Math.PI / 2, 0, 0.5);
+      ['#c0392b', '#f2b632', '#2f7ac0'].forEach((colour, i) => add(new THREE.ConeGeometry(0.035, 0.36, 4), plain(colour), Math.sin(i * 2.1) * 0.3, 0.3, Math.cos(i * 2.1) * 0.3).rotation.set(0.6, i * 2.1, 0.4));
+      add(new THREE.OctahedronGeometry(0.07, 0), new THREE.MeshStandardMaterial({ color: '#e8d08a', roughness: 0.3, metalness: 0.8 }), 0.04, 0.2, 0.02);
+      break;
+    case 'burrow':
+      // A scorpion's burrow: a mound of thrown-up sand round a dark mouth.
+      add(new THREE.TorusGeometry(0.62, 0.26, 5, 10), plain('#c9b386'), 0, 0.08, 0).rotation.x = Math.PI / 2;
+      add(new THREE.CircleGeometry(0.5, 10), new THREE.MeshBasicMaterial({ color: '#17120c' }), 0, 0.1, 0).rotation.x = -Math.PI / 2;
+      break;
+    case 'snowdrift':
+      // A night's snow blown into a heap before a door: three rounded mounds, the wind's side steeper.
+      for (const [r, x, z, high] of [[0.95, 0, 0, 0.62], [0.7, 0.62, 0.3, 0.46], [0.6, -0.55, -0.32, 0.4]] as const) add(new THREE.SphereGeometry(r, 9, 6, 0, Math.PI * 2, 0, Math.PI / 2).scale(1, high / r, 0.82), plain('#eef3f9'), x, -0.03, z).rotation.y = nth * 1.3;
+      break;
+    case 'ice': {
+      // A block of clear ice as it is cut from a frozen fall: blue, see-through, with a broken top.
+      const clear = new THREE.MeshStandardMaterial({ color: '#a8dcf2', roughness: 0.12, metalness: 0.1, transparent: true, opacity: 0.82, emissive: '#3f8fb8', emissiveIntensity: 0.25, flatShading: true });
+      add(new THREE.BoxGeometry(0.6, 0.46, 0.44), clear, 0, 0.23, 0).rotation.y = nth * 0.8;
+      add(new THREE.OctahedronGeometry(0.2, 0), clear, 0.12, 0.5, 0.04).rotation.set(0.4, nth, 0.3);
+      add(new THREE.OctahedronGeometry(0.14, 0), clear, -0.34, 0.1, 0.22);
+      break;
+    }
+    case 'gauge': {
+      // A gnome's weather gauge: a pole with a vane and a glass tube, in a coat of ice.
+      const brass = new THREE.MeshStandardMaterial({ color: '#c79a3e', roughness: 0.45, metalness: 0.6, flatShading: true });
+      add(new THREE.CylinderGeometry(0.04, 0.055, 1.9, 6), plain('#5a4030'), 0, 0.95, 0);
+      add(new THREE.BoxGeometry(0.62, 0.035, 0.035), brass, 0, 1.78, 0);
+      add(new THREE.ConeGeometry(0.11, 0.3, 4).rotateZ(-Math.PI / 2).scale(1, 1, 0.2), brass, 0.36, 1.78, 0);
+      add(new THREE.CylinderGeometry(0.045, 0.045, 0.5, 8), new THREE.MeshStandardMaterial({ color: '#d8f0ff', roughness: 0.1, transparent: true, opacity: 0.7 }), 0.11, 1.32, 0);
+      add(new THREE.SphereGeometry(0.07, 8, 6), glowing('#ff6a4a', 0.6), 0.11, 1.06, 0);
+      for (const [x, y] of [[-0.24, 1.7], [0.02, 1.68], [0.27, 1.69], [0.1, 1.0]] as const) add(new THREE.ConeGeometry(0.035, 0.26, 5).rotateX(Math.PI), plain('#dff0fa'), x, y - 0.1, 0);
+      break;
+    }
+    case 'icehole':
+      // A hole cut through the lake's ice: a rim of chipped ice round dark water, a stick across it and the line going down.
+      add(new THREE.TorusGeometry(0.52, 0.13, 5, 11), plain('#dfeef8'), 0, 0.05, 0).rotation.x = Math.PI / 2;
+      add(new THREE.CircleGeometry(0.46, 11), new THREE.MeshBasicMaterial({ color: '#0d2330' }), 0, 0.06, 0).rotation.x = -Math.PI / 2;
+      add(new THREE.CylinderGeometry(0.03, 0.03, 1.5, 5).rotateZ(Math.PI / 2), plain('#6a5236'), 0, 0.22, 0).rotation.y = nth * 1.1;
+      add(new THREE.CylinderGeometry(0.008, 0.008, 0.3, 4), plain('#d8cfa8'), 0, 0.1, 0);
+      break;
+    case 'nugget':
+    case 'dross': {
+      // Gold pried half out of a lump of rock: bright in the day shift's galleries, grey and lightless in the Dull Seam.
+      const gold = shape === 'nugget' ? new THREE.MeshStandardMaterial({ color: '#f0c23c', roughness: 0.28, metalness: 0.9, emissive: '#a8741a', emissiveIntensity: 0.55, flatShading: true })
+        : new THREE.MeshStandardMaterial({ color: '#77747f', roughness: 0.85, metalness: 0.15, emissive: '#3a2a55', emissiveIntensity: 0.35, flatShading: true });
+      add(new THREE.DodecahedronGeometry(0.3, 0).scale(1.2, 0.7, 1), plain('#5f5a54'), 0, 0.16, 0).rotation.y = nth * 1.7;
+      for (const [r, x, y, z] of [[0.13, 0.08, 0.34, 0.05], [0.09, -0.14, 0.3, -0.08], [0.07, 0.2, 0.26, -0.14], [0.06, -0.02, 0.3, 0.2]] as const) add(new THREE.OctahedronGeometry(r, 0), gold, x, y, z).rotation.set(nth, r * 20, 0.4);
+      break;
+    }
+    case 'firebowl': {
+      // A wide bowl of stone on a foot, for a flame that is carried to it: dark until it is lit.
+      const coals = glowing('#ff9a3a', 0);
+      const rock = new THREE.MeshStandardMaterial({ color: '#8a8478', roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+      add(new THREE.CylinderGeometry(0.2, 0.32, 0.55, 8), rock, 0, 0.275, 0);
+      add(new THREE.CylinderGeometry(0.62, 0.3, 0.32, 10, 1, true), rock, 0, 0.7, 0);
+      add(new THREE.CylinderGeometry(0.5, 0.5, 0.06, 10), coals, 0, 0.74, 0);
+      const flame = add(new THREE.ConeGeometry(0.2, 0.6, 6), glowing('#ffd27a', 2.2), 0, 1.06, 0);
+      flame.visible = false;
+      return {
+        object,
+        kindle: () => {
+          coals.emissiveIntensity = 2.2;
+          flame.visible = true;
+        },
+      };
+    }
+    case 'stake': {
+      // A log of a palisade that has worked loose: it leans far out of its row until it is set upright and wedged.
+      const bark = plain('#4a3a2c');
+      const log = new THREE.Group();
+      log.add(new THREE.Mesh(new THREE.CylinderGeometry(0.26, 0.3, 3.6, 6).translate(0, 1.8, 0), bark), new THREE.Mesh(new THREE.ConeGeometry(0.26, 0.62, 6).translate(0, 3.91, 0), bark));
+      log.rotation.set(0.5, nth * 1.9, 0.32);
+      object.add(log);
+      const wedges = [0, 1, 2].map((i) => add(new THREE.BoxGeometry(0.42, 0.24, 0.2), plain('#9a7a4e'), Math.sin(i * 2.1) * 0.42, 0.1, Math.cos(i * 2.1) * 0.42));
+      wedges.forEach((wedge, i) => { wedge.rotation.y = i * 2.1; wedge.visible = false; });
+      return {
+        object,
+        kindle: () => {
+          log.rotation.set(0.02, nth * 1.9, -0.02);
+          wedges.forEach((wedge) => (wedge.visible = true));
+        },
+      };
+    }
+    case 'setting': {
+      // The setting of the Heart of the Watch: a plinth of pale stone with four claws that curve up and in. It is
+      // empty until the Heart is laid back into it; then it gives a warm light.
+      const pale = plain('#b4b2a8');
+      add(new THREE.CylinderGeometry(0.46, 0.56, 0.72, 8), pale, 0, 0.36, 0);
+      add(new THREE.CylinderGeometry(0.3, 0.44, 0.14, 8), pale, 0, 0.79, 0);
+      for (let i = 0; i < 4; i++) {
+        const claw = add(new THREE.TorusGeometry(0.26, 0.05, 5, 8, Math.PI * 0.62), pale, Math.sin(i * 1.571) * 0.3, 0.86, Math.cos(i * 1.571) * 0.3);
+        claw.rotation.set(0, i * 1.571 + Math.PI / 2, 0);
+      }
+      const heart = add(new THREE.IcosahedronGeometry(0.2, 1), glowing('#ffb85a', 2.8), 0, 1.12, 0);
+      heart.scale.set(1, 1.25, 1);
+      heart.visible = false;
+      return {
+        object,
+        kindle: () => {
+          heart.visible = true;
+          if (object.getObjectByName('heart-light')) return;
+          const warm = new THREE.PointLight('#ffb85a', 16, 24, 2);
+          warm.name = 'heart-light';
+          warm.position.set(0, 1.4, 0);
+          object.add(warm);
+        },
+      };
+    }
     case 'lantern': {
       // A field lantern on a crook: a post, an arm, and the lantern that hangs dark from it until it is lit.
       const flame = glowing('#ffc667', 0);
@@ -284,7 +396,19 @@ function thing(shape: Shape, nth = 0): { object: THREE.Group; kindle?: () => voi
       add(new THREE.CylinderGeometry(0.13, 0.13, 0.03, 6), iron, 0.42, 1.36, 0);
       for (let i = 0; i < 6; i++) add(new THREE.CylinderGeometry(0.01, 0.01, 0.26, 4), iron, 0.42 + Math.sin(i * 1.047) * 0.12, 1.5, Math.cos(i * 1.047) * 0.12);
       add(new THREE.OctahedronGeometry(0.075, 0), flame, 0.42, 1.5, 0);
-      return { object, kindle: () => (flame.emissiveIntensity = 2.8) };
+      return {
+        object,
+        kindle: () => {
+          flame.emissiveIntensity = 2.8;
+          // A lit lantern lights the ground under it: where a land has no lamps along its ways (the Tangle), the
+          // lanterns a walker lit are the way's lights.
+          if (object.getObjectByName('lantern-light')) return;
+          const lamp = new THREE.PointLight('#ffc667', 9, 13, 2);
+          lamp.name = 'lantern-light';
+          lamp.position.set(0.42, 1.5, 0);
+          object.add(lamp);
+        },
+      };
     }
     case 'pennon': {
       // A bare pole with a cross arm; the banner hangs from it once it is worked. Four colours, by its place in the row:
@@ -624,7 +748,7 @@ export function buildVillage(scene: THREE.Scene, log: QuestLog, opened: (chest: 
       const made = thing(kind.shape, i);
       made.object.rotation.y = kind.turn ?? i * 1.7;
       place(`${kind.ware}-${i}`, kind.ware, made.object, x, z, 1.6, made.kindle, kind.work, kind.rite);
-      Object.assign(targets[targets.length - 1], { unseen: kind.unseen, order: kind.inOrder ? i : undefined, needs: kind.needs, stays: kind.stays });
+      Object.assign(targets[targets.length - 1], { unseen: kind.unseen, order: kind.inOrder ? i : undefined, needs: kind.needs, stays: kind.stays, told: kind.told });
     });
   }
 

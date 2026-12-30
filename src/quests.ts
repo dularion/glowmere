@@ -402,6 +402,11 @@ export class QuestLog {
     return this.saved.quests[id]?.phase === 'done';
   }
 
+  /** How many quests are handed in. A daily one counts once, however often it was done. */
+  get finished(): number {
+    return Object.values(this.saved.quests).filter((entry) => entry?.phase === 'done').length;
+  }
+
   get xp(): number {
     return this.saved.xp;
   }
