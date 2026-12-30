@@ -177,7 +177,7 @@ function lay(geometry: THREE.BufferGeometry): THREE.BufferGeometry {
  * picture lies flat on it from above. `dusty` lets it thin out to nothing at the rim (the corners then carry how
  * solid it is as a fourth number).
  */
-function heap(wide: number, deep: number, high: number, seed: number, dusty = false, wander = 1): THREE.BufferGeometry {
+export function heap(wide: number, deep: number, high: number, seed: number, dusty = false, wander = 1): THREE.BufferGeometry {
   const roll = seeded(seed * 29 + 11);
   const turns = [roll() * TAU, roll() * TAU];
   const [rows, around] = [5, 20];

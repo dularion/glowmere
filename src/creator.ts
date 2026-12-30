@@ -113,7 +113,7 @@ export function creator(scene:T.Scene,stageOf:(folk:number)=>Stage){
         const b=document.createElement('button');
         b.type='button';
         b.textContent=tr(value);
-        if(key==='calling') b.title=tr(['Thorn, light, fire and ice from afar, and a little mending.','Close blows, a thick hide, and a taunt that draws every creature to you.','A little wrath and a great deal of mending, for you and your party.','Quick blades, best from behind, and a way of not being seen.'][i]);
+        if(key==='calling') b.title=tr(['Thorn, light, fire and ice from afar, and a little mending.','Close blows, a thick hide, and a taunt that draws every creature to you.','A little wrath and a great deal of mending, for you and your party.','Quick blades, best from behind, and a way of not being seen.','A bear, a wolf and an old tree: you stand in front and make your party stronger. No mending.'][i]);
         b.onclick=()=>choose(key,i);
         row.append(b);
         return b;

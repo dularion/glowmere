@@ -68,9 +68,9 @@ export interface Quest {
   rewards?: string[];
   /**
    * An item from bag.ts that is simply handed over at the end. Where it has to suit its owner, a weapon say, it is
-   * four: one for each calling, in the order of `choices.calling` (mage, warrior, priest, rogue).
+   * five: one for each calling, in the order of `choices.calling` (mage, warrior, priest, rogue, druid).
    */
-  gift?: string | [string, string, string, string];
+  gift?: string | [string, string, string, string, string];
   /** A trade from trades.ts that has to be held before this is offered: a teacher's task is for whoever has learned from them. */
   trade?: string;
   /**
@@ -326,7 +326,7 @@ export const QUESTS: Quest[] = [
     xp: 500,
     coins: 60,
     // A staff is no gift for someone who fights with steel: the warrior gets a blade, the rogue a dagger.
-    gift: ['webwood-staff', 'webwood-blade', 'webwood-staff', 'webwood-dagger'],
+    gift: ['webwood-staff', 'webwood-blade', 'webwood-staff', 'webwood-dagger', 'webwood-staff'],
   },
   ...STORY,
 ];

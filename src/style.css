@@ -235,6 +235,40 @@ kbd {
   grid-row: 2;
 }
 
+/*
+ * In a dungeon the frame says so: the portrait's ring turns gold inside a dark red one that glows, the frame's own
+ * rim turns red, and a ribbon of red cloth with a swallow tail hangs under the name.
+ */
+.party-in-dungeon {
+  border-color: #9a3540;
+  background: linear-gradient(100deg, rgba(92, 18, 30, 0.55), var(--panel) 62%);
+}
+
+.party-in-dungeon .party-portrait {
+  border-color: #e0b85a;
+  box-shadow: 0 0 0 0.16rem #5c121e, 0 0 0.75rem 0.1rem rgba(214, 60, 72, 0.7);
+}
+
+.party-dungeon {
+  grid-column: 2 / 4;
+  grid-row: 3;
+  justify-self: start;
+  margin-top: 0.25rem;
+  padding: 0.08rem 1.15rem 0.12rem 0.55rem;
+  background: linear-gradient(180deg, #8f2433, #5c121e);
+  clip-path: polygon(0 0, 100% 0, calc(100% - 0.55rem) 50%, 100% 100%, 0 100%);
+  color: #ffe3a3;
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.party-dungeon[hidden] {
+  display: none;
+}
+
 .seat-172 { color: hsl(172 80% 62%); }
 .seat-38 { color: hsl(38 85% 62%); }
 .seat-286 { color: hsl(286 75% 72%); }
@@ -1134,6 +1168,31 @@ button.talk-reward {
   color: #ffe27a;
 }
 
+/*
+ * The round and the level in it say how the creature's level stands to the player's own, in the maps' five tones:
+ * grey teaches nothing any more, green is right, yellow a little above, red far above, the last one deadly. The
+ * name and the life bar keep the colour that says whether it attacks.
+ */
+.target-card.target-odds-grey .party-face {
+  color: #a9b1b3;
+}
+
+.target-card.target-odds-green .party-face {
+  color: #84e08c;
+}
+
+.target-card.target-odds-yellow .party-face {
+  color: #ffd95a;
+}
+
+.target-card.target-odds-red .party-face {
+  color: #ff8a70;
+}
+
+.target-card.target-odds-skull .party-face {
+  color: #ff3b2e;
+}
+
 .target-card.target-friend {
   color: #7fe89a;
 }
@@ -1422,16 +1481,13 @@ button.talk-reward {
   z-index: 2;
 }
 
-body.bar-upper-used:not(.touch) {
+body.bar-upper-used {
   --bar-upper: 3.9rem;
 }
 
-/* A finger cannot carry anything onto the bar, so a touched device keeps the one row. */
-body.touch {
-  --bar-upper: 0rem;
-}
-
-body.touch .skill-slot-upper {
+/* A finger cannot carry anything onto the bar: on a touched device the upper row is only there for skills that
+   stand in it (a druid has more of them than one row holds). */
+body.touch:not(.bar-upper-used) .skill-slot-upper {
   display: none;
 }
 
@@ -2488,6 +2544,14 @@ textarea {
 
 .talk .talk-need-met {
   color: #2f6a2a;
+}
+
+/* The quest in a sentence or two, under "What to do": at most three lines (BRIEF_MOST in src/briefs.ts). */
+.talk .talk-brief {
+  margin: 0;
+  font-size: 1.2rem;
+  line-height: 1.3;
+  color: #4a3a1f;
 }
 
 /* Where a quest leads: the place in bold, and under it, smaller and set in, what is got or done there. */
@@ -4315,24 +4379,28 @@ body:has(#talk:not([hidden])) .spirit {
   color: #b9c8da;
 }
 
+/*
+ * Near enough to the body the button is gold, as the game's other "go" buttons are (Antonia, 2026-12-30: "the
+ * 'Rise Again' button should turn gold once I'm close enough"); far from it, it is a pale outline (`:disabled`).
+ */
 .spirit-rise {
   margin-top: 0.2rem;
   padding: 0.4rem 1.8rem;
-  border: 1px solid #d6ecff;
+  border: 1px solid #ffe3a3;
   border-radius: 999px;
-  background: rgba(214, 236, 255, 0.16);
-  box-shadow: 0 0 1.2rem rgba(214, 236, 255, 0.45);
+  background: linear-gradient(180deg, #ffe3a3, var(--amber));
+  box-shadow: 0 0 1.2rem rgba(242, 192, 107, 0.6);
   font: inherit;
   font-size: 1.2rem;
   font-weight: 600;
-  color: #f4f9ff;
+  color: #2a1c08;
   cursor: pointer;
   animation: spirit-call 1.8s ease-in-out infinite;
 }
 
 .spirit-rise:hover,
 .spirit-rise:focus-visible {
-  background: rgba(214, 236, 255, 0.3);
+  background: linear-gradient(180deg, #fff0c4, #f7cd82);
 }
 
 .spirit-rise:disabled {
@@ -4351,7 +4419,7 @@ body.touch .spirit-rise {
 
 @keyframes spirit-call {
   50% {
-    box-shadow: 0 0 2rem rgba(214, 236, 255, 0.85);
+    box-shadow: 0 0 2rem rgba(255, 214, 130, 0.95);
   }
 }
 
@@ -5346,4 +5414,134 @@ body.opening .toast {
 
 body.touch .questbook-pick {
   padding-block: 0.55rem;
+}
+
+/* The druid (src/druid.ts). Its lasting shapes are small round buttons beside the upper row of skills, at that
+   row's height: the shape taken is lit. They stand right of the row's eight places (the box's padding, eight
+   places and their gaps), so the line that names a skill, which stands over the row, stays clear of them. */
+.bar-forms {
+  --form-size: 2.7rem;
+  position: absolute;
+  left: calc(0.7rem + 8 * 3.5rem + 7 * 0.35rem + 0.9rem);
+  bottom: calc(100% + 0.5rem + (3.5rem - var(--form-size)) / 2);
+  display: flex;
+  gap: 0.4rem;
+}
+
+.bar-forms[hidden] {
+  display: none;
+}
+
+.form-button {
+  width: var(--form-size);
+  height: var(--form-size);
+  padding: 0;
+  border: 1px solid var(--edge);
+  border-radius: 50%;
+  overflow: hidden;
+  background: var(--panel);
+  cursor: pointer;
+}
+
+.form-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+  filter: saturate(0.55) brightness(0.75);
+}
+
+.form-button:hover,
+.form-button:focus-visible {
+  border-color: var(--glow);
+  outline: none;
+}
+
+.form-button[aria-pressed='true'] {
+  border-color: #f0c96a;
+  box-shadow: 0 0 0 1px #f0c96a, 0 0 0.7rem rgba(240, 201, 106, 0.55);
+}
+
+.form-button[aria-pressed='true'] .form-icon {
+  filter: none;
+}
+
+body.touch .bar-forms {
+  --form-size: 3.1rem;
+}
+
+/* A skill that belongs to a shape carries that shape's colour along its foot. */
+.skill[class*='skill-of-']::after {
+  content: '';
+  position: absolute;
+  inset: auto 0 0;
+  height: 0.2rem;
+  background: var(--form-ink);
+  pointer-events: none;
+}
+
+.skill-of-bear {
+  --form-ink: #e0a060;
+}
+
+.skill-of-wolf {
+  --form-ink: #a8c0e8;
+}
+
+.skill-of-natural {
+  --form-ink: #8fd070;
+}
+
+.skill-of-ancient {
+  --form-ink: #5f9a4c;
+}
+
+.skill-of-primal {
+  --form-ink: #7df0c4;
+}
+
+/* What a druid has laid on the player: a row of small signs under the party's frames, with the seconds left. */
+.boons {
+  list-style: none;
+  margin: 0;
+  padding: 0 0 0 0.3rem;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+  max-width: 15.5rem;
+}
+
+.boon {
+  position: relative;
+  width: 2.2rem;
+  height: 2.2rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.4rem;
+  overflow: hidden;
+  background: var(--panel);
+}
+
+.boon-icon {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.boon-left {
+  position: absolute;
+  right: 0.12rem;
+  bottom: -0.05rem;
+  font-size: 0.9rem;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px #000, 0 0 4px #000;
+}
+
+/* The companion a druid has picked for their help. */
+.party-card.party-picked {
+  border-color: #8fe07a;
+  box-shadow: 0 0 0 1px #8fe07a, 0 0 0.7rem rgba(143, 224, 122, 0.45);
+}
+
+.book-always .book-key {
+  font-style: italic;
 }

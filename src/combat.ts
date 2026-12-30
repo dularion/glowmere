@@ -12,13 +12,16 @@ import { FOLK } from './story.ts';
 import { CAMP_SPOTS, SPIDER_HALLS, WAYS, groundHeight, pondAway, HALLS, waterLevel } from './world.ts';
 import { sparkle, twinkle } from './sparks.ts';
 import { BEASTS, type Beast, type KindOf, type Voice } from './beasts.ts';
-import { CAMPS_BEYOND, CAMPS_FIELDS, CAMPS_HOLD, CAMPS_WILDS, LANDS, landChart, openPlan } from './lands.ts';
+import { CAMPS_BEYOND, CAMPS_DROVE, CAMPS_FIELDS, CAMPS_HOLD, CAMPS_WILDS, LANDS, landChart, openPlan } from './lands.ts';
+import { onQuarryRock } from './droveplan.ts';
 import { isleShore } from './isleplan.ts';
 import { OUTGROWN } from './worldplan.ts';
 import { WORLD_RADIUS, ZONE_IDS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
 import type { Channel, Strike } from './ranger.ts';
 import type { Room } from './warren.ts';
 import { RIM_FOOT } from './rim.ts';
+import { DRUID, DRUID_SKILLS, RULES as DRUID_RULES, buildWild, type Boon } from './druid.ts';
+import type { Form } from './forms.ts';
 
 /** What the player can do in a fight. Distances in metres, times in seconds. */
 export interface Skill {
@@ -36,7 +39,13 @@ export interface Skill {
   /** The calling it belongs to, as its place in `choices.calling`. Without one, anybody can use it. */
   cls?: number;
   /** What it does beyond damage or mending. */
-  effect?: 'taunt' | 'stun' | 'slow' | 'whirl' | 'vanish' | 'poison' | 'bless' | 'backstab' | 'guard' | 'party' | 'friend';
+  effect?: 'taunt' | 'draw' | 'stun' | 'slow' | 'whirl' | 'vanish' | 'poison' | 'bless' | 'backstab' | 'guard' | 'party' | 'friend'
+    // The druid's (src/druid.ts).
+    | 'crush' | 'swipe' | 'pelt' | 'howl' | 'leap' | 'run' | 'vigor' | 'bond' | 'instinct' | 'roots' | 'avatar';
+  /** The shape a druid takes to use it. */
+  form?: Form;
+  /** Whom it is for, where that is not the caster alone: said in place of "yourself". */
+  aims?: string;
   /** One line for the spellbook that says so. */
   does?: string;
   /** A weapon that has to be worn for it; the skill is on the bar only while it is. */
@@ -75,6 +84,11 @@ export const SKILLS: Skill[] = [
   { id: 'vanish', key: '3', name: 'Vanish', range: 0, cast: 0, cooldown: 20, level: 3, power: [0, 0], cls: 3, effect: 'vanish', does: 'For 8 seconds no creature sees you. Your next blow strikes twice as hard.', colour: '#aab4bc' },
   { id: 'poison', key: '4', name: 'Poisoned Blade', range: 3.0, cast: 0, cooldown: 12, level: 4, power: [10, 14], cls: 3, effect: 'poison', does: 'The wound goes on hurting for 6 seconds.', colour: '#b6e06a' },
   { id: 'flurry', key: '6', name: 'Flurry', range: 3.0, cast: 0, cooldown: 9, level: 6, power: [36, 44], cls: 3, colour: '#d8e2e8' },
+  // The rogue's way of calling one creature out of a group (Antonia, 2026-12-30: "rogues should have 'dagger throw'
+  // to taunt"): a thrown dagger from afar, and for six seconds the creature it strikes comes for the thrower alone.
+  { id: 'dagger-throw', key: '5', name: 'Dagger Throw', range: 18, cast: 0, cooldown: 8, level: 5, power: [12, 16], cls: 3, effect: 'draw', does: 'The creature it strikes comes for you alone for 6 seconds.', colour: '#d8e2e8' },
+  // The druid: a bear, a wolf, a tree and help for the party (src/druid.ts).
+  ...DRUID_SKILLS,
   // For anybody who wears a bow.
   { id: 'arrow', key: '5', name: 'Leaf Arrow', range: 20, cast: 0.6, cooldown: 3, level: 1, power: [14, 19], needs: 'reed-bow', colour: '#c8ff9a' },
   // Whoever wears the sling strikes from a distance: its stone takes the place of their first attack.
@@ -83,7 +97,7 @@ export const SKILLS: Skill[] = [
 
 /** A skill's reach, casting time and waiting time, as short words for the bar and the spellbook. */
 function factsOf(skill: Skill): string[] {
-  return [skill.mends || skill.range === 0 ? 'yourself' : `${skill.range < 5 ? 'close' : `${skill.range} m`}`, skill.cast ? `${skill.cast} s cast` : 'instant', skill.cooldown ? `${skill.cooldown} s wait` : 'no wait'];
+  return [skill.aims ?? (skill.mends || skill.range === 0 ? 'yourself' : `${skill.range < 5 ? 'close' : `${skill.range} m`}`), skill.cast ? `${skill.cast} s cast` : 'instant', skill.cooldown ? `${skill.cooldown} s wait` : 'no wait'];
 }
 
 /**
@@ -120,10 +134,14 @@ const LYING = {
  * player's run over a reload (`RUN_KEY`).
  */
 const DUNGEON_EMPTY = 180;
+/** How often a keeper outside a dungeon carries one of its `prizes`: there it comes back, so its piece is not sure. */
+const PRIZE_ODDS = 0.25;
 /** The lands that are dungeons. */
 const DUNGEONS = (Object.keys(LANDS) as ZoneId[]).filter((zone) => LANDS[zone].dungeon);
 const FADING = 0.6;
 const LOOT_REACH = 4.5;
+/** How much faster than its own pace a taunted creature runs at whoever taunted it. */
+const TAUNT_RUSH = 1.5;
 const DOWN = 2.8;
 /** How long a creature's lunge at the player lasts. */
 export const LUNGE = 0.6;
@@ -133,12 +151,14 @@ const GLOBAL_COOLDOWN = 1;
 const PLAYER_MISS = 0.12;
 const CREATURE_MISS = 0.2;
 const maxHealth = (level: number): number => 100 + (level - 1) * 20;
+/** How much harder a calling is to bring down than the others: a warrior far harder, a druid a good deal. */
+const toughness = (calling: number): number => (calling === 1 ? 1.4 : calling === DRUID ? DRUID_RULES.health : 1);
 const might = (level: number): number => 1 + (level - 1) * 0.1;
 
 /** What a new level brings: lines for the level-up panel, and the skills that are learned with it. */
 export function levelNews(level: number, calling: number): { lines: string[]; skills: Skill[] } {
   return {
-    lines: [`Health +20 (now ${maxHealth(level)})`, 'Damage and mending +10%'],
+    lines: [`Health +${Math.round(20 * toughness(calling))} (now ${Math.round(maxHealth(level) * toughness(calling))})`, 'Damage and mending +10%'],
     skills: SKILLS.filter((skill) => skill.level === level && !skill.needs && (skill.cls === undefined || skill.cls === calling)),
   };
 }
@@ -163,7 +183,7 @@ const carriedBy = (kind: Kind): string[] => [KINDS[kind].spoils, ...(KINDS[kind]
 
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
 /** How strong the creatures of each land are: the level a wanderer should have there. The strong ones stand two above it. */
-const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8, staginn: 8, hold: 23, wilds: 21 };
+const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8, staginn: 8, hold: 23, wilds: 21, drove: 8 };
 
 export const KINDS: Record<Kind, KindOf> = {
   ...BEASTS,
@@ -223,6 +243,8 @@ export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: num
   { name: 'Howling Rise', kind: 'tatterear', x: zoneDisc('road').x + 104, z: -84, count: 1 },
   { name: 'The Jungle Path', kind: 'keelhauler', x: zoneDisc('isle').x - 22, z: 54, count: 1 },
   { name: 'The Shade Thicket', kind: 'nightpelt', x: zoneDisc('isle').x + 38, z: 42, count: 1 },
+  // The Drovers' Road between the Sheaflands and Stagwall, added on 2026-12-30.
+  ...(CAMPS_DROVE as { name: string; kind: Kind; x: number; z: number; count: number; close?: boolean; spread?: number }[]),
 ];
 
 /** How many of each kind the quests ask for at most. */
@@ -308,7 +330,7 @@ function havens(zone: ZoneId): { x: number; z: number; r: number; city?: boolean
   if (!known) {
     known = zone === 'glade'
       ? [{ x: 0, z: 0, r: Math.max(...HALLS.map((hall) => Math.hypot(hall.x, hall.z) + hall.r)) + 22, city: true }]
-      : [...(landChart(zone)?.places ?? []).map((place) => ({ x: place.x, z: place.z, r: place.r + 20 })), ...FOLK.filter((one) => one.zone === zone).map((one) => ({ x: one.x, z: one.z, r: 18 }))];
+      : [...(landChart(zone)?.places ?? []).filter((place) => !place.lair).map((place) => ({ x: place.x, z: place.z, r: place.r + 20 })), ...FOLK.filter((one) => one.zone === zone).map((one) => ({ x: one.x, z: one.z, r: 18 }))];
     HAVENS.set(zone, known);
   }
   return known;
@@ -332,6 +354,8 @@ function roomFor(kind: KindOf, x: number, z: number): boolean {
   if (zone === 'glade' ? pondAway(x, z) < 2 : chart?.waters.some((water) => Math.hypot(x - water.x, z - water.z) < water.r + 1)) return false;
   // On Pirate Cove's island nothing lives in the sea or on the wet sand.
   if (zone === 'isle' && isleShore(x - disc.x, z) < 4) return false;
+  // Nor on the rock of the Drovers' Road's quarry, where the walking dust would stand on a cliff.
+  if (zone === 'drove' && onQuarryRock(x - disc.x, z)) return false;
   if (kind.tame) return true;
   const ways = zone === 'glade' ? WAYS : (chart?.ways ?? []);
   const fromWay = ([ax, az, bx, bz]: [number, number, number, number]): number => {
@@ -378,6 +402,8 @@ export interface Foe {
   /** The health bar over its head, shown in a fight, and the health it was last painted for. */
   bar: THREE.Sprite;
   painted: number;
+  /** The sign over its head while it carries a druid's mark for the player's party: made when it is first marked. */
+  sign?: THREE.Sprite;
   /** What it carries once it has fallen, until someone takes it; the small golden light that says so. */
   loot: { coins: number; item: string | null } | null;
   glint: THREE.Points;
@@ -406,6 +432,8 @@ export interface Foe {
   flapped?: number;
   /** Who called it to themselves with a taunt, and for how many more seconds it obeys. */
   taunt: { by: number; left: number } | null;
+  /** It has said that it turns on somebody: its sound is heard once each time it does, and again when it is taunted. */
+  roused: boolean;
   /** Seconds it stands stunned, seconds it moves slowly, and the poison in it: whose, for how long, and how much each second. */
   stun: number;
   slow: number;
@@ -425,6 +453,37 @@ function healthBar(): THREE.Sprite {
   bar.scale.set(0.95, 0.15, 1);
   bar.visible = false;
   return bar;
+}
+
+/**
+ * The mark of the hunt over a creature's head (src/druid.ts): a pale green paw print in a ring, one picture for
+ * every marked creature. It is not dimmed by the haze, so it is seen in the dusk.
+ */
+let huntMark: THREE.SpriteMaterial | undefined;
+function markSign(): THREE.Sprite {
+  if (!huntMark) {
+    const canvas = document.createElement('canvas');
+    canvas.width = canvas.height = 64;
+    const pen = canvas.getContext('2d')!;
+    pen.strokeStyle = pen.fillStyle = '#b6ffb0';
+    pen.shadowColor = '#3cff7a';
+    pen.shadowBlur = 6;
+    pen.lineWidth = 3;
+    pen.beginPath();
+    pen.arc(32, 32, 26, 0, Math.PI * 2);
+    pen.stroke();
+    // A pad and four toes.
+    pen.beginPath();
+    pen.ellipse(32, 39, 11, 9, 0, 0, Math.PI * 2);
+    for (const [x, y] of [[17, 27], [26, 18], [38, 18], [47, 27]]) pen.ellipse(x, y, 4.2, 5.6, 0, 0, Math.PI * 2);
+    pen.fill();
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    huntMark = new THREE.SpriteMaterial({ map: texture, transparent: true, depthWrite: false, fog: false });
+  }
+  const sign = new THREE.Sprite(huntMark);
+  sign.scale.setScalar(0.42);
+  return sign;
 }
 
 function paintBar(bar: THREE.Sprite, share: number): void {
@@ -569,7 +628,8 @@ export interface CombatHost {
   walkTo(x: number, z: number, within: number, reach: number, then: () => void): void;
   /** Everyone in the round, this player included: where they stand and their health as a share from 0 to 1. */
   /** `away`: their page is asleep; they cannot lead the creatures. */
-  players(): { id: number; x: number; z: number; hp: number; party: number; away?: boolean }[];
+  /** `calling`: what they are, as its place in `choices.calling`: a druid's party knows it has one. */
+  players(): { id: number; x: number; z: number; hp: number; party: number; away?: boolean; calling?: number }[];
   myId(): number;
   /** To the other players: the creatures' state from the leading game, or a hit on one of them. */
   send(message: { t: 'foes'; list: number[][] } | { t: 'hit'; foe: number; amount: number } | { t: 'act'; kind: string; foe?: number; skill?: string; amount?: number }): void;
@@ -583,13 +643,21 @@ export interface CombatHost {
   /** A spell of mending has reached these players, the player's own figure or others: its green light shows on them and it is heard. */
   mended(reached: number[]): void;
   /** A small sound that goes with something in the fight: a creature's growl, a taunt's roar, the shimmer of a blessing. */
-  cue(kind: 'growl' | Voice | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost'): void;
+  cue(kind: 'growl' | Voice | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost' | 'howl' | 'druid-bear' | 'druid-roar' | 'spirit-bear'): void;
   /** The chosen creature, for the frame beside the player's own: its name, level and life. Null when none is chosen. */
   target(chosen: { kind: string; name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null): void;
   /** A fallen creature is being searched for the first time; `pelt` is what a skinner can take from it. */
   searched(pelt: string): void;
   /** The same for someone who wore cloth, or a spider with silk on it: `cloth` is what a tailor or a bandager can take. */
   rags(cloth: string): void;
+  /** The companion the player has picked on the party's frames for the help a druid gives one at a time, if any. */
+  friend(): number | null;
+  /** A player's name, for a line that says whom something went to. */
+  nameOf(id: number): string;
+  /** A druid's shape has changed: the figure shows it and the others are told. */
+  shaped(form: Form): void;
+  /** A druid leaps towards a spot, as far as the ground lets them. */
+  leap(to: { x: number; z: number }): void;
 }
 
 export interface Combat {
@@ -666,6 +734,16 @@ export interface Combat {
   apply(item: string): boolean;
   /** The numbers for the character sheet: the figure's own, and what each learned skill does. */
   numbers(): { base: [string, string][]; skills: [string, string][] };
+  /** The shape a druid is in; anybody else is always in their own. */
+  readonly form: Form;
+  /** The lasting shapes the character has learned a skill of, their own first: more than one only for a druid. */
+  forms(): Form[];
+  /** Takes one of the lasting shapes by hand. */
+  shift(form: Form): void;
+  /** How fast the player goes right now, against a walk: a wolf, and whoever runs with the pack, is quicker. */
+  readonly pace: number;
+  /** What a druid has laid on the player, for the row of signs beside their frame. */
+  boons(): Boon[];
 }
 
 const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
@@ -686,7 +764,7 @@ export function buildCombat(host: CombatHost): Combat {
   /** The skills of this character's calling, and those open to anybody. */
   const MINE = SKILLS.filter((skill) => skill.cls === undefined || skill.cls === calling);
   // A warrior is far harder to bring down than anybody else.
-  const most = (): number => Math.round(maxHealth(log.level) * (calling === 1 ? 1.4 : 1)) + bag.bonus.health;
+  const most = (): number => Math.round(maxHealth(log.level) * toughness(calling)) + bag.bonus.health;
   /** Seconds left of a blessing, of a shield wall and of being unseen; who else is unseen, on the leading game. */
   let blessed = 0;
   let guarded = 0;
@@ -883,7 +961,7 @@ export function buildCombat(host: CombatHost): Combat {
       const shell = new THREE.Group();
       shell.add(body);
       scene.add(shell);
-      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, shell, plate, health: KINDS[camp.kind].health, ...home, home, inside: !!camp.inside, band, roam: band && !camp.inside ? BAND.roam : KINDS[camp.kind].swims ? STROLL.water : camp.inside ? STROLL.ground : camp.close ? STROLL.close : STROLL.wood, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: born, tx: home.x, tz: home.z, flesh: null, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false, fresh: 0 });
+      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, shell, plate, health: KINDS[camp.kind].health, ...home, home, inside: !!camp.inside, band, roam: band && !camp.inside ? BAND.roam : KINDS[camp.kind].swims ? STROLL.water : camp.inside ? STROLL.ground : camp.close ? STROLL.close : STROLL.wood, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: born, tx: home.x, tz: home.z, flesh: null, phase: rand() * 20, flinch: 0, heard: false, taunt: null, roused: false, stun: 0, slow: 0, poison: null, skinned: false, fresh: 0 });
       // What only wakes for a quest starts out away.
       if (KINDS[camp.kind].wakes) {
         const sleeper = foes[foes.length - 1];
@@ -933,7 +1011,7 @@ export function buildCombat(host: CombatHost): Combat {
   /** Beaten and walking as a spirit (src/spirit.ts): no health, and none comes back until `rise`. */
   let ghost = false;
   let target: Foe | null = null;
-  let casting: { skill: Skill; left: number; spot: { x: number; z: number } | null } | null = null;
+  let casting: { skill: Skill; left: number; whole: number; spot: { x: number; z: number } | null } | null = null;
   let globalWait = 0;
   /**
    * The first skill of a calling is its plain attack (see `plain`). Once the player has used it on a creature, it
@@ -951,6 +1029,31 @@ export function buildCombat(host: CombatHost): Combat {
   let mealRate = 0;
   const MEAL_SECONDS = 8;
   const cooling = new Map<string, number>();
+  /** What druids do (src/druid.ts): this player's own shapes and gifts if they are one, and what a druid of their party does for them. */
+  const wild = buildWild({
+    calling, me, myId: () => host.myId(), players: () => host.players(), send: (message) => host.send(message), toast: (text) => host.toast(text), cue: (kind) => host.cue(kind),
+    friend: () => host.friend(), nameOf: (id) => host.nameOf(id), leap: (to) => host.leap(to),
+    shaped(form) {
+      host.shaped(form);
+      // An animal throws no sling stone: the first attack is its own again, and the sling's when the druid is.
+      for (const { skill, button } of buttons) if (skill === BASIC || skill.first) button.hidden = !knows(skill);
+      firstPicture();
+    },
+    harm(amount) {
+      if (down > 0 || ghost) return;
+      health -= amount;
+      // Harm taken over for a companion is a fight too: health does not come back by itself meanwhile.
+      calmFor = 0;
+      host.hit(0.4);
+      host.strike('flinch');
+      float(String(Math.round(amount)), me.x, groundHeight(me.x, me.z) + 2.3, me.z, '#c8f0a8');
+      if (health <= 0) fall();
+      drawFrames();
+    },
+    hasten(seconds) {
+      for (const skill of MINE) if (skill.form === 'natural') cooling.set(skill.id, Math.max((cooling.get(skill.id) ?? 0) - seconds, 0));
+    },
+  });
   const shots: { orb: THREE.Mesh; foe: Foe; skill: Skill }[] = [];
   /** Arrows that creatures have let fly, each on its way to a player. They only show the shot: what it does was settled as it was loosed. */
   const darts: { shaft: THREE.Mesh; to: number; left: number }[] = [];
@@ -991,10 +1094,10 @@ export function buildCombat(host: CombatHost): Combat {
   });
   /** The calling's own first attack, and the weapon skill that stands in its place while that weapon is worn. */
   const BASIC = MINE.find((skill) => skill.key === '1' && !skill.first);
-  const stands = (): Skill | undefined => MINE.find((skill) => skill.first && bag.worn.weapon === skill.needs && log.level >= skill.level);
+  const stands = (): Skill | undefined => (wild.beast ? undefined : MINE.find((skill) => skill.first && bag.worn.weapon === skill.needs && log.level >= skill.level));
   /** The plain attack as it is right now: the sling's stone for whoever wears the sling, else the calling's own. */
   const plain = (): Skill | undefined => stands() ?? BASIC;
-  const knows = (skill: Skill): boolean => log.level >= skill.level && (!skill.needs || bag.worn.weapon === skill.needs) && !(skill === BASIC && stands());
+  const knows = (skill: Skill): boolean => log.level >= skill.level && (!skill.needs || bag.worn.weapon === skill.needs) && !(skill === BASIC && stands()) && !(skill.first && wild.beast);
   /**
    * Which skill stands in which place of the bar. It starts from each skill's own key and is the player's to change:
    * a skill dragged onto another place changes places with whatever stands there. Kept with the character.
@@ -1216,7 +1319,7 @@ export function buildCombat(host: CombatHost): Combat {
   const buttons = MINE.map((skill) => {
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = `skill skill-${skill.id}`;
+    button.className = `skill skill-${skill.id}${skill.form ? ` skill-of-${skill.form}` : ''}`;
     const add = (className: string, text: string): HTMLSpanElement => {
       const span = document.createElement('span');
       span.className = className;
@@ -1258,6 +1361,15 @@ export function buildCombat(host: CombatHost): Combat {
     host.target({ kind: target.kind, name: target.name, level: levelOfFoe(target), health: Math.max(Math.ceil(target.health), 0), most: kind.health, mood: kind.elite ? 'elite' : kind.tame ? 'tame' : 'foe' });
   }
 
+  /** The first attack carries the picture of the weapon in the hand; with empty hands, and for a druid who is an animal, its own. */
+  function firstPicture(): void {
+    for (const { skill, button } of buttons) {
+      if (skill !== BASIC && !skill.first) continue;
+      const picture = button.querySelector<HTMLImageElement>('.skill-icon');
+      if (picture) picture.src = icon(wild.beast ? skill.id : (bag.worn.weapon ?? skill.id), 'skill-icon').src;
+    }
+  }
+
   function levelChanged(): void {
     // A skill that is not learned yet leaves its place empty. A newly learned one glows for a while.
     const now = new Set(MINE.filter(knows).map((skill) => skill.id));
@@ -1271,12 +1383,7 @@ export function buildCombat(host: CombatHost): Combat {
     known = now;
     // What the bag holds may have changed, or a new skill wants the place a thing stood in.
     seatThings();
-    // The first attack carries the picture of the weapon in the hand; with empty hands, its own.
-    for (const { skill, button } of buttons) {
-      if (skill !== BASIC && !skill.first) continue;
-      const picture = button.querySelector<HTMLImageElement>('.skill-icon');
-      if (picture) picture.src = icon(bag.worn.weapon ?? skill.id, 'skill-icon').src;
-    }
+    firstPicture();
     health = ghost ? 0 : Math.min(Math.max(health, 1), most());
     drawFrames();
   }
@@ -1353,6 +1460,8 @@ export function buildCombat(host: CombatHost): Combat {
 
   function hurt(foe: Foe, amount: number, by = mine()): void {
     if (foe.mood === 'gone') return;
+    // A creature that carries the party's mark, or that a druid's paw has rent, is struck harder.
+    if (by === mine()) amount *= wild.bonus(foes.indexOf(foe));
     if (by === mine() && amount > 0) scuffed('strike');
     if (by === mine()) float(String(Math.round(amount)), foe.x, floorAt(KINDS[foe.kind], foe.x, foe.z) + 1.8, foe.z, '#ffe9a8');
     if (!leads()) return host.send({ t: 'hit', foe: foes.indexOf(foe), amount });
@@ -1400,8 +1509,9 @@ export function buildCombat(host: CombatHost): Combat {
     // What it carried is one find for everybody: the leading game decides it, tells the others, and whoever takes
     // it has it. Then it is gone for all.
     // A dungeon's keeper surely carries one of its pieces and a full purse.
-    const prizes = fallen.prizes;
-    if (leads()) foe.loot = prizes ? { coins: 40 + Math.floor(Math.random() * 41), item: prizes[Math.floor(Math.random() * prizes.length)] } : { coins: 1 + Math.floor(Math.random() * 3), item: Math.random() < 0.65 ? fallen.spoils : null };
+    // In an ordinary cave, where the keeper is back after ten minutes, its piece is a lucky find (`PRIZE_ODDS`).
+    const prizes = fallen.prizes && (LANDS[land].dungeon || Math.random() < PRIZE_ODDS) ? fallen.prizes : undefined;
+    if (leads()) foe.loot = prizes ? { coins: 40 + Math.floor(Math.random() * 41), item: prizes[Math.floor(Math.random() * prizes.length)] } : { coins: fallen.prizes ? 12 + Math.floor(Math.random() * 14) : 1 + Math.floor(Math.random() * 3), item: Math.random() < 0.65 ? fallen.spoils : null };
     // Experience is for those who are there and on their feet: whoever lies beaten gets none, though the fall
     // still counts for their quest.
     if (Math.hypot(foe.x - me.x, foe.z - me.z) > 45 || down > 0) return drawFrames();
@@ -1537,11 +1647,15 @@ export function buildCombat(host: CombatHost): Combat {
     if (down > 0 || ghost) return;
     if (amount <= 0) {
       host.miss();
+      wild.missed();
       float(tr('Miss'), me.x, groundHeight(me.x, me.z) + 2.3, me.z, '#d9e2e6');
       return;
     }
-    // A warrior's hide turns a quarter of every blow; a shield wall turns most of it.
-    amount = Math.max(Math.round(amount * (calling === 1 ? 0.75 : 1) * (guarded > 0 ? 0.35 : 1)), 1);
+    // A warrior's hide turns a quarter of every blow; a shield wall turns most of it. Then a druid's part: their
+    // own hide, and whatever a druid of the party takes over (all of it after a leap: then nothing lands here).
+    const lands = wild.takes(amount * (calling === 1 ? 0.75 : 1) * (guarded > 0 ? 0.35 : 1));
+    if (lands <= 0) return float(tr('Shielded'), me.x, groundHeight(me.x, me.z) + 2.3, me.z, '#c8f0a8');
+    amount = Math.max(Math.round(lands), 1);
     health -= amount;
     host.hit(0.55);
     host.hurt();
@@ -1568,6 +1682,7 @@ export function buildCombat(host: CombatHost): Combat {
     const own = people.find((p) => p.id === mine())?.party ?? 0;
     const mate = from === mine() || (who !== undefined && own !== 0 && who.party === own && Math.hypot(who.x - me.x, who.z - me.z) < 20);
     const foe = index === undefined ? undefined : foes[index];
+    if (wild.act(from, kind, index, amount, mate)) return;
     // A creature's loot, asked for and handed out. The asking is heard by the leading game only.
     if (kind === 'takecoins' || kind === 'takeitem' || kind === 'putback') {
       if (!leads() || !foe) return;
@@ -1612,16 +1727,21 @@ export function buildCombat(host: CombatHost): Combat {
     } else if (kind === 'show') veiled.delete(from);
     else if (!leads()) return;
     else if (kind === 'taunt' && who) {
-      for (const one of foes) if (one.mood !== 'gone' && Math.hypot(one.x - who.x, one.z - who.z) < 14) one.taunt = { by: from, left: 6 };
-    } else if (kind === 'stun' && foe) foe.stun = 2.5;
+      for (const one of foes) if (one.mood !== 'gone' && Math.hypot(one.x - who.x, one.z - who.z) < 14) Object.assign(one, { taunt: { by: from, left: 6 }, roused: false });
+    } else if (kind === 'draw' && foe) Object.assign(foe, { taunt: { by: from, left: 6 }, roused: false });
+    else if (kind === 'stun' && foe) foe.stun = 2.5;
+    else if (kind === 'daze' && foe) foe.stun = Math.max(foe.stun, DRUID_RULES.paw.daze);
     else if (kind === 'slow' && foe) foe.slow = 5;
     else if (kind === 'poison' && foe && amount) foe.poison = { by: from, left: 6, tick: 1, amount: amount * 0.5 };
   }
 
   function release(skill: Skill, spot: { x: number; z: number } | null = null): void {
-    globalWait = GLOBAL_COOLDOWN;
+    // Nature's Vigor shortens the pause after a skill; a howl, a mark on the creature and the spirit bear bring the plain attack back sooner.
+    globalWait = GLOBAL_COOLDOWN * wild.pause;
     host.cast(skill.id);
-    if (skill.cooldown) cooling.set(skill.id, skill.cooldown);
+    if (skill.cooldown) cooling.set(skill.id, skill.cooldown / (skill === plain() ? wild.quick(target ? foes.indexOf(target) : -1) : 1));
+    // A druid's skill takes its shape first; what needs a weapon in the hand needs the druid's own.
+    wild.shift(skill.form ?? (skill.needs ? 'natural' : undefined));
     // Worked on a quest thing, not on a creature: the move is made and that is all (the host counts it in `cast`).
     if (spot) {
       host.strike(skill.range < 5 ? 'swing' : 'throw');
@@ -1629,6 +1749,8 @@ export function buildCombat(host: CombatHost): Combat {
       return;
     }
     let amount = between(skill.power) * strength();
+    // What a druid does for themselves or their party touches no creature.
+    if (wild.release(skill)) return host.strike('self');
     if (skill.mends) {
       host.strike('self');
       // A priest's Heal goes to whoever of the party is worst off; the Circle goes to all of them.
@@ -1649,7 +1771,8 @@ export function buildCombat(host: CombatHost): Combat {
     }
     if (skill.effect === 'taunt' || skill.effect === 'vanish' || skill.effect === 'bless' || skill.effect === 'guard') {
       host.strike('self');
-      host.cue(skill.effect === 'taunt' ? 'roar' : skill.effect === 'vanish' ? 'whoosh' : 'shimmer');
+      // A druid's taunt is the bear's own roar.
+      host.cue(skill.effect === 'taunt' ? (skill.form === 'bear' ? 'druid-roar' : 'roar') : skill.effect === 'vanish' ? 'whoosh' : 'shimmer');
       if (skill.effect === 'guard') guarded = 6;
       else {
         const kind = skill.effect === 'vanish' ? 'hide' : skill.effect;
@@ -1661,6 +1784,7 @@ export function buildCombat(host: CombatHost): Combat {
     }
     const foe = target;
     if (!foe) return;
+    amount *= wild.blow();
     // Out of hiding, the first blow lands twice as hard; so does a backstab on a creature that is busy with someone else.
     if (unseen > 0) {
       amount *= 2;
@@ -1670,13 +1794,24 @@ export function buildCombat(host: CombatHost): Combat {
     }
     if (skill.effect === 'backstab' && foe.prey !== mine()) amount *= 2;
     host.strike(skill.range < 5 ? 'swing' : skill.id === 'arrow' ? 'loose' : 'throw');
-    if (skill.effect === 'whirl') {
+    if (skill.effect === 'whirl' || skill.effect === 'swipe') {
       host.hit(1);
-      for (const one of foes) if (one.mood !== 'gone' && awayFrom(one) < 4.2) hurt(one, amount);
+      // All round, or (a wolf's claws) only what stands in front.
+      const [ahead, across] = [Math.sin(me.ry), Math.cos(me.ry)];
+      const struck = foes.filter((one) => one.mood !== 'gone' && awayFrom(one) < 4.2 && (skill.effect === 'whirl' || ((one.x - me.x) * ahead + (one.z - me.z) * across) / Math.max(Math.hypot(one.x - me.x, one.z - me.z), 0.01) > DRUID_RULES.claws.wide));
+      for (const one of struck) hurt(one, amount);
+      wild.mark(struck.map((one) => foes.indexOf(one)));
       return;
     }
+    // A bear's paw dazes, and rends the hide for everybody.
+    if (skill.effect === 'crush') {
+      for (const kind of ['daze', 'rend']) {
+        host.send({ t: 'act', kind, foe: foes.indexOf(foe) });
+        act(mine(), kind, foes.indexOf(foe), undefined);
+      }
+    }
     if (skill.effect === 'slow') host.cue('frost');
-    if (skill.effect === 'stun' || skill.effect === 'slow' || skill.effect === 'poison') {
+    if (skill.effect === 'stun' || skill.effect === 'slow' || skill.effect === 'poison' || skill.effect === 'draw') {
       host.send({ t: 'act', kind: skill.effect, foe: foes.indexOf(foe), amount });
       act(mine(), skill.effect, foes.indexOf(foe), amount);
     }
@@ -1690,6 +1825,7 @@ export function buildCombat(host: CombatHost): Combat {
       }
       host.hit(1);
       hurt(foe, amount);
+      wild.mark([foes.indexOf(foe)]);
       return;
     }
     host.send({ t: 'act', kind: 'shot', foe: foes.indexOf(foe), skill: skill.id });
@@ -1736,11 +1872,22 @@ export function buildCombat(host: CombatHost): Combat {
   function use(skill: Skill, quiet = false): void {
     if (!knows(skill) || down > 0) return;
     if (ghost) return quiet ? undefined : host.toast('A spirit can do nothing but walk.');
+    // A druid who stands as a tree strikes nothing; the same skill again lets go of the ground.
+    if (wild.rooted) {
+      if (skill.effect === 'roots') wild.uproot();
+      else if (!quiet) host.toast('You stand rooted. Deep Roots again lets go.');
+      return;
+    }
     if (casting || globalWait > 0 || (cooling.get(skill.id) ?? 0) > 0) {
       // Asked for in the short pause after another skill: it is kept, and comes as soon as the pause is over.
       if (!quiet && !casting && (cooling.get(skill.id) ?? 0) <= globalWait) next = skill;
       else if (!quiet) host.toast('Not ready yet');
       return;
+    }
+    const unfit = quiet ? null : wild.cannot(skill);
+    if (unfit) {
+      host.fail();
+      return host.toast(unfit);
     }
     // What is done to oneself or to everything around needs no target.
     const aimed = !skill.mends && skill.range > 0;
@@ -1764,7 +1911,9 @@ export function buildCombat(host: CombatHost): Combat {
     }
     if (skill.cast > 0) {
       if (me.moving) return quiet ? undefined : host.toast('Stand still to cast');
-      casting = { skill, left: skill.cast, spot };
+      // A howl and the spirit bear make a spell quicker to draw up.
+      const whole = skill.cast / wild.swift;
+      casting = { skill, left: whole, whole, spot };
       byId('cast-name').textContent = tr(skill.name);
       byId('cast').hidden = false;
     } else {
@@ -1792,6 +1941,7 @@ export function buildCombat(host: CombatHost): Combat {
     onward = null;
     next = null;
     stopCast(false);
+    wild.fallen();
     // Whatever was after this player lets go; the leading game sees the health at nothing and sends them home.
     host.fallen();
     drawFrames();
@@ -1838,6 +1988,15 @@ export function buildCombat(host: CombatHost): Combat {
     get spirit() {
       return ghost;
     },
+    get form() {
+      return wild.form;
+    },
+    forms: () => ['natural', ...new Set(MINE.filter((skill) => knows(skill) && (skill.form === 'bear' || skill.form === 'wolf')).map((skill) => skill.form as Form))],
+    shift: (form) => wild.shift(form, true),
+    get pace() {
+      return wild.pace;
+    },
+    boons: () => wild.boons(),
     haunt() {
       ghost = true;
       health = 0;
@@ -1981,7 +2140,7 @@ export function buildCombat(host: CombatHost): Combat {
     book() {
       return MINE.map((skill) => ({
         skill,
-        key: String(placeOf(skill) + 1),
+        key: keyOf(placeOf(skill)),
         known: knows(skill),
         facts: factsOf(skill),
         power: `${Math.round(skill.power[0] * strength())}-${Math.round(skill.power[1] * strength())}`,
@@ -2130,8 +2289,10 @@ export function buildCombat(host: CombatHost): Combat {
         if (down <= 0) wake();
       }
       globalWait = Math.max(globalWait - dt, 0);
+      // With a druid of the party near, every wait runs a little faster.
+      const ran = dt * wild.rate;
       for (const entry of buttons) {
-        const left = Math.max((cooling.get(entry.skill.id) ?? 0) - dt, 0);
+        const left = Math.max((cooling.get(entry.skill.id) ?? 0) - ran, 0);
         cooling.set(entry.skill.id, left);
         entry.cool.value = entry.skill.cooldown ? left / entry.skill.cooldown : globalWait / GLOBAL_COOLDOWN;
         // A skill that cannot reach the chosen creature from here is greyed out.
@@ -2160,11 +2321,12 @@ export function buildCombat(host: CombatHost): Combat {
           host.toast('Casting interrupted');
         } else {
           casting.left -= dt;
-          byId<HTMLProgressElement>('cast-bar').value = 1 - casting.left / casting.skill.cast;
+          byId<HTMLProgressElement>('cast-bar').value = 1 - casting.left / casting.whole;
           if (casting.left <= 0) stopCast(true);
         }
       }
 
+      wild.update(dt, me.moving);
       blessed = Math.max(blessed - dt, 0);
       guarded = Math.max(guarded - dt, 0);
       unseen = Math.max(unseen - dt, 0);
@@ -2247,6 +2409,14 @@ export function buildCombat(host: CombatHost): Combat {
           paintBar(foe.bar, foe.health / kind.health);
           foe.painted = foe.health;
         }
+        // A creature that carries a druid's mark for the player's party shows it over its name.
+        const marked = foe.mood !== 'gone' && wild.marked(place);
+        if (marked && !foe.sign) {
+          foe.sign = markSign();
+          foe.sign.position.y = kind.tall + 0.42;
+          foe.body.add(foe.sign);
+        }
+        if (foe.sign) foe.sign.visible = marked;
         if (foe.mood === 'gone') {
           if (foe.dying > 0) {
             // It tips over and stays lying where it fell.
@@ -2279,6 +2449,15 @@ export function buildCombat(host: CombatHost): Combat {
         }
         // A taunt outranks whoever it was after.
         if (lead && foe.taunt && foe.mood !== 'homing') Object.assign(foe, { mood: 'angry', prey: foe.taunt.by });
+        // A creature that turns on somebody says so with its own sound (Antonia, 2026-12-30: "when an enemy gets
+        // taunted and starts attacking you, they should make an attack sound and run towards you"): once each time
+        // it turns, by sight, struck or taunted, heard within twenty metres. Several at once are a ragged chorus,
+        // not one blow of sound.
+        if (foe.mood !== 'angry') foe.roused = false;
+        else if (!foe.roused) {
+          foe.roused = true;
+          if (away < 20) window.setTimeout(() => host.cue(kind.voice ?? 'growl'), Math.random() * 320);
+        }
         let prey = people.find((p) => p.id === foe.prey);
         if (foe.mood === 'angry' && foe.prey === mine()) fighting = true;
         let goal: { x: number; z: number } | null = null;
@@ -2286,7 +2465,8 @@ export function buildCombat(host: CombatHost): Combat {
         const [wasX, wasZ] = [foe.x, foe.z];
         if (lead) {
           const fromHome = Math.hypot(foe.x - foe.home.x, foe.z - foe.home.z);
-          let speed = kind.speed * (foe.slow > 0 ? 0.5 : 1);
+          // A taunted creature runs at whoever taunted it, half as fast again as it would come by itself.
+          let speed = kind.speed * (foe.slow > 0 ? 0.5 : 1) * (foe.taunt ? TAUNT_RUSH : 1);
           if (foe.mood === 'calm') {
             foe.strayed = fromHome;
             // Whoever comes too close is hunted, unless enough are after them already.

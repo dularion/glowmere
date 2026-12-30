@@ -2,10 +2,14 @@ import { DE_GATHER_FOLK, DE_GATHER_NAMES, DE_GATHER_QUESTS } from './de-gatherin
 import { DE_HOLD_NAMES, DE_HOLD_QUESTS } from './de-wreckers.ts';
 import { DE_WILDS_NAMES, DE_WILDS_QUESTS } from './de-wilds.ts';
 import { DE_FOLK, DE_NAMES, DE_QUESTS } from './de-story.ts';
+import { BRIEFS } from './briefs.ts';
+import { DE_BRIEFS } from './de-briefs.ts';
 import { DE_SHEAF_FOLK, DE_SHEAF_NAMES, DE_SHEAF_QUESTS } from './de-sheaf.ts';
+import { DE_DROVE_FOLK, DE_DROVE_NAMES, DE_DROVE_QUESTS } from './de-drove.ts';
 import { DE_STAG_FOLK, DE_STAG_NAMES, DE_STAG_QUESTS } from './de-stagwall.ts';
 import { DE_CALLING_FOLK, DE_CALLING_NAMES, DE_CALLING_QUESTS } from './de-stagcallings.ts';
 import { FOLK, STORY } from './story.ts';
+import { DE_DRUID } from './de-druid.ts';
 /** German for every text of the game, keyed by the English text as it stands in the code. */
 
 export const WORDS: Record<string, string> = {
@@ -120,7 +124,7 @@ export const WORDS: Record<string, string> = {
   'Draw bow': 'Bogen spannen', Stop: 'Stopp', 'In hand': 'In der Hand', Nothing: 'Nichts', Staff: 'Stab', Stick: 'Waldstock', Branch: 'Ast', Crosier: 'Priesterstab', Arcane: 'Magierstab', Repeat: 'Wiederholen', 'Slow motion': 'Zeitlupe', Bow: 'Bogen', Wand: 'Zauberstab', Axe: 'Axt', Dagger: 'Dolch', Sword: 'Schwert',
   Mace: 'Streitkolben', Shield: 'Schild', 'Nearest creature': 'Nächster Gegner', Attack: 'Angriff', Hit: 'Treffer', 'No creature nearby': 'Kein Gegner in der Nähe',
   'Hit landed': 'Treffer sitzt', Hurt: 'Getroffen', 'Fire bolt': 'Feuerstoß', Arrow: 'Pfeil', Coin: 'Münze', 'Quest step': 'Quest-Schritt', 'Quest ready': 'Quest fertig',
-  'Quest taken': 'Quest angenommen', 'Quest done': 'Quest abgeschlossen', 'Level up': 'Stufenaufstieg', 'Party call': 'Gruppenruf', 'Bag open': 'Tasche auf', Equip: 'Anlegen',
+  'Quest taken': 'Quest angenommen', 'Quest done': 'Quest abgeschlossen', 'Level up': 'Stufenaufstieg', 'Party call': 'Gruppenruf', 'Bag open': 'Tasche auf', Equip: 'Anlegen', 'Take off': 'Ablegen', Paper: 'Papier',
   'Too far': 'Zu weit weg', Fail: 'Geht nicht', Fallen: 'Gefallen', Chime: 'Dreiklang', Growl: 'Knurren', Roar: 'Brüllen', Shimmer: 'Schimmern', Whoosh: 'Rauschen', Thud: 'Dumpfer Schlag',
   Frost: 'Frost', Clink: 'Klirren', Splash: 'Platschen',
   'For sale': 'Zu verkaufen',
@@ -232,6 +236,8 @@ export const WORDS: Record<string, string> = {
   Backstab: 'Meuchelstich',
   Vanish: 'Verschwinden',
   'Poisoned Blade': 'Giftklinge',
+  'Dagger Throw': 'Dolchwurf',
+  'The creature it strikes comes for you alone for 6 seconds.': 'Der getroffene Gegner geht 6 Sekunden lang nur auf dich los.',
   Flurry: 'Klingenwirbel',
   'Slows the creature for 5 seconds.': 'Verlangsamt den Gegner 5 Sekunden lang.',
   'Stuns the creature for a moment.': 'Betäubt den Gegner einen Moment lang.',
@@ -426,6 +432,8 @@ export const WORDS: Record<string, string> = {
   'The Gloom Cave': 'Die Düsterhöhle',
   'Too far away': 'Zu weit weg',
   'Something is in the way.': 'Da ist etwas im Weg.',
+  'Not yet. Wheelbrook still needs you: see the harvest through before you take the road to Stagwall.': 'Noch nicht. Wheelbrook braucht dich noch: Bring erst die Ernte zu Ende, bevor du die Straße nach Stagwall nimmst.',
+  'This way is not open to you yet.': 'Dieser Weg ist für dich noch nicht offen.',
   'That seat is taken': 'Der Platz ist besetzt',
   // The words beside the pointer (`pointsAt` in main.ts). `Trade` is further down, it is a button's word too.
   Sit: 'Hinsetzen',
@@ -786,6 +794,7 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^From ([^:]+)$/, (m) => `Von ${m[1]}`],
   [/^Your homestone is resting: (\d+) more minutes\.$/, (m) => `Dein Heimstein ruht noch ${m[1]} Minuten.`],
   [/^Somebody has been at work here: (\d+) of (\d+) still stand\.$/, (m) => `Hier war schon jemand am Werk: ${m[1]} von ${m[2]} stehen noch.`],
+  [/^Dungeon · (\d+) left$/, (m) => `Verlies · noch ${m[1]}`],
   [/^Learned in Amberford from level (\d+)$/, (m) => `Lernst du in Amberford ab Stufe ${m[1]}`],
   [/^You have learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} gelernt`],
   [/^You have not learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} nicht gelernt`],
@@ -851,7 +860,7 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^(.+) is in your party$/, (m) => `${m[1]} ist in deiner Gruppe`],
   [/^Looted: (\d+) glimmer$/, (m) => `Erbeutet: ${m[1]} Glimmer`],
   [/^Looted: (.+), (\d+) glimmer$/, (m, tr) => `Erbeutet: ${tr(m[1])}, ${m[2]} Glimmer`],
-  [/^Health \+20 \(now (\d+)\)$/, (m) => `Leben +20 (jetzt ${m[1]})`],
+  [/^Health \+(\d+) \(now (\d+)\)$/, (m) => `Leben +${m[1]} (jetzt ${m[2]})`],
   [/^New skill: (.+) \(key (\d)\)$/, (m, tr) => `Neue Fähigkeit: ${tr(m[1])} (Taste ${m[2]})`],
   [/^Press (\d) to use it$/, (m) => `Drück ${m[1]}, um sie zu benutzen`],
   [/^\+(\d+) XP$/, (m) => `+${m[1]} EP`],
@@ -865,7 +874,10 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^([\d.]+) s cast$/, (m) => `${m[1].replace('.', ',')} s Zauberzeit`],
   [/^([\d.]+) s wait$/, (m) => `${m[1]} s Wartezeit`],
   [/^Learned at level (\d+)$/, (m) => `Ab Stufe ${m[1]}`],
-  [/^Key (\d)$/, (m) => `Taste ${m[1]}`],
+  [/^Key (⇧?\d)$/, (m) => `Taste ${m[1]}`],
+  // The druid (src/druid.ts).
+  [/^Your help goes to (.+)$/, (m) => `Deine Hilfe geht an ${m[1]}`],
+  [/^With (.+)$/, (m) => `Mit ${m[1]}`],
   [/^You have not learned Fishing\. Marek Longline in Amberford teaches it from level (\d+)\.$/, (m) => `Du hast Angeln noch nicht gelernt. Marek Longline in Amberford bringt es dir ab Stufe ${m[1]} bei.`],
   [/^Damage (\S+)$/, (m) => `Schaden ${m[1]}`],
   [/^Heals (\S+)$/, (m) => `Heilt ${m[1]}`],
@@ -882,6 +894,10 @@ export const PATTERNS: [RegExp, Build][] = [
 Object.assign(DE_QUESTS, DE_SHEAF_QUESTS, DE_STAG_QUESTS, DE_CALLING_QUESTS);
 Object.assign(DE_FOLK, DE_SHEAF_FOLK, DE_STAG_FOLK, DE_CALLING_FOLK);
 Object.assign(DE_NAMES, DE_SHEAF_NAMES, DE_STAG_NAMES, DE_CALLING_NAMES);
+// The Drovers' Road between the Sheaflands and Stagwall (de-drove.ts).
+Object.assign(DE_QUESTS, DE_DROVE_QUESTS);
+Object.assign(DE_FOLK, DE_DROVE_FOLK);
+Object.assign(DE_NAMES, DE_DROVE_NAMES);
 // So does the Gathering in Pirate Cove (de-gathering.ts).
 Object.assign(DE_QUESTS, DE_GATHER_QUESTS);
 Object.assign(DE_FOLK, DE_GATHER_FOLK);
@@ -902,4 +918,6 @@ for (const one of FOLK) {
   if (one.role && de.role) WORDS[one.role] = de.role;
   one.barks.forEach((bark, i) => (WORDS[bark] = de.barks[i] ?? bark));
 }
-Object.assign(WORDS, DE_NAMES);
+Object.assign(WORDS, DE_NAMES, DE_DRUID);
+// Each quest's summary, by its id (briefs.ts, de-briefs.ts).
+for (const [id, brief] of Object.entries(BRIEFS)) if (DE_BRIEFS[id]) WORDS[brief] = DE_BRIEFS[id];

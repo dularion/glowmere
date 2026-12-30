@@ -1351,7 +1351,7 @@ export const DE_NAMES: Record<string, string> = {
   'Hollowheel Farm': 'Hof Hollowheel',
   'Wayside Shrine': 'Wegschrein',
   'Town Hall': 'Rathaus',
-  'The Gilded Kettle': 'Zum Goldenen Kessel',
+  'The Golden Kettle': 'Zum Goldenen Kessel',
   Smithy: 'Schmiede',
   Armourer: 'Rüstungsschmiede',
   Weaponsmith: 'Waffenschmiede',

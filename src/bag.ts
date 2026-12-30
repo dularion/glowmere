@@ -171,6 +171,7 @@ export const ITEMS: Record<string, Item> = {
   'plank-shield': { name: 'Plank Shield', kind: 'gear', slot: 'offhand', health: 10, worth: 3, carried: 'shield', art: 'round-shield' },
   'pilgrim-staff': { name: "Pilgrim's Staff", kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'stick', art: 'oak-staff' },
   'worn-dagger': { name: 'Worn Dagger', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'dagger', art: 'dagger' },
+  'rowan-staff': { name: 'Rowan Staff', kind: 'gear', slot: 'weapon', might: 0.04, worth: 3, carried: 'stick', art: 'oak-staff' },
   // Armour.
   'leather-jerkin': { name: 'Leather Jerkin', kind: 'gear', slot: 'tunic', health: 30, worth: 16, colour: '#7a5230', cut: 'leather' },
   'hardened-jerkin': { name: 'Hardened Jerkin', kind: 'gear', slot: 'tunic', health: 48, worth: 30, colour: '#5c3c22', art: 'leather-jerkin', cut: 'leather' },
@@ -361,6 +362,8 @@ export const ITEMS: Record<string, Item> = {
   // uncommon quality and one rare. They show other items' icons. Names are proposals.
   'tollhand-gloves': { name: "Toll-Taker's Gloves", kind: 'gear', slot: 'gloves', health: 22, might: 0.06, worth: 26, colour: '#3a2c22', art: 'leather-gloves' },
   'strongbox-belt': { name: 'Strongbox Belt', kind: 'gear', slot: 'sash', health: 32, might: 0.03, worth: 24, colour: '#5a4630', art: 'leather-belt' },
+  // The Drovers' Road: the toll keeper's own ring, handed over when his tower is his again.
+  'tollkeepers-signet': { name: "Tollkeeper's Signet", kind: 'gear', slot: 'band', health: 12, might: 0.08, worth: 24, colour: '#c79a3e', art: 'silver-ring' },
   'tollhand-signet': { name: "Tollhand's Signet", kind: 'gear', quality: 'rare', slot: 'band', health: 16, might: 0.15, worth: 50, colour: '#c79a3e', art: 'silver-ring' },
   'tatterear-pelt': { name: "Tatter-Ear's Pelt", kind: 'gear', slot: 'mantle', health: 36, might: 0.03, worth: 28, colour: '#6a7684', art: 'travel-mantle' },
   'packleader-fang': { name: "Pack Leader's Fang", kind: 'gear', slot: 'charm', health: 30, might: 0.05, worth: 30, colour: '#e8e0c8', art: 'fang' },
@@ -612,13 +615,14 @@ const REPAIR = 1.2;
 /**
  * How each calling sets out, in the order of `choices.calling`: the colour of its clothes (a place in
  * `choices.tunic`) and what it carries. Mage red with a staff, warrior leather with sword and shield, priest white with a long
- * staff, rogue dark with a dagger.
+ * staff, rogue dark with a dagger, druid moss green with a staff cut in the forest.
  */
 export const CALLING_KIT: { tunic: number; weapon?: string; offhand?: string }[] = [
   { tunic: 4, weapon: 'birch-wand' },
   { tunic: 5, weapon: 'worn-sword', offhand: 'plank-shield' },
   { tunic: 7, weapon: 'pilgrim-staff' },
   { tunic: 6, weapon: 'worn-dagger' },
+  { tunic: 1, weapon: 'rowan-staff' },
 ];
 
 /** How worn gear shows on a figure: what is painted on its clothes, what it carries, and the pieces that are shapes of their own. */

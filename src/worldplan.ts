@@ -133,7 +133,7 @@ export const MASSES: Mass[] = [
       { name: 'The Goldgrass', levels: [30, 34], ground: 'grass' },
       { name: 'Tawny Plains', levels: [20, 24], ground: 'grass' },
       // The humans' homeland: the Sheaflands, and east of them their city behind its wall.
-      { name: 'Hearthmoor', levels: [1, 18], ground: 'fields', peoples: ['humans'], city: 'Stagwall', lands: ['fields', 'stagwall', 'granary', 'staginn'], heart: [362, 385] },
+      { name: 'Hearthmoor', levels: [1, 18], ground: 'fields', peoples: ['humans'], city: 'Stagwall', lands: ['fields', 'drove', 'stagwall', 'granary', 'staginn'], heart: [362, 385] },
       { name: 'Drywind Flats', levels: [19, 23], ground: 'rock' },
       { name: 'Stonecircle Downs', levels: [21, 25], ground: 'grass' },
       { name: 'Millrace Meadows', levels: [22, 26], ground: 'fields' },

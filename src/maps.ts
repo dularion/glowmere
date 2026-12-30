@@ -33,6 +33,7 @@ const REALM_LOOKS: Partial<Record<ZoneId, { tint: string; sign: 'trees' | 'willo
   town: { tint: '#c4936a', sign: 'town' },
   isle: { tint: '#dcc070', sign: 'palms' },
   fields: { tint: '#d2b55c', sign: 'trees' },
+  drove: { tint: '#c2b06a', sign: 'trees' },
   stagwall: { tint: '#c9b48a', sign: 'town' },
 };
 /** How each crop of the Sheaflands is inked on that land's map. */
@@ -393,7 +394,7 @@ export function buildMaps(host: MapsHost): Maps {
     const disc = zoneDisc(zone);
     outline(pen, zone);
     // Farm country is pale pasture where the other lands are deep meadow, and its fields lie on it as tilted patches.
-    pen.fillStyle = zone === 'fields' ? '#7f9552' : MEADOW;
+    pen.fillStyle = zone === 'fields' || zone === 'drove' ? '#7f9552' : MEADOW;
     pen.fill();
     if (zone === 'fields') {
       for (const field of FIELDS) {

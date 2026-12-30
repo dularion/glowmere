@@ -380,7 +380,7 @@ function slab(wide: number, high: number, deep: number, tile = 1.7): THREE.BoxGe
 const put = <G extends THREE.BufferGeometry>(piece: G, x: number, y: number, z: number, turn = 0, tip = 0): G => piece.rotateX(tip).rotateY(turn).translate(x, y, z) as G;
 
 let wood: { planks: THREE.CanvasTexture; shingles: THREE.CanvasTexture } | null = null;
-const woodMaps = (): NonNullable<typeof wood> => (wood ??= { planks: plankTexture(), shingles: shingleTexture() });
+export const woodMaps = (): NonNullable<typeof wood> => (wood ??= { planks: plankTexture(), shingles: shingleTexture() });
 
 /** What a plank house is made of. Each house has its own, so one can fade when it stands in the camera's way and the others stay. */
 function houseLooks(roof: string, shade: number): { wall: THREE.Material; frame: THREE.Material; deck: THREE.Material; roof: THREE.Material; glow: THREE.Material; glass: THREE.Material } {

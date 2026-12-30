@@ -6,12 +6,10 @@ import { DECK, SEA } from './isleplan.ts';
  * The Brine Lark: a broad trader of dark tarred planks with one mast, a cream sail and a small jib, a wheel aft,
  * lanterns fore and aft. It is built round its own middle with the bow towards -z; the deck lies at `DECK.top`
  * and the water at `SEA`, as on the crossing. Moored at a pier or a landing stage it is the same ship, sail furled.
- *
- * A `wreck` is what the sea left of a ship of the same build: the hull alone, its mast broken off.
  */
-export function ship(look: { furled?: boolean; wreck?: boolean } = {}): THREE.Group {
-  const hullWood = new THREE.MeshStandardMaterial({ color: look.wreck ? '#4a4038' : '#4a3426', roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
-  const planks = new THREE.MeshStandardMaterial({ color: look.wreck ? '#6a5e50' : '#a8885a', roughness: 1, flatShading: true });
+export function ship(look: { furled?: boolean } = {}): THREE.Group {
+  const hullWood = new THREE.MeshStandardMaterial({ color: '#4a3426', roughness: 0.9, flatShading: true, side: THREE.DoubleSide });
+  const planks = new THREE.MeshStandardMaterial({ color: '#a8885a', roughness: 1, flatShading: true });
   const trim = new THREE.MeshStandardMaterial({ color: '#2f6f6a', roughness: 0.8, flatShading: true });
   const spar = new THREE.MeshStandardMaterial({ color: '#6a4a30', roughness: 1, flatShading: true });
   const cloth = new THREE.MeshStandardMaterial({ color: '#efe2c4', roughness: 1, side: THREE.DoubleSide });
@@ -52,13 +50,6 @@ export function ship(look: { furled?: boolean; wreck?: boolean } = {}): THREE.Gr
   for (let i = 0; i <= 12; i++) { const t = i / 12; deck.lineTo(-half(t) + 0.1, -(stern + (bow - stern) * t)); }
   for (let i = 12; i >= 0; i--) { const t = i / 12; deck.lineTo(half(t) - 0.1, -(stern + (bow - stern) * t)); }
   parts.add(planks, new THREE.ShapeGeometry(deck).rotateX(-Math.PI / 2).translate(0, DECK.top - 0.02, 0));
-
-  if (look.wreck) {
-    // A stump of the mast and a few ribs showing where the planks are gone.
-    parts.add(spar, new THREE.CylinderGeometry(0.2, 0.24, 2.6, 7).rotateZ(0.5).translate(0.6, DECK.top + 1, -1));
-    for (let i = 0; i < 5; i++) parts.add(spar, new THREE.TorusGeometry(2.4 - i * 0.1, 0.09, 4, 8, Math.PI).rotateZ(Math.PI).translate(0, DECK.top + 0.2, -6.5 + i * 0.9));
-    return parts.build();
-  }
 
   // Mast, yard and sail: set and bellied at sea, furled along the yard in harbour.
   const mast = 12.5;

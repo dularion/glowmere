@@ -10,8 +10,10 @@ import { wares, type Wares } from './stall.ts';
 import { workshop, type Workshop } from './workshop.ts';
 import { GLADE_GRAVES, GRAVE_REACH, GRAVE_STAND, graveyard, type Graves } from './graveyard.ts';
 import { FIELD_CLEARINGS, FIELD_GATE, FIELD_PLACES, FIELD_PROPS, FIELD_SQUARES, FIELD_WATERS, FIELD_WAYS, FIELD_WELL, GRANARY_DOOR, fieldsHeight, type Stead } from './fieldplan.ts';
+import { DROVE_CLEARINGS, DROVE_EAST, DROVE_PLACES, DROVE_PROPS, DROVE_SQUARES, DROVE_WATERS, DROVE_WAYS, DROVE_WEST, droveGround, droveHeight } from './droveplan.ts';
 import { cornFields, fieldTint } from './fields.ts';
 import { drawnOn, stoneWays } from './paving.ts';
+import { hayrick } from './hayrick.ts';
 import { LAMP_POOL, STREET_LAMP, fernLamps, streetLamps, wayLampLight, wayLampLooks, type LampSpot } from './lamps.ts';
 import { stead, steadProp, STEAD_PROPS, type SteadProp } from './stead.ts';
 import { COURT_STYLES, TILTYARD, STAG_CLEARINGS, STAG_GATE, STAG_PLACES, STAG_PROPS, STAG_SQUARES, STAG_WAYS, beyondWall, stagwallHeight, type Court } from './stagwallplan.ts';
@@ -73,6 +75,22 @@ export const GRANARY = makeWarren(zoneDisc('granary').x, 0, 90, [
 ]);
 
 /**
+ * The creatures of the Drovers' Road: the false tollmen at the old tower and at the fire where its way leaves the
+ * road, wolves on the heath, boars in the colliers' wood, lights over the mere, and in the old quarry what the
+ * Dimming raised from its dust. Added on 2026-12-30, at the very end of the list of camps.
+ */
+export const CAMPS_DROVE: { name: string; kind: string; x: number; z: number; count: number; close?: boolean; spread?: number }[] = ([
+  // Every one is a close camp, so that its creatures stay where the land's story has them (an open camp sows its
+  // creatures over a third of the land): the wolves and the lights only get a wider round than people at a fire.
+  ['The Old Toll Tower', 'pennyman', -98, -80, 6, 16, true], ['The Old Toll Tower', 'pennybow', -90, -92, 2, 12, true], ['The Old Toll Tower', 'farthing', -110, -96, 1, 3, true],
+  ["The Tollmen's Fire", 'pennyman', -76, -30, 3, 8, true], ["The Tollmen's Fire", 'pennybow', -72, -35, 1, 6, true],
+  ['The Heath', 'heathwolf', -26, -74, 4, 30, true], ['The Heath', 'heathwolf', 38, -66, 4, 30, true],
+  ['The Sootwood', 'sootboar', -50, 108, 4, 16, true], ['The Sootwood', 'sootboar', -88, 70, 3, 14, true],
+  ['Reedmere', 'marshlight', 64, 118, 4, 14, true], ['Reedmere', 'marshlight', 96, 92, 3, 12, true],
+  ['The Old Cut', 'grithollow', 96, -78, 6, 12, true],
+] as const).map(([name, kind, dx, dz, count, spread, close]) => ({ name, kind, x: zoneDisc('drove').x + dx, z: dz, count, close, spread }));
+
+/**
  * The creatures of the Sheaflands and of the cellars under their old granary. They came after every other camp
  * and so stand at the very end of the list of camps (src/combat.ts): no older creature changes its number.
  */
@@ -119,8 +137,10 @@ export const GROTTO = makeWarren(zoneDisc('grotto').x, 0, 125, [
 
 /**
  * The Wreckers' Hold: the den under the crag of Pirate Cove's island, where the people live who set false lights on
- * the rock and strip what the reef breaks. It is a dungeon in the genre's sense (`dungeon` on its land): what falls
- * in it stays down. One way in, three who keep it along the way, and the Wreck-King in the last hall.
+ * the rock and strip what the reef breaks. One way in, three who keep it along the way, and the Wreck-King in the
+ * last hall. It was built as a dungeon and is an ordinary cave since the same day (Antonia, 2026-12-30: "this
+ * shouldn't be a dungeon anymore ... I want only the other one to be a dungeon"): what falls here comes back as
+ * in any cave. Its camps stay `fixed`, so the quest that wants all 37 of its crew finds them.
  */
 export const HOLD = makeWarren(zoneDisc('hold').x, 0, 135, [
   [0, 116, 9, 'sea-gate'], [0, 88, 11, 'salvage-yard'], [-36, 78, 9, 'rope-walk'], [36, 78, 9, 'tar-store'], [0, 58, 12, 'counting-house'],
@@ -287,12 +307,14 @@ export const LANDS: Record<ZoneId, Land> = {
   isle: { id: 'isle', name: 'Pirate Cove', air: SUNSET },
   grotto: { id: 'grotto', name: 'The Drowned Stair', air: { fog: '#06141a', near: 9, far: 58, sky: false, light: 1.45, tint: '#a8e6e0', sun: 0 }, warren: GROTTO, ink: ['#36504d', '#44625d', '#060c0c'] },
   // The wreckers' den under the island's crag: tarred timber and lamp smoke, lit by the lanterns they took off wrecks.
-  hold: { id: 'hold', name: "The Wreckers' Hold", air: { fog: '#140d07', near: 9, far: 58, sky: false, light: 1.42, tint: '#f2c98a', sun: 0 }, warren: HOLD, ink: ['#57452f', '#69543a', '#0f0a05'], dungeon: true },
+  hold: { id: 'hold', name: "The Wreckers' Hold", air: { fog: '#140d07', near: 9, far: 58, sky: false, light: 1.42, tint: '#f2c98a', sun: 0 }, warren: HOLD, ink: ['#57452f', '#69543a', '#0f0a05'] },
   // The deep jungle inland of Pirate Cove: green murk under a closed canopy, no sky to be seen.
   wilds: { id: 'wilds', name: 'The Howling Wilds', air: { fog: '#2a4d30', near: 12, far: 72, sky: false, light: 1.85, tint: '#e4f4bc', sun: 0 }, warren: WILDS, ink: ['#3f5a34', '#4f6c3f', '#0c1409'], dungeon: true },
   // Where the humans set out, in Hearthmoor: farm country, the cellars under its old granary, and their city
   // behind its wall, a walk east of the fields.
   fields: { id: 'fields', name: 'The Sheaflands', air: HARVEST },
+  // Between them the Drovers' Road: the green road the corn and the cattle take to the city.
+  drove: { id: 'drove', name: "The Drovers' Road", air: HARVEST },
   stagwall: { id: 'stagwall', name: 'Stagwall', air: HARVEST },
   granary: { id: 'granary', name: 'The Granary Cellars', air: { fog: '#120e08', near: 9, far: 56, sky: false, light: 1.45, tint: '#f0d6a0', sun: 0 }, warren: GRANARY, ink: ['#54482f', '#655839', '#0e0b06'] },
 };
@@ -348,8 +370,17 @@ export interface Door {
   /** The gangway of a ship: it is boarded on purpose, like a door into a house, and only by whoever has reached this level. */
   ship?: boolean;
   level?: number;
+  /**
+   * A quest that has to be handed in before this way opens, and what the walker is told until then (in English;
+   * German in src/de.ts). Antonia, 2026-12-30: "I shouldn't be allowed to leave the Sheaflands before I finish
+   * the main quests there."
+   */
+  after?: string;
+  shut?: string;
 }
 
+/** What a walker is told at the Sheaflands' east gate while Wheelbrook's own story is not done. */
+export const SHEAF_GATE_SHUT = 'Not yet. Wheelbrook still needs you: see the harvest through before you take the road to Stagwall.';
 const NORTH = Math.PI;
 const SOUTH = 0;
 const EAST = Math.PI / 2;
@@ -397,9 +428,12 @@ export const DOORS: Door[] = [
   // The Howling Wilds: a gate of leaning trunks in the island's jungle, a few steps west of the jungle path.
   { zone: 'isle', x: inLand('isle', SIGHTS.wilds.x, SIGHTS.wilds.z)[0], z: SIGHTS.wilds.z, r: 2.4, to: WILDS.entry, ry: NORTH },
   { zone: 'wilds', x: WILDS.exit[0], z: WILDS.exit[1], r: 1.8, to: inLand('isle', SIGHTS.wilds.x + 5, SIGHTS.wilds.z), ry: EAST },
-  // The Sheaflands and Stagwall: the fields' east gate and the city land's west gate, a short walk apart.
-  { zone: 'fields', x: inLand('fields', FIELD_GATE.x + 1.5, FIELD_GATE.z)[0], z: FIELD_GATE.z, r: 3.2, to: inLand('stagwall', STAG_GATE.x + 9, STAG_GATE.z), ry: EAST },
-  { zone: 'stagwall', x: inLand('stagwall', STAG_GATE.x - 1.5, STAG_GATE.z)[0], z: STAG_GATE.z, r: 3.2, to: inLand('fields', FIELD_GATE.x - 9, FIELD_GATE.z), ry: WEST },
+  // The Sheaflands, the Drovers' Road and Stagwall: the fields' east gate leads onto the road, and the road's
+  // east gate to the city land's west gate. The first stays shut until Wheelbrook's own story is done.
+  { zone: 'fields', x: inLand('fields', FIELD_GATE.x + 1.5, FIELD_GATE.z)[0], z: FIELD_GATE.z, r: 3.2, to: inLand('drove', DROVE_WEST.x + 9, DROVE_WEST.z), ry: EAST, after: 'sheaf-supper', shut: SHEAF_GATE_SHUT },
+  { zone: 'drove', x: inLand('drove', DROVE_WEST.x - 1.5, DROVE_WEST.z)[0], z: DROVE_WEST.z, r: 3.2, to: inLand('fields', FIELD_GATE.x - 9, FIELD_GATE.z), ry: WEST },
+  { zone: 'drove', x: inLand('drove', DROVE_EAST.x + 1.5, DROVE_EAST.z)[0], z: DROVE_EAST.z, r: 3.2, to: inLand('stagwall', STAG_GATE.x + 9, STAG_GATE.z), ry: EAST },
+  { zone: 'stagwall', x: inLand('stagwall', STAG_GATE.x - 1.5, STAG_GATE.z)[0], z: STAG_GATE.z, r: 3.2, to: inLand('drove', DROVE_EAST.x - 9, DROVE_EAST.z), ry: WEST },
   // The hatch at the foot of the old granary, and the steps back up.
   { zone: 'fields', x: inLand('fields', GRANARY_DOOR.x, GRANARY_DOOR.z)[0], z: GRANARY_DOOR.z, r: 2.2, to: GRANARY.entry, ry: NORTH },
   { zone: 'granary', x: GRANARY.exit[0], z: GRANARY.exit[1], r: 1.8, to: inLand('fields', GRANARY_DOOR.x + 4, GRANARY_DOOR.z + 4), ry: Math.PI / 4 },
@@ -449,6 +483,8 @@ export interface Place {
   face?: number;
   /** How far from its middle people keep who would otherwise stand in it. */
   room?: number;
+  /** Creatures hold it: it is no place where people live, and what attacks on sight may make its home right beside it. */
+  lair?: boolean;
 }
 
 type PropKind = 'cart' | 'stall' | 'forge' | 'well' | 'tent' | 'fire' | 'dock' | 'shrine' | 'crates' | 'fence' | 'trapdoor' | 'gate' | 'citygate' | 'haystack' | 'stones' | 'mill' | 'graveyard' | Workshop | SteadProp | CastleProp;
@@ -518,7 +554,7 @@ const TOWN: OpenPlan = {
   squares: TOWN_SQUARES,
   places: [
     { x: 0, z: 24, r: 7.5, h: 5.2, label: 'Town Hall', roof: '#8a3c3c', style: 'townhall', face: NORTH, room: 13 },
-    { x: 26, z: -24, r: 6.8, h: 4.2, label: 'The Gilded Kettle', roof: '#c08a3c', style: 'tavern', room: 13 },
+    { x: 26, z: -24, r: 6.8, h: 4.2, label: 'The Golden Kettle', roof: '#c08a3c', style: 'tavern', room: 13 },
     // Each looks onto its street: south on the north side, north on the south side, and the two at the street's ends along it.
     house(-70.2, -24.3, 5.6, 3.4, '#5a5a62', 'Smithy', SOUTH - 0.16), house(-93.1, -28.6, 5.2, 3.4, '#6a6f7a', 'Armourer', SOUTH - 0.16), house(-81.8, -27, 5.0, 3.4, '#7a5a4a', 'Weaponsmith', SOUTH - 0.16),
     house(75, -10, 5.4, 3.4, '#c9a25a', 'Bakery', SOUTH - 0.05), house(98.1, -8.9, 5.2, 3.6, '#6a4a9a', 'Alchemist', SOUTH - 0.06), house(86.6, -9.7, 5.0, 3.2, '#4a8a5a', 'Herb Garden', SOUTH - 0.06),
@@ -620,9 +656,23 @@ const STAGWALL: OpenPlan = {
   seed: 7331,
 };
 
-const OPEN: OpenPlan[] = [ROAD, TOWN, ISLE, FIELDLAND, STAGWALL];
+/** The Drovers' Road between the Sheaflands and Stagwall (its shape is in droveplan.ts; its houses are the farm country's). */
+const DROVE: OpenPlan = {
+  zone: 'drove',
+  ways: DROVE_WAYS,
+  squares: DROVE_SQUARES,
+  places: DROVE_PLACES,
+  waters: DROVE_WATERS,
+  props: DROVE_PROPS as OpenPlan['props'],
+  clearings: DROVE_CLEARINGS,
+  saplings: 230,
+  giants: 0,
+  seed: 8123,
+};
+
+const OPEN: OpenPlan[] = [ROAD, TOWN, ISLE, FIELDLAND, STAGWALL, DROVE];
 /** How each land buries its dead: the look of its graveyard (src/graveyard.ts). */
-const GRAVES: Partial<Record<ZoneId, Graves>> = { road: 'elven', town: 'elven', isle: 'shore', fields: 'farm', stagwall: 'farm' };
+const GRAVES: Partial<Record<ZoneId, Graves>> = { road: 'elven', town: 'elven', isle: 'shore', fields: 'farm', stagwall: 'farm', drove: 'farm' };
 // Nothing grows in the island's graveyard.
 for (const item of ISLE.props) {
   if (item.kind !== 'graveyard') continue;
@@ -715,7 +765,21 @@ export interface LandKit {
 }
 
 /** Small things that dress a land: carts, stalls, a forge. Each is a handful of plain shapes. */
-function prop(kind: PropKind, kit: LandKit, sells?: Wares, seed = 1): { group: THREE.Group; blocks: number; walls?: { x: number; z: number; r: number }[] } {
+/** How long a stretch of fence is, rail end to rail end, and how near to its rails a walker gets. */
+export const FENCE_LONG = 9.8, FENCE_OFF = 0.38;
+/**
+ * The fences that stand in the lands built so far, each a line on the ground from one end to the other (world
+ * coordinates). Nobody steps over one (Antonia, 2026-12-30: "shouldnt be able to walk through the fence"): a row of
+ * rings would do at sixty frames a second, but one long step in a slow frame carries a walker past the middle
+ * of a small ring, and the ring then pushes them out on the far side. The walker's own code keeps to the line.
+ */
+export const FENCES: { ax: number; az: number; bx: number; bz: number }[] = [];
+/** The small things of an open land's plan, in the land's own coordinates (for checks). */
+export function propsOf(zone: ZoneId): OpenPlan['props'] {
+  return openPlan(zone)?.props ?? [];
+}
+
+function prop(kind: PropKind, kit: LandKit, sells?: Wares, seed = 1): { group: THREE.Group; blocks: number; walls?: { x: number; z: number; r: number }[]; rail?: number } {
   const group = new THREE.Group();
   const wood = kit.wood;
   const cloth = (colour: string): THREE.MeshStandardMaterial => new THREE.MeshStandardMaterial({ color: colour, roughness: 1, side: THREE.DoubleSide });
@@ -812,8 +876,9 @@ function prop(kind: PropKind, kit: LandKit, sells?: Wares, seed = 1): { group: T
     }
     case 'fence': {
       for (let i = -3; i <= 3; i++) tube(0.07, 0.07, 1.1, wood, i * 1.6, 0.55, 0, 5);
-      for (const y of [0.45, 0.85]) box(9.8, 0.08, 0.06, wood, 0, y, 0);
-      break;
+      for (const y of [0.45, 0.85]) box(FENCE_LONG, 0.08, 0.06, wood, 0, y, 0);
+      // Nobody walks through it: its line goes into `FENCES`, and its two end posts stand in the way as rings.
+      return { group, blocks: 0, rail: FENCE_LONG / 2, walls: [-1, 1].map((end) => ({ x: (end * FENCE_LONG) / 2, z: 0, r: FENCE_OFF })) };
     }
     case 'trapdoor': {
       // The way down into a cellar is a stairwell with a door at its foot, raised with the town (`STAIRWELLS` in
@@ -869,13 +934,8 @@ function prop(kind: PropKind, kit: LandKit, sells?: Wares, seed = 1): { group: T
       blocks = 3.4;
       break;
     }
-    case 'haystack': {
-      const hay = new THREE.Mesh(new THREE.SphereGeometry(1.5, 8, 5, 0, 6.28, 0, Math.PI / 2), new THREE.MeshStandardMaterial({ color: '#c8a85a', roughness: 1, flatShading: true }));
-      hay.scale.y = 1.2;
-      group.add(hay);
-      blocks = 1.5;
-      break;
-    }
+    case 'haystack':
+      return hayrick(seed);
   }
   return { group, blocks };
 }
@@ -925,9 +985,9 @@ function dress(plan: OpenPlan, kit: LandKit, group: THREE.Group): void {
     const seed = Math.abs(Math.round(item.x * 31 + item.z * 17)) + 7;
     const [cos, sin] = [Math.cos(item.turn ?? 0), Math.sin(item.turn ?? 0)];
     // Pirate Cove's ground is nowhere level: its small things stand on it where they are.
-    const base = plan.zone === 'isle' ? isleHeight(item.x, item.z) : plan.zone === 'fields' ? fieldsHeight(item.x, item.z) : plan.zone === 'stagwall' ? stagwallHeight(item.x, item.z) : 0;
+    const base = plan.zone === 'isle' ? isleHeight(item.x, item.z) : plan.zone === 'fields' ? fieldsHeight(item.x, item.z) : plan.zone === 'stagwall' ? stagwallHeight(item.x, item.z) : plan.zone === 'drove' ? droveHeight(item.x, item.z) : 0;
     // A graveyard is wide: each of its stones stands on the ground it is on.
-    const high = plan.zone === 'isle' ? isleHeight : plan.zone === 'fields' ? fieldsHeight : plan.zone === 'stagwall' ? stagwallHeight : plan.zone === 'town' ? townHeight : plan.zone === 'road' ? roadHeight : (): number => 0;
+    const high = plan.zone === 'isle' ? isleHeight : plan.zone === 'fields' ? fieldsHeight : plan.zone === 'stagwall' ? stagwallHeight : plan.zone === 'drove' ? droveHeight : plan.zone === 'town' ? townHeight : plan.zone === 'road' ? roadHeight : (): number => 0;
     const made: ReturnType<typeof prop> = item.kind === 'graveyard'
       ? { ...graveyard(GRAVES[plan.zone] ?? 'elven', seed, (x, z) => high(item.x + x * cos + z * sin, item.z - x * sin + z * cos) - base, GRAVES[plan.zone] === 'farm' ? kit.stone : undefined), blocks: 0 }
       : prop(item.kind, kit, item.sells, seed);
@@ -936,10 +996,12 @@ function dress(plan: OpenPlan, kit: LandKit, group: THREE.Group): void {
     group.add(made.group);
     if (made.blocks) kit.obstacles.push({ x: disc.x + item.x, z: item.z, r: made.blocks });
     for (const wall of made.walls ?? []) kit.obstacles.push({ x: disc.x + item.x + wall.x * cos + wall.z * sin, z: item.z - wall.x * sin + wall.z * cos, r: wall.r });
+    // A fence's rail runs along its own x, half its length to either side.
+    if (made.rail) FENCES.push({ ax: disc.x + item.x - made.rail * cos, az: item.z + made.rail * sin, bx: disc.x + item.x + made.rail * cos, bz: item.z - made.rail * sin });
   }
 }
 
-/** The Gilded Kettle from the street: the timber house with its porch, its sign, and its walls in the walker's way. */
+/** The Golden Kettle from the street: the timber house with its porch, its sign, and its walls in the walker's way. */
 function kettle(looks: TownLooks, place: Place, cx: number, group: THREE.Group, kit: LandKit): void {
   const x = cx + place.x;
   const front = cityStyles.town === 'elf' ? moonHouse(place, looks, 0) : tavernFront();
@@ -997,11 +1059,14 @@ const LANE_HALF = 1.8;
 function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   const group = new THREE.Group();
   const disc = zoneDisc(plan.zone);
-  const height = plan.zone === 'road' ? roadHeight : plan.zone === 'fields' ? fieldsHeight : plan.zone === 'stagwall' ? stagwallHeight : () => 0;
+  const height = plan.zone === 'road' ? roadHeight : plan.zone === 'fields' ? fieldsHeight : plan.zone === 'stagwall' ? stagwallHeight : plan.zone === 'drove' ? droveHeight : () => 0;
   const farmland = plan.zone === 'fields';
+  // The road between the farm country and the city: lit like the farm country, by plain posts on one side.
+  const droving = plan.zone === 'drove';
+  const rural = farmland || droving;
   // The city of men behind its wall, and what it shares with their farm country: pasture, stone, warm light.
   const walled = plan.zone === 'stagwall';
-  const human = farmland || walled;
+  const human = rural || walled;
   const ticks: ((time: number) => void)[] = [];
   const rand = seeded(plan.seed);
   const nearWay = (x: number, z: number): number => Math.min(...plan.ways.map((way) => fromWay(x, z, way)));
@@ -1022,6 +1087,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   const paving = new THREE.Color('#b9b4a6');
   const shore = new THREE.Color('#8fc0aa');
   const sand = new THREE.Color('#d8c592');
+  const [heather, soot, reed, cut] = ['#8a6a86', '#4a4238', '#6f9a58', '#d9cbd0'].map((colour) => new THREE.Color(colour));
   const tint = new THREE.Color();
   for (let i = 0; i < position.count; i++) {
     const x = position.getX(i);
@@ -1042,6 +1108,11 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
     tint.lerp(slate, smooth(human ? 6 : 3, human ? 16 : 12, elevation));
     // Ploughed earth, stubble and the dark soil of the field that went bad.
     if (farmland) fieldTint(x, z, tint);
+    // The Drovers' Road: heather on the heath, the black floor of the colliers' wood, reeds at the mere, cut stone in the quarry.
+    if (droving) {
+      const lies = droveGround(x, z);
+      tint.lerp(heather, lies.heath * 0.62).lerp(soot, lies.soot * 0.7).lerp(reed, lies.reed * 0.55).lerp(cut, lies.stone * 0.94);
+    }
     // The tiltyard's sand, raked long the way the riders go.
     if (walled) tint.lerp(sand, 1 - smooth(11, 15, Math.hypot((x - TILTYARD.x) / 1.75, z - TILTYARD.z)));
     colours.set([tint.r, tint.g, tint.b], i * 3);
@@ -1174,14 +1245,14 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
 
   // Lamps along the ways, on alternating sides. Along a paved way they stand at the edge of the stones and a little
   // closer together, as in the glade; along a cart track they stand back from it.
-  const [apart, off] = farmland ? [19, 3.4] : walled ? [15, STREET_HALF + 0.35] : [16, PAVED_HALF + 0.7];
+  const [apart, off] = rural ? [19, 3.4] : walled ? [15, STREET_HALF + 0.35] : [16, PAVED_HALF + 0.7];
   const posts: { x: number; z: number; turn: number }[] = [];
   for (const [ax, az, bx, bz] of plan.ways) {
     const length = Math.hypot(bx - ax, bz - az);
     const [nx, nz] = [-(bz - az) / length, (bx - ax) / length];
     for (let d = 9, side = 1; d < length - 4; d += apart, side = -side) {
       // A fern lamp whose side of the way is taken stands on the other side instead; a plain post is left out.
-      for (const at of farmland ? [side] : [side, -side]) {
+      for (const at of rural ? [side] : [side, -side]) {
         const x = ax + ((bx - ax) * d) / length + nx * off * at;
         const z = az + ((bz - az) * d) / length + nz * off * at;
         // No way lamp stands in the city gate's own light, or in its archway.
@@ -1189,7 +1260,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
         // Nor in a graveyard, which has a light of its own.
         if (plan.props.some((item) => item.kind === 'graveyard' && Math.hypot(x - item.x, z - item.z) < GRAVE_REACH + 1.4)) continue;
         // Nor in water, on the stones of another way where two meet, or in a small thing that stands by the way.
-        if (!farmland && (nearWater(x, z) < 1 || nearWay(x, z) < off - 0.1 || plan.props.some((item) => Math.hypot(x - item.x, z - item.z) < 2.5) || fenced.some((ring) => Math.hypot(disc.x + x - ring.x, z - ring.z) < ring.r + 1))) continue;
+        if (!rural && (nearWater(x, z) < 1 || nearWay(x, z) < off - 0.1 || plan.props.some((item) => Math.hypot(x - item.x, z - item.z) < 2.5) || fenced.some((ring) => Math.hypot(disc.x + x - ring.x, z - ring.z) < ring.r + 1))) continue;
         if (!plan.places.every((place) => Math.hypot(x - place.x, z - place.z) > place.r * 1.6) || nearSquare(x, z) <= 0 || !posts.every((post) => Math.hypot(post.x - x, post.z - z) > 9)) continue;
         // The curl of a fern lamp points at the way (its own curl runs towards -x).
         posts.push({ x, z, turn: Math.atan2(-nz * at, nx * at) });

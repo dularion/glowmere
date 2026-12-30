@@ -79,6 +79,16 @@ export const villagers = {
   wyn: { height: 0.99, offset: 0.2, look: preset({body:'Male', style:'Mane', hair:'#9a9590', skin:'#cc8b6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Long', 'Human') },
   pip: { height: 0.74, offset: 3.6, look: preset({body:'Female', style:'Ponytail', hair:'#e2ad58', skin:'#f3e6d4', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
   maerwen: { height: 1.02, offset: 2.8, look: preset({body:'Female', style:'Riverfall', hair:'#e9e3fa', skin:'#d8cbe4', gaze:'Pearl', mark:'Ivy', dye:'#f2f0ea', outfit:'Robe', tunic:'#793d87'}) },
+  // The people of the Drovers' Road (src/drove.ts): humans, between farm country and the city.
+  axletree: { height: 1.0, offset: 1.1, look: preset({body:'Female', style:'Ponytail', hair:'#ac5831', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'None', 'Human') },
+  pikeward: { height: 1.04, offset: 2.9, look: preset({body:'Male', style:'Bob', hair:'#e6e2da', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'Short', 'Human') },
+  tapwell: { height: 0.99, offset: 4.0, look: preset({body:'Female', style:'High knot', hair:'#231f1d', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#95354a'}, 'None', 'Human') },
+  packstaff: { height: 1.02, offset: 0.4, look: preset({body:'Male', style:'Ponytail', hair:'#7a5636', skin:'#cc8b6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#566227'}, 'Full', 'Human') },
+  dunmow: { height: 1.08, offset: 5.5, look: preset({body:'Male', style:'Windswept', hair:'#b08d5c', skin:'#b99a6a', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Long', 'Human') },
+  ashby: { height: 1.01, offset: 3.3, look: preset({body:'Female', style:'Windswept', hair:'#231f1d', skin:'#b99a6a', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#29303c'}, 'None', 'Human') },
+  sedge: { height: 0.95, offset: 2.2, look: preset({body:'Female', style:'High knot', hair:'#e6e2da', skin:'#f0c4a0', gaze:'Pearl', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#126963'}, 'None', 'Human') },
+  hewer: { height: 1.11, offset: 1.7, look: preset({body:'Male', style:'Topknot', hair:'#4a3324', skin:'#975c46', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#ece1c3'}, 'Braided', 'Human') },
+  garrow: { height: 1.03, offset: 4.7, look: preset({body:'Female', style:'Twins', hair:'#7a5636', skin:'#f0c4a0', gaze:'Ice', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#344691'}, 'None', 'Human') },
   // The envoys in Pirate Cove (src/gathering.ts). The dwarf and the gnome are something simple on purpose: a human's
   // look, set shorter and broader by `height` and `girth`. Wat is a farmer of Wheelbrook, Faelan an elf of the glade.
   ottar: { height: 0.74, girth: 1.24, offset: 1.3, look: preset({body:'Male', style:'War braids', hair:'#ac5831', skin:'#f0c4a0', gaze:'Amber', mark:'None', dye:'#184540', outfit:'Robe', tunic:'#84572b'}, 'Braided', 'Human', 5) },

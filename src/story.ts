@@ -6,6 +6,7 @@ import { HOLD_CHESTS, HOLD_STORY } from './wreckers.ts';
 import { WILDS_CHESTS, WILDS_STORY } from './wilds.ts';
 import type { Quest } from './quests.ts';
 import { SHEAF_CHESTS, SHEAF_FOLK, SHEAF_STORY, SHEAF_THINGS } from './sheaflands.ts';
+import { DROVE_FOLK, DROVE_STORY, DROVE_THINGS } from './drove.ts';
 import { STAG_FOLK, STAG_STORY, STAG_THINGS } from './stagwall.ts';
 import { CALLING_BESIDE } from './stagcallings.ts';
 
@@ -66,7 +67,7 @@ export const FOLK: Folk[] = [
   { id: 'tilda', name: 'Tilda Reed', role: 'Ferrywoman', ...inInn('taproom', 9.36, 3.7), greeting: 'The last ferry leaves when the lamps come on. Unless I am here. Then it leaves when I finish my pie.', barks: ['Save me a corner piece.', 'River is running high tonight.'] },
   { id: 'iven', name: 'Iven Thistle', role: 'Storyteller', ...inInn('hearth', 2.9, -1.5), greeting: 'You may sit in on the story if you promise to gasp when the mouse draws his sword.', barks: ['Now, where was I?', 'The mouse was a lefty, of course.'] },
   { id: 'sorrel', name: 'Sorrel Finch', role: 'Wayfarer', ...inInn('taproom', 5.64, 3.7), greeting: 'Nothing for me, thank you. Tell me, which door did you come in by, and who held it open for you?', barks: ['Nothing for me, thank you.', 'And what makes you ask?'] },
-  { id: 'hulda', name: 'Hulda Kettleby', role: 'Innkeeper', ...inInn('kitchen', -3.5, 1), greeting: 'Welcome to the Gilded Kettle! Best stew on the river. Do not ask about the cellar.', barks: ['Mind the third stair.', 'Supper at the bell!'], wares: ['honey-loaf', 'roast-meat', 'fish-stew', 'glade-tonic'] },
+  { id: 'hulda', name: 'Hulda Kettleby', role: 'Innkeeper', ...inInn('kitchen', -3.5, 1), greeting: 'Welcome to the Golden Kettle! Best stew on the river. Do not ask about the cellar.', barks: ['Mind the third stair.', 'Supper at the bell!'], wares: ['honey-loaf', 'roast-meat', 'fish-stew', 'glade-tonic'] },
   { id: 'dorn', name: 'Dorn Ashhammer', role: 'Blacksmith', ...on('town', -65, -13), greeting: 'If it is iron and it is broken, I can mend it. If it is iron and it is not broken, give me a minute.', barks: ['Hot! Hot. Still hot.', 'Good steel sings.'], teaches: 'smithing' },
   { id: 'mirela', name: 'Mirela Plate', role: 'Armourer', ...on('town', -93.5, -19), greeting: 'Stand straight. No, straighter. I can tell your size from here, and I can tell you are under-dressed.', barks: ['A dented helm is a helm that worked.', 'Leather breathes. Iron forgives.'], wares: ['leather-jerkin', 'mail-hauberk', 'iron-cuirass', 'acolyte-robe', 'iron-helm', 'visored-helm', 'great-helm', 'duskwatch-helm', 'hooded-cloak', 'iron-greaves', 'leather-boots', 'iron-gauntlets', 'leather-gloves', 'leather-belt', 'round-shield'] },
   { id: 'kest', name: 'Kest Farrow', role: 'Weaponsmith', ...on('town', -83, -18), greeting: 'Axes on the left, blades on the right, regrets at the back. What suits your hand?', barks: ['Try the balance.', 'That one has a story. Mostly a short one.'], wares: ['iron-axe', 'iron-sword', 'iron-mace', 'iron-dagger', 'oak-staff', 'reed-bow'] },
@@ -145,6 +146,8 @@ export const FOLK: Folk[] = [
 
 // The humans' starting land keeps its people, things and quests in a file of its own.
 FOLK.push(...SHEAF_FOLK, ...STAG_FOLK);
+// The Drovers' Road between them (src/drove.ts), added after everyone else.
+FOLK.push(...DROVE_FOLK);
 // The envoys of the four peoples in Pirate Cove (src/gathering.ts).
 FOLK.push(...GATHER_FOLK);
 
@@ -259,6 +262,7 @@ export const THINGS: {
   { ware: 'isle-drift', shape: 'drift', work: 'Gathering driftwood', spots: [[60, -76], [93.5, -8], [-60, -78], [-20, 106], [40, 102]].map(([x, z]): [number, number] => inLand('isle', x, z)) },
   // The Sheaflands.
   ...SHEAF_THINGS,
+  ...DROVE_THINGS,
   ...STAG_THINGS,
   // The Gathering in Pirate Cove.
   ...GATHER_THINGS,
@@ -345,8 +349,8 @@ export const STORY: Quest[] = [
   },
   {
     id: 'pie', title: 'A Pie for Hulda', giver: 'sela', turnIn: 'hulda', after: 'seeds', xp: 160, coins: 8, gift: 'farm-pie',
-    offer: 'If you are walking on to Amberford anyway: take this pie to Hulda Kettleby at the Gilded Kettle. She has been asking since harvest, and I have been promising since harvest.\n\nThere is a second one for you. Do not mix them up, hers has the lattice.',
-    waiting: 'Hulda Kettleby keeps the Gilded Kettle, the inn on the square in Amberford.',
+    offer: 'If you are walking on to Amberford anyway: take this pie to Hulda Kettleby at the Golden Kettle. She has been asking since harvest, and I have been promising since harvest.\n\nThere is a second one for you. Do not mix them up, hers has the lattice.',
+    waiting: 'Hulda Kettleby keeps the Golden Kettle, the inn on the square in Amberford.',
     check: 'Is that a Hollowheel pie I smell?',
     thanks: 'Sela Hollowheel finally remembered! Oh, it is still warm. Bless that woman and bless your feet.',
   },
@@ -495,14 +499,14 @@ export const STORY: Quest[] = [
   {
     id: 'dimming', title: 'The Dimming', giver: 'alda', turnIn: 'hulda', after: 'letter', xp: 160, coins: 6,
     offer: 'I have read the ledgers. The last time the lamps burned low like this, the entry reads: "trouble under the Kettle". Nothing more. My predecessors were not writers.\n\nThe Kettle is the inn across the square. Ask Hulda Kettleby what is under it. She will say "nothing". Ask again.',
-    waiting: 'Hulda Kettleby keeps the Gilded Kettle, across the square from the Town Hall.',
+    waiting: 'Hulda Kettleby keeps the Golden Kettle, across the square from the Town Hall.',
     check: 'The magistrate sent you? About the cellar?',
     thanks: 'Nothing is under the Kettle! ...Fine. Something is under the Kettle. It started with scratching, then the casks went missing, then Mott went down for the red on Tuesday and has not come up.\n\nThe stairs are by the side door. I am not going down there.',
   },
   {
     id: 'cellar-rats', title: 'Something in the Cellar', giver: 'hulda', turnIn: 'mott', after: 'dimming', xp: 260, coins: 12, goal: kill('rat', 8, 'cellar rats slain'),
     offer: 'Take the stairs by the side door, the stone arch. Find Mott, he will be hiding by the bottom step if he has any sense.\n\nAnd whatever is scratching down there: I want eight fewer of it.',
-    waiting: 'The cellar stairs are under the stone arch beside the Gilded Kettle. The rats are in the first rooms.',
+    waiting: 'The cellar stairs are under the stone arch beside the Golden Kettle. The rats are in the first rooms.',
     check: 'You are not a rat. Thank the stars. Are they gone?',
     thanks: 'Eight? There were eight? I counted three before I shut my eyes. Listen: these cellars go on far further than Hulda thinks. Somebody dug them out. Or something.',
   },
@@ -846,7 +850,7 @@ export const STORY: Quest[] = [
   // round that is walked again every evening.
   {
     id: 'vigil-call', title: 'A Candle Meant for You', giver: 'ysolde', turnIn: 'ysolde', calling: 2, level: 10, xp: 420, coins: 8, goal: { ware: 'vigil-flame', count: 1, label: 'vigil candle lit' },
-    offer: 'Wait. Let me look at your hands.\n\nI thought so. You mend with them. There is a warmth in a healer\'s hands that the rest of us never quite manage, and I have not felt it in a visitor for a long time.\n\nThere was an order once, the Keepers of the Small Lights. They carried no great fire. They kept candles burning where people were afraid: at crossroads, at sickbeds, at graves. I am the last who knows their rites, and I am too old to walk them.\n\nBehind the shrine stands the vigil candle. It has been dark since my teacher died. Light it, if it will take a flame from you. It never would from me.',
+    offer: 'Wait. Let me look at your hands.\n\nI thought so. You mend with them. There is a warmth in a healer\'s hands that the rest of us never quite manage, and I have not felt it in a visitor for a long time.\n\nThere was an order once, the Keepers of the Small Lights. They carried no great fire. They kept candles burning where people were afraid: at crossroads, at sickbeds, at graves. I am the last who knows their rites, and I am too old to walk them.\n\nBeside the shrine stands the vigil candle. It has been dark since my teacher died. Light it, if it will take a flame from you. It never would from me.',
     waiting: 'The vigil candle stands just beside the shrine. Put your hand to the wick.',
     check: 'Did it take?',
     thanks: 'It burns. Thirty years dark, and it burns for a stranger.\n\nThen it is true, and I am not just an old woman telling herself stories. The Small Lights have a keeper again, or the beginning of one. Sit a moment. There is a great deal I have to teach you, and less time than I would like.',
@@ -980,7 +984,7 @@ export const STORY: Quest[] = [
   },
   {
     id: 'weave-quartz', title: 'Clear Quartz', giver: 'corin', turnIn: 'orrin', calling: 0, after: 'weave-lens', level: 13, xp: 640, goal: { ware: 'weave-quartz', count: 4, label: 'clear quartz found' }, rewards: ['silver-ring', 'reed-circlet'],
-    offer: 'The only quartz worth my wheel grows under this town, in the Sunken Cellars. The stair goes down beside the Gilded Kettle. It likes the wet rooms: the cistern, and the flooded hall behind it. Down there it comes up clear, because nothing has ever stared at it. Stone is shy.\n\nFind me four pieces. Four, because one will have a flaw, one will lose its temper on the wheel, and one I keep for my trouble. The fourth is Osric\'s lens. I grind, you carry it to him. I do not deliver.',
+    offer: 'The only quartz worth my wheel grows under this town, in the Sunken Cellars. The stair goes down beside the Golden Kettle. It likes the wet rooms: the cistern, and the flooded hall behind it. Down there it comes up clear, because nothing has ever stared at it. Stone is shy.\n\nFind me four pieces. Four, because one will have a flaw, one will lose its temper on the wheel, and one I keep for my trouble. The fourth is Osric\'s lens. I grind, you carry it to him. I do not deliver.',
     waiting: 'Find four pieces of clear quartz in the Sunken Cellars under Amberford, at the cistern and in the flooded hall. Then carry the finished lens to Osric Fallow, behind the Scriptorium on the Fountain Isle.',
     check: 'Corin\'s wheel has screamed across the water all afternoon. Is that my lens?',
     thanks: 'Hold it up. To the lamp, not to me. There. Do you see the light lean? Left, and down. Every lamp I look at through it leans the same way, as if the whole town stood on a slope. Corin has cut it true. Do not tell him I said so, he will raise his price.\n\nThese were my teacher\'s. Take one. You went into the dark for a piece of stone, and that deserves more than a lesson.',
@@ -1143,22 +1147,22 @@ export const STORY: Quest[] = [
   // The Quiet Hand.
   {
     id: 'hush-call', title: 'A Blank in the Ledger', giver: 'elowen', turnIn: 'sorrel', calling: 3, level: 10, xp: 240,
-    offer: 'Forgive me. I have kept this ledger for forty years, and every name in it has a calling written beside it. Yours has a blank. There is a word people use for your kind of skill, and I will not write it: it is an accusation, not a calling.\n\nAnd now this: a folded note between two pages I turned a moment ago. It is not in my hand. "The Gilded Kettle. The one who never orders." I do not care for riddles in my ledger, but this one seems to be addressed to you.',
-    waiting: 'Go to the Gilded Kettle, the inn on the Fountain Isle in the middle of Amberford. Sorrel sits at the table by the hearth: she is the one who never orders.',
+    offer: 'Forgive me. I have kept this ledger for forty years, and every name in it has a calling written beside it. Yours has a blank. There is a word people use for your kind of skill, and I will not write it: it is an accusation, not a calling.\n\nAnd now this: a folded note between two pages I turned a moment ago. It is not in my hand. "The Golden Kettle. The one who never orders." I do not care for riddles in my ledger, but this one seems to be addressed to you.',
+    waiting: 'Go to the Golden Kettle, the inn on the Fountain Isle in the middle of Amberford. Sorrel sits at the table by the hearth: she is the one who never orders.',
     check: 'You stood outside the door for a while first. Were you counting the windows, or your doubts?',
     thanks: 'Sit down. Nothing for me, Hulda gave up asking years ago.\n\nI knew you were coming an hour before you did. Does that trouble you? Elowen has only an ugly word for what you are, and she is too kind to write it. We have a better one. We simply never write it down. Shall we find out whether it fits you?',
   },
   {
     id: 'hush-ears', title: 'Three Conversations', giver: 'sorrel', turnIn: 'sorrel', calling: 3, after: 'hush-call', xp: 420, goal: { ware: 'hush-ear', count: 3, label: 'conversations overheard' },
     offer: 'What does a town say when it thinks nobody is listening? That is the first of our trades, and the only one I will not forgive you for doing badly.\n\nThree conversations are going on today that I would dearly like to have heard: one at the Covered Exchange, one at the Tea House, one on the Town Hall steps. Go to each, use Vanish, and be nobody for as long as it takes. Then come back and tell me what was said. Or better, what was not.',
-    waiting: 'Go to the three listening places in Amberford, at the Covered Exchange, at the Tea House and by the Town Hall steps, and use Vanish at each. Then come back to Sorrel in the Gilded Kettle.',
+    waiting: 'Go to the three listening places in Amberford, at the Covered Exchange, at the Tea House and by the Town Hall steps, and use Vanish at each. Then come back to Sorrel in the Golden Kettle.',
     check: 'And did anybody lower their voice when you came near?',
     thanks: 'So. At the Exchange they wonder how the robbers always know which cart carries the good cloth. At the Tea House they blame the carters. On the steps the Watch blames nobody and has locked something away.\n\nThree conversations, and what do they have in common? Somebody in this town is selling what they hear. We only listen. Do you see the difference? You will.',
   },
   {
     id: 'hush-fingers', title: 'Light Fingers', giver: 'sorrel', turnIn: 'sorrel', calling: 3, after: 'hush-ears', xp: 440, goal: { ware: 'hush-purse', count: 3, label: 'purses lifted' },
     offer: 'Listening is half. Can you guess the other half? Hands.\n\nThree purses, then. Davin, who has sat in the Tea House since morning and will sit there till dark. Orla, who is at the market deciding between two cabbages. And Eirin the cloth merchant at the Covered Exchange, who counts coins so often that their weight has stopped meaning anything. Stand beside each, use Vanish, and lift the purse. Nobody is to feel a thing. Would you call that hard? Bring them to me and we shall see.',
-    waiting: 'Stand beside Davin at the Tea House, Orla at the market and Eirin the cloth merchant at the Covered Exchange, and use Vanish beside each: that is how the purse comes away unseen. Then bring the three purses to Sorrel in the Gilded Kettle.',
+    waiting: 'Stand beside Davin at the Tea House, Orla at the market and Eirin the cloth merchant at the Covered Exchange, and use Vanish beside each: that is how the purse comes away unseen. Then bring the three purses to Sorrel in the Golden Kettle.',
     check: 'You look pleased with yourself. Should you be?',
     thanks: 'Three purses, and not one of them felt it. Are you proud? You may be, for a moment.\n\nDavin makes one pot of tea last all day, and not because of the taste. Orla counted those coins twice before leaving home. So the purses go back before sundown, by another hand, each a coin heavier. That is the whole law of the Quiet Hand: take nothing that will be missed by someone poorer than you. Can you live by it? Then we have work for you.',
   },
@@ -1207,7 +1211,7 @@ export const STORY: Quest[] = [
   {
     id: 'hush-notices', title: 'In a Careful Hand', giver: 'sorrel', turnIn: 'sorrel', calling: 3, after: 'hush-seal', xp: 520, goal: { ware: 'hush-notice', count: 4, label: 'forged notices posted' }, carries: 'forged-notices',
     offer: 'Do you know what a man\'s handwriting is? A door he forgets to lock. I have had three of the Grey Factor\'s letters on this table since noon, and by now I write his hook better than he does.\n\nHere are four notices in his own hand. They call his buyers to a meeting he knows nothing about. Post them on four notice boards in town, where his people read. What will he do when they all turn up? What would you do? Go on. And do not smudge them, the ink is younger than it looks.',
-    waiting: 'Post the four forged notices on the notice boards of Amberford, one on each of four boards. Then come back to Sorrel in the Gilded Kettle.',
+    waiting: 'Post the four forged notices on the notice boards of Amberford, one on each of four boards. Then come back to Sorrel in the Golden Kettle.',
     check: 'Four boards. Did anybody watch you pin them, and would you know if they had?',
     thanks: 'Good. By supper every one of his buyers will have read that the Grey Factor wants them at the old drowned mill, in his own unmistakable hand. Can he tell them he never wrote it? Who would believe a man like that?\n\nHe will be uneasy now, and when he is uneasy he walks. Always the same walk. Would you like to know where a careful man keeps his pay? Then we shall go walking with him.',
   },
@@ -1228,7 +1232,7 @@ export const STORY: Quest[] = [
   {
     id: 'hush-factor', title: 'The Grey Factor', giver: 'sorrel', turnIn: 'sorrel', calling: 3, after: 'hush-locks', level: 16, xp: 1200, goal: { ware: 'factor', count: 1, label: 'the Grey Factor outplayed' },
     offer: 'Where does a man go when he has nothing left? To the meeting he never called, to see who else was fooled. He is at the old drowned mill by the creek pools, east of the Willow Road, and he is alone. His buyers are still holding their bellies.\n\nHe will want to talk. He talks beautifully, he learned it here, at this table. He will offer you a share, then a larger one. Do not let him finish a sentence. Outplay him, and leave him breathing for the Watch to find. Even he would be missed by somebody.',
-    waiting: 'The Grey Factor waits at the Drowned Mill by the creek pools, east of the Willow Road. Find him there and outplay him, then come back to Sorrel in the Gilded Kettle.',
+    waiting: 'The Grey Factor waits at the Drowned Mill by the creek pools, east of the Willow Road. Find him there and outplay him, then come back to Sorrel in the Golden Kettle.',
     check: 'You are back, and you are not richer. So he did offer?',
     thanks: 'Of course he offered. Half, was it? He offered me half once, at this very table. I told him what I tell Hulda: nothing for me, thank you.\n\nPike will find him at sunrise, tied with a knot only net menders know, his own accounts pinned to his coat. Pike will believe he solved it all by himself. Shall we let him? The town is safer, and nobody knows why. That is the work. Come back to this table soon. There is one thing I have never done.',
   },
@@ -1431,6 +1435,8 @@ export const STORY: Quest[] = [
   },
   // The Sheaflands, where the humans set out (src/sheaflands.ts).
   ...SHEAF_STORY,
+  // The Drovers' Road, between the Sheaflands and Stagwall.
+  ...DROVE_STORY,
   ...STAG_STORY,
   // The Gathering: the four peoples meet in Pirate Cove (src/gathering.ts).
   ...GATHER_STORY,

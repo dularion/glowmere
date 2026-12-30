@@ -421,9 +421,17 @@ export class GladeAudio {
     this.clip('miss', 0.8);
   }
 
-  /** The rustle of a backpack: long when a bag is opened, short when something is put on or taken off. */
+  /** The rustle of a backpack: long when a bag is opened, short when something is taken off, stowed or handed over. */
   bag(what: 'open' | 'equip'): void {
     this.clip(`bag-${what}`);
+  }
+
+  /**
+   * Something is put on: heavy cloth (Antonia, 2026-12-30: "when equipping an item, use this sound";
+   * public/audio/equip.mp3 is the recording she chose, its ends faded). Never quite the same twice.
+   */
+  wear(): void {
+    this.clip('equip', 0.45, 0.96 + Math.random() * 0.08);
   }
 
   /** The rustle of hands busy with something on the ground, for as long as the work lasts (public/audio/rustle.mp3). */
@@ -657,8 +665,17 @@ export class GladeAudio {
   }
 
   /** The small sounds of fights and trades that have no recording: each is a tone or two, shaped to suggest the thing. */
-  cue(kind: 'growl' | Voice | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost' | 'mend' | 'clink' | 'splash'): void {
+  /** `share`, from 0 to 1, is how loud a druid's voice is heard: another player's is fainter the further off they stand. */
+  cue(kind: 'growl' | Voice | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost' | 'mend' | 'clink' | 'splash' | 'howl' | 'druid-bear' | 'druid-roar' | 'spirit-bear', share = 1): void {
     if (kind === 'growl') this.glide('sawtooth', 95, 52, 0.32, 0.1);
+    // A druid as a bear: the growl Antonia chose on 2026-12-30 (public/audio/druid-bear.mp3), never quite the same
+    // twice. The bear's roar is the same growl slower and louder, the spirit bear's slower still and so deeper.
+    else if (kind === 'druid-bear') this.clip('druid-bear', 0.75 * share, 0.94 + Math.random() * 0.12);
+    else if (kind === 'druid-roar') this.clip('druid-bear', share, 0.82);
+    else if (kind === 'spirit-bear') this.clip('druid-bear', share, 0.68);
+    // A druid's howl to the pack: a wolf's own howl (public/audio/druid-howl.mp3, from Pixabay, chosen by Antonia
+    // on 2026-12-30), a touch higher or lower each time.
+    else if (kind === 'howl') this.clip('druid-howl', 0.8 * share, 0.97 + Math.random() * 0.06);
     else if (kind === 'caw') this.caw();
     // A great cat's snarl: one of three takes of the same animal (public/audio/snarl-1.mp3 to snarl-3.mp3), so two bites in a row differ.
     else if (kind === 'snarl') this.clip(`snarl-${1 + Math.floor(Math.random() * 3)}`, 0.5);

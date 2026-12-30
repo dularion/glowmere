@@ -4,6 +4,7 @@ import { houseSign } from './character.ts';
 import { tr } from './lang.ts';
 import { grassTexture } from './textures.ts';
 import { ship } from './ship.ts';
+import { WRECK, wreck } from './wreck.ts';
 import { CRAG, DECK, ISLE_REACH, MAINLAND, MOORING, NECK, NECK_WAY, PIER, SEA, WALKS, isleHeight, isleShore, keptClear, lagoonShore, mainlandHeight, mainlandShore, neckAt, seaShore, trailAway } from './isleplan.ts';
 import { PORCH, fernShape, frondTexture, harbourThings, jungleTree, palmShapes, plankHouse, sandTexture, seaSheet, shoreline, starShape, surf, tuftShape } from './cove.ts';
 
@@ -58,9 +59,9 @@ const LAMP_POSTS: [x: number, z: number, turn: number][] = [
   [-45, 20, -1.9], [-89, 29.5, 1.3], [-96.5, 30.5, -1.6], [-19.5, -57, 2.2], [20, -47, -2.8],
 ];
 
-/** The Light on the bay's east horn, the Battery on its west horn, the wreck, the shrine, the cave's mouth, and the mouth of the Wreckers' Hold at the west foot of the crag. */
+/** The Light on the bay's east horn, the Battery on its west horn, the shrine, the cave's mouth, and the mouth of the Wreckers' Hold at the west foot of the crag. The wreck has its own place (`WRECK` in src/wreck.ts). */
 export const SIGHTS = {
-  light: { x: 47, z: -92 }, battery: { x: -41, z: -90 }, wreck: { x: 95, z: 8 }, shrine: { x: 6, z: 74 }, grotto: { x: -103, z: 36 }, grove: { x: 22, z: 8 }, hollow: { x: -48, z: 76 }, hold: { x: 51, z: 60 }, wilds: { x: 4, z: 36 },
+  light: { x: 47, z: -92 }, battery: { x: -41, z: -90 }, shrine: { x: 6, z: 74 }, grotto: { x: -103, z: 36 }, grove: { x: 22, z: 8 }, hollow: { x: -48, z: 76 }, hold: { x: 51, z: 60 }, wilds: { x: 4, z: 36 },
 };
 
 const seeded = (seed: number): (() => number) => {
@@ -219,6 +220,10 @@ function landwardGate(): THREE.Group {
 export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; r: number }[]; occluder(thing: THREE.Object3D, x: number, z: number, r: number, more?: { x: number; z: number; r: number }[]): void }): { group: THREE.Group; tick(time: number, dt: number): void } {
   const group = new THREE.Group();
   const rand = seeded(4471);
+  // The wreck of the Grey Heron is worked out first: where she lies the sand is in her shade and nothing grows.
+  const heron = wreck((x, z) => isleHeight(x, z, true));
+  /** How far a spot lies outside the wreck's rings on the ground; nought or less inside them. */
+  const wreckAway = (x: number, z: number): number => Math.min(...heron.rings.map((ring) => Math.hypot(x - ring.x, z - ring.z) - ring.r));
 
   // The ground is sand all over, wet and dark at the water and pale higher up the strand, grey rock on the crag;
   // the sea bed carries on from it under the water.
@@ -247,7 +252,7 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
       const out = Math.hypot(Math.max(Math.abs(aside) - spec.wide / 2, 0), Math.max(Math.abs(ahead - PORCH / 2) - spec.deep / 2 - PORCH / 2, 0));
       most = Math.max(most, 1 - smooth(0.2, 2.6, out));
     }
-    return most;
+    return Math.max(most, 1 - smooth(0.2, 2.6, wreckAway(x, z)));
   };
   /** How bare the crag's rock lies at a spot, from 0 to 1. */
   const cragAt = (x: number, z: number): number => 1 - smooth(CRAG.r * 0.55, CRAG.r + 3, Math.hypot(x - CRAG.x, z - CRAG.z));
@@ -278,7 +283,9 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     tint.multiplyScalar(1 - 0.5 * shade);
     colours.set([tint.r, tint.g, tint.b], i * 3);
 
-    const grown = grownAt(x, z, edge);
+    // Round the wreck the sand lies bare. Only the ground's look knows of it: what grows where is diced without it,
+    // so that no tree moved when she was laid here.
+    const grown = grownAt(x, z, edge) * smooth(1.5, 7, wreckAway(x, z));
     tint.copy(floor).lerp(moss, smooth(26, 62, edge) * (0.45 + 0.4 * Math.sin(x * 0.17 + Math.sin(z * 0.13) * 2)));
     // Where it thins out towards the sand it is drier and paler.
     tint.lerp(trail, 0.35 * (1 - smooth(0.2, 0.9, grown))).multiplyScalar(1 - 0.5 * shade);
@@ -352,7 +359,7 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     // A palm on the strand leans out over the water, as they do; the trunk's own bend points along its +x.
     const [ox, oz] = [isleShore(x - 1, z) - isleShore(x + 1, z), isleShore(x, z - 1) - isleShore(x, z + 1)];
     const seaward = Math.atan2(-oz, ox);
-    spots.push({ x, z, size: 0.8 + rand() * 0.55, turn: edge < 16 ? seaward + (rand() - 0.5) * 1.3 : rand() * 6.28, lean: edge < 16 ? 0.05 + rand() * 0.16 : (rand() - 0.5) * 0.2, left: keptClear(x, z, 1.5) });
+    spots.push({ x, z, size: 0.8 + rand() * 0.55, turn: edge < 16 ? seaward + (rand() - 0.5) * 1.3 : rand() * 6.28, lean: edge < 16 ? 0.05 + rand() * 0.16 : (rand() - 0.5) * 0.2, left: keptClear(x, z, 1.5) || wreckAway(x, z) < 3.6 });
   }
   const feathered = frondTexture();
   // Inland, every third spot grows something else than a palm: thorn acacias and mangroves (src/treekinds.ts).
@@ -390,7 +397,7 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     wooded.push({ x, z });
     const key = `${Math.floor((x + 132) / 44)},${Math.floor((z + 132) / 44)}`;
     const tree = { x, z, size: 0.85 + rand() * 0.4, turn: rand() * 6.28 };
-    if (!keptClear(x, z, 1.8)) patches.set(key, [...(patches.get(key) ?? []), tree]);
+    if (!keptClear(x, z, 1.8) && wreckAway(x, z) > 4.5) patches.set(key, [...(patches.get(key) ?? []), tree]);
   }
   const leafy = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 1, flatShading: true });
   [...patches.values()].forEach((trees, patch) => {
@@ -412,12 +419,12 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
   const ferns: [number, number, number][] = [], stones: [number, number, number][] = [];
   for (let tries = 0; tries < 3200 && ferns.length < 380; tries++) {
     const [x, z] = [(rand() * 2 - 1) * 128, (rand() * 2 - 1) * 128];
-    if (grownAt(x, z) > 0.35 && open(x, z, 1.2) && rand() < 0.6 && !keptClear(x, z, 1)) ferns.push([x, z, 0.7 + rand() * 0.9]);
+    if (grownAt(x, z) > 0.35 && open(x, z, 1.2) && rand() < 0.6 && !keptClear(x, z, 1) && wreckAway(x, z) > 1.5) ferns.push([x, z, 0.7 + rand() * 0.9]);
   }
   for (let tries = 0; tries < 2600 && stones.length < 150; tries++) {
     const [x, z] = [(rand() * 2 - 1) * 132, (rand() * 2 - 1) * 132];
     const [edge, crag] = [isleShore(x, z), Math.hypot(x - CRAG.x, z - CRAG.z)];
-    if (((edge > -3 && edge < 3 && rand() < 0.22) || (crag < CRAG.r + 6 && crag > CRAG.r * 0.5)) && open(x, z) && !keptClear(x, z, 2.2)) stones.push([x, z, 0.5 + rand() * 1.5]);
+    if (((edge > -3 && edge < 3 && rand() < 0.22) || (crag < CRAG.r + 6 && crag > CRAG.r * 0.5)) && open(x, z) && !keptClear(x, z, 2.2) && wreckAway(x, z) > 1) stones.push([x, z, 0.5 + rand() * 1.5]);
   }
   const fern = new THREE.InstancedMesh(fernShape(), new THREE.MeshStandardMaterial({ map: feathered, color: '#c8e6b4', alphaTest: 0.42, roughness: 0.9, side: THREE.DoubleSide }), ferns.length);
   ferns.forEach(([x, z, big], i) => {
@@ -459,6 +466,8 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
       if (!where(point) || isleShore(x, z) < Math.min(from, 0) - 0.5 || (inland > 0 && !open(x, z, -1)) || keptClear(x, z, 0.9)) continue;
       made.push({ x, z, size: 0.7 + rand() * 0.7, turn: rand() * 6.28 });
     }
+    // What would lie in the wreck keeps its place in the row and is made nothing of, so that everything else lies where it lay.
+    for (const one of made) if (wreckAway(one.x, one.z) < 0.4) one.size = 0;
     return made;
   };
   const openStrand = (point: (typeof shore)[number]): boolean => lagoonShore(point.x, point.z) > 7 && neckAt(point.x, point.z) === 0;
@@ -538,6 +547,7 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
   for (const [x, z, size, turn] of [[-9.4, -74.6, 1.0, 0.3], [-9.1, -72.9, 0.8, 1.1], [-8.4, -75.9, 0.7, 0.5], [11.1, -73.6, 0.95, 0.7], [-41.6, -66.4, 0.9, 0.2], [-42.9, -65.3, 0.75, 1.3], [25.6, -66.2, 0.9, 0.9], [44.6, -62.5, 1.0, 0.4], [45.8, -61.2, 0.7, 1.0], [-48.6, 21.8, 0.8, 0.6]] as const) harbour.crate(x, stood(x, z, size * 0.62), z, size, turn);
   harbour.crate(-9.3, isleHeight(-9.4, -74.6) + 0.8, -74.4, 0.7, 0.9);
   for (const [x, z, lying] of [[-10.8, -73.8, 0], [10.2, -75.1, 0], [12.2, -74.9, 0], [26.8, -65.2, 0], [26.3, -67.4, 2.2], [-40.4, -67.6, 0], [3.4, -51.5, 0], [4.3, -50.9, 0], [46.3, -63.6, 1.2], [-17.2, -62.3, 0], [-49.8, 22.6, 0]] as const) harbour.barrel(x, stood(x, z, 0.45), z, lying);
+  for (const [x, z, lying] of heron.barrels) harbour.barrel(x, stood(x, z, 0.45), z, lying);
   for (const [x, z, turn, tip] of [[-18, -81.4, 0.5, 0.22], [15.6, -80.6, -0.4, -0.2], [-104.5, 16, 1.5, 0.25], [-57.5, 37.5, 2.5, -0.18], [97, -31, 1.9, 0.2], [-28, 104.5, 0.4, -0.22]] as const) harbour.boat(x, stood(x, z, 1.3), z, turn, tip);
   for (const [x, z, turn] of [[21, -83.6, 0.5], [-27, -86, -0.7], [-62, -80.5, 0.2]] as const) harbour.netRack(x, stood(x, z, 0.5), z, turn);
   const harbourMade = harbour.build();
@@ -576,12 +586,14 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
     kit.obstacles.push({ x: cx + x, z, r: 1.1 });
   }
 
-  // The wreck of the Grey Heron on the east strand, heeled over and half in the sand.
-  const heron = ship({ wreck: true });
-  heron.position.set(cx + SIGHTS.wreck.x, isleHeight(SIGHTS.wreck.x, SIGHTS.wreck.z) - 0.9, SIGHTS.wreck.z);
-  heron.rotation.set(0.1, 1.1, 0.42);
-  group.add(heron);
-  kit.obstacles.push({ x: cx + SIGHTS.wreck.x, z: SIGHTS.wreck.z, r: 3.4 }, { x: cx + SIGHTS.wreck.x + 4.5, z: SIGHTS.wreck.z - 2.6, r: 2.8 }, { x: cx + SIGHTS.wreck.x - 4.5, z: SIGHTS.wreck.z + 2.6, r: 2.8 });
+  // The wreck of the Grey Heron on the east strand (src/wreck.ts): her fore part heeled over on the sand, her
+  // stern in the surf. Her rings on the ground stop a walker, and the larger ones say where she fades for the camera.
+  heron.group.position.set(cx + WRECK.x, 0, WRECK.z);
+  heron.group.rotation.y = WRECK.turn;
+  group.add(heron.group);
+  kit.obstacles.push(...heron.rings.map((ring) => ({ x: cx + ring.x, z: ring.z, r: ring.r })));
+  const [first, ...others] = heron.rings.filter((ring) => ring.r > 1.5).map((ring) => ({ x: cx + ring.x, z: ring.z, r: ring.r + 0.6 }));
+  kit.occluder(heron.hull, first.x, first.z, first.r, others);
 
   // The Shell Shrine: a ring of old stones round a great spiral shell on a step.
   const shrine = new THREE.Group();
@@ -685,9 +697,10 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
   group.userData.stems = [...palms, ...[...patches.values()].flat()].map((one) => [one.x, one.z]);
   return {
     group,
-    tick(_time, dt) {
+    tick(time, dt) {
       water.drift(dt * 0.012);
       breakers.tick(dt);
+      heron.tick(time);
     },
   };
 }

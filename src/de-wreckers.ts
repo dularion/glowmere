@@ -80,7 +80,9 @@ export const DE_HOLD_NAMES: Record<string, string> = {
   Reefbreaker: 'Riffbrecher',
   "Keeper's Crook": 'Krummstab des Hüters',
   "Wrecker's Whisper": 'Strandräuberflüstern',
+  Dungeon: 'Verlies',
+  'Dungeon · cleared': 'Verlies · geräumt',
   'A dungeon: what falls here stays down. It fills again once it has stood empty for three minutes.': 'Ein Verlies: Was hier fällt, bleibt liegen. Es füllt sich erst wieder, wenn es drei Minuten leer gestanden hat.',
-  "The Wreckers' Hold is a dungeon. Whatever falls there stays down for as long as anybody is inside, so every fight you win stays won. It only fills again once it has stood empty for three minutes. It is meant for a party: do not go alone.":
-    'Der Strandräuberhort ist ein Verlies. Was dort fällt, bleibt liegen, solange jemand drin ist: Jeder gewonnene Kampf bleibt gewonnen. Er füllt sich erst wieder, wenn er drei Minuten leer gestanden hat. Er ist für eine Gruppe gedacht: Geh nicht allein.',
+  "The Wreckers' Hold is no place to go alone: its crew is many and its four keepers are strong. Go with a party.":
+    'In den Strandräuberhort geht man nicht allein: Die Mannschaft ist groß, und die vier Hüter sind stark. Geh mit einer Gruppe.',
 };

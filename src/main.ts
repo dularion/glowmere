@@ -1,5 +1,6 @@
 // First of all: from here on three.js only works out the place of what has moved (src/still.ts).
 import './still.ts';
+import { oddsOf } from './worldplan.ts';
 import '@fontsource/cormorant-garamond/400.css';
 import { lang, setLang, tr, translatePage, type Lang } from './lang.ts';
 import '@fontsource/cormorant-garamond/400-italic.css';
@@ -22,6 +23,8 @@ import { blobShadow, nameplate, showHouseSigns } from './character.ts';
 import { Net } from './net.ts';
 import { CALLING_KIT, ITEMS, attireOf, clothe, gearLine, helmShown, icon, merchantsSell, showHelm, shownOf, tintIcon, withCoins, wornFrom, Bag, type Slot } from './bag.ts';
 import { flare, mending } from './sparks.ts';
+import { FORMS, shapeOf, type Beastly, type Form, type Shape } from './forms.ts';
+import { DRUID, PASSIVES, type Boon } from './druid.ts';
 import { RISE_HEALTH, RISE_REACH, bodyLight, ghostly } from './spirit.ts';
 import { buildPad, WINDOWS } from './gamepad.ts';
 import { CAMPS, KINDS, LUNGE, SKILLS, buildCombat, effigy, levelNews, skillName, type Combat, type FightKept } from './combat.ts';
@@ -55,7 +58,7 @@ const RANKS: [quest: string, rank: string][] = [['weave-wright', 'Glimmerwright'
 const rankOf = (log: QuestLog): string | undefined => RANKS.find(([id]) => { const quest = QUESTS.find((one) => one.id === id); return quest && log.phase(quest) === 'done'; })?.[1];
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight, waterLevel } from './world.ts';
-import { DOORS, INN, INNS, LANDS, fires, landWalkable, nearestGraves, standing as propsOf, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
+import { DOORS, FENCES, FENCE_OFF, INN, INNS, LANDS, fires, landWalkable, nearestGraves, standing as propsOf, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
 import { isleCurrent } from './isleplan.ts';
 import { FOUNTAIN, stemmed } from './townplan.ts';
 import { TOO_STEEP } from './rim.ts';
@@ -97,7 +100,7 @@ async function loading(share: number): Promise<void> {
 }
 
 /** The pictures a loading screen can show: open country, the town, anything under ground, the inside of an inn, the open sea, Pirate Cove's island. */
-const SCENES = ['forest', 'city', 'cave', 'tavern', 'sea', 'isle', 'fields'] as const;
+const SCENES = ['forest', 'city', 'cave', 'tavern', 'sea', 'isle', 'fields', 'jungle'] as const;
 const sceneFile = (scene: (typeof SCENES)[number]): string => `${import.meta.env.BASE_URL}loading/${scene}.webp`;
 /** A picture that shows one town and no other carries that town's name on a ribbon in its corner; the rest stand for a kind of land. */
 const SCENE_TOWNS: Partial<Record<(typeof SCENES)[number], ZoneId>> = { city: 'town', isle: 'isle' };
@@ -187,6 +190,11 @@ interface Figure {
   flare?: ReturnType<typeof flare>;
   /** The green light of a spell of mending that has just reached the figure, while it lasts. */
   mend?: ReturnType<typeof mending>;
+  /** The shape a druid's figure shows in place of itself (src/forms.ts), and every shape it has shown, kept for the next time. */
+  shape?: { form: Beastly; made: Shape };
+  shapes?: Partial<Record<Beastly, Shape>>;
+  /** Until when another player's figure keeps the shape their game last named: it says so again every two seconds. */
+  shapeUntil?: number;
 }
 function footing(x:number,z:number){
   return groundHeight(x,z)+.225*THREE.MathUtils.smoothstep(2.5-Math.hypot(x,z),0,.45);
@@ -458,7 +466,7 @@ const retitle = (): void => {
   if (titled) document.title = `${titled} – ${tr(LANDS[zone].name)} – Glowmere`;
 };
 /** Which picture stands for a land. */
-const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'wilds' ? 'forest' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
+const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'wilds' ? 'jungle' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' || land === 'drove' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
 /** On the way through a door or home: the picture is going up, and nobody walks or goes through a second door meanwhile. */
 let travelling = false;
 function travel([x, z]: [number, number], ry: number): void {
@@ -513,7 +521,11 @@ function doors(): void {
   const door = DOORS.find((one) => one.zone === zone && Math.hypot(me.x - one.x, me.z - one.z) < one.r);
   // A gate between two lands is walked through. A door into or out of an inside is gone through on purpose:
   // whoever steps up to it is told how, once for each time they come to it.
-  if (door && !byHand(door)) travel(door.to, door.ry);
+  // Some gates open only once a land's own story is done.
+  const held = !!door?.after && log?.phase(QUESTS.find((quest) => quest.id === door.after) ?? QUESTS[0]) !== 'done';
+  if (door && !byHand(door) && held) {
+    if (door !== doorTold) showToast(door.shut ?? 'This way is not open to you yet.');
+  } else if (door && !byHand(door)) travel(door.to, door.ry);
   else if (door && door !== doorTold) showToast(door.ship ? 'Click the gangway or press E to board the Brine Lark' : 'Click the door or press E to go through');
   doorTold = door;
 }
@@ -655,7 +667,93 @@ window.addEventListener('pointerdown', (event) => {
 }, true);
 el('card-menu-leave').addEventListener('click', leaveParty);
 
-const partyCards = new Map<number, { hp: HTMLProgressElement; text: HTMLElement; level: HTMLElement }>();
+/**
+ * The companion a druid's help goes to (src/druid.ts): picked by a click on their frame and let go by another. With
+ * nobody picked, each skill finds whoever needs it most.
+ */
+let friendId: number | null = null;
+hudPlayers.addEventListener('click', (event) => {
+  const id = Number(cardUnder(event)?.dataset.id ?? 0);
+  if (!id || id === myId || editor.look.calling !== DRUID) return;
+  friendId = friendId === id ? null : id;
+  for (const card of hudPlayers.querySelectorAll<HTMLElement>('.party-card')) card.classList.toggle('party-picked', Number(card.dataset.id) === friendId);
+  showToast(friendId ? `Your help goes to ${figures.get(id)?.target.name ?? ''}` : 'Your help finds its own way again');
+});
+/** Where a shape's head is, for a click on a druid who wears it: how high, how far before its middle, and how far round that counts. */
+const FORM_HEADS: Record<Beastly, [high: number, ahead: number, round: number]> = { bear: [0.95, 0.75, 0.6], wolf: [0.85, 0.6, 0.5], ancient: [2.4, 0.4, 0.6], primal: [2.2, 1.7, 1.3] };
+/** The voice of a druid's shape as it strikes: the bear's growl, the spirit bear's deeper one, a wolf's bark. A tree makes no sound. */
+const shapeVoice = (form: Beastly): 'druid-bear' | 'spirit-bear' | 'bark' | null => (form === 'bear' ? 'druid-bear' : form === 'primal' ? 'spirit-bear' : form === 'wolf' ? 'bark' : null);
+/** The player's own shape gives voice: as it strikes, and a bear as the druid turns into it. Not twice in the same breath (a skill that takes the shape strikes at once). */
+let voicedAt = 0;
+function voiceShape(form: Beastly): void {
+  const voice = shapeVoice(form);
+  if (!voice || performance.now() - voicedAt < 450) return;
+  voicedAt = performance.now();
+  audio.cue(voice);
+}
+/** What the others were last told of this player's shape, and when. */
+let formTold: Form = 'natural';
+let formToldAt = 0;
+
+/**
+ * A druid's lasting shapes as small buttons beside the skills (src/druid.ts): the one taken is lit, a click takes
+ * another. They are there once a second shape is learned, so for nobody but a druid.
+ */
+const FORM_WORDS: Record<Form, [name: string, does: string]> = {
+  natural: ['Your own shape', 'For Vigor, Bond and Instinct, and for whatever needs hands.'],
+  bear: ['Bear', 'Takes 30% less harm, and stands in front.'],
+  wolf: ['Wolf', 'A tenth quicker on its feet, and makes the pack quick.'],
+  ancient: ['Old tree', ''],
+  primal: ['Spirit bear', ''],
+};
+function drawForms(): void {
+  const strip = el('forms');
+  const known = combat?.forms() ?? [];
+  strip.hidden = known.length < 2;
+  if (strip.hidden) return;
+  if (strip.dataset.known !== known.join()) {
+    strip.dataset.known = known.join();
+    strip.replaceChildren(...known.map((form) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.className = 'form-button';
+      button.dataset.form = form;
+      button.setAttribute('aria-label', tr(FORM_WORDS[form][0]));
+      button.append(Object.assign(icon(`form-${form}`, 'form-icon'), { draggable: false }));
+      describe(button, FORM_WORDS[form][0], () => [FORM_WORDS[form][1]]);
+      button.addEventListener('click', () => combat?.shift(form));
+      return button;
+    }));
+  }
+  for (const button of strip.querySelectorAll<HTMLElement>('.form-button')) button.setAttribute('aria-pressed', String(button.dataset.form === combat?.form));
+}
+
+/**
+ * What a druid has laid on the player, or the player as a druid on themselves (src/druid.ts): a row of small signs
+ * under the party's frames, each with the seconds it has left and, pointed at, its name and whom it is shared with.
+ */
+let boonsShown = '';
+function drawBoons(): void {
+  const list: Boon[] = combat?.boons() ?? [];
+  const key = list.map((boon) => `${boon.id}:${boon.with ?? ''}:${boon.left === undefined ? '' : Math.ceil(boon.left)}`).join('|');
+  if (key === boonsShown) return;
+  boonsShown = key;
+  el('boons').replaceChildren(...list.map((boon) => {
+    const sign = document.createElement('li');
+    sign.className = 'boon';
+    sign.append(icon(boon.id, 'boon-icon'));
+    if (boon.left !== undefined) {
+      const left = document.createElement('span');
+      left.className = 'boon-left';
+      left.textContent = String(Math.ceil(boon.left));
+      sign.append(left);
+    }
+    describe(sign, boon.name, () => (boon.with ? [`With ${boon.with}`] : []));
+    return sign;
+  }));
+}
+
+const partyCards = new Map<number, { hp: HTMLProgressElement; text: HTMLElement; level: HTMLElement; ribbon: HTMLElement }>();
 const faces = new Map<string, string>();
 /** The portrait of a look, drawn once and kept. */
 function faceOf(look: Parameters<typeof portraitOf>[0]): string {
@@ -665,6 +763,8 @@ function faceOf(look: Parameters<typeof portraitOf>[0]): string {
 }
 function listPlayers(players: PlayerState[]): void {
   partyCards.clear();
+  // A picked companion who has left the party is picked no longer.
+  if (!players.some((p) => p.id === friendId && myParty() && p.party === myParty())) friendId = null;
   hudPlayers.replaceChildren(
     ...players.filter((p) => p.id === myId || (myParty() && p.party === myParty())).sort((a, b) => Number(b.id === myId) - Number(a.id === myId)).map((p) => {
       const part = <K extends keyof HTMLElementTagNameMap>(tag: K, className: string): HTMLElementTagNameMap[K] => {
@@ -672,8 +772,9 @@ function listPlayers(players: PlayerState[]): void {
         made.className = className;
         return made;
       };
-      const card = part('li', `party-card seat-${p.hue}`);
+      const card = part('li', `party-card seat-${p.hue}${p.id === friendId ? ' party-picked' : ''}`);
       card.dataset.name = p.name;
+      card.dataset.id = String(p.id);
       const face = part('span', 'party-face');
       const picture = part('img', 'party-portrait');
       picture.src = faceOf(p.look);
@@ -686,14 +787,19 @@ function listPlayers(players: PlayerState[]): void {
       hp.max = 1;
       hp.setAttribute('aria-label', tr('Health'));
       const text = part('span', 'party-hp-text');
-      card.append(face, name, hp, text);
-      partyCards.set(p.id, { hp, text, level });
+      // The ribbon that says "in a dungeon" (see `drawParty`): hidden until its player is in one.
+      const ribbon = part('span', 'party-dungeon');
+      ribbon.hidden = true;
+      card.append(face, name, hp, text, ribbon);
+      partyCards.set(p.id, { hp, text, level, ribbon });
       return card;
     }),
   );
 }
 
 function drawParty(): void {
+  drawBoons();
+  drawForms();
   for (const [id, card] of partyCards) {
     const mine = id === myId ? combat?.vitals : undefined;
     const other = figures.get(id)?.target;
@@ -701,7 +807,29 @@ function drawParty(): void {
     card.hp.value = share;
     card.text.textContent = mine ? `${Math.ceil(mine.health)} / ${mine.most}` : `${Math.round(share * 100)} %`;
     card.level.textContent = String(mine ? (log?.level ?? 1) : (other?.level ?? 1));
+    // In a dungeon the frame says so (Antonia, 2026-12-30: "a badge or something active that we are in a dungeon
+    // right now ... a banner around our character picture"): the portrait's ring turns red and gold and a ribbon
+    // hangs under the name. The player's own ribbon also counts what still stands there.
+    const land = id === myId ? zone : other ? zoneAt(other.x) : null;
+    const inside = !!land && !!LANDS[land].dungeon;
+    if (card.ribbon.hidden === inside) {
+      card.ribbon.hidden = !inside;
+      card.ribbon.parentElement?.classList.toggle('party-in-dungeon', inside);
+    }
+    if (inside && land) {
+      const line = id === myId ? dungeonLine(land) : tr('Dungeon');
+      if (card.ribbon.textContent !== line) card.ribbon.textContent = line;
+    }
   }
+}
+
+/** What the player's own ribbon says in a dungeon: how many still stand there, counted afresh once a second. */
+let dungeonTally = { at: -Infinity, land: '', line: '' };
+function dungeonLine(land: ZoneId): string {
+  if (performance.now() - dungeonTally.at < 1000 && dungeonTally.land === land) return dungeonTally.line;
+  const up = combat?.standing(land).up;
+  dungeonTally = { at: performance.now(), land, line: tr(up === undefined ? 'Dungeon' : up > 0 ? `Dungeon · ${up} left` : 'Dungeon · cleared') };
+  return dungeonTally.line;
 }
 
 /**
@@ -744,7 +872,11 @@ function drawTarget(): void {
   // A creature shows its picture too, once that is taken (a moment after it is first chosen); until then, and for
   // one that has no shape of its own, the round holds its level alone. A strong one's picture has a golden trim.
   const picture = chosenFoe ? goalArtHost.picture(chosenFoe.kind, true) : null;
-  frame.className = `party-card target-card target-${chosenFoe ? chosenFoe.mood : 'friend'}${picture ? ' target-pictured' : ''}`;
+  // The round and the level in it take the tone of how the creature's level stands to the player's own, the same
+  // five tones the maps use (Antonia, 2026-12-30: "the level and circle here should be colorized based on my
+  // level. If I'm 20 and they're 19, then they should be green"). The name keeps the colour that says whether it attacks.
+  const odds = chosenFoe ? ` target-odds-${oddsOf([chosenFoe.level, chosenFoe.level], log?.level ?? 1)}` : '';
+  frame.className = `party-card target-card target-${chosenFoe ? chosenFoe.mood : 'friend'}${picture ? ' target-pictured' : ''}${odds}`;
   face.hidden = !!chosenFoe && !picture;
   el('foe-level').hidden = !chosenFoe;
   if (chosenFoe) {
@@ -767,6 +899,18 @@ function drawTarget(): void {
 
 /** What is worn shows on the player's own figure, in the world and on the character sheet. */
 let wornNow: () => Readonly<Partial<Record<Slot, string>>> = () => ({});
+/**
+ * What was worn when the bag last changed. A place that holds another piece than before has had something put on,
+ * however that came about (a click in the bag, a piece bought, found or handed over that put itself on), and that
+ * is heard: `audio.wear`.
+ */
+let wornBefore: Partial<Record<Slot, string>> | null = null;
+function hearWorn(): void {
+  const now = wornNow();
+  const put = !!wornBefore && (Object.keys(now) as Slot[]).some((slot) => now[slot] !== wornBefore?.[slot]);
+  if (wornBefore) wornBefore = { ...now };
+  if (put) audio.wear();
+}
 function showGear(): void {
   // Without the helm, if the player does not want it drawn.
   const worn = shownOf(wornNow());
@@ -828,6 +972,11 @@ function onState(players: PlayerState[]): void {
   for (const [id, figure] of figures) {
     if (seen.has(id)) continue;
     scene.remove(figure.elf.group);
+    // A tree's materials are every tree's: a druid's shapes give back what is theirs themselves.
+    for (const made of Object.values(figure.shapes ?? {})) {
+      figure.elf.group.remove(made.group);
+      made.dispose();
+    }
     scrap(figure.elf.group);
     figures.delete(id);
   }
@@ -988,6 +1137,34 @@ function showLevelUp(level: number): void {
   levelUpTimer = window.setTimeout(() => (el('levelup').hidden = true), skills.length ? 2800 : 1800);
 }
 
+/** Green motes rise round a figure. A light that still showed is put out and given back before the new one starts. */
+function greenLight(figure: Figure): void {
+  if (figure.mend) {
+    figure.mend.update(60);
+    figure.elf.group.remove(figure.mend.group);
+  }
+  figure.mend = mending();
+  figure.elf.group.add(figure.mend.group);
+}
+
+/**
+ * A druid's figure takes a shape, or its own again (src/forms.ts): the figure itself is put away and the shape
+ * stands in its place, in a rise of green motes. A shape is built the first time it is taken and kept with the figure.
+ */
+function reshape(figure: Figure, form: Form): void {
+  if ((figure.shape?.form ?? 'natural') === form) return;
+  if (figure.shape) figure.elf.group.remove(figure.shape.made.group);
+  figure.shape = undefined;
+  figure.elf.figure.visible = form === 'natural';
+  if (form !== 'natural') {
+    const made = ((figure.shapes ??= {})[form] ??= shapeOf(form, figure.target.look));
+    made.appear();
+    figure.elf.group.add(made.group);
+    figure.shape = { form, made };
+  }
+  greenLight(figure);
+}
+
 /**
  * A spell of mending has reached these players: green motes rise round each of them, and whoever stands within
  * earshot hears the spell. Mending again while the light still shows starts it afresh.
@@ -997,13 +1174,7 @@ function showMending(reached: number[]): void {
   for (const id of reached) {
     const figure = figures.get(id);
     if (!figure) continue;
-    if (figure.mend) {
-      // The light that still showed is put out and given back before the new one starts.
-      figure.mend.update(60);
-      figure.elf.group.remove(figure.mend.group);
-    }
-    figure.mend = mending();
-    figure.elf.group.add(figure.mend.group);
+    greenLight(figure);
     heard ||= id === myId || Math.hypot(figure.target.x - me.x, figure.target.z - me.z) < 20;
   }
   if (heard) audio.cue('mend');
@@ -1251,7 +1422,9 @@ function doorOver(ray: THREE.Raycaster): Over | null {
   const door = doorUnder(ray);
   if (!door) return null;
   const [inside, leadsInside] = [!!LANDS[door.zone].warren, !!LANDS[zoneAt(door.to[0])].warren];
-  return { kind: 'door', word: inside === leadsInside ? 'Go through' : leadsInside ? 'Enter' : 'Leave' };
+  // Its name first: the land it leads to (Antonia, 2026-12-30, of a cave mouth that only said "Enter": "show me a
+  // name on hover"), and under it what a click does.
+  return { kind: 'door', word: inside === leadsInside ? 'Go through' : leadsInside ? 'Enter' : 'Leave', name: tr(LANDS[zoneAt(door.to[0])].name) };
 }
 function pointsAt(ray: THREE.Raycaster): Over | null {
   // A spirit touches nothing but doors.
@@ -1786,9 +1959,11 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           panels?.draw();
           combat?.levelChanged();
           showGear();
+          hearWorn();
           drawSpells();
         }, () => audio.coin(), CALLING_KIT[editor.look.calling]);
         wornNow = () => bag.worn;
+        wornBefore = { ...bag.worn };
         carrying = (item) => bag.holds(item);
         if (import.meta.env.DEV) Object.assign(window, { glowmereBag: bag });
         // What a running quest handed out for its work is still there, or is handed out again.
@@ -1840,13 +2015,13 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             sounds: {
               'Hit landed': () => audio.hit(1), Miss: () => audio.miss(), Hurt: () => audio.hurt(male()), 'Attack (man)': () => audio.attack(true), Wingbeat: () => audio.flap(1), 'Fire bolt': () => audio.fire(), Arrow: () => audio.arrow(), Jump: () => audio.jump(male()),
               Coin: () => audio.coin(), 'Quest step': () => audio.questStep(), 'Quest ready': () => audio.questReady(), 'Quest taken': () => audio.questTaken(), 'Quest done': () => audio.questDone(), Paper: () => audio.paper(),
-              'Level up': () => audio.levelUp(), 'Party call': () => audio.partyCall(), 'Bag open': () => audio.bag('open'), Equip: () => audio.bag('equip'), 'Too far': () => audio.tooFar(male()),
+              'Level up': () => audio.levelUp(), 'Party call': () => audio.partyCall(), 'Bag open': () => audio.bag('open'), Equip: () => audio.wear(), 'Take off': () => audio.bag('equip'), 'Too far': () => audio.tooFar(male()),
               Fail: () => audio.fail(), Fallen: () => audio.fallen(), Chime: () => audio.greetingChime(), Growl: () => audio.cue('growl'), Caw: () => audio.cue('caw'), Snarl: () => audio.cue('snarl'), Spider: () => audio.cue('spider'), 'Spider Queen': () => audio.cue('spider-queen'), Squeak: () => audio.cue('squeak'), Bark: () => audio.cue('bark'), Grunt: () => audio.cue('grunt'), Screech: () => audio.cue('screech'), Bellow: () => audio.cue('bellow'), Wail: () => audio.cue('wail'), Squelch: () => audio.cue('squelch'), Troll: () => audio.cue('troll'), Shriek: () => audio.cue('shriek'), Bear: () => audio.cue('bear'), Bowstring: () => audio.cue('twang'), Snap: () => audio.cue('snap'), Rat: () => audio.cue('rat'), Matron: () => audio.cue('matron'), Roar: () => audio.cue('roar'), Shimmer: () => audio.cue('shimmer'),
               Whoosh: () => audio.cue('whoosh'), Thud: () => audio.cue('thud'), Frost: () => audio.cue('frost'), Mend: () => audio.cue('mend'), Clink: () => audio.cue('clink'), Splash: () => audio.cue('splash'),
             },
           });
         }
-        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), body: () => remains, toast: showToast, useThing: (item) => panels?.use(item), deed: (id) => trades?.deed(id) ?? null, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), walkTo, myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
+        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), body: () => remains, toast: showToast, useThing: (item) => panels?.use(item), deed: (id) => trades?.deed(id) ?? null, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), walkTo, myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0, calling: editor.look.calling } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away, calling: figure.target.look.calling })), loot: () => audio.bag('equip'), strike: (kind) => { const own = figures.get(myId); own?.elf.strike(kind); if (kind === 'flinch') own?.shape?.made.flinch(); else own?.shape?.made.strike(); if (kind === 'swing' || kind === 'loose' || kind === 'throw') { if (own?.shape) voiceShape(own.shape.form); else audio.attack(editor.look.body === 1); } net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); }, friend: () => friendId, nameOf: (id) => figures.get(id)?.target.name ?? '', shaped: (form) => { const own = figures.get(myId); if (own) reshape(own, form); if (form === 'bear') voiceShape(form); drawForms(); }, leap: leapTo });
         try {
           const fight = JSON.parse(localStorage.getItem(fightName) ?? 'null') as ({ at?: unknown } & Partial<FightKept>) | null;
           const sound = fight && typeof fight.at === 'number' && Date.now() - fight.at < 20000 && typeof fight.health === 'number' && Array.isArray(fight.foes)
@@ -1877,7 +2052,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false,
           learned: (trade) => trades?.knows(trade) ?? false, clink: () => audio.cue('clink') });
-        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), paper: () => audio.paper(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.fanfare(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'drove', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), paper: () => audio.paper(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.fanfare(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
         const talk = dialogue;
         questbook = buildQuestBook({
           log,
@@ -1958,6 +2133,12 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         figure.guardUntil = kind === 'guard' ? performance.now() + 5000 : 0;
         return;
       }
+      // A druid's shape (src/forms.ts), by its place in `FORMS`: kept a few seconds past the last word of it, like the stance.
+      if (kind === 'form') {
+        figure.shapeUntil = performance.now() + 6000;
+        reshape(figure, FORMS[amount ?? 0] ?? 'natural');
+        return;
+      }
       if (kind === 'spell' || kind === 'bow' || kind === 'self' || kind === 'hold' || kind === 'stoop' || kind === 'rest') {
         figure.channel = kind === 'rest' ? null : kind;
         // The skill names the colour of the light they are gathering.
@@ -1966,8 +2147,18 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
       }
       // The quick raising of the hands is told as `raise`: `self` is the pose that is held while a spell is drawn
       // up over oneself, and a figure told to hold it for a quick one never let go of it again.
-      else if (kind === 'raise') figure.elf.strike('self');
-      else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch') figure.elf.strike(kind);
+      else if (kind === 'raise') {
+        figure.elf.strike('self');
+        figure.shape?.made.strike();
+      } else if (kind === 'swing' || kind === 'throw' || kind === 'loose' || kind === 'flinch') {
+        figure.elf.strike(kind);
+        if (kind === 'flinch') figure.shape?.made.flinch();
+        else figure.shape?.made.strike();
+        // Another druid's bear is heard growling as it strikes, fainter with every step between.
+        const voice = kind !== 'flinch' && figure.shape ? shapeVoice(figure.shape.form) : null;
+        const near = 1 - Math.hypot(figure.target.x - me.x, figure.target.z - me.z) / 24;
+        if (voice && near > 0) audio.cue(voice, near * near);
+      }
       else if (kind === 'shot' && foe !== undefined && skill) combat?.shotFrom(figure.target.x, figure.target.z, foe, skill);
       else combat?.actFrom(from, kind, foe, amount, skill);
     },
@@ -2142,6 +2333,13 @@ function drawSpells(): void {
         part('book-line', skill.does ? tr(skill.does) : ''),
         part('book-line book-power', known ? (skill.power[1] > 0 ? tr(`${skill.mends ? 'Heals' : 'Damage'} ${power}`) : '') : lock),
       );
+      return row;
+    }),
+    // What a druid has without doing anything, and how their help finds its companion.
+    ...(editor.look.calling === DRUID ? [...PASSIVES, { id: 'vigor', name: 'A companion of your choice', does: "A click on a companion's frame sends Vigor, Bond, Instinct and the Leap to them. With nobody picked, each finds whoever needs it most." }] : []).map(({ id, name, does }) => {
+      const row = document.createElement('li');
+      row.className = 'book-spell book-always';
+      row.append(icon(id, 'book-icon'), part('book-name', tr(name)), part('book-key', tr('Always')), part('book-line', tr(does)));
       return row;
     }),
   );
@@ -2393,11 +2591,13 @@ const faceAt = new THREE.Vector3();
 function playerMenu(): boolean {
   const other = [...figures].find(([id, figure]) => {
     if (id === myId) return false;
-    // The head sits about 1.7 m up a figure of full height; a hand's breadth round it counts.
+    // The head sits about 1.7 m up a figure of full height; a hand's breadth round it counts. A druid in another
+    // shape is clicked on that shape's head and shoulders.
     const group = figure.elf.group;
     group.updateWorldMatrix(true, false);
-    faceAt.set(0, 1.7, 0).applyMatrix4(group.matrixWorld);
-    return ray.ray.distanceToPoint(faceAt) < 0.24 * group.scale.y;
+    const [high, ahead, round] = figure.shape ? FORM_HEADS[figure.shape.form] : [1.7, 0, 0.24];
+    faceAt.set(0, high, ahead).applyMatrix4(group.matrixWorld);
+    return ray.ray.distanceToPoint(faceAt) < round * group.scale.y;
   });
   if (!other) return false;
   const [id, figure] = other;
@@ -2790,11 +2990,41 @@ function beginOpening(): boolean {
   return true;
 }
 
+/**
+ * A druid's leap to a companion (src/druid.ts): a quick flight along the straight way to them, as far as a walker
+ * could go on it, ending a step short of them and clear of whatever stands there.
+ */
+let dash: { x: number; z: number; left: number } | null = null;
+function leapTo(to: { x: number; z: number }): void {
+  const gap = Math.hypot(to.x - me.x, to.z - me.z);
+  if (gap < 2.4) return;
+  const [ux, uz] = [(to.x - me.x) / gap, (to.z - me.z) / gap];
+  let reach = 0;
+  for (let far = 0.5; far <= gap - 1.2; far += 0.5) {
+    const [x, z] = [me.x + ux * far, me.z + uz * far];
+    if (!landWalkable(zone, x, z, -0.5, false, Infinity)) break;
+    if (!OBSTACLES.some((o) => Math.hypot(x - o.x, z - o.z) < o.r)) reach = far;
+  }
+  if (reach < 1) return;
+  dash = { x: me.x + ux * reach, z: me.z + uz * reach, left: 0.3 };
+  me.ry = Math.atan2(ux, uz);
+  if (air.y === 0) air.v = 4.6;
+}
+
 function steer(dt: number): void {
   // Beaten and lying down: no walking until the player wakes. Nor on the way through a door, nor while the opening plays.
   if (combat?.fallen || travelling || prologue) {
     autoWalk = false;
     me.moving = false;
+    return;
+  }
+  // A druid's leap carries them along its way; nothing steers meanwhile.
+  if (dash) {
+    const share = Math.min(dt / dash.left, 1);
+    me.x += (dash.x - me.x) * share;
+    me.z += (dash.z - me.z) * share;
+    me.moving = true;
+    if ((dash.left -= dt) <= 0) dash = null;
     return;
   }
   // The keys and the thumb stick together; the stick also says how fast.
@@ -2845,7 +3075,8 @@ function steer(dt: number): void {
   const wet = figures.get(myId)?.wet ?? false;
   const deep = wet ? THREE.MathUtils.clamp((waterLevel(me.x, me.z) - groundHeight(me.x, me.z, true)) / SWIM_DEEP, 0, 1) : 0;
   // Unseen, the player goes at a sneak: a little more than half as fast.
-  const step = MOVE_SPEED * (combat?.hidden ? 0.55 : 1) * (1 - 0.45 * deep) * dt * Math.min(length, 1);
+  // A wolf is a little quicker than a walker, and so is whoever runs with a druid's pack.
+  const step = MOVE_SPEED * (combat?.hidden ? 0.55 : 1) * (combat?.pace ?? 1) * (1 - 0.45 * deep) * dt * Math.min(length, 1);
   const from = { x: me.x, z: me.z };
   [me.x, me.z] = clampToWorld(me.x + (dx / length) * step, me.z + (dz / length) * step);
   // Amberford is open to the river: out there the current holds a swimmer back, more and more, until no stroke leads further.
@@ -2881,6 +3112,22 @@ function steer(dt: number): void {
       me.x = o.x + ((me.x - o.x) / gap) * o.r;
       me.z = o.z + ((me.z - o.z) / gap) * o.r;
     }
+  }
+  // A fence is a line nobody steps over, however long the step: the walker stays on the side they came from, a
+  // little off the rails, and slides along them. Past its ends the way is free.
+  for (const fence of FENCES) {
+    const [dx, dz] = [fence.bx - fence.ax, fence.bz - fence.az];
+    const long = Math.hypot(dx, dz);
+    const off = (x: number, z: number): number => ((fence.az - z) * dx + (x - fence.ax) * dz) / long;
+    const along = (x: number, z: number): number => ((x - fence.ax) * dx + (z - fence.az) * dz) / long;
+    const [was, now] = [off(from.x, from.z), off(me.x, me.z)];
+    const over = was * now < 0;
+    // Where the step meets the fence's line, or failing that where it ends.
+    const meets = over ? along(from.x, from.z) + (along(me.x, me.z) - along(from.x, from.z)) * (was / (was - now)) : along(me.x, me.z);
+    if (meets < 0 || meets > long || (!over && Math.abs(now) >= FENCE_OFF)) continue;
+    const back = (was < 0 ? -1 : 1) * FENCE_OFF - now;
+    me.x += (dz / long) * back;
+    me.z -= (dx / long) * back;
   }
   // Being pushed aside by something that stands in the way must not carry a walker through a wall of rock.
   if (!landWalkable(zone, me.x, me.z, -0.5, wet, feet)) Object.assign(me, from);
@@ -3098,7 +3345,11 @@ renderer.setAnimationLoop(() => {
       net?.send({ t: 'act', kind: ready ? 'guard' : 'unguard' });
       guardTold = ready ? performance.now() : 0;
     }
-    figure.elf.update(id === myId && slowPoses ? dt * 0.25 : dt, goal.moving);
+    // A druid's shape acts in place of the figure, which is put away meanwhile and rests. Another player's shape
+    // goes when their game stops naming it.
+    if (id !== myId && figure.shape && performance.now() > (figure.shapeUntil ?? 0)) reshape(figure, 'natural');
+    if (figure.shape) figure.shape.made.update(dt, goal.moving, MOVE_SPEED * (id === myId ? (combat?.pace ?? 1) : 1));
+    else figure.elf.update(id === myId && slowPoses ? dt * 0.25 : dt, goal.moving);
     // A new level, the player's own or another's: sparks fly from the figure and it glows for a moment.
     const level = id === myId ? (log?.level ?? 1) : figure.target.level;
     if (figure.level !== undefined && level > figure.level && !figure.flare) {
@@ -3127,6 +3378,15 @@ renderer.setAnimationLoop(() => {
       figure.elf.hands(channel && channel !== 'bow' && channel !== 'stoop' ? 'cast' : 'rest');
       // Beaten, the figure sinks back slowly. Waking, it simply stands again.
       body.rotation.x = combat?.fallen ? body.rotation.x + (-1.45 - body.rotation.x) * Math.min(dt * 2.2, 1) : 0;
+      // A druid's shape: what needs hands, a seat or a word is done in their own, and nobody swims as a bear. The
+      // others are told the shape when it changes, and again every two seconds for as long as it is not the druid's own.
+      const form = combat?.form ?? 'natural';
+      if (form !== 'natural' && (sitting || opening || homeLeft > 0 || dialogue?.withNpc || stand.afloat > 0.5 || combat?.spirit)) combat?.shift('natural');
+      if (form !== formTold || (form !== 'natural' && performance.now() > formToldAt + 2000)) {
+        net?.send({ t: 'act', kind: 'form', amount: FORMS.indexOf(form) });
+        formTold = form;
+        formToldAt = performance.now();
+      }
     }
   }
 

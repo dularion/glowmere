@@ -107,9 +107,9 @@ export const FIELD_PROPS: FieldProp[] = [
   { kind: 'trough', x: -8.5, z: 10.5, turn: 0.4 }, { kind: 'woodpile', x: 33, z: -15.5, turn: 0.3 }, { kind: 'woodpile', x: -40.5, z: -11, turn: 1.2 },
   // The mill yard.
   { kind: 'crates', x: -53, z: 2 }, { kind: 'cart', x: -50, z: -9, turn: 0.5 }, { kind: 'dock', x: -62.4, z: 11.2, turn: -1.89 },
-  // Furrow Farm.
+  // Furrow Farm. Its fences stop a walker: the lane comes in past the west end of the first, and a gap is left between the two.
   { kind: 'haystack', x: 66, z: 100 }, { kind: 'haystack', x: 70, z: 94 }, { kind: 'haystack', x: 46, z: 106 }, { kind: 'stonewell', x: 44, z: 90, turn: 0.5 },
-  { kind: 'fence', x: 50, z: 80, turn: 0 }, { kind: 'fence', x: 64, z: 80, turn: 0 }, { kind: 'trough', x: 60, z: 102, turn: 1.5 }, { kind: 'fire', x: 34, z: 91 },
+  { kind: 'fence', x: 52.2, z: 80, turn: 0 }, { kind: 'fence', x: 64, z: 80, turn: 0 }, { kind: 'trough', x: 60, z: 102, turn: 1.5 }, { kind: 'fire', x: 34, z: 91 },
   // Scarecrows over the fields: the honest kind, that stand still.
   { kind: 'scarecrow', x: 64, z: 30, turn: 2.8 }, { kind: 'scarecrow', x: 4, z: 40, turn: 0.2 }, { kind: 'scarecrow', x: 26, z: -46, turn: 2.2 }, { kind: 'scarecrow', x: -56, z: -26, turn: 1 },
   { kind: 'scarecrow', x: 116, z: -30, turn: -1 }, { kind: 'haystack', x: 98, z: 40 }, { kind: 'haystack', x: 106, z: 50 }, { kind: 'haystack', x: 92, z: 52 },

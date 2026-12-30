@@ -52,7 +52,7 @@ tested in the browser yet.
   quarters) are still translated.
 - **Creatures**: `src/beasts.ts` (`BEASTS`): stats and a `make()` that returns a shape with a `pose()` for idle, walk,
   attack and flinch. The four old ones keep their shapes in `combat.ts`. Elite ones are meant for a party.
-- **Callings**: `choices.calling` in the protocol (0 mage, 1 warrior, 2 priest, 3 rogue); skills carry `cls` in
+- **Callings**: `choices.calling` in the protocol (0 mage, 1 warrior, 2 priest, 3 rogue, 4 druid: see "The druid" below); skills carry `cls` in
   `combat.ts`. What a skill does beyond damage travels as an `act` message and is applied in `act()` there; anything
   that concerns creatures only counts on the leading game.
 - **Trades**: `src/trades.ts` (trades, recipes, nodes, the panel). Gathering and making tell the quest log with wares
@@ -215,6 +215,57 @@ tested in the browser yet.
   shed 45 m beyond that or when nobody is in its land. Measured on the dev copy: 10 to 23 of Amberford's 51
   people built at a time, 13 to 15 of the world's 547 creatures shaped. Their names' plates, health bars and
   the whole simulation are still there for every creature; only the shapes come and go.
+- **Paper and drum** (Antonia, 2026-12-30): `audio.paper()` (`public/audio/paper.mp3`, the first sound of a
+  foley recording she chose, cut with `ffmpeg -ss 0.06 -t 0.70`) sounds when the quest book opens or closes,
+  when a talk's window comes up and when a quest's page is turned to; two within 150 ms are one. The drum is
+  for taking a quest (`quest-taken.mp3`) and for finishing one (`quest-drum.mp3`, the old `quest-offer.mp3`,
+  under the fanfare) and for nothing else: it used to sound whenever a quest was looked at. Making an inn one's
+  home plays the fanfare alone (`audio.fanfare()`).
+- **Putting gear on is heard as heavy cloth** (the same day: "when equipping an item, use this sound";
+  `audio.wear()`, `public/audio/equip.mp3`, the recording she chose with its ends faded): `hearWorn` in
+  `src/main.ts` compares what is worn each time the bag changes, so a piece put on by a click, bought, found or
+  handed over and putting itself on is heard alike, once. Taking a piece off, stowing a bag, setting a rune and
+  being handed a thing keep the short rustle (`audio.bag('equip')`). Browser check:
+  `_automatic_testing/quest-flow/wear.js`.
+- **Handing in is one page** (the same day: "why do we have two steps? Combine the two"; `handIn` in
+  `src/dialogue.ts`): "Completed", the thanks, what was asked for with its ticks, the reward, and "Complete
+  quest", at whose click fanfare and drum sound. A quest's `check` line, which a first page used to say, is no
+  longer shown anywhere; the 241 lines are still in the data in both languages.
+- **A newcomer has one quest, then one piece of work, then the village's tasks** (the same day: "the first
+  quest should be just one quest ... we don't overwhelm the user with 6, 7 quests"). In the Sheaflands only Hob
+  Wain's `sheaf-arrival` is offered, then the reeve's `sheaf-sacks`, and once that is handed in five at once
+  (weevils, the stranger, Sir Acorn, the lanterns, the windfalls: these three waited for `sheaf-arrival`
+  before). In the Dawnglade `ladle` and `crates` now wait for `dew`. Keep to that in every people's first land:
+  nothing else is offered until the first piece of work is handed in.
+- **A quest's page sums it up under "What to do"** (the same day: "a small summary. Maximum three lines";
+  `src/briefs.ts`, German `src/de-briefs.ts`, `brief` in `src/dialogue.ts`, `.talk-brief`): one or two plain
+  sentences by quest id, at most `BRIEF_MOST` (115) characters, which is three lines of the page in both
+  languages (all 482 measured in the page: none takes more). They are on the offer and in the quest book. The
+  first 241 were written by five writers to `_automatic_testing/briefs/BRIEF.md` (`dump.ts` writes what a
+  writer needs, `check-slice.py` checks a slice, `make.py` wrote the two files once). A new quest needs a line
+  in both files; `bun _automatic_testing/briefs/check.ts` lists what is missing or too long.
+- **A thing says its name under the pointer** (the same day: "it should say 'windfall apple'";
+  `src/thingnames.ts`, `name` of an `Over` in `src/main.ts`, `.over-word-named`, `.over-word-act`): the name
+  stands first, the word for what a click does under it, smaller, then the running quests' lines. A quest's
+  thing is named by its ware in `thingnames.ts` (English and German side by side, not through the word table:
+  "Lookout" and "Target" mean something else there), a herb, a vein or a dig site by what it gives, a chest is
+  "Chest". A new quest thing needs a line there; `bun _automatic_testing/names/check.ts` lists the nameless.
+- **A click on something far off walks there** (the same day: "if I'm standing here and I'm clicking on
+  something that's farther away, make me walk there"; `walkTo`, `errand` and their part of `steer` in
+  `src/main.ts`): a quest's thing, a villager, a door, a seat, the workplace of a trade one holds, a fallen
+  creature to search (`walkTo` in the fight's host). The figure goes in a straight line as the keys would take
+  it, so rock, houses and slopes stop it like any walker; on arriving it does what the click meant. Held up for
+  half a second it does the deed from there if that is within reach, else it gives up ("Something is in the
+  way."). A step of the player's own, a spell, Escape or another click ends it. E still only acts on what is
+  near, and a skill used from too far still only says so. There is no path finding.
+- **A gate can wait for a quest** (`after` and `shut` on a `Door`, `src/lands.ts`; the same day: "I shouldn't
+  be allowed to leave the Sheaflands before I finish the main quests there"): the Sheaflands' east gate stays
+  shut until `sheaf-supper` is handed in, which is when the reeve's letter for Stagwall is offered; whoever
+  steps into it before is told why (`SHEAF_GATE_SHUT`). It holds for a guest of the admin area too.
+- **Browser checks without the browser tools** (`_automatic_testing/quest-flow/cdp.ts`): a driver for a muted
+  headless Chrome of one's own with a real mouse and keys; `_enter.js` there enters as a guest and retries
+  when another session's save reloads the page; `talk.js`, `walk.js`, `handin.js`, `book.js`, `lines.js` and
+  `german.js` are the checks for the six entries above (run as `cat _enter.js <test>.js > run.js`).
 - **Lights and far lands**: only the `LAMPS_LIT` nearest point lights are visible (`lightNearest` in `src/main.ts`),
   and the village draws only the folk of the player's area. Every new `PointLight` is picked up by itself.
 - **The inn is a land**: zone `inn` (`INN` in `src/lands.ts`, a small warren with `tidy: true`), entered through
@@ -577,7 +628,7 @@ tested in the browser yet.
   Being left alone and let go (`refuge`) holds in a city only, that is the glade's village: not under ground and not
   round a lone house or person, where the rings only keep creatures from living there (Antonia, 2026-12-28: "it only
   applies to cities"). A creature that was struck (`provoked`) fights back wherever its attacker stands.
-  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (17 now: 13 on 2026-12-29
+  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (18 now, since the Drovers' Road on 2026-12-30; before that 17: 13 on 2026-12-29
   when Pirate Cove's lagoon was reshaped, 14 and 15 the same night for the shared gathering places, 16 on
   2026-12-30 for the Wreckers' Hold and the Howling Wilds, 17 the same day for the groups and the camps' chiefs)
   and restart the servers.
@@ -632,6 +683,13 @@ tested in the browser yet.
   dictated): for `BACK_STILL` seconds (4) after `revive` it neither strolls nor notices anybody (`fresh` on a
   `Foe`, `src/combat.ts`), so whoever stands on its spot can step away. Struck in that moment, it fights back at
   once. Not built: a pause before a creature that has merely noticed a walker goes for them.
+- **A creature that turns on somebody says so, and a taunted one runs** (Antonia, 2026-12-30: "when an enemy
+  gets taunted and starts attacking you, they should make an attack sound and run towards you"; `roused` on a
+  `Foe`, `TAUNT_RUSH` in `src/combat.ts`): each time a creature turns angry, by sight, struck or taunted, its
+  own sound (`voice`, else the growl) is heard once within twenty metres, a few hundred milliseconds apart when
+  several turn at once; a taunt makes one that was angry already say so again. For as long as a taunt holds it
+  (six seconds) it comes at one and a half times its pace. Seen in the browser: a Heath Wolf 12 m off turned
+  and closed at about 8 m a second (its own pace is 5.2). The sound was not heard, only that it is asked for.
 - **Painted maps**: a land in `PAINTED` (`src/maps.ts`) shows `public/maps/<zone>.webp` instead of the drawn map, as
   long as the land's plan still has the mark the painting was made from (`planMark` in `src/lands.ts`; the draft page
   shows it as `window.mark`). The sketch of unwalked land is made from the painting by the same code. Every land's map
@@ -1224,9 +1282,19 @@ tested in the browser yet.
   elite kinds with `prizes` (src/beasts.ts): each surely carries one of those pieces and a purse of 40 to 80
   copper; a piece travels in the creatures' snapshot as its place in `carriedBy(kind)`, and a piece that is put
   back says which it is. One piece for everybody, taken by whoever clicks first: there is no rolling for it.
+- **The Wreckers' Hold is an ordinary cave again** (Antonia, 2026-12-30, with a picture of its mouth: "this
+  shouldn't be a dungeon anymore. It's one in Pirate Cove. I want only the other one to be a dungeon"): its land
+  no longer says `dungeon`, so what falls there comes back as in any cave (five minutes, a keeper ten), there
+  is no ribbon on the frame and no notice at the door. Its camps stay `fixed` (the quest still wants all 37),
+  its keepers still stand at their places, and a keeper's piece is a lucky find there, one time in four
+  (`PRIZE_ODDS` in src/combat.ts: a piece is sure only in a dungeon). Its quest's warning now only says to go
+  with a party. What follows describes it as it was built that morning; read "dungeon" there as "cave".
+- **A door says where it leads** (the same message: "when going into this cave, show me a name on hover"):
+  `doorOver` in src/main.ts hands the pointer's word the name of the land behind the door, shown above "Enter",
+  "Leave" or "Go through".
 - **The Wreckers' Hold** (zone `hold`, levels 23 to 25; src/wreckers.ts, German src/de-wreckers.ts, furniture
-  src/holdthings.ts, `HOLD` and `CAMPS_HOLD` in src/lands.ts) is Pirate Cove's dungeon and the first of its
-  kind. Its story: the Light burns again and ships still go onto the reef, because wreckers hang a second light
+  src/holdthings.ts, `HOLD` and `CAMPS_HOLD` in src/lands.ts) was built as Pirate Cove's dungeon and the first
+  of its kind. Its story: the Light burns again and ships still go onto the reef, because wreckers hang a second light
   on the crag. Their den lies under the crag; its mouth is at the crag's west foot (`SIGHTS.hold` in
   src/isle.ts, `caveMouth` builds both cave mouths), with a ship's lantern beside it. Fifteen chambers, 37 crew
   (`HOLD_CREW`: Hold Wrecker, Hold Lookout, Hull Breaker, Salvage Crab, all counting as `wrecker`) and four
@@ -1300,8 +1368,10 @@ tested in the browser yet.
   (`grove` of src/treekinds.ts with kapok, palm, mangrove and acacia, drawn in `STRETCHES` so that far stretches
   are not drawn), a hedge of broad leaves at their feet (one small plant, instanced), and what stands in the
   clearings (fallen trunks, mossy stones, the drum tree, the snake's ring of standing stones, the scorpion's
-  nest, the Thunderback's ledge). Its air is a green murk with no sky (`sky: false`). Its loading picture is the
-  forest's (`sceneOf` in src/main.ts): there is no jungle picture. Another jungle, or any land of clearings, is
+  nest, the Thunderback's ledge). Its air is a green murk with no sky (`sky: false`). Its loading picture is
+  `public/loading/jungle.webp` (scene `jungle` in `SCENES`, `sceneOf` in src/main.ts), painted by gpt-image-2 from
+  words alone on 2026-12-30 after Antonia's "a jungle loading picture: yes" (source:
+  `_automatic_testing/wilds/loading-jungle-source.png`). Another jungle, or any land of clearings, is
   a warren handed to `raiseJungle` in place of a look. **Creatures**: Howler Monkey (the monkey's shape, 21 of
   them), Canopy Viper, Giant Scorpion, Jungle Prowler (the cat's shape), 44 in all, every one counting as
   `howler` for the quest that wants the place cleared; keepers Okk the Howler (a great white monkey under the
@@ -1314,6 +1384,26 @@ tested in the browser yet.
   piece of epic quality for the player's calling, and the nest beside the ledge holds 450 copper and the
   Vinewoven Pack (ten places). All names are proposals; the 16 new items show other items' icons.
   `bun _automatic_testing/hold/check.ts wilds` checks it as `… check.ts` checks the Hold.
+- **In a dungeon the player's frame says so** (Antonia, 2026-12-30: "a badge or something active that we are in a
+  dungeon right now ... a banner around our character picture"): `drawParty` in src/main.ts puts
+  `party-in-dungeon` on the frame of whoever stands in a land marked `dungeon` (the player's own by `zone`, a
+  companion's by where they stand) and shows its ribbon (`.party-dungeon`, made in `listPlayers`): the
+  portrait's ring turns gold inside a red glow, the frame's rim red, and a red swallow-tailed ribbon hangs under
+  the life bar. The player's own ribbon counts what still stands ("Dungeon · 48 left", "Dungeon · cleared";
+  `dungeonLine`, from `combat.standing`, once a second); a companion's only says "Dungeon".
+- **The chosen creature's level and ring take the level colours** (the same day, with a picture of a target
+  frame: "the level and circle here should be colorized based on my level. If I'm 20 and they're 19, then they
+  should be green"): `drawTarget` adds `target-odds-<grey|green|yellow|red|skull>` to the frame from `oddsOf`
+  (src/worldplan.ts) of the creature's level against the player's, and the style sheet colours `.party-face`
+  with it (the ring and the level in it). The name and the life bar keep the colour that says whether it
+  attacks.
+- **"Rise again" is gold once it can be pressed** (the same day; the spirit walk is another session's): the
+  enabled `.spirit-rise` wears the game's golden button look, the disabled one stays a pale outline.
+- **The rogue's Dagger Throw** (Antonia, 2026-12-30: "rogues should have 'dagger throw' to taunt"; skill
+  `dagger-throw` in src/combat.ts, level 5, key 5, 18 m, 8 s): a thrown dagger that strikes lightly and draws
+  the creature it hits, which comes for the thrower alone for six seconds. That is the effect `draw`: a taunt
+  on one creature, told to the leading game as an `act` of that kind and applied in `act()` like `stun` and
+  `slow`. Its icon was painted by gpt-image-2 with the Stab icon as reference.
 - **A large creature stands off by its size** (`reach` of a kind in src/beasts.ts; `CLOSE`, `girth`, `awayFrom`
   in src/combat.ts): every creature used to stop 1.45 m from its prey, middle to middle, so the prey of a
   scorpion as long as a cart stood inside its head. A kind with `reach` stops that far off, and the player's
@@ -1369,6 +1459,27 @@ tested in the browser yet.
     leaves (`strewn`, `alongShore`). **Nothing is planted on a person or a quest's thing**: `src/story.ts` names
     all its island spots with `keepClear` (`KEPT_CLEAR` in the plan); a palm or tree that chance puts there keeps
     its place in the count and is left out, so the others do not move.
+  - **The wreck of the Grey Heron** (`src/wreck.ts`; Antonia, 2026-12-30, of the bare dark hull that lay there:
+    "make this boat look more epic"): a three-masted merchantman of 31 m, built upright in her own measure from
+    cross-sections (`section`, `skin`, `deck`, `bulkhead`; her planks are the harbour's board picture, toned by
+    height: bleached above the old waterline, tar and weed below) and then laid down in two parts (`LIES`). The
+    fore part lies heeled over on the sand with the bowsprit, a heron as figurehead and the mainmast still
+    standing with its top, shrouds and torn sails; the after part sits in the surf with the tall stern, the
+    great cabin's windows and a lantern that still burns (her one light); the foremast went over the side and
+    lies down to the sand. Planks that are gone (`GAPS`) show her ribs (`RIBS`). What hangs in a part hangs
+    towards the world's down there (`down`). The sails are one canvas picture with the torn parts cut out
+    (`sailcloth`) and move in the wind (`tick`, a `wind` uniform); they are kept out of the camera's fading,
+    which copies materials and would lose that. Her `rings` are her footprint on the ground up to head height,
+    worked out from her shape: they stop walkers, say where she fades, shade the sand and keep palms and trees
+    away (each keeps its place in the dice and is only left out, so no other tree moved; never change what the
+    island's dice ask before a `rand()`). **She lies where no crab lives** (`WRECK`): the Wreck Strand's crabs
+    have their homes on that sand and stroll 6 m round them, and a quest's crates lie there; the old hull at
+    (95, 8) had a crab's home inside it, so she lies some 17 m further down the strand. Move her or make her
+    larger, and run `bun _automatic_testing/cove/wreck-rings.ts` (her rings, how clear each thing and crab home
+    is, her triangles: 17,400 in 11 meshes); crab homes are read from the running game with
+    `_automatic_testing/cove/wreck-homes.js`. `wreck.js` there takes her pictures on the island's test page,
+    `wreck-game.js` checks her in the game (views, walking at her, fading, crab homes, the sails moving). The
+    moored Brine Lark is still `ship()` in `src/ship.ts`, which no longer builds a wreck.
   - **Test page**: `_automatic_testing/cove.html?at=x,y,z&to=x,y,z&hour=19.4` (also `walk=x,z`, `me=x,z`, `fog=0`,
     `near`, `far`) shows the island by itself, lit as the game lights it at an hour, and `window.cove.clashes`
     lists every person, thing, prop and door that stands in something, in a tree, in water or out of reach.
@@ -1590,6 +1701,35 @@ thing". Humans are the second people a player can be. All names are proposals sh
   Not there yet: an inn to go into, the humans' long story, the wall on the land's map, a loading picture of
   its own (it shows the Sheaflands' for now), proper lantern posts, a painted map, and where Hearthmoor lies
   on Tideworld is only the slot the plan had free.
+- **The Drovers' Road lies between the Sheaflands and Stagwall** (zone `drove`, levels 7 to 10; Antonia,
+  2026-12-30: "you forgot the in-between between the first-level area and ... that land piece that is kind of
+  like a road towards the city ... There needs to be an entire thing in between"). It is to the humans what the
+  Willow Road is to the elves. Its shape is numbers in `src/droveplan.ts`: the road from the west gate (the
+  Sheaflands) to the east gate (Stagwall), the hamlet of Pennycross at its crossroads (the Drover's Rest, the
+  Toll House, the Drovers' Barn, a market cross, a graveyard), the Old Toll Tower in the north-west, the heath
+  with the Drovers' Stones, the Sootwood with the colliers' kilns, Reedmere, and the Old Cut, a quarry whose
+  rock is a horseshoe of high ground round a level floor (`quarryRock`), `droveHeight`, `droveWater`,
+  `droveGround` (heather, soot, reeds, cut stone as tints of the ground). `buildOpen` raises it as farm country
+  (`droving`, `rural`: the Sheaflands' houses, paved ways, plain lamp posts, harvest trees). Doors: the
+  Sheaflands' east gate leads onto the road, the road's east gate into Stagwall's land. Creatures (the last
+  kinds in `BEASTS`, `CAMPS_DROVE` at the very end of `CAMPS`, `PROTOCOL` 18): the Pennymen, false tollmen who
+  stand in groups (`pennyman`, `pennybow`, and Old Farthing, `elite`), Heath Wolves, Sootwood Boars, Marsh
+  Lights and Grit Hollows, all shapes there were, in new coats. Every camp is `close`, with its own `spread`: an open
+  camp sows its creatures over a third of the land (wolves stood in the quarry). A house that creatures hold is a `lair` in the plan (the Old Toll Tower), or the rule that
+  keeps what attacks away from houses would push them off it.
+  People, things and sixteen quests `drove-*` are `src/drove.ts` and `src/de-drove.ts`, **made by a script**:
+  `_automatic_testing/drove/spec.json` is the skeleton (who stands where, what each quest asks), `texts-a.json`
+  and `texts-b.json` the prose in both languages (written to `WRITERS.md` there), and
+  `bun _automatic_testing/drove/merge.ts` writes both files, the quests' summaries and the things' names.
+  Change those, not the two files. A newcomer is offered one quest (Tib Axletree's cart), is sent on to
+  Pennycross, and finds the rest there: the toll keeper's line (the Pennymen, the toll rolls, Old Farthing, a
+  report to the sergeant at the east gate) and three side lines (the drover, the collier, the herb wife), and
+  the quarry, where the Dimming shows itself again. `bun _automatic_testing/drove/check.ts` checks the layout;
+  `look.js` and `foes.js` there take pictures and count the creatures. All names are proposals. Not there:
+  herbs, veins and dig sites, voices, a loading picture of its own (it shows the Sheaflands'), a painted map, a
+  chief, a branch for `drove-` in the quest mindmap's script, rock that looks like rock in the quarry (it is
+  tinted ground), and nobody has played its quests through: seen in the browser are the gates in both
+  directions, the first offer, a crate's name, what Pennycross offers, the camps, and the land's map.
 - **Stagwall is built to look like a city, each house a little different** (Antonia, 2026-12-29, with four
   pictures of another game's capital: "can we make stagwell look more versatile?"). Only what makes any old
   town lively was taken from the pictures (rows of houses, signs, lanterns, street trees), not that city's look:
@@ -1684,6 +1824,24 @@ thing". Humans are the second people a player can be. All names are proposals sh
 - **Villagers can wear gear** (`worn` on a villager in `src/villagers.ts`, items of `src/bag.ts` by slot): it
   shows on them as on a player, through `clothe` in `src/bag.ts`, which the player's figure uses too. The
   knights of Stagwall wear `HARNESS`; whoever bears arms is given the warrior's calling, so they go in trousers.
+- **A haystack is built like one** (`hayrick(seed)` in `src/hayrick.ts`, the prop `haystack` of every land;
+  Antonia, 2026-12-30, of the plain yellow half balls: "make these prettier"): hay in layers round a pole in the
+  shape of a beehive, each layer hanging over the one below with a ragged hem, loose hay round the foot, the
+  pole's end out of the top, two ropes over it with a stone at each end, a hay fork in every other one. One
+  mesh of hay with a painted straw picture whose lower part ends in single stalks (`alphaTest`), one of wood,
+  rope and stone; about 800 triangles, no two alike by the seed. Test page:
+  `_automatic_testing/farm/hay.html?seeds=1,2,3,4&angles=0,2.1&evening`; `bun _automatic_testing/farm/hay-near.ts`
+  lists what stands close to a haystack.
+- **Nobody walks through a fence** (the same day: "shouldnt be able to walk through the fence"): each `fence`
+  prop puts its line into `FENCES` (`src/lands.ts`) and its two end posts into the obstacles; `steer` in
+  `src/main.ts` keeps a walker `FENCE_OFF` off the line on the side they came from and lets them slide along it,
+  also when one step is long enough to carry them over (a row of small rings let a walker through at a low
+  frame rate: the ring pushed them out on the far side). Past a fence's ends the way is free, so fences must
+  leave a gap where people are meant to pass. Furrow Farm's first fence was moved two metres east for it, off
+  the lane. `bun _automatic_testing/farm/fences.ts` lists every way, person, quest thing, chest, gathering place
+  and door a fence stands in. Moving a prop can move a land's sown trees (the sowing throws more dice for a
+  tree that finds room): `_automatic_testing/farm/tree-hash.js`, evaluated in the game before and after, says
+  whether any did. Creatures still walk through fences.
 - **Its creatures** stand in `BEASTS` after all others, their camps (`CAMPS_FIELDS` in `src/lands.ts`) at the
   very end of `CAMPS`. Corn Weevil and Straw Hollow have shapes of their own (`src/fieldfolk.ts`) and voices
   (`chitter`, `rustle`); crow, hog, mastiff and grain rat are existing shapes in new colours; the Magpies are
@@ -1721,6 +1879,84 @@ thing". Humans are the second people a player can be. All names are proposals sh
   Wheelbrook, walls of masonry in the granary cellars. Seen in the browser on the dev copy only. The play copy
   (5199) and the hosted game have the state of 2026-12-29, about 22:50 (commit `79edf27` and a little more on 5199).
 
+## The druid, the fifth calling (built 2026-12-30)
+
+Antonia: "create this new class", with her design paper "Druid — Guardian of the Wild" (kept as
+`docs/druid-class-design.md`; it calls every number provisional). A fighter at close quarters who changes shape to
+stand before the party and to make it stronger: little harm by their own hand, a great deal turned aside or taken
+over for others, no mending. Seen on a test copy of its own; nobody has played it yet.
+
+- **Where it lives**: `src/druid.ts` (the calling's place `DRUID` = 4 in `choices.calling`, every number in
+  `RULES`, the fourteen skills `DRUID_SKILLS`, the four `PASSIVES`, and `buildWild`: one player's part in
+  everything druids do, their own shapes and gifts if they are one and what a druid of their party does for them),
+  `src/forms.ts` (the shapes), `src/de-druid.ts` (German, merged at the end of `src/de.ts`). The fight code only
+  asks `wild` (`src/combat.ts`): `takes` in `bitten`, `bonus` in `hurt`, `shift`, `release`, `blow`, `mark`,
+  `quick`, `swift` and `pause` in `release` and `use`, `rate` for the waits, `act` first in `act`. A skill
+  carries `form` (the shape it takes by itself) and `aims` (whom it is for, in place of "yourself").
+- **Shapes** (`FORMS`: natural, bear, wolf, ancient, primal; on the wire a shape is its place in that list): the
+  druid's own, in which they help single companions; the bear (takes 30% less, stands in front; its hide stays
+  four seconds after it has gone); the wolf (a tenth quicker on its feet); for six seconds an old tree that
+  cannot move or strike (a step, or the skill again, ends it); for eight the spirit bear. A skill takes its shape
+  first; the two short-lived ones give way to the shape they came from; the spirit bear does every skill as it
+  is. The three lasting shapes are also taken by hand: `#forms`, small round buttons beside the upper row of the
+  bar (`drawForms` in `src/main.ts`), there once a second shape is learned. Bear and wolf are the creatures' own
+  shapes (`src/bear.ts`, `src/wolf.ts`) with fur in the colour of the druid's hair and green eyes; the tree is an
+  oak of `src/treekinds.ts` with a face; the spirit bear the bear at 2.3 times its size, pale and half
+  see-through. `reshape` in `src/main.ts` puts the figure away (`figure` of a ranger is the figure itself inside
+  `group`) and stands the shape in its place; a shape is built when first taken and kept with the figure. Others
+  are told by the `act` message `form`, again every two seconds, and drop the shape six seconds after the last.
+  What needs hands, a seat or a word (sitting, working, talking, the homestone, swimming, being a spirit) is done
+  in the druid's own shape: the frame loop changes back. The test page
+  `_automatic_testing/druid/forms.html?hair=10&turn=0.6&walk=1` shows the four shapes beside the figure.
+- **What her paper has and Glowmere has not** was laid onto what there is (say so when she asks why a number
+  feels different): attack speed is how soon the plain attack comes again, casting speed how long a spell is
+  drawn up, hit recovery the pause after each skill, an interrupt a short daze, armour how hard a creature is
+  struck by anybody, a block a bite that goes wide. Reductions multiply, and 15% of a blow always lands.
+- **Skills** (level, key; upper row from ⇧1): Wild Blow (1, the plain attack, in any shape); bear: Crushing Paw
+  (2), Roar of the Den (5), Earthen Slam (6), Winter Pelt (9); wolf: Rending Claws (4), Hunting Howl (8),
+  Protective Leap (10), Run with the Pack (12); own shape: Nature's Vigor (3), Root Bond (7), Predator's Instinct
+  (11); Deep Roots (14); Avatar of the Wild (16). Passives from level 1: Mark of the Hunt, Strength of the Pack,
+  Nature's Rhythm, Primal Resilience. **Six names of her paper are another game's and were changed** (proposals):
+  Symbiosis is Root Bond, Thick Hide is Winter Pelt, Thunderous Roar is Roar of the Den, Earthshaker is Earthen
+  Slam, Howl of the Pack is Hunting Howl, Call of the Wild is Run with the Pack. The game never says "treant".
+- **For one companion**: nobody is chosen like a creature. A click on a companion's frame picks them
+  (`friendId`, class `party-picked`); with nobody picked each skill finds its own (Vigor whoever has gone longest
+  without, Bond and Leap whoever is weakest, Instinct whoever is nearest), and Vigor and Instinct fall on the
+  druid when nobody is near.
+- **Harm taken over** (`takes`, `borne`): what a bonded or watched-over companion is dealt is cut on their side,
+  and the share is sent to the druid as `borne`, where it lands after the druid's own hide and is never passed on
+  again. A druid only takes it from someone they really hold something for. Of a bond and the spirit bear the
+  larger share counts. Harm taken over stops the druid's health from coming back by itself.
+- **Words on the wire** (`act` kinds, passed on by the server as they are): `form`, `mark`, `rend`, `daze`,
+  `vigor`, `bond`, `unbond`, `instinct`, `howl`, `run`, `ward`, `shelter` and `herd` (said again every second
+  while the tree or the spirit bear stands), `borne`. No server change was needed; a page that was not reloaded
+  ignores them.
+- **Signs**: a marked creature carries a green paw print over its name (`markSign` in `src/combat.ts`); what lies
+  on the player shows as small icons with seconds under the party's frames (`#boons`, `drawBoons`), for
+  companions of a druid too; the shapes' buttons show which shape is taken; a skill's button carries its shape's
+  colour along its foot (`skill-of-<form>`).
+- **Sound**: the bear's growl is `public/audio/druid-bear.mp3` (Antonia, 2026-12-30: "for druid bear: use this
+  sound", her download `universfield-bear-growl-191995.mp3`, by its name from Pixabay): at every blow as a bear,
+  on turning into one and at Winter Pelt; slower and louder for the Roar, slower still for the spirit bear.
+  Others hear it from where the bear stands. The wolf barks. The Hunting Howl is a wolf's howl from Pixabay
+  (`public/audio/druid-howl.mp3`, "Wolf Howl" by Universfield, cut to 3.8 s; Antonia heard it and said yes), and
+  the druid's party hears it too. Recordings and where they come from: `docs/sound-sources.md`; how to take
+  more from Pixabay: `AGENTS.md`, "Sounds from Pixabay".
+- **What a calling needs** (the druid was the first to be added): its name at the end of `choices.calling`, a row
+  in `CALLING_KIT` (moss green, the Rowan Staff), `inTrousers` in `src/body.ts`, a line under its button in
+  `src/creator.ts`, a fifth entry in every `gift` that differs by calling (`src/quests.ts`), its skills, German.
+  The bar's upper row now also shows on a touched device once a skill stands in it.
+- **Not built**: Wild Freedom (nothing in Glowmere stuns, roots or slows a player, so it would do nothing), the
+  resource Primal Essence with Renewal, Barkskin and Gift of the Wild (her paper: only after the core kit is
+  tested; two of those names are another game's too), a quest line and a rank of the druid's own, a teacher in
+  Amberford or Stagwall, a line of light between a druid and whoever they are bonded with.
+- **Checks**, on a copy of the druid's own (`_automatic_testing/druid/probe.config.ts`: 5213 with a throwaway
+  game server on 5214, which has to be restarted when `PROTOCOL` changes): `solo.js` (bar, shapes, marks, tree,
+  spirit bear), `party.js` and `share.js` (a druid and a warrior: what arrives, and the shared harm in numbers),
+  `create.js` (a druid made in the creator, levels 1 to 16, the spellbook, German), `looks.js` (the shapes in
+  the glade, a tablet). The icons were painted as two sheets by gpt-image-2 and cut by
+  `python3 -I _automatic_testing/druid/icons/cut.py <folder with the sheets> public/icons <contact sheet>`.
+
 ## Rules for ground, ways and bridges (Antonia, 2026-12-28)
 
 She approved these three in Amberford ("perfect - save this as rules"). They hold for every town and land built
@@ -1755,8 +1991,11 @@ from now on.
   16 m, left and right in turn, each with its pool of light. The lamp is one thing for both lands
   (`src/lamps.ts`: `fernLamp`, `wayLampLooks`, `wayLampLight`; `fernLamps` draws a whole land's lamps as five
   meshes). A lamp whose spot is in water, on another way's stones, in a prop or too near a house stands on the
-  other side of the way, or is left out. Lamps and paving use no dice, so no tree moved. Farm country (the
-  Sheaflands) keeps its trodden cart tracks and its plain lamp posts: she has not asked for those.
+  other side of the way, or is left out. Lamps and paving use no dice, so no tree moved. Farm country's roads
+  are paved too since 2026-12-30 (Antonia, of the trodden way into Wheelbrook: "make this ground cobblestone"):
+  every way of the Sheaflands carries the village's setts (`LANE_HALF` in `src/lands.ts`, the same `stoneWays`
+  call that paves the square, so road and square are one floor). Its plain lamp posts stayed: she has not asked
+  for those.
 - **Nothing in a ruled line.** No way, bank, border or edge between two kinds of ground runs ruler-straight or
   stops in a hard cut. Let it wander by a hand's breadth or two and give it a band where one ground turns into
   the other. This goes with "Shapes: nothing perfectly regular as the norm" in `AGENTS.md`.

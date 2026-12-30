@@ -334,7 +334,9 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   const whole=new T.Group();
   whole.add(group);
   if(human) group.scale.set(...HUMAN_BUILD);
-  return {group:whole,bodyMesh,belt,
+  return {group:whole,
+    /** The figure itself inside `group`: a druid's shape stands in its place while this is put away (src/forms.ts). */
+    figure:group,bodyMesh,belt,
     /** Shows worn gear on the clothes. Painting is slow, so the same gear twice does nothing. */
     dress(next:Garb){
       const key=JSON.stringify(next);

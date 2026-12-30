@@ -238,8 +238,8 @@ export function buildPanels(host: PanelsHost): Panels {
       if (to) return tile(id, count, `Click to give it to ${to.name}.`, () => to.give(id));
       if (selling) return tile(id, count, `Click to sell one for ${item.worth} glimmer.`, () => bag.sell(id));
       if (item.kind === 'gear')
+        // Putting a piece on is heard by itself, wherever it happens (`hearWorn` in src/main.ts).
         return tile(id, count, 'Click to wear it.', () => {
-          host.rustle('equip');
           bag.wear(id);
         });
       const action = useOf(id);
@@ -301,11 +301,8 @@ export function buildPanels(host: PanelsHost): Panels {
         row.append(icon(id, 'tile-icon'), span('ware-name', ITEMS[id].name), price);
         describeItem(row, id, () => [...itemFacts(id), ...(why ? [why] : []), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id), true);
         row.addEventListener('click', () => {
-          // Gear for a place where nothing is worn is put on as it is bought: that is heard like putting it on by hand.
-          const slot = ITEMS[id].kind === 'gear' ? ITEMS[id].slot : undefined;
-          const bare = !!slot && !bag.worn[slot];
+          // Gear for a place where nothing is worn is put on as it is bought, and heard like any piece put on (`hearWorn` in src/main.ts).
           if (!bag.buy(id)) host.toast(bag.coins < buyPrice(id) ? 'Not enough glimmer' : 'Your bag is full');
-          else if (bare) host.rustle('equip');
         });
         return row;
       }),

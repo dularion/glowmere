@@ -280,8 +280,8 @@ export interface Garb{tunic?:string;boots?:string;wraps?:string;
  */
 export type Armour='leather'|'mail'|'plate';
 export type Cut='shirt'|'gown'|'coat'|'vest'|Armour;
-/** Who goes in trousers instead of a long robe: those who fight up close, warriors and rogues. Mages and priests wear the robe, men and women alike. */
-export const inTrousers=(l:Look)=>l.calling===1||l.calling===3;
+/** Who goes in trousers instead of a long robe: those who fight up close, warriors, rogues and druids. Mages and priests wear the robe, men and women alike. */
+export const inTrousers=(l:Look)=>l.calling===1||l.calling===3||l.calling===4;
 /** Whether the figure shows its legs in what it wears: a cut says so itself, else its calling does. */
 export const trousered=(l:Look,garb:Garb={})=>garb.cut?garb.cut!=='gown':inTrousers(l);
 

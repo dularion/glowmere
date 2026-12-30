@@ -273,6 +273,15 @@ const DUELLISTS: Partial<Look>[] = [
   { folk: 0, body: 1, calling: 1, skin: 1, hair: 4, style: 7, beard: 1, tunic: 5 },
   { folk: 0, body: 1, calling: 3, skin: 0, hair: 6, style: 2, tunic: 6 },
 ];
+/** The Pennymen of the Drovers' Road: men and women in what a toll collector might wear, gone a little ragged. */
+const PENNYMEN: Partial<Look>[] = [
+  { folk: 1, body: 1, calling: 1, skin: 2, hair: 3, style: 8, beard: 3, tunic: 4 },
+  { folk: 1, body: 0, calling: 3, skin: 1, hair: 1, style: 3, tunic: 3 },
+  { folk: 1, body: 1, calling: 3, skin: 4, hair: 8, style: 6, beard: 1, tunic: 4 },
+  { folk: 1, body: 0, calling: 1, skin: 3, hair: 9, style: 5, tunic: 3 },
+  { folk: 1, body: 1, calling: 1, skin: 1, hair: 1, style: 2, beard: 2, tunic: 3 },
+];
+
 const ROBBERS: Partial<Look>[] = [
   { folk: 1, body: 1, calling: 3, skin: 2, hair: 1, style: 6, beard: 1, tunic: 6 },
   { folk: 1, body: 0, calling: 3, skin: 1, hair: 8, style: 5, tunic: 5 },
@@ -378,4 +387,14 @@ export const BEASTS: Record<string, KindOf> = {
   tatterear: { name: 'Old Tatter-Ear', health: 460, hit: [21, 29], speed: 5.4, xp: 150, spoils: 'wolf-fang', prizes: ['tatterear-pelt', 'packleader-fang', 'greypad-boots'], pelt: 'light-hide', elite: true, chief: true, tall: 2, shadow: 1.1, voice: 'bark', make: () => wolf({ coat: '#3f4650', belly: '#d8d4c8', eyes: '#ffb347', size: 1.05 }) },
   keelhauler: { name: 'Brack the Keelhauler', health: 1300, hit: [36, 48], speed: 4.4, xp: 330, spoils: 'redtide-coin', prizes: ['keelhauler-belt', 'brack-seaboots', 'deck-whistle'], cloth: 'linen-scrap', elite: true, chief: true, tall: 2.6, shadow: 0.9, make: () => humanoid(REDTIDE.slice(4, 5), 'saber', { size: 1.18, wide: 1.12 }, false, REDTIDE_WEARS.slice(3, 4)) },
   nightpelt: { name: 'Old Nightpelt', health: 1200, hit: [34, 46], speed: 6.4, xp: 300, spoils: 'saber-fang', prizes: ['nightpelt-mantle', 'shadehide-wraps', 'panther-eye'], pelt: 'heavy-hide', elite: true, chief: true, tall: 2.1, shadow: 1.2, voice: 'snarl', make: () => cat({ coat: '#17151e', belly: '#34303f', eyes: '#c8ff8a', size: 1.25 }) },
+  // The Drovers' Road between the Sheaflands and Stagwall (Antonia, 2026-12-30: "there needs to be an entire thing
+  // in between"), added last so every other creature keeps its number. Shapes there are already, in new coats; the
+  // Pennymen, false tollmen at the old toll tower, are the players' figure and stand in groups. Names are proposals.
+  heathwolf: { name: 'Heath Wolf', level: 7, health: 132, hit: [12, 17], speed: 5.2, xp: 42, spoils: 'wolf-fang', pelt: 'light-hide', tall: 1.5, shadow: 0.8, voice: 'bark', make: () => wolf({ coat: '#8a7a62', belly: '#c9bca0', eyes: '#ffd24a', size: 0.96 }) },
+  sootboar: { name: 'Sootwood Boar', level: 7, health: 160, hit: [13, 19], speed: 4.5, xp: 46, spoils: 'boar-meat', pelt: 'light-hide', tame: true, tall: 1.4, shadow: 0.9, voice: 'grunt', make: () => boar({ coat: '#3a3430', belly: '#5a4e46', eyes: '#ffb04a', size: 0.95 }) },
+  marshlight: { name: 'Marsh Light', level: 8, health: 150, hit: [15, 21], speed: 4.6, xp: 52, spoils: 'wisp-dust', tall: 2.0, shadow: 0.4, voice: 'wail', make: () => wisp('#b6f08a') },
+  grithollow: { name: 'Grit Hollow', level: 9, health: 196, hit: [16, 22], speed: 3.3, xp: 60, spoils: 'blighted-straw', tall: 2.4, shadow: 0.6, voice: 'rustle', make: () => strawHollow({ straw: '#9a968a', coat: '#4a4850', sack: '#b4b0a4', hat: '#33313a', eyes: '#b98cff' }) },
+  pennyman: { name: 'Pennyman', level: 8, health: 108, hit: [9, 13], band: true, speed: 4.4, xp: 46, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, make: () => humanoid(PENNYMEN, 'mace') },
+  pennybow: { name: 'Pennyman Bowman', level: 8, health: 90, hit: [8, 12], band: true, speed: 4.4, xp: 46, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.1, shadow: 0.6, shoots: 14, as: 'pennyman', voice: 'twang', make: () => humanoid(PENNYMEN, 'bow', undefined, true) },
+  farthing: { name: 'Old Farthing', level: 10, health: 600, hit: [20, 28], speed: 4.2, xp: 210, spoils: 'stolen-coin-purse', cloth: 'linen-scrap', tall: 2.6, shadow: 0.85, elite: true, make: () => humanoid([{ folk: 1, body: 1, calling: 1, skin: 3, hair: 3, style: 8, beard: 2, tunic: 4 }], 'mace', { size: 1.16, wide: 1.1 }) },
 };

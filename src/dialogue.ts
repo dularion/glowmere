@@ -6,6 +6,7 @@ import { TWO_TRADES } from './story.ts';
 import { NPCS, giftOf, type NpcId, type Quest, type QuestLog } from './quests.ts';
 import type { Lead } from './leads.ts';
 import { goalPictures, itemArt, type GoalArtHost } from './questart.ts';
+import { BRIEFS } from './briefs.ts';
 
 /**
  * Talking to someone in the village, page by page: their greeting with the quests they have,
@@ -103,6 +104,9 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     panel.hidden = false;
   }
 
+  /** The quest in a sentence or two, to stand under "What to do" (src/briefs.ts); nothing for a quest that has none yet. */
+  const brief = (quest: Quest): HTMLElement[] => (BRIEFS[quest.id] ? [node('p', 'talk-brief', BRIEFS[quest.id])] : []);
+
   function needs(quest: Quest): HTMLElement {
     const list = node('ul', 'talk-needs');
     if (quest.goal) {
@@ -175,7 +179,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   }
 
   function offer(npc: NpcId, quest: Quest): void {
-    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'What to do'), needs(quest), ...whereTo(quest), ...gives(quest)], [
+    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'What to do'), ...brief(quest), needs(quest), ...whereTo(quest), ...gives(quest)], [
       ['Accept', () => {
         // What the work needs is handed over with it.
         if (quest.carries && !host.bag.holds(quest.carries) && !host.bag.add(quest.carries)) return host.toast('Your bag is full. Make room first.');
@@ -347,6 +351,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
         node('p', 'talk-line', quest.offer),
         ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []),
         node('h4', 'talk-head', ready ? 'Done' : 'What to do'),
+        ...(ready ? [] : brief(quest)),
         needs(quest),
         ...(ready ? [] : whereTo(quest)),
         node('h4', 'talk-head', 'Hand in to'),

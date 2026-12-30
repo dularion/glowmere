@@ -120,6 +120,15 @@ const NAMES: Record<string, [string, string]> = {
   'whisper-ear': ['Listening Place', 'Lauschplatz'],
   'whisper-ledger': ['Ledger', 'Kontobuch'],
   'whisper-mark': ['Chalk Mark', 'Kreidezeichen'],
+  // The Drovers' Road.
+  'drove-crate': ['Crate of Cheese', 'Käsekiste'],
+  'drove-roll': ['Toll Roll', 'Zollrolle'],
+  'drove-lantern': ["Drovers' Lantern", 'Treiberlaterne'],
+  'charcoal-sack': ['Sack of Charcoal', 'Sack Holzkohle'],
+  'drove-kiln': ['Charcoal Kiln', 'Kohlenmeiler'],
+  'sweet-flag': ['Sweet Flag Root', 'Kalmuswurzel'],
+  'mason-tool': ['Quarry Tools', 'Steinbruchwerkzeug'],
+  'drove-notice': ['Warning Post', 'Warnpfosten'],
 };
 
 /** The wares that have a name, for the check. */

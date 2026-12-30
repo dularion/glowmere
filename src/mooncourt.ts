@@ -221,7 +221,7 @@ export function moonHouse(place: Place, m: TownLooks, variant: number) {
 
 // Painted guild silhouettes in a 100-unit square, shared by both faces and every race.
 const guilds: Record<string, string> = {
-  'The Gilded Kettle': 'M20 33H72V42H88V70H72V83H20ZM72 49V63H81V49ZM16 29Q44 6 76 29Z',
+  'The Golden Kettle': 'M20 33H72V42H88V70H72V83H20ZM72 49V63H81V49ZM16 29Q44 6 76 29Z',
   Smithy: 'M6 32H89V48L64 54L59 68L76 78H23L40 68L36 53Q14 50 6 32Z',
   Armourer: 'M16 20L50 12L84 20Q84 73 50 90Q16 73 16 20M50 24V76Q70 58 71 32Z',
   Weaponsmith: 'M45 68L43 25L50 8L57 25L55 68H73V75H54V92H46V75H27V68Z',

@@ -7,7 +7,7 @@ import type { Folk, Shape } from './story.ts';
  * It is the humans' Dawnglade: a village with its small troubles (a harvest to bring in, weevils, crows, a lost
  * toy), thieves who grow bolder (the Magpies on the ridge and in the cellars under the old granary), and under both
  * the first sign of the Dimming in one field that went bad. Its last quest carries a letter to Stagwall, the
- * humans' own city east of the fields (src/stagwall.ts).
+ * humans' own city at the far end of the Drovers' Road (src/drove.ts, src/stagwall.ts).
  *
  * src/story.ts spreads these lists into its own; the German is in src/de-sheaf.ts, keyed by id.
  */
@@ -210,7 +210,7 @@ export const SHEAF_STORY: Quest[] = [
     goal: { ware: 'magpie-ledger', count: 1, label: 'Ledger found' },
   },
   {
-    id: 'sheaf-mother', title: 'Mother Magpie', giver: 'aldith', turnIn: 'aldith', after: 'sheaf-ledger', xp: 500, coins: 60, gift: ['threshing-staff', 'reaper-blade', 'threshing-staff', 'gleaner-knife'],
+    id: 'sheaf-mother', title: 'Mother Magpie', giver: 'aldith', turnIn: 'aldith', after: 'sheaf-ledger', xp: 500, coins: 60, gift: ['threshing-staff', 'reaper-blade', 'threshing-staff', 'gleaner-knife', 'threshing-staff'],
     offer: "The mark in the ledger. I know that hand. Her name was Morwenna Pye, and twenty years ago she kept the tithe barn for my mother. She could count faster than anyone in the valley, and one winter she counted that the barn would feed her own before it fed the rest of us.\n\nThey call her Mother Magpie now. She sits in the last cellar, the deep one, with the biggest of them either side of her. She will not leave, and they will not scatter while she is there.\n\nI will not dress it up. She is dangerous, and she is clever, and she is not alone. Take friends if you have them. End it, and come home.",
     waiting: 'Mother Magpie holds court in the deepest cellar under the Old Granary. She is more than one fighter should take on alone.',
     check: 'You are back. Say it plainly.',
@@ -229,7 +229,7 @@ export const SHEAF_STORY: Quest[] = [
   {
     id: 'sheaf-letter', title: 'A Letter for the Steward', giver: 'aldith', turnIn: 'halric', after: 'sheaf-supper', xp: 260, coins: 12,
     offer: "Sit down. I have been writing all night, and my hand is better at tallies than at letters.\n\nA field that went grey. An elf who walked out of her woods to tell us why. A ledger with a lamp in it that has no flame. Each alone I could explain away. All three in one harvest, I cannot.\n\nThe Lord Steward in Stagwall keeps the realm's old ledgers, and he owes this valley six spears and an answer. Take him my letter and the Magpies' book. Out by the east gate and along the King's Way until you see the wall. It is a longer road than any you have walked here, and a city is a stranger place than a field.\n\nWheelbrook will keep. We always have. Go and find out what is doing this to us.",
-    waiting: 'Stagwall lies beyond the east gate of the Sheaflands. The Lord Steward stands before the Hart Palace, at the far end of the city from the gate.',
+    waiting: "Stagwall lies at the far end of the Drovers' Road, which begins at the east gate of the Sheaflands. The Lord Steward stands before the Hart Palace, at the far end of the city from its gate.",
     check: 'A letter? From the Sheaflands? Give it here.',
     thanks: "Aldith Barleycross does not write to the palace unless the sky is falling, and she writes four pages.\n\nA grey field. Hollow corn. And this drawing: a lamp, turned over, with no flame. I have seen that mark before, in ledgers far older than hers, and I had hoped never to see it in fresh ink.\n\nYou are not the first to bring me this news this season, and that frightens me more than the news does. Three other valleys have sent riders. Stand easy. You have walked a long way to find out that your village's trouble is the realm's.",
   },

@@ -4,9 +4,11 @@ import { HOLD, HOLD_CREW } from './lands.ts';
 import type { Quest } from './quests.ts';
 
 /**
- * The Wreckers' Hold: the dungeon of Pirate Cove (Antonia, 2026-12-30: "build a new dungeon in the pirate area ...
- * you go in there, nothing respawns, and you have to clear the entire dungeon. There's multiple people you have to
- * kill along the way ... And then there's a pretty big reward at the end").
+ * The Wreckers' Hold: a cave of Pirate Cove with four strong keepers. It was built as the dungeon she asked for
+ * (Antonia, 2026-12-30: "build a new dungeon in the pirate area ... you go in there, nothing respawns, and you have
+ * to clear the entire dungeon. There's multiple people you have to kill along the way ... And then there's a pretty
+ * big reward at the end"), and is an ordinary cave since the same day, when the jungle became the dungeon
+ * ("this shouldn't be a dungeon anymore. It's one in Pirate Cove. I want only the other one to be a dungeon").
  *
  * Its story: the Light burns again, and still ships go onto the reef, because somebody hangs a second light on
  * the crag. Wreckers: they board nothing, they let the reef break a ship and carry off what floats in. Their den
@@ -16,8 +18,8 @@ import type { Quest } from './quests.ts';
  * hands over the big reward: a weapon of epic quality for the player's calling. The Wreck-King's hoard stands
  * behind his chair.
  *
- * What makes it a dungeon is in the land (`dungeon` in `LANDS`) and in src/combat.ts: nothing that falls there
- * comes back while anybody is inside. Every name here is a proposal Antonia has not confirmed. src/story.ts
+ * What falls here comes back as in any cave (ten minutes for a keeper), and a keeper's piece is a lucky find, one
+ * time in four (`PRIZE_ODDS` in src/combat.ts). Every name here is a proposal Antonia has not confirmed. src/story.ts
  * spreads these lists into its own; the German is in src/de-wreckers.ts, keyed by id.
  */
 
@@ -25,8 +27,7 @@ import type { Quest } from './quests.ts';
 keepClear([[SIGHTS.hold.x, SIGHTS.hold.z], [SIGHTS.hold.x - 3, SIGHTS.hold.z], [SIGHTS.hold.x - 6, SIGHTS.hold.z], [SIGHTS.hold.x + 3, SIGHTS.hold.z]]);
 
 /** What the quest that wants the Hold cleared says before it is taken, and on its page. */
-export const HOLD_RULE =
-  "The Wreckers' Hold is a dungeon. Whatever falls there stays down for as long as anybody is inside, so every fight you win stays won. It only fills again once it has stood empty for three minutes. It is meant for a party: do not go alone.";
+export const HOLD_RULE = "The Wreckers' Hold is no place to go alone: its crew is many and its four keepers are strong. Go with a party.";
 
 /** The Wreck-King's hoard, behind his chair in the last hall: each character opens it once. */
 export const HOLD_CHESTS: { id: string; x: number; z: number; coins: number; item: string }[] = [
@@ -71,7 +72,7 @@ export const HOLD_STORY: Quest[] = [
     thanks: 'Done. Good.\n\nI used to tell myself the Redtide was the worst there was on this coast. Made it easier. Then you meet somebody like her, who does it from far off and never has to look at a face. I at least had to look.\n\nThe pilots won\'t know your name. They\'ll just get home. That\'s how it ought to go.',
   },
   {
-    id: 'hold-king', title: 'The Wreck-King', giver: 'ansel', turnIn: 'ansel', after: 'hold-lights', xp: 2600, coins: 200, goal: { ware: 'wreckking', count: 1, label: 'the Wreck-King brought down' }, gift: ['stormglass-staff', 'reefbreaker', 'keepers-crook', 'wreckers-whisper'],
+    id: 'hold-king', title: 'The Wreck-King', giver: 'ansel', turnIn: 'ansel', after: 'hold-lights', xp: 2600, coins: 200, goal: { ware: 'wreckking', count: 1, label: 'the Wreck-King brought down' }, gift: ['stormglass-staff', 'reefbreaker', 'keepers-crook', 'wreckers-whisper', 'stormglass-staff'],
     offer: 'I have a name for the one who hung that lantern. Gorrum. A troll, big even for a troll, and he calls himself the Wreck-King. He sits in the last hall of the Hold on a chair built from ships\' timbers. Every ship\'s lantern he has taken hangs over him. I am told there are more than sixty.\n\nSixty lanterns. Each one was somebody\'s way home.\n\nI cannot go. Look at this knee. But I have kept something for forty years, for a day when the Light needed more than oil. End him. Then come back up these steps and I will put it in your hands.',
     waiting: 'Bring down Gorrum, the Wreck-King, in the last hall of the Wreckers\' Hold, under the crag in the south-east of the island. He is the strongest thing on the island and he has guards: go with a party. Then come back to Ansel Wick at the Light.',
     check: 'The second light is out. I watched it go, an hour ago. Was that you?',
