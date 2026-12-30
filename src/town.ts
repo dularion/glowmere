@@ -313,7 +313,7 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
   // Trees: a few giants, and small ones in autumn colours on the banks. None in the water, on a way or against a house.
   // The workshop pieces (src/workshop.ts) came after the trees were sown. They take no part in the sowing, so that
   // every other tree keeps its place; a small tree that would stand in one of them is left out afterwards.
-  const late = props.filter((item) => (WORKSHOPS as readonly string[]).includes(item.kind ?? ''));
+  const late = props.filter((item) => (WORKSHOPS as readonly string[]).includes(item.kind ?? '') || item.kind === 'graveyard');
   const sownRound = props.filter((item) => !late.includes(item));
   const clear = (x: number, z: number, room: number): boolean =>
     Math.hypot(x, z) < disc.r + 22 &&
@@ -342,7 +342,7 @@ export function buildTown(places: Place[], props: { x: number; z: number; kind?:
     saplings.push({ x: disc.x + x, y: swell(x, z) + townRim(x, z) - 0.1, z, turn: rand() * 6.28, size: 5 + rand() * 5 });
   }
   // (It keeps its place in the list with no size, because a tree's colour goes by its number.)
-  for (const tree of saplings) if (late.some((item) => Math.hypot(tree.x - disc.x - item.x, tree.z - item.z) < 3)) tree.size = 0;
+  for (const tree of saplings) if (late.some((item) => Math.hypot(tree.x - disc.x - item.x, tree.z - item.z) < (item.kind === 'graveyard' ? 9.5 : 3))) tree.size = 0;
   group.add(forest(saplings, giants, kit.bark, palette, elven ? GROVES.elven : GROVES.farmland).group);
   // A great tree's crown is too high to be seen in its shadow: only its trunk darkens the ground.
   for (const [x, z, trunk] of GIANTS) dusk.round(x, z, trunk * 2.4, 10, trunk * 1.8);

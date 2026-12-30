@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { fabric } from './fabric.ts';
 import { PLATE_SHINE } from './body.ts';
+import { EAR, TOP, skullAt } from './hair.ts';
 
 /**
  * Worn things that are shapes of their own and not paint on the body: a cloak, a lantern in the off hand, a ring,
@@ -26,8 +27,8 @@ export interface Trappings {
   /** A circlet round the brow in this colour, or a helm of it: the open cap, or one that covers the whole head. */
   circlet?: string;
   helm?: boolean | FullHelm;
-  /** A lit lantern hanging from the hand that holds no weapon. */
-  lantern?: boolean;
+  /** A lit lantern hanging from the hand that holds no weapon: `true` glows green-white as the elves' lamps do, a colour glows in that colour. */
+  lantern?: boolean | string;
   /** A staff of a make of its own: the colour of its wood and of the light in its stone. */
   staff?: [wood: string, stone: string];
   /** Plate armour is worn: a plate of this metal on each shoulder. */
@@ -184,13 +185,13 @@ function hood(colour: string): T.Group {
 }
 
 /**
- * A lantern on a short chain: brass, with a glass that glows green-white, and a small light of its own. It hangs
- * from its top (the origin), so whoever holds it sets only where the hand is.
+ * A lantern on a short chain: brass, with a glass that glows (green-white unless told another colour), and a small
+ * light of its own. It hangs from its top (the origin), so whoever holds it sets only where the hand is.
  */
-export function lantern(): T.Group {
+export function lantern(glow = '#7ff0d0'): T.Group {
   const group = new T.Group();
   const brass = new T.MeshStandardMaterial({ color: '#b98a3a', roughness: 0.35, metalness: 0.8 });
-  const glass = new T.MeshStandardMaterial({ color: '#123a34', emissive: '#7ff0d0', emissiveIntensity: 1.9, roughness: 0.4 });
+  const glass = new T.MeshStandardMaterial({ color: new T.Color(glow).multiplyScalar(0.2), emissive: glow, emissiveIntensity: 1.9, roughness: 0.4 });
   const add = (material: T.Material, geometry: T.BufferGeometry): void => void group.add(new T.Mesh(geometry, material));
   add(brass, new T.TorusGeometry(0.02, 0.004, 5, 10).translate(0, -0.02, 0));
   add(brass, new T.CylinderGeometry(0.004, 0.004, 0.05, 5).translate(0, -0.065, 0));
@@ -201,7 +202,7 @@ export function lantern(): T.Group {
     add(brass, new T.CylinderGeometry(0.0045, 0.0045, 0.105, 4).translate(Math.sin(a) * 0.043, -0.18, Math.cos(a) * 0.043));
   }
   add(brass, new T.CylinderGeometry(0.05, 0.044, 0.022, 6).translate(0, -0.24, 0));
-  const light = new T.PointLight('#9ff5dc', 5, 7, 2);
+  const light = new T.PointLight(new T.Color(glow).lerp(new T.Color('#ffffff'), 0.25), 5, 7, 2);
   light.position.y = -0.18;
   group.add(light);
   return group;
@@ -414,35 +415,110 @@ export function tricorn(colour: string): T.Group {
   return new T.Group().add(hat, plume);
 }
 
-/** The head cloth at its smallest: half as wide, as high and as long as this, and how far down from its top it reaches (an angle). */
-const BANDANA = { wide: 0.182, high: 0.213, long: 0.192, down: 1.3 };
-/** How much larger than that the cloth has to be for each point of the hair that lies under it (1 for none). */
-function* overCloth(hair: T.BufferGeometry, lean: number): Generator<number> {
-  yield 1;
-  const at = hair.attributes.position, rim = BANDANA.high * Math.cos(BANDANA.down), cos = Math.cos(lean), sin = Math.sin(lean);
-  for (let i = 0; i < at.count; i++) {
-    // The point as the cloth sees it before it is leant back.
-    const x = at.getX(i), y = at.getY(i) * cos + at.getZ(i) * sin, z = -at.getY(i) * sin + at.getZ(i) * cos;
-    if (y > rim) yield 1.03 * Math.hypot(x / BANDANA.wide, y / BANDANA.high, z / BANDANA.long);
+/**
+ * The head cloth's net: the height in the head its middle lies at, how far its top leans back and how far down from
+ * the top it reaches (angles), how many rings it has and how many points round, how far off what is under it it
+ * lies, and how far off the bare skull at the most: a knot or a tail that stands further out comes through.
+ */
+const BANDANA = { middle: 0.02, lean: -0.3, down: 1.47, rings: 9, round: 28, off: 0.006, most: 0.045 };
+
+/** Points all over the bare skull, from a little under the temples up, closest together where its top turns flat. */
+function* skull(): Generator<[number, number, number]> {
+  for (let step = 0; step <= 60; step++) {
+    const y = TOP - (TOP - EAR + 0.05) * (step / 60) ** 2, { wide, middle, deep } = skullAt(Math.max(y, EAR));
+    for (let turn = 0; turn < 48; turn++) yield [wide * Math.sin(turn * Math.PI / 24), y, middle + deep * Math.cos(turn * Math.PI / 24)];
   }
+}
+
+/** Points all over a shape's faces, so close together that nothing of it lies between two of them. */
+function* strewn(shape: T.BufferGeometry, apart = 0.012): Generator<[number, number, number]> {
+  const at = shape.attributes.position, index = shape.index, [a, b, c] = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+  for (let face = 0, faces = (index ? index.count : at.count) / 3; face < faces; face++) {
+    [a, b, c].forEach((corner, k) => corner.fromBufferAttribute(at, index ? index.getX(face * 3 + k) : face * 3 + k));
+    const steps = Math.min(Math.ceil(Math.max(a.distanceTo(b), b.distanceTo(c), c.distanceTo(a)) / apart), 8) || 1;
+    for (let u = 0; u <= steps; u++) for (let v = 0; u + v <= steps; v++) {
+      const w = steps - u - v;
+      yield [(a.x * u + b.x * v + c.x * w) / steps, (a.y * u + b.y * v + c.y * w) / steps, (a.z * u + b.z * v + c.z * w) / steps];
+    }
+  }
+}
+
+/**
+ * How far from its middle each point of the head cloth's net has to lie for the cloth to cover the given points
+ * (in the head's own space): every point lifts the four corners of the mesh it lies under.
+ */
+function reach(points: Iterable<[number, number, number]>): Float32Array {
+  const { middle, lean, down, rings, round } = BANDANA, far = new Float32Array((rings + 1) * round), cos = Math.cos(lean), sin = Math.sin(lean);
+  for (const [x, high, deep] of points) {
+    // The point as the cloth sees it before it is leant back.
+    const y = (high - middle) * cos + deep * sin, z = -(high - middle) * sin + deep * cos, r = Math.hypot(x, y, z);
+    if (r < 1e-6) continue;
+    const ring = Math.acos(y / r) / down * rings, turn = (Math.atan2(x, z) / (Math.PI * 2) + 1) % 1 * round;
+    // What lies just under the rim still lifts the rim, so the fold along it does not sink into it.
+    if (ring > rings + 0.4) continue;
+    for (const i of [Math.min(Math.floor(ring), rings), Math.min(Math.ceil(ring), rings)]) for (const j of [Math.floor(turn) % round, Math.ceil(turn) % round]) {
+      far[i * round + j] = Math.max(far[i * round + j], r);
+    }
+  }
+  // The net's top is a single point.
+  return far.fill(Math.max(...far.subarray(0, round)), 0, round);
+}
+let bare: Float32Array | undefined;
+
+/** A sheet through rows of points, each row closed into a ring; `closed` also joins the last row to the first. */
+function net(rows: number, round: number, closed: boolean, spot: (row: number, turn: number) => [number, number, number]): T.BufferGeometry {
+  const spots: number[] = [], uv: number[] = [], index: number[] = [];
+  for (let row = 0; row < rows; row++) for (let turn = 0; turn < round; turn++) {
+    spots.push(...spot(row, turn));
+    uv.push(turn / round, row / rows);
+    if (row === rows - 1 && !closed) continue;
+    const [a, b, c, d] = [row * round + turn, row * round + (turn + 1) % round, (row + 1) % rows * round + turn, (row + 1) % rows * round + (turn + 1) % round];
+    index.push(a, c, b, b, c, d);
+  }
+  const sheet = new T.BufferGeometry();
+  sheet.setAttribute('position', new T.Float32BufferAttribute(spots, 3));
+  sheet.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
+  sheet.setIndex(index);
+  sheet.computeVertexNormals();
+  return sheet;
 }
 
 /**
  * A cloth tied round the head, a sailor's: it lies over the crown from high on the brow to low behind, with a
  * darker fold along its edge, and is knotted at the back, where its two ends hang. In the head's own space; the
  * hair below it stays.
+ *
+ * It lies close (Antonia, 2026-12-30: "the bandana needs to be closer around the head"): the cloth is a net laid
+ * on the skull and on the hair that is there, each of its points just clear of what is under it. It was one half
+ * ball made larger as a whole until the hair fitted in, which stood off the head like a bowl.
  */
 export function bandana(colour: string, hair?: T.BufferGeometry): T.Mesh {
-  // Large enough to lie over short hair, and made larger for the hair that is there: smaller, and the hair comes
-  // through the cloth. A knot or a tail that stands far out of the head is left to come through.
-  const lean = -0.22, fit = hair ? Math.min(Math.max(...overCloth(hair, lean)), 1.3) : 1;
-  const wide = BANDANA.wide * fit, high = BANDANA.high * fit, long = BANDANA.long * fit;
-  const down = BANDANA.down, cloth = new T.SphereGeometry(1, 16, 7, 0, Math.PI * 2, 0, down).scale(wide, high, long);
-  // The fold along the edge follows the cloth's rim, a ring at the height where the cloth ends.
-  const rim = Math.sin(down), edge = new T.TorusGeometry(1, 0.05, 5, 24).rotateX(Math.PI / 2).scale(wide * rim, 0.16, long * rim).translate(0, high * Math.cos(down), 0);
-  const knot = new T.SphereGeometry(0.024, 6, 5).translate(0.05, high * Math.cos(down) - 0.004, -long * rim - 0.012);
-  const ends = [-0.35, 0.45].map((turn) => new T.ConeGeometry(0.022, 0.15, 4).scale(1, 1, 0.3).translate(0, -0.075, 0).rotateZ(turn).rotateX(-0.35).translate(0.05, high * Math.cos(down) - 0.01, -long * rim - 0.016));
-  const made = new T.Mesh(mergeGeometries([tinted(cloth, 1), tinted(edge, 0.62), tinted(knot, 0.7), ...ends.map((end) => tinted(end, 0.85))]).rotateX(lean),
+  const { middle, lean, down, rings, round, off, most } = BANDANA;
+  bare ??= reach(skull());
+  const grown = hair ? reach(strewn(hair)) : bare, far = bare.map((skin, k) => Math.max(skin, Math.min(grown[k], skin + most)) + off);
+  // Cloth spans a hollow and does not sink into it: twice over, a point that lies lower than its neighbours' mean is lifted to it.
+  for (let pass = 0; pass < 2; pass++) {
+    const was = far.slice();
+    for (let ring = 1; ring <= rings; ring++) for (let turn = 0; turn < round; turn++) {
+      const beside = [was[ring * round + (turn + 1) % round], was[ring * round + (turn + round - 1) % round], was[(ring - 1) * round + turn], ...(ring < rings ? [was[(ring + 1) * round + turn]] : [])];
+      far[ring * round + turn] = Math.max(was[ring * round + turn], beside.reduce((sum, r) => sum + r, 0) / beside.length);
+    }
+  }
+  // Which way a point of the net lies from the cloth's middle, and which way the cloth runs down from it.
+  const out = (ring: number, turn: number): T.Vector3 => new T.Vector3().setFromSphericalCoords(1, ring / rings * down, turn / round * Math.PI * 2);
+  const at = (ring: number, turn: number, further = 0): T.Vector3 => out(ring, turn).multiplyScalar(far[ring * round + turn % round] + further);
+  const cloth = net(rings + 1, round, false, (ring, turn) => at(ring, turn).toArray());
+  // The fold along the edge: the cloth turned over once, a flat roll round the rim.
+  const sides = 6, thick = 0.0045, broad = 0.009;
+  const fold = net(round, sides, true, (turn, side) => {
+    const angle = side / sides * Math.PI * 2, along = out(rings + 0.01, turn).sub(out(rings, turn)).normalize();
+    return at(rings, turn, 0.001).addScaledVector(out(rings, turn), thick * Math.cos(angle)).addScaledVector(along, broad * Math.sin(angle)).toArray();
+  });
+  const tied = (shape: T.BufferGeometry): T.BufferGeometry => shape.rotateX(lean).translate(0, middle, 0);
+  // The knot sits on the rim behind, a little to one side, and the two ends hang from it clear of the hair.
+  const knot = at(rings, Math.round(round * 0.44), 0.014).applyAxisAngle(new T.Vector3(1, 0, 0), lean).add(new T.Vector3(0, middle, 0));
+  const ends = [-0.3, 0.42].map((turn) => new T.ConeGeometry(0.02, 0.14, 4).scale(1, 1, 0.3).translate(0, -0.07, 0).rotateZ(turn).rotateX(0.12).translate(knot.x, knot.y - 0.006, knot.z - 0.004));
+  const made = new T.Mesh(mergeGeometries([tinted(tied(cloth), 1), tinted(tied(fold), 0.62), tinted(new T.SphereGeometry(0.02, 6, 5).translate(knot.x, knot.y, knot.z), 0.7), ...ends.map((end) => tinted(end, 0.85))]),
     new T.MeshStandardMaterial({ color: colour, roughness: 0.95, vertexColors: true, side: T.DoubleSide }));
   made.castShadow = true;
   return made;

@@ -312,7 +312,7 @@ export function ranger(l: Look, showcase=false, startAt=0) {
   // What is worn over the look: gear changes the colours of the painted clothes and of the skirt.
   let garb:Garb={}, garbKey='{}', outfitNow=l.outfit;
   // What is worn beyond the painted clothes (attire.ts), each built when first worn.
-  let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Object3D|undefined, lamp:T.Group|undefined;
+  let trappingsKey='{}', cape:ReturnType<typeof cloak>|undefined, ring:T.Mesh|undefined, crown:T.Object3D|undefined, lamp:T.Group|undefined, lampGlow:boolean|string=false;
   // The shoulder plates of plate armour, one for each arm in the order of `limbs`, and how far they turn with it.
   let shoulders:T.Mesh[]=[], patch:T.Mesh|undefined;
   const SHOULDER_FOLLOWS=.55;
@@ -407,9 +407,10 @@ export function ranger(l: Look, showcase=false, startAt=0) {
         chest.add(plate);
         return plate;
       }):[];
-      if(!!next.lantern!==!!lamp){
+      if((next.lantern||false)!==lampGlow){
         if(lamp)drop(lamp);
-        lamp=next.lantern?lantern():undefined;
+        lampGlow=next.lantern||false;
+        lamp=next.lantern?lantern(typeof next.lantern==='string'?next.lantern:undefined):undefined;
         if(lamp)group.add(lamp);
         palms[0].setPose(lamp?'grip':'rest');
       }

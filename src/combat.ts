@@ -5,17 +5,17 @@ import { spider } from './spider.ts';
 import * as THREE from 'three';
 import { tr } from './lang.ts';
 import { blobShadow, nameplate } from './character.ts';
-import { CARRIED, COINS, ITEMS, icon, itemFacts, useOf, type Bag, type Deed } from './bag.ts';
-import { describe, hideTip } from './tip.ts';
+import { CARRIED, COINS, ITEMS, icon, itemFacts, qualityClass, showQuality, useOf, type Bag, type Deed } from './bag.ts';
+import { describe, describeItem, hideTip } from './tip.ts';
 import { QUESTS, type QuestLog } from './quests.ts';
 import { FOLK } from './story.ts';
 import { CAMP_SPOTS, SPIDER_HALLS, WAYS, groundHeight, pondAway, HALLS, waterLevel } from './world.ts';
 import { sparkle, twinkle } from './sparks.ts';
 import { BEASTS, type Beast, type KindOf, type Voice } from './beasts.ts';
-import { CAMPS_BEYOND, CAMPS_FIELDS, LANDS, landChart } from './lands.ts';
+import { CAMPS_BEYOND, CAMPS_FIELDS, CAMPS_HOLD, CAMPS_WILDS, LANDS, landChart, openPlan } from './lands.ts';
 import { isleShore } from './isleplan.ts';
 import { OUTGROWN } from './worldplan.ts';
-import { WORLD_RADIUS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
+import { WORLD_RADIUS, ZONE_IDS, zoneAt, zoneDisc, type ZoneId } from '../shared/protocol.ts';
 import type { Channel, Strike } from './ranger.ts';
 import type { Room } from './warren.ts';
 import { RIM_FOOT } from './rim.ts';
@@ -111,7 +111,17 @@ const LYING = {
   hostile: { sky: 30, under: 300 },
   elite: { sky: 240, under: 600 },
   quest: 60,
+  // A camp's chief is a rare sight: ten minutes, wherever it lives.
+  chief: 600,
 };
+/**
+ * A dungeon (`dungeon` on a land): what falls there stays down for as long as anybody is inside. Only once the
+ * place has stood empty this many seconds is all of it back, for the next party. The same span holds a lone
+ * player's run over a reload (`RUN_KEY`).
+ */
+const DUNGEON_EMPTY = 180;
+/** The lands that are dungeons. */
+const DUNGEONS = (Object.keys(LANDS) as ZoneId[]).filter((zone) => LANDS[zone].dungeon);
 const FADING = 0.6;
 const LOOT_REACH = 4.5;
 const DOWN = 2.8;
@@ -143,9 +153,17 @@ const THROWN = 18;
 const NAME_CALM = '#ffe27a';
 const NAME_HOSTILE = '#ff6a55';
 
+/** How near a creature of a person's size comes to its prey, from middle to middle. */
+const CLOSE = 1.45;
+/** How much further than that a large kind's body reaches (`reach` of the kind): a blow that reaches its skin reaches it. */
+const girth = (kind: Kind): number => Math.max((KINDS[kind].reach ?? CLOSE) - CLOSE, 0);
+
+/** Everything a kind may carry when it falls: its spoils first, then a keeper's prizes. A snapshot names a piece by its place here, from one. */
+const carriedBy = (kind: Kind): string[] => [KINDS[kind].spoils, ...(KINDS[kind].prizes ?? [])];
+
 /** `tame`: it leaves a walker alone until it is struck. `wakes`: it is only there while a quest hunts for it. */
 /** How strong the creatures of each land are: the level a wanderer should have there. The strong ones stand two above it. */
-const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8, staginn: 8 };
+const LAND_LEVEL: Record<ZoneId, number> = { glade: 3, cave: 6, road: 10, town: 10, cellars: 13, barrow: 16, inn: 10, sea: 18, isle: 19, grotto: 21, fields: 3, granary: 6, stagwall: 8, staginn: 8, hold: 23, wilds: 21 };
 
 export const KINDS: Record<Kind, KindOf> = {
   ...BEASTS,
@@ -167,7 +185,7 @@ const WILD_ROAD = ([
   ['sabercat', -128, -52, 2], ['sabercat', 58, -128, 2], ['sabercat', 124, 68, 2], ['sabercat', -36, 126, 2],
 ] as const).map(([kind, x, z, count]) => ({ name: 'Wild', kind, x: zoneDisc('road').x + x, z, count, spread: 20, wild: true }));
 
-export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: number; /** A true camp, people round their tents: its creatures live close together. */ close?: boolean; /** Inside the cave: the map names the cave, not the nest. */ inside?: boolean; /** How far from its middle the camp reaches, in metres, when it is wider than usual. */ spread?: number; /** Game that lives all over the land: no place of its own on the map. */ wild?: boolean }[] = [
+export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: number; /** A true camp, people round their tents: its creatures live close together. */ close?: boolean; /** Inside the cave: the map names the cave, not the nest. */ inside?: boolean; /** How far from its middle the camp reaches, in metres, when it is wider than usual. */ spread?: number; /** Game that lives all over the land: no place of its own on the map. */ wild?: boolean; /** Exactly this many, whatever a quest asks for: a dungeon's creatures, which do not come back. */ fixed?: boolean }[] = [
   // Fifteen thornlings in all, scattered thinly over two wide camps: more than the ten the herb quest asks for.
   { name: 'Thornling Hollow', kind: 'thornling', ...CAMP_SPOTS.hollow, count: 8, spread: 22 },
   { name: 'Bramble Rise', kind: 'thornling', ...CAMP_SPOTS.rise, count: 7, spread: 24 },
@@ -194,6 +212,17 @@ export const CAMPS: { name: string; kind: Kind; x: number; z: number; count: num
   { name: "Robbers' Camp", kind: 'archer', x: zoneDisc('road').x - 95, z: -40, count: 2, close: true, spread: 13 },
   // The Sheaflands and the cellars under their granary: the humans' starting land, added on 2026-12-29.
   ...(CAMPS_FIELDS as { name: string; kind: Kind; x: number; z: number; count: number; inside?: boolean; close?: boolean; spread?: number }[]),
+  // The Wreckers' Hold under Pirate Cove's crag: the first dungeon where nothing comes back, added on 2026-12-30.
+  ...(CAMPS_HOLD as { name: string; kind: Kind; x: number; z: number; count: number; inside: true; fixed: true }[]),
+  // And the Howling Wilds, the jungle dungeon inland of Pirate Cove, the same day.
+  ...(CAMPS_WILDS as { name: string; kind: Kind; x: number; z: number; count: number; inside: true; fixed: true }[]),
+  // The chiefs of four camps, added on 2026-12-30 (`chief` on a kind, src/beasts.ts): each is named after the camp
+  // it belongs to and lies on that camp's middle; where it stands is worked out (`rear`): the camp's far side as
+  // seen from where people live. None in the lands where a character sets out; more of them where the levels are higher.
+  { name: "Robbers' Camp", kind: 'tollhand', x: zoneDisc('road').x - 95, z: -40, count: 1 },
+  { name: 'Howling Rise', kind: 'tatterear', x: zoneDisc('road').x + 104, z: -84, count: 1 },
+  { name: 'The Jungle Path', kind: 'keelhauler', x: zoneDisc('isle').x - 22, z: 54, count: 1 },
+  { name: 'The Shade Thicket', kind: 'nightpelt', x: zoneDisc('isle').x + 38, z: 42, count: 1 },
 ];
 
 /** How many of each kind the quests ask for at most. */
@@ -212,6 +241,19 @@ for (const quest of QUESTS) if (quest.goal && quest.goal.ware in KINDS) ASKED.se
  */
 const ROOM = { wood: 11, close: 4.5, ground: 4.25, tame: 6 };
 const STROLL = { wood: 6, close: 2.5, ground: 2.5, water: 5 };
+/**
+ * People keep together (Antonia, 2026-12-30: "people should mostly stay around in clusters of three. When you aggro
+ * one, the others should also join but if you see one, you don't immediately attract five"). A kind marked `band`
+ * stands in groups under the sky: three to a group (two in a land for beginners, below level `threesFrom`), each
+ * `near` metres from the group's middle, the groups `apart` from each other, so whoever fights one group stands
+ * outside the sight of the next. A group fights as one: when one of it turns on a walker, by sight or because it
+ * was struck, the others come along against the same walker (`rally`), and no other group does. A whole group
+ * counts for `PACK`, so a second group does not notice a walker who already has one after them. Under ground the
+ * band people who live in one chamber are one group, standing where they always stood (one out in a tunnel stands
+ * alone). A group's people stroll only a step or two (`roam`). A camp's chief (`chief` on a kind) keeps the same
+ * distance from every group.
+ */
+const BAND = { apart: 16, near: 1.9, roam: 1.3, threesFrom: 8 };
 /** How deep the water over a spot is; nought and less on dry land. */
 const depthAt = (x: number, z: number): number => waterLevel(x, z) - groundHeight(x, z);
 /** A kind that swims needs water this deep to move in, keeps this far under the surface, and takes whoever stands this deep in it. */
@@ -249,7 +291,7 @@ export const skillName = (id: string): string => SKILLS.find((skill) => skill.id
 const HERDS = CAMPS.filter((camp) => camp.kind in KINDS).map((camp) => {
   const kind = KINDS[camp.kind];
   const all = CAMPS.filter((one) => one.kind === camp.kind).reduce((sum, one) => sum + one.count, 0);
-  const want = all === 1 || kind.wakes ? all : Math.max(all, (ASKED.get(camp.kind) ?? 0) * (kind.elite ? 2 : camp.close ? 2.5 : 4));
+  const want = all === 1 || kind.wakes || camp.fixed ? all : Math.max(all, (ASKED.get(camp.kind) ?? 0) * (kind.elite ? 2 : camp.close ? 2.5 : 4));
   const count = Math.max(Math.round((camp.count / all) * want), camp.count);
   const room = camp.inside ? LANDS[zoneAt(camp.x)].warren?.roomAt(camp.x, camp.z) : undefined;
   return { ...camp, count, spread: Math.max(camp.spread ?? 0, room ? room.r - 1.5 : camp.inside ? 5.5 : (camp.close ? 5 : 16) * Math.sqrt(count)), base: camp.count };
@@ -312,6 +354,8 @@ export interface Foe {
   home: { x: number; z: number };
   /** How far from home it strolls when calm. */
   roam: number;
+  /** The group it belongs to, if it is one of a band of people: they turn on a walker together (`BAND`). */
+  band?: string;
   /** It was struck in this fight: it fights back wherever its attacker stands, also where people live. */
   provoked?: boolean;
   /** When this player last called for it to wake (a quest creature, seen from a game that does not lead). */
@@ -482,7 +526,13 @@ export interface CombatHost {
   calling: number;
   /** Where the player wakes after being beaten. */
   /** Where a beaten player wakes, and the line that tells them where that is. */
-  wakeSpot(): { at: [number, number]; line: string };
+  /**
+   * With `spirit` the player does not wake at all: they go on as a spirit, with no health, until they are back at
+   * their body (src/spirit.ts). Without `at` the game moves the player itself.
+   */
+  wakeSpot(): { at?: [number, number]; ry?: number; line: string; spirit?: boolean };
+  /** Where the player's body lies while they walk as a spirit: a dungeon does not count as empty with it inside. */
+  body?(): { x: number; z: number } | null;
   /** The name the character's things are kept under on this device (`glimmerholt.<kind>.<this>`). */
   storeAs: string;
   /** Told each skill the player lets go, by its id: some quest things answer to a skill cast beside them. */
@@ -515,6 +565,8 @@ export interface CombatHost {
   hurt(): void;
   /** The player's own voice saying that something is too far away. */
   tooFar(): void;
+  /** Walks the player to within `within` metres of a spot and does `then` there; `reach` is from how far that can be done at all. */
+  walkTo(x: number, z: number, within: number, reach: number, then: () => void): void;
   /** Everyone in the round, this player included: where they stand and their health as a share from 0 to 1. */
   /** `away`: their page is asleep; they cannot lead the creatures. */
   players(): { id: number; x: number; z: number; hp: number; party: number; away?: boolean }[];
@@ -533,7 +585,7 @@ export interface CombatHost {
   /** A small sound that goes with something in the fight: a creature's growl, a taunt's roar, the shimmer of a blessing. */
   cue(kind: 'growl' | Voice | 'roar' | 'shimmer' | 'whoosh' | 'thud' | 'frost'): void;
   /** The chosen creature, for the frame beside the player's own: its name, level and life. Null when none is chosen. */
-  target(chosen: { name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null): void;
+  target(chosen: { kind: string; name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null): void;
   /** A fallen creature is being searched for the first time; `pelt` is what a skinner can take from it. */
   searched(pelt: string): void;
   /** The same for someone who wore cloth, or a spider with silk on it: `cloth` is what a tailor or a bandager can take. */
@@ -552,6 +604,12 @@ export interface Combat {
   readonly channelSkill: string | undefined;
   /** Whether the player lies beaten on the ground. */
   readonly fallen: boolean;
+  /** Whether the player walks as a spirit: beaten, risen at a graveyard and not yet back at the body. Nothing sees a spirit and it can do nothing. */
+  readonly spirit: boolean;
+  /** A character that left the game as a spirit comes back as one. */
+  haunt(): void;
+  /** The spirit stands by its body and lives again, with this share of its health. */
+  rise(share: number): void;
   /** From the leading game: where every creature is and how it fares. */
   foesFrom(list: number[][]): void;
   /** Another player's spell or arrow, shown flying from where they stand to the creature. */
@@ -579,6 +637,8 @@ export interface Combat {
   closeLoot(): boolean;
   /** The fight as it stands, to be picked up again after a reload: the player's health and every creature that is not at rest. */
   keep(): FightKept;
+  /** How many creatures of a land are on their feet and how many live there: a dungeon says so at its door. */
+  standing(zone: ZoneId): { up: number; all: number };
   /** Picks a kept fight up again: the creatures stand where they stood, hurt as they were, and those that hunted the player still do. */
   resume(kept: FightKept): void;
   /** Every skill there is, for the spellbook: whether it is learned, its facts and what it does right now. */
@@ -591,6 +651,8 @@ export interface Combat {
   key(key: string): boolean;
   /** Whether the pointer is over a fallen creature that still carries something. */
   carries(ray: THREE.Raycaster): boolean;
+  /** The living creature under the pointer, of the kinds `of` asks about (those a running quest wants): its kind and its name. */
+  under(ray: THREE.Raycaster, of: (kind: string) => boolean): { kind: string; name: string } | null;
   /** Picks the creature under the pointer as the target. */
   /** A click into the world. With `all` (Ctrl held) a fallen creature's loot is taken at once, as far as the bag has room. */
   pick(ray: THREE.Raycaster, all?: boolean): boolean;
@@ -632,8 +694,18 @@ export function buildCombat(host: CombatHost): Combat {
   const veiled = new Map<number, number>();
   const strength = (): number => might(log.level) + bag.bonus.might + (blessed > 0 ? 0.2 : 0);
   const foes: Foe[] = [];
-  let seed = 7;
-  const rand = (): number => ((seed = (seed * 16807) % 2147483647) % 1000) / 1000;
+  /**
+   * The dice the creatures' homes are thrown with: a row of numbers for each land, the same in every game. Each
+   * land has a row of its own (`diced` says whose turn it is), so that a change to one land's camps moves no
+   * creature of another land: a dungeon's crew, which a quest counts to the last one, stays where it is.
+   */
+  const seeds = new Map<ZoneId, number>();
+  let diced: ZoneId = 'glade';
+  const rand = (): number => {
+    const seed = ((seeds.get(diced) ?? 7 + ZONE_IDS.indexOf(diced) * 7919) * 16807) % 2147483647;
+    seeds.set(diced, seed);
+    return (seed % 1000) / 1000;
+  };
 
   // Falls are counted on from the moment this game was opened, not from nought: a quest remembers each fall by
   // its creature and this number, and after a reload the same numbers came round again and were not counted.
@@ -644,23 +716,111 @@ export function buildCombat(host: CombatHost): Combat {
   const denned = new Map<string, number>();
   /** The chambers a spot under ground belongs to: the one it lies in, and any whose mouth it lies just outside. */
   const dens = (warren: NonNullable<(typeof LANDS)[ZoneId]['warren']>, spot: { x: number; z: number }) => warren.rooms.filter((one) => Math.hypot(spot.x - one.x, spot.z - one.z) < one.r + 2);
-  /** Finds one creature of a camp a home and puts it there, if the land still has room for it. */
-  const settle = (camp: (typeof HERDS)[number]): void => {
+  /** How many people make a group in a land: three, and two where a character is still a beginner. */
+  const bandSize = (zone: ZoneId): number => (LAND_LEVEL[zone] < BAND.threesFrom ? 2 : 3);
+  /** How many band people have made their home in each chamber under ground, by land and chamber. */
+  const lairs = new Map<string, number>();
+  /** The groups people stand in under the sky (`BAND`): where each has its places, and which kinds have taken one. */
+  const bands: { zone: ZoneId; camp: string; x: number; z: number; spots: { x: number; z: number }[]; kinds: Kind[] }[] = [];
+  /**
+   * Where each camp's chief is going to stand (`rear`): worked out before anything is placed, and kept free by
+   * everything that is placed before the chief, so the far side of its camp is still there when its turn comes.
+   */
+  const seats = new Map<(typeof HERDS)[number], { x: number; z: number }>();
+  /** The room a chief keeps to itself: with a group's own room, as far as the groups keep from each other. */
+  const CHIEF_ROOM = BAND.apart - ROOM.close;
+  /** How near a spot comes to a chief's place, less `room` and the chief's own: nought or more means it keeps clear. */
+  const fromSeats = (zone: ZoneId, spot: { x: number; z: number }, room: number): number => Math.min(Infinity, ...[...seats.values()].filter((seat) => zoneAt(seat.x) === zone).map((seat) => Math.hypot(seat.x - spot.x, seat.z - spot.z) - room - CHIEF_ROOM));
+  /**
+   * Whether a spot keeps `room` and their own room away from every creature that has a home in the land so far
+   * and from every chief's place, and stands in none of the land's small things (a camp's tents, its fire, its crates).
+   */
+  const clear = (zone: ZoneId, spot: { x: number; z: number }, room: number): boolean =>
+    foes.every((foe, at) => zoneAt(foe.home.x) !== zone || Math.hypot(foe.home.x - spot.x, foe.home.z - spot.z) >= room + rooms[at]) &&
+    fromSeats(zone, spot, room) >= 0 &&
+    (openPlan(zone)?.props ?? []).every((prop) => Math.hypot(prop.x + zoneDisc(zone).x - spot.x, prop.z - spot.z) > 3.2);
+  /**
+   * A place for one of a band under the sky: the next free place in a group of its camp, or the first place of a
+   * new group, which is put where it keeps `BAND.apart` from every other group and clear of everything else. Where
+   * a camp holds two kinds (robbers and their archers), the last place of its first groups is kept for the other
+   * kind until every camp has the creatures it was planned with (`extra`), so the groups are mixed.
+   */
+  const muster = (camp: (typeof HERDS)[number], own: KindOf, extra: boolean): { spot: { x: number; z: number }; band: string } | null => {
+    const zone = zoneAt(camp.x);
+    const size = bandSize(zone);
+    const others = HERDS.filter((one) => one.name === camp.name && one.kind !== camp.kind && !one.inside && zoneAt(one.x) === zone && KINDS[one.kind].band).reduce((sum, one) => sum + one.base, 0);
+    let group = bands.filter((band) => band.zone === zone && band.camp === camp.name).find((band, at) => band.kinds.length < size && (extra || at >= others || band.kinds.length < size - 1 || !band.kinds.includes(camp.kind)));
+    for (let tries = 0; tries < 320 && !group; tries++) {
+      // A true camp stays round its tents: for those it was planned with it looks a little further afield when
+      // its ground is full, so none of them is missing; for any more it grows no wider and simply holds fewer.
+      // At the last the groups move a little closer together.
+      const reach = camp.spread * (extra ? 1 : 1 + Math.floor(tries / 80) * 0.4);
+      const apart = tries < 240 ? BAND.apart : BAND.apart - 3;
+      const [turn, out, face] = [rand() * Math.PI * 2, Math.sqrt(rand()) * reach, rand() * Math.PI * 2];
+      const [x, z] = [camp.x + Math.sin(turn) * out, camp.z + Math.cos(turn) * out];
+      if (bands.some((band) => band.zone === zone && Math.hypot(band.x - x, band.z - z) < apart)) continue;
+      const spots = Array.from({ length: size }, (_, i) => ({ x: x + Math.sin(face + (i * Math.PI * 2) / size) * BAND.near, z: z + Math.cos(face + (i * Math.PI * 2) / size) * BAND.near }));
+      if (!spots.every((spot) => roomFor(own, spot.x, spot.z) && clear(zone, spot, ROOM.close))) continue;
+      group = { zone, camp: camp.name, x, z, spots, kinds: [] };
+      bands.push(group);
+    }
+    if (!group) return null;
+    group.kinds.push(camp.kind);
+    return { spot: group.spots[group.kinds.length - 1], band: `${zone}:${bands.indexOf(group)}` };
+  };
+  /**
+   * Where a camp's chief stands: at the far side of the camp it is named after, as seen from where the land's
+   * people live (from the land's middle where nobody does): as far back as the land lets it, so a camp at the
+   * land's rim has its chief nearer its middle. Everything placed later keeps as far from it as the groups keep
+   * from each other, so that the chief is fought alone. Nothing if no such place is there: then it is placed
+   * like any other creature.
+   */
+  const rear = (camp: (typeof HERDS)[number], own: KindOf): { x: number; z: number } | null => {
+    const zone = zoneAt(camp.x);
+    const lived = havens(zone);
+    const from = lived.length ? { x: lived.reduce((sum, one) => sum + one.x, 0) / lived.length, z: lived.reduce((sum, one) => sum + one.z, 0) / lived.length } : zoneDisc(zone);
+    const way = Math.atan2(camp.x - from.x, camp.z - from.z);
+    const reach = Math.max(...HERDS.filter((one) => one.name === camp.name && one.kind !== camp.kind && zoneAt(one.x) === zone).map((one) => one.spread), 12);
+    for (const out of [0.85, 1, 0.7, 0.55, 0.4, 0.25]) {
+      for (const turn of [0, 0.3, -0.3, 0.6, -0.6, 0.9, -0.9]) {
+        const spot = { x: camp.x + Math.sin(way + turn) * reach * out, z: camp.z + Math.cos(way + turn) * reach * out };
+        if (roomFor(own, spot.x, spot.z) && clear(zone, spot, CHIEF_ROOM)) return spot;
+      }
+    }
+    return null;
+  };
+  for (const camp of HERDS) {
+    const seat = KINDS[camp.kind].chief && rear(camp, KINDS[camp.kind]);
+    if (seat) seats.set(camp, seat);
+  }
+  /** Finds one creature of a camp a home and puts it there, if the land still has room for it. `extra`: it is one more than the camp was planned with. */
+  const settle = (camp: (typeof HERDS)[number], extra = false): void => {
     {
       // Some live near the middle of their camp and some far out, and nobody nearer to a neighbour than both their
       // rooms together: places are tried until one is free, the camp growing wider as they run out. If none is,
       // this one is left out.
       const near = camp.inside ? 1 : KINDS[camp.kind].swims ? 0 : 4;
       const zone = zoneAt(camp.x);
+      diced = zone;
       const own = KINDS[camp.kind];
       const room = camp.inside || own.swims ? ROOM.ground : own.tame ? ROOM.tame : camp.close ? ROOM.close : ROOM.wood;
       // Under ground a camp also takes its half of every tunnel that leaves its chamber, so the walkways are lived in too.
       const warren = camp.inside ? LANDS[zone].warren : undefined;
       const den = warren?.roomAt(camp.x, camp.z);
       const tunnels = den && warren ? warren.tunnels.filter((pair) => pair.includes(den.id)).flatMap((pair) => warren.rooms.filter((one) => one.id === (pair[0] === den.id ? pair[1] : pair[0]))) : [];
-      let home: { x: number; z: number } | null = null;
+      // The one keeper of a dungeon's chamber stands on the very spot its camp names.
+      let home: { x: number; z: number } | null = camp.fixed && camp.count === 1 ? { x: camp.x, z: camp.z } : null;
       let second = { x: camp.x, z: camp.z };
       let least = -Infinity;
+      // A band's people under the sky stand in groups and a camp's chief stands at its far side: each has a place of
+      // its own kind.
+      let band: string | undefined;
+      if (!home && own.chief) home = seats.get(camp) ?? null;
+      if (!home && own.band && !camp.inside) {
+        const place = muster(camp, own, extra);
+        if (!place) return;
+        [home, band] = [place.spot, place.band];
+      }
       for (let tries = 0; tries < 320 && !home; tries++) {
         let spot: { x: number; z: number };
         const next = tunnels[Math.floor(rand() * tunnels.length)];
@@ -681,6 +841,8 @@ export function buildCombat(host: CombatHost): Combat {
         if (warren && !own.tame && dens(warren, spot).some((den) => (denned.get(`${zone}:${den.id}`) ?? 0) >= DEN_MOST)) continue;
         let free = Infinity;
         for (const [at, foe] of foes.entries()) if (zoneAt(foe.home.x) === zone) free = Math.min(free, Math.hypot(foe.home.x - spot.x, foe.home.z - spot.z) - room - rooms[at]);
+        // And clear of where a camp's chief is going to stand.
+        free = Math.min(free, fromSeats(zone, spot, room));
         if (free >= 0) home = spot;
         else if (free > least) [least, second] = [free, spot];
       }
@@ -689,7 +851,16 @@ export function buildCombat(host: CombatHost): Combat {
         if (camp.count > 1 && !own.wakes) return;
         home = second;
       }
-      rooms.push(room);
+      // Under ground the band people who live in one chamber are one group (at most `DEN_MOST`, then; in a land
+      // for beginners two and one); one whose home is out in a tunnel stands alone.
+      const lair = own.band && warren ? dens(warren, home)[0] : undefined;
+      if (lair) {
+        const housed = lairs.get(`${zone}:${lair.id}`) ?? 0;
+        lairs.set(`${zone}:${lair.id}`, housed + 1);
+        band = `${zone}:${lair.id}:${Math.floor(housed / bandSize(zone))}`;
+      }
+      // A chief keeps every group as far off as the groups keep each other.
+      rooms.push(own.chief ? CHIEF_ROOM : room);
       if (warren && !own.tame) for (const den of dens(warren, home)) denned.set(`${zone}:${den.id}`, (denned.get(`${zone}:${den.id}`) ?? 0) + 1);
       // Its shape is not made here: a creature is only given one when a player comes near it (`FLESH_FAR`), so that
       // a world full of creatures does not sit in memory. Until then its body is an empty place that is moved about.
@@ -712,7 +883,7 @@ export function buildCombat(host: CombatHost): Combat {
       const shell = new THREE.Group();
       shell.add(body);
       scene.add(shell);
-      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, shell, plate, health: KINDS[camp.kind].health, ...home, home, inside: !!camp.inside, roam: KINDS[camp.kind].swims ? STROLL.water : camp.inside ? STROLL.ground : camp.close ? STROLL.close : STROLL.wood, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: born, tx: home.x, tz: home.z, flesh: null, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false, fresh: 0 });
+      foes.push({ kind: camp.kind, name: KINDS[camp.kind].name, body, shell, plate, health: KINDS[camp.kind].health, ...home, home, inside: !!camp.inside, band, roam: band && !camp.inside ? BAND.roam : KINDS[camp.kind].swims ? STROLL.water : camp.inside ? STROLL.ground : camp.close ? STROLL.close : STROLL.wood, mood: 'calm', wait: 2 + rand() * 4, stroll: null, dying: 0, bar, painted: -1, loot: null, glint, fading: 0, lunge: 0, prey: 0, bites: 0, biteTo: 0, biteAmount: 0, deaths: born, tx: home.x, tz: home.z, flesh: null, phase: rand() * 20, flinch: 0, heard: false, taunt: null, stun: 0, slow: 0, poison: null, skinned: false, fresh: 0 });
       // What only wakes for a quest starts out away.
       if (KINDS[camp.kind].wakes) {
         const sleeper = foes[foes.length - 1];
@@ -725,7 +896,30 @@ export function buildCombat(host: CombatHost): Combat {
   // Every camp first gets the creatures it was planned with, in the camps' order; then, while the land still has
   // room, the ones that bring a kind up to what its quests ask for. So no kind is crowded out by one placed before it.
   for (const camp of HERDS) for (let i = 0; i < Math.min(camp.base, camp.count); i++) settle(camp);
-  for (const camp of HERDS) for (let i = camp.base; i < camp.count; i++) settle(camp);
+  for (const camp of HERDS) for (let i = camp.base; i < camp.count; i++) settle(camp, true);
+  /** Who belongs to each group of a band, by the group's name. */
+  const mates = new Map<string, Foe[]>();
+  for (const foe of foes) if (foe.band) mates.set(foe.band, [...(mates.get(foe.band) ?? []), foe]);
+  /**
+   * A band stands together: when one of a group has turned on a walker, the others of that group who are at home
+   * or on their way there come along, against the same walker, and follow as far as the first one does. Says how
+   * many came. Only the leading game calls this; the others hear of it through the creatures' state.
+   */
+  function rally(foe: Foe): number {
+    let came = 0;
+    for (const mate of (foe.band && mates.get(foe.band)) || []) {
+      if (mate === foe || (mate.mood !== 'calm' && mate.mood !== 'homing') || mate.dying > 0) continue;
+      Object.assign(mate, { mood: 'angry', prey: foe.prey, provoked: mate.provoked || foe.provoked, wait: Math.min(mate.wait, 1.2), fresh: 0 });
+      came++;
+    }
+    return came;
+  }
+  // A dungeon's quests count on every one of its creatures having found a home: say so loudly if one did not.
+  for (const kind of new Set(HERDS.filter((camp) => camp.fixed).map((camp) => camp.kind))) {
+    const planned = HERDS.filter((camp) => camp.kind === kind).reduce((sum, camp) => sum + camp.count, 0);
+    const placed = foes.filter((foe) => foe.kind === kind).length;
+    if (placed !== planned) console.warn(`Only ${placed} of ${planned} ${kind} found a home.`);
+  }
 
   const ring = new THREE.Mesh(
     new THREE.TorusGeometry(0.9, 0.05, 5, 24),
@@ -736,6 +930,8 @@ export function buildCombat(host: CombatHost): Combat {
   scene.add(ring);
 
   let health = most();
+  /** Beaten and walking as a spirit (src/spirit.ts): no health, and none comes back until `rise`. */
+  let ghost = false;
   let target: Foe | null = null;
   let casting: { skill: Skill; left: number; spot: { x: number; z: number } | null } | null = null;
   let globalWait = 0;
@@ -926,7 +1122,9 @@ export function buildCombat(host: CombatHost): Combat {
           return made;
         };
         thing = things[at] = { id, button, keyLabel: span('skill-key'), count: span('skill-count') };
-        describe(button, deed.name, () => [...deed.facts(), 'Drag it off the bar to take it away.'].filter(Boolean));
+        // A thing of the bag shows its quality here as it does in the bag; a deed of the game's has none.
+        if (ITEMS[id]) showQuality(button, id);
+        describe(button, deed.name, () => [...deed.facts(), 'Drag it off the bar to take it away.'].filter(Boolean), () => null, false, ITEMS[id] ? qualityClass(id) : '');
         button.addEventListener('click', () => {
           if (!setDown) deed.use();
         });
@@ -1052,10 +1250,12 @@ export function buildCombat(host: CombatHost): Combat {
   });
   seat();
 
+  /** The two ends of a creature's upright middle, for `under`. */
+  const underFoot = new THREE.Vector3(), underHead = new THREE.Vector3();
   function drawFrames(): void {
     if (!target) return host.target(null);
     const kind = KINDS[target.kind];
-    host.target({ name: target.name, level: levelOfFoe(target), health: Math.max(Math.ceil(target.health), 0), most: kind.health, mood: kind.elite ? 'elite' : kind.tame ? 'tame' : 'foe' });
+    host.target({ kind: target.kind, name: target.name, level: levelOfFoe(target), health: Math.max(Math.ceil(target.health), 0), most: kind.health, mood: kind.elite ? 'elite' : kind.tame ? 'tame' : 'foe' });
   }
 
   function levelChanged(): void {
@@ -1077,7 +1277,7 @@ export function buildCombat(host: CombatHost): Combat {
       const picture = button.querySelector<HTMLImageElement>('.skill-icon');
       if (picture) picture.src = icon(bag.worn.weapon ?? skill.id, 'skill-icon').src;
     }
-    health = Math.min(Math.max(health, 1), most());
+    health = ghost ? 0 : Math.min(Math.max(health, 1), most());
     drawFrames();
   }
 
@@ -1095,7 +1295,40 @@ export function buildCombat(host: CombatHost): Combat {
   const mine = (): number => host.myId();
   // The game of the lowest id leads the creatures. A game whose page is asleep is passed over: it moves nothing.
   const leads = (): boolean => host.players().every((p) => p.id >= mine() || p.away);
+  /** How far a creature is from the player, measured to its body and not to its middle: a large one is reached sooner. */
+  const awayFrom = (foe: Foe): number => Math.max(Math.hypot(foe.x - me.x, foe.z - me.z) - girth(foe.kind), 0);
   let sinceSent = 0;
+
+  /**
+   * Dungeons (see `DUNGEON_EMPTY`). `stale`: the ones in which something has fallen since they last filled.
+   * `emptied`: for how many seconds each has stood without anybody in it. What lies fallen is also written down on
+   * the device (`RUN_KEY`, with the moment the player was last inside), so that a lone player's reload does not fill
+   * the place again around them; with others in the world the leading game's word counts instead.
+   */
+  const stale = new Set<ZoneId>();
+  const emptied = new Map<ZoneId, number>();
+  const RUN_KEY = `glimmerholt.run.${host.storeAs}`;
+  let runKept = 0;
+  function keepRun(): void {
+    const lying = foes.flatMap((foe, i) => (foe.mood === 'gone' && LANDS[zoneAt(foe.home.x)].dungeon ? [i] : []));
+    localStorage.setItem(RUN_KEY, JSON.stringify({ at: Date.now(), down: lying }));
+  }
+  try {
+    const run = JSON.parse(localStorage.getItem(RUN_KEY) ?? 'null') as { at?: unknown; down?: unknown } | null;
+    if (run && typeof run.at === 'number' && Date.now() - run.at < DUNGEON_EMPTY * 1000 && Array.isArray(run.down)) {
+      for (const place of run.down) {
+        const foe = typeof place === 'number' ? foes[place] : undefined;
+        const land = foe && zoneAt(foe.home.x);
+        if (!foe || !land || !LANDS[land].dungeon) continue;
+        Object.assign(foe, { mood: 'gone', wait: Infinity, dying: 0, loot: null });
+        foe.body.visible = false;
+        stale.add(land);
+        emptied.set(land, (Date.now() - run.at) / 1000);
+      }
+    }
+  } catch {
+    // an unreadable run is simply over
+  }
 
   /**
    * A calm walk under ground: across its chamber, or out into one of the chamber's tunnels, part of the way to the
@@ -1130,6 +1363,7 @@ export function buildCombat(host: CombatHost): Combat {
       foe.mood = 'angry';
       foe.prey = by;
       foe.wait = 0.8;
+      rally(foe);
     }
     if (foe.health <= 0) {
       foe.mood = 'gone';
@@ -1143,7 +1377,13 @@ export function buildCombat(host: CombatHost): Combat {
   function felled(foe: Foe): void {
     foe.mood = 'gone';
     const fallen = KINDS[foe.kind];
-    foe.wait = fallen.wakes ? LYING.quest : (fallen.elite ? LYING.elite : fallen.tame ? LYING.calm : LYING.hostile)[foe.inside ? 'under' : 'sky'];
+    const land = zoneAt(foe.home.x);
+    // In a dungeon nothing comes back by the clock: only the place standing empty brings it back (see `DUNGEON_EMPTY`).
+    foe.wait = LANDS[land].dungeon ? Infinity : fallen.wakes ? LYING.quest : fallen.chief ? LYING.chief : (fallen.elite ? LYING.elite : fallen.tame ? LYING.calm : LYING.hostile)[foe.inside ? 'under' : 'sky'];
+    if (LANDS[land].dungeon) {
+      stale.add(land);
+      keepRun();
+    }
     foe.dying = DYING;
     if (Math.hypot(foe.x - me.x, foe.z - me.z) < 30) host.cue('thud');
     foe.skinned = false;
@@ -1159,7 +1399,9 @@ export function buildCombat(host: CombatHost): Combat {
     if (there) log.note(KINDS[foe.kind].as ?? foe.kind, `fallen-${foes.indexOf(foe)}-${foe.deaths}`, false);
     // What it carried is one find for everybody: the leading game decides it, tells the others, and whoever takes
     // it has it. Then it is gone for all.
-    if (leads()) foe.loot = { coins: 1 + Math.floor(Math.random() * 3), item: Math.random() < 0.65 ? KINDS[foe.kind].spoils : null };
+    // A dungeon's keeper surely carries one of its pieces and a full purse.
+    const prizes = fallen.prizes;
+    if (leads()) foe.loot = prizes ? { coins: 40 + Math.floor(Math.random() * 41), item: prizes[Math.floor(Math.random() * prizes.length)] } : { coins: 1 + Math.floor(Math.random() * 3), item: Math.random() < 0.65 ? fallen.spoils : null };
     // Experience is for those who are there and on their feet: whoever lies beaten gets none, though the fall
     // still counts for their quest.
     if (Math.hypot(foe.x - me.x, foe.z - me.z) > 45 || down > 0) return drawFrames();
@@ -1271,13 +1513,15 @@ export function buildCombat(host: CombatHost): Combat {
     }
     const item = loot.item;
     if (item) {
-      tiles.push(tile(item, 1, tr(ITEMS[item].name), () => {
+      const found = showQuality(tile(item, 1, tr(ITEMS[item].name), () => {
         if (foe) return takeFrom(foe, 'item');
         if (!bag.add(item)) return host.toast('Your bag is full. Make room first.');
         loot.item = null;
         host.loot();
         drawLoot();
-      }));
+      }), item);
+      describeItem(found, item, () => [...itemFacts(item), 'Click to take it.']);
+      tiles.push(found);
     }
     byId('loot-tiles').replaceChildren(...tiles);
     panel.hidden = false;
@@ -1290,7 +1534,7 @@ export function buildCombat(host: CombatHost): Combat {
 
   /** A creature's bite lands on this player, or goes wide when `amount` is 0. */
   function bitten(amount: number): void {
-    if (down > 0) return;
+    if (down > 0 || ghost) return;
     if (amount <= 0) {
       host.miss();
       float(tr('Miss'), me.x, groundHeight(me.x, me.z) + 2.3, me.z, '#d9e2e6');
@@ -1310,6 +1554,8 @@ export function buildCombat(host: CombatHost): Combat {
 
   /** Health given back, by oneself or by a priest of the party. */
   function mendBy(amount: number): void {
+    // No spell of mending reaches a spirit.
+    if (ghost || down > 0) return;
     health = Math.min(health + amount, most());
     float(`+${Math.round(amount)}`, me.x, groundHeight(me.x, me.z) + 2.4, me.z, '#b6f5a8');
     drawFrames();
@@ -1325,7 +1571,7 @@ export function buildCombat(host: CombatHost): Combat {
     // A creature's loot, asked for and handed out. The asking is heard by the leading game only.
     if (kind === 'takecoins' || kind === 'takeitem' || kind === 'putback') {
       if (!leads() || !foe) return;
-      if (kind === 'putback') foe.loot = { coins: foe.loot?.coins ?? 0, item: KINDS[foe.kind].spoils };
+      if (kind === 'putback') foe.loot = { coins: foe.loot?.coins ?? 0, item: piece && carriedBy(foe.kind).includes(piece) ? piece : KINDS[foe.kind].spoils };
       else if (kind === 'takecoins' && foe.loot && foe.loot.coins > 0) {
         // Who gets it travels where a creature's number usually does; the creature it came from needs no telling.
         host.send({ t: 'act', kind: 'gave', foe: from, amount: foe.loot.coins });
@@ -1344,7 +1590,7 @@ export function buildCombat(host: CombatHost): Combat {
       else if (!bag.add(piece)) {
         // No room after all: it goes back onto the creature for whoever has.
         host.toast('I have no more space.');
-        return host.send({ t: 'act', kind: 'putback', foe: amount });
+        return host.send({ t: 'act', kind: 'putback', foe: amount, skill: piece });
       }
       return host.loot();
     }
@@ -1426,7 +1672,7 @@ export function buildCombat(host: CombatHost): Combat {
     host.strike(skill.range < 5 ? 'swing' : skill.id === 'arrow' ? 'loose' : 'throw');
     if (skill.effect === 'whirl') {
       host.hit(1);
-      for (const one of foes) if (one.mood !== 'gone' && Math.hypot(one.x - me.x, one.z - me.z) < 4.2) hurt(one, amount);
+      for (const one of foes) if (one.mood !== 'gone' && awayFrom(one) < 4.2) hurt(one, amount);
       return;
     }
     if (skill.effect === 'slow') host.cue('frost');
@@ -1489,6 +1735,7 @@ export function buildCombat(host: CombatHost): Combat {
   /** Uses a skill. `quiet` is the plain attack going on by itself: where it cannot strike, it says nothing and waits. */
   function use(skill: Skill, quiet = false): void {
     if (!knows(skill) || down > 0) return;
+    if (ghost) return quiet ? undefined : host.toast('A spirit can do nothing but walk.');
     if (casting || globalWait > 0 || (cooling.get(skill.id) ?? 0) > 0) {
       // Asked for in the short pause after another skill: it is kept, and comes as soon as the pause is over.
       if (!quiet && !casting && (cooling.get(skill.id) ?? 0) <= globalWait) next = skill;
@@ -1498,7 +1745,7 @@ export function buildCombat(host: CombatHost): Combat {
     // What is done to oneself or to everything around needs no target.
     const aimed = !skill.mends && skill.range > 0;
     // A quest thing that waits for this very skill, right here, takes it: unless a creature is chosen and in reach.
-    const spot = aimed && !quiet && !(target && Math.hypot(target.x - me.x, target.z - me.z) <= skill.range) ? host.riteSpot(skill.id) : null;
+    const spot = aimed && !quiet && !(target && awayFrom(target) <= skill.range) ? host.riteSpot(skill.id) : null;
     if (spot) me.ry = Math.atan2(spot.x - me.x, spot.z - me.z);
     if (aimed && !spot) {
       if (!quiet) target ??= nearest(26);
@@ -1508,7 +1755,7 @@ export function buildCombat(host: CombatHost): Combat {
         return host.toast('Nothing to fight here');
       }
       // Out of reach: nothing happens but a sound and a word. The player decides whether to go closer.
-      if (Math.hypot(target.x - me.x, target.z - me.z) > skill.range) {
+      if (awayFrom(target) > skill.range) {
         if (quiet) return;
         host.tooFar();
         return host.toast('Too far away');
@@ -1532,7 +1779,7 @@ export function buildCombat(host: CombatHost): Combat {
     casting = null;
     byId('cast').hidden = true;
     if (!done) return;
-    if (!spot && !skill.mends && skill.range > 0 && (!target || Math.hypot(target.x - me.x, target.z - me.z) > skill.range * 1.25)) return host.toast('Your target got away');
+    if (!spot && !skill.mends && skill.range > 0 && (!target || awayFrom(target) > skill.range * 1.25)) return host.toast('Your target got away');
     release(skill, spot);
   }
 
@@ -1551,9 +1798,11 @@ export function buildCombat(host: CombatHost): Combat {
   }
 
   function wake(): void {
-    health = most();
-    const { at: [x, z], line } = host.wakeSpot();
-    Object.assign(me, { x, z, ry: Math.PI });
+    const { at, ry, line, spirit } = host.wakeSpot();
+    // Where there is a graveyard to rise at, the player goes on as a spirit and lives again only at the body.
+    ghost = spirit === true;
+    health = ghost ? 0 : most();
+    if (at) Object.assign(me, { x: at[0], z: at[1], ry: ry ?? Math.PI });
     host.woke();
     host.toast(line);
     drawFrames();
@@ -1586,6 +1835,24 @@ export function buildCombat(host: CombatHost): Combat {
     get fallen() {
       return down > 0;
     },
+    get spirit() {
+      return ghost;
+    },
+    haunt() {
+      ghost = true;
+      health = 0;
+      target = null;
+      onward = null;
+      next = null;
+      drawFrames();
+    },
+    rise(share) {
+      if (!ghost) return;
+      ghost = false;
+      health = Math.max(Math.round(most() * share), 1);
+      calmFor = 0;
+      drawFrames();
+    },
     get vitals() {
       return { health, most: most() };
     },
@@ -1599,7 +1866,7 @@ export function buildCombat(host: CombatHost): Combat {
         // What a fallen creature still carries is the leader's to say.
         const carried = (): void => {
           const had = foe.loot ? `${foe.loot.coins}/${foe.loot.item}` : '';
-          foe.loot = MOODS[mood] === 'gone' && (coins > 0 || piece) ? { coins, item: piece ? KINDS[foe.kind].spoils : null } : null;
+          foe.loot = MOODS[mood] === 'gone' && (coins > 0 || piece) ? { coins, item: piece ? (carriedBy(foe.kind)[piece - 1] ?? KINDS[foe.kind].spoils) : null } : null;
           if (searching === foe && had !== (foe.loot ? `${foe.loot.coins}/${foe.loot.item}` : '')) drawLoot();
         };
         const was = foe.mood;
@@ -1651,6 +1918,10 @@ export function buildCombat(host: CombatHost): Combat {
       if (foe && leads() && amount > 0 && amount < 500) hurt(foe, amount, from);
       // A blow of nothing is a call: someone else hunts for a creature that only wakes for its quest.
       else if (foe && leads() && amount === 0 && KINDS[foe.kind].wakes && foe.mood === 'gone' && foe.dying <= 0 && foe.wait <= 0) revive(foe);
+    },
+    standing(zone) {
+      const there = foes.filter((foe) => zoneAt(foe.home.x) === zone && !KINDS[foe.kind].wakes);
+      return { up: there.filter((foe) => foe.mood !== 'gone').length, all: there.length };
     },
     keep() {
       const stirred = foes.flatMap((foe, i): FightKept['foes'] => {
@@ -1718,6 +1989,7 @@ export function buildCombat(host: CombatHost): Combat {
     },
     levelChanged,
     eat(amount) {
+      if (ghost || down > 0) return false;
       if (inFight) {
         host.toast('You cannot eat while something is after you');
         return false;
@@ -1745,7 +2017,7 @@ export function buildCombat(host: CombatHost): Combat {
     },
     apply(id) {
       const item = ITEMS[id];
-      if (down > 0 || !item?.effect) return false;
+      if (down > 0 || ghost || !item?.effect) return false;
       if (item.kind === 'scroll' || item.kind === 'tonic') {
         // A scroll is read with raised hands; an elixir is simply drunk.
         const drunk = item.kind === 'tonic';
@@ -1778,7 +2050,7 @@ export function buildCombat(host: CombatHost): Combat {
       return true;
     },
     mend(amount) {
-      if (health >= most()) return false;
+      if (ghost || down > 0 || health >= most()) return false;
       health = Math.min(health + amount, most());
       float(`+${Math.round(amount)}`, me.x, groundHeight(me.x, me.z) + 2.4, me.z, '#b6f5a8');
       drawFrames();
@@ -1817,15 +2089,32 @@ export function buildCombat(host: CombatHost): Combat {
       }
       return false;
     },
-    carries: (ray) => foes.some((f) => f.body.visible && !!f.loot && ray.intersectObject(f.body, true).length > 0),
+    // Both of these run with every move of the pointer, and testing a ray against a creature's skin is costly
+    // (some twenty milliseconds for a figure that is a person). So a fallen one is only tested when the ray passes
+    // within its own length of where it lies, and a living one is not tested at all: the ray has to pass through its upright middle,
+    // a column as wide as half its shadow from its feet to under its name. Of several, the nearest to the eye.
+    carries: (ray) => foes.some((f) => f.body.visible && !!f.loot && ray.ray.distanceSqToPoint(underFoot.set(f.x, floorAt(KINDS[f.kind], f.x, f.z) + 0.4, f.z)) < (KINDS[f.kind].tall + 1) ** 2 && ray.intersectObject(f.body, true).length > 0),
+    under(ray, of) {
+      let hit: Foe | null = null, near = Infinity;
+      for (const f of foes) {
+        if (!f.shell.visible || !f.body.visible || f.mood === 'gone' || !of(f.kind)) continue;
+        const kind = KINDS[f.kind];
+        const foot = floorAt(kind, f.x, f.z);
+        const wide = Math.max(kind.shadow * 0.5, 0.3);
+        if (ray.ray.distanceSqToSegment(underFoot.set(f.x, foot + wide, f.z), underHead.set(f.x, foot + Math.max(kind.tall - 0.4, wide), f.z)) > wide * wide) continue;
+        const far = ray.ray.origin.distanceToSquared(underFoot);
+        if (far < near) [hit, near] = [f, far];
+      }
+      return hit ? { kind: hit.kind, name: hit.name } : null;
+    },
     pick(ray, all = false) {
       const hit = foes.find((f) => f.shell.visible && f.body.visible && (f.mood !== 'gone' || f.loot) && ray.intersectObject(f.body, true).length > 0);
       if (!hit) return false;
       // A fallen creature is searched: what it carried goes into the bag.
       if (hit.loot) {
         if (Math.hypot(hit.x - me.x, hit.z - me.z) > LOOT_REACH) {
-          host.tooFar();
-          host.toast('Too far away');
+          // A click on one further off walks up to it first.
+          host.walkTo(hit.x, hit.z, LOOT_REACH - 2.3, LOOT_REACH, () => (hit.loot ? searchFoe(hit, all) : undefined));
         } else {
           searchFoe(hit, all);
         }
@@ -1846,7 +2135,7 @@ export function buildCombat(host: CombatHost): Combat {
         cooling.set(entry.skill.id, left);
         entry.cool.value = entry.skill.cooldown ? left / entry.skill.cooldown : globalWait / GLOBAL_COOLDOWN;
         // A skill that cannot reach the chosen creature from here is greyed out.
-        entry.button.classList.toggle('skill-far', !!target && !entry.skill.mends && Math.hypot(target.x - me.x, target.z - me.z) > entry.skill.range);
+        entry.button.classList.toggle('skill-far', !!target && !entry.skill.mends && awayFrom(target) > entry.skill.range);
         entry.button.classList.toggle('skill-on', !!onward && entry.skill === plain());
       }
       // In each pause between skills: what the player asked for meanwhile comes first, and otherwise the plain
@@ -1884,6 +2173,26 @@ export function buildCombat(host: CombatHost): Combat {
       const lead = leads();
       const people = host.players();
       const peopled = new Set(people.map((p) => zoneAt(p.x)));
+      // A dungeon fills again once it has stood empty long enough; while somebody is inside, nothing in it comes back.
+      // A spirit on its way back counts as inside, for the game that knows where its body lies.
+      const lying = host.body?.();
+      for (const zone of DUNGEONS) {
+        if (peopled.has(zone) || (lying && zoneAt(lying.x) === zone)) {
+          emptied.set(zone, 0);
+          continue;
+        }
+        const empty = (emptied.get(zone) ?? 0) + dt;
+        emptied.set(zone, empty);
+        if (lead && empty >= DUNGEON_EMPTY && stale.delete(zone)) {
+          for (const foe of foes) if (foe.mood === 'gone' && zoneAt(foe.home.x) === zone && !KINDS[foe.kind].wakes) revive(foe);
+          keepRun();
+        }
+      }
+      // Whoever is inside one says so on their device every few seconds: a run is good for as long as that is fresh.
+      if (LANDS[zoneAt(me.x)].dungeon && time - runKept > 5) {
+        runKept = time;
+        keepRun();
+      }
       // What is drawn is counted from where the picture looks: the player, or the place the opening shows.
       const film = host.viewed();
       const seen = film?.at ?? me;
@@ -1985,7 +2294,8 @@ export function buildCombat(host: CombatHost): Combat {
             if (near && foe.fresh <= 0) {
               foe.mood = 'angry';
               foe.prey = near.id;
-              packs.set(near.id, (packs.get(near.id) ?? 0) + 1);
+              // Its group comes with it, and counts: no second group notices this walker now.
+              packs.set(near.id, (packs.get(near.id) ?? 0) + 1 + rally(foe));
               // One that shoots has only to draw: its first shot comes soon.
               if (kind.shoots) foe.wait = Math.min(foe.wait, 0.9);
               // The hunt starts in this same moment: without its prey named here it would give up at once.
@@ -2013,10 +2323,11 @@ export function buildCombat(host: CombatHost): Combat {
             if (fromHome > (foe.provoked ? LEASH_STRUCK : LEASH) + (foe.strayed ?? 0) || !prey || prey.hp <= 0 || (!kind.tame && !foe.provoked && refuge(prey.x, prey.z)) || (kind.swims && depthAt(prey.x, prey.z) <= SWIM.wading)) foe.mood = 'homing';
             else {
               // Each one takes a place of its own around its prey, so a pack surrounds instead of piling up.
-              const stand = { x: prey.x + Math.sin(place * 2.4) * 1.45, z: prey.z + Math.cos(place * 2.4) * 1.45 };
+              const near = kind.reach ?? CLOSE;
+              const stand = { x: prey.x + Math.sin(place * 2.4) * near, z: prey.z + Math.cos(place * 2.4) * near };
               const gap = Math.hypot(prey.x - foe.x, prey.z - foe.z);
               // One that shoots comes only as near as its shots carry well, and stands there; the others close in.
-              const inReach = gap <= (kind.shoots ? kind.shoots * 0.85 : 2.3);
+              const inReach = gap <= (kind.shoots ? kind.shoots * 0.85 : near + 0.85);
               if (kind.shoots ? !inReach : Math.hypot(stand.x - foe.x, stand.z - foe.z) > 0.35) goal = kind.shoots ? { x: prey.x, z: prey.z } : stand;
               if (inReach && foe.wait <= 0 && foe.stun <= 0) {
                 foe.wait = kind.shoots ? 2.4 : 1.6;
@@ -2072,7 +2383,7 @@ export function buildCombat(host: CombatHost): Combat {
         const hop = foe.kind === 'gloomcap' ? Math.abs(Math.sin(time * 4 + foe.home.x)) * 0.35 : Math.abs(Math.sin(time * 9 + foe.home.x)) * 0.08;
         // A bite is a lunge: the creature throws itself at its prey, tips forward and springs back.
         foe.lunge = Math.max(foe.lunge - dt, 0);
-        const leap = kind.shoots ? 0 : Math.sin((1 - foe.lunge / LUNGE) * Math.PI) * (foe.lunge > 0 ? 1 : 0);
+        const leap = kind.shoots || foe.beast?.lunges ? 0 : Math.sin((1 - foe.lunge / LUNGE) * Math.PI) * (foe.lunge > 0 ? 1 : 0);
         const at = prey ?? me;
         const toPrey = Math.atan2(at.x - foe.x, at.z - foe.z);
         if (foe.mood === 'angry' && !goal) foe.body.rotation.y = toPrey;
@@ -2096,7 +2407,7 @@ export function buildCombat(host: CombatHost): Combat {
       sinceSent += dt;
       if (lead && people.length > 1 && sinceSent > 0.12) {
         sinceSent = 0;
-        const rows = foes.flatMap((f, i) => (peopled.has(zoneAt(f.home.x)) ? [[i, Math.round(f.x * 100) / 100, Math.round(f.z * 100) / 100, Math.max(Math.round(f.health), 0), MOODS.indexOf(f.mood), f.prey, f.bites, f.biteTo, f.biteAmount, f.deaths, f.loot?.coins ?? 0, f.loot?.item ? 1 : 0]] : []));
+        const rows = foes.flatMap((f, i) => (peopled.has(zoneAt(f.home.x)) ? [[i, Math.round(f.x * 100) / 100, Math.round(f.z * 100) / 100, Math.max(Math.round(f.health), 0), MOODS.indexOf(f.mood), f.prey, f.bites, f.biteTo, f.biteAmount, f.deaths, f.loot?.coins ?? 0, f.loot?.item ? Math.max(carriedBy(f.kind).indexOf(f.loot.item), 0) + 1 : 0]] : []));
         for (let from = 0; from < rows.length; from += 60) host.send({ t: 'foes', list: rows.slice(from, from + 60) });
       }
 
@@ -2114,7 +2425,7 @@ export function buildCombat(host: CombatHost): Combat {
         }
       }
       calmFor = fighting ? 0 : calmFor + dt;
-      if (calmFor > 8 && health < most()) {
+      if (!ghost && calmFor > 8 && health < most()) {
         health = Math.min(health + most() * 0.02 * dt, most());
         drawFrames();
       }

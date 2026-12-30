@@ -96,10 +96,12 @@ export const LOOKOUT = { x: 84, z: -64 };
 /** A second, smaller camp behind the hedge north of Northfield. */
 export const HEDGE_CAMP = { x: 58, z: -100 };
 
-export type FieldProp = { kind: string; x: number; z: number; turn?: number; sells?: string };
+export type FieldProp = { kind: string; x: number; z: number; turn?: number; sells?: string; late?: boolean };
 export const FIELD_PROPS: FieldProp[] = [
   { kind: 'gate', x: 149, z: 4, turn: Math.PI / 2 },
   { kind: 'stonewell', x: 0, z: 0 }, { kind: 'cross', x: 5.5, z: 4.5 },
+  // Wheelbrook's graveyard behind the village: where the beaten rise as spirits (src/graveyard.ts).
+  { kind: 'graveyard', x: -13, z: -24, turn: 1.75, late: true },
   { kind: 'stall', x: -4.5, z: 7, turn: 2.6, sells: 'bread' }, { kind: 'stall', x: 6.5, z: -5.5, turn: -0.6, sells: 'greens' },
   { kind: 'fire', x: 19.5, z: -5.5 }, { kind: 'cart', x: 41.2, z: 9, turn: 1.75 }, { kind: 'crates', x: -11.5, z: -2.5 },
   { kind: 'trough', x: -8.5, z: 10.5, turn: 0.4 }, { kind: 'woodpile', x: 33, z: -15.5, turn: 0.3 }, { kind: 'woodpile', x: -40.5, z: -11, turn: 1.2 },

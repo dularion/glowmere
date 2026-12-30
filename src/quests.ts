@@ -47,7 +47,10 @@ export interface Quest {
   /** A rule the player has to know before taking it, shown set apart under the offer and in the journal. */
   warning?: string;
   waiting: string;
-  /** Said when the player comes back with everything. */
+  /**
+   * Said when the player comes back with everything. Not shown since 2026-12-30, when handing in became one page
+   * with the thanks on it; the lines are kept in the quests' data.
+   */
   check: string;
   thanks: string;
   /** The level the player has to have reached before it is offered. */
@@ -130,6 +133,9 @@ export const QUESTS: Quest[] = [
     title: 'The Wandering Ladle',
     giver: 'odra',
     turnIn: 'odra',
+    // A newcomer is given one piece of work first, and the village's other tasks only once that is handed in
+    // (Antonia, 2026-12-30: "the first quest should be just one quest ... we don't overwhelm the user with 6, 7 quests").
+    after: 'dew',
     offer:
       "Oh, you have a helpful face. Good. My soup ladle has walked off again.\n\nI know what you are thinking. Ladles do not walk. This one does, I promise you. I put it down for one moment to wave at Maren, and when I turned around it was gone. I had it at one of the benches, I think. Or I was on my way to a bench.\n\nThe soup cannot be stirred with a spoon, it is far too proud for that. Find my ladle, and there is a bowl in it for you.",
     waiting: 'A bench. I am almost sure it was a bench.',
@@ -233,6 +239,7 @@ export const QUESTS: Quest[] = [
     title: "The Honest Cart",
     giver: 'pell',
     turnIn: 'pell',
+    after: 'dew',
     offer:
       "You look like someone who walks a lot. Good. I have a small problem, and it is spread over half the south.\n\nMy cart lost a wheel on the way here, far down past the end of the south way, and five crates rolled off into the grass. I would fetch them myself, but then who watches the shop? Bring them back and I pay in honest glimmer.",
     waiting:

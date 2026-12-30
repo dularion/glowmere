@@ -120,7 +120,7 @@ export const MASSES: Mass[] = [
       [222, 664], [188, 631], [156, 593], [132, 550], [122, 503], [134, 459], [160, 430], [148, 395], [126, 361], [130, 322], [152, 291], [176, 272],
     ],
     areas: [
-      { name: 'The Hook Coast', levels: [18, 22], ground: 'sand', city: 'Pirate Cove', wild: 'jungle', lands: ['isle', 'grotto'], at: [222, 220], slight: 1.3, heart: [212, 212] },
+      { name: 'The Hook Coast', levels: [18, 22], ground: 'sand', city: 'Pirate Cove', wild: 'jungle', lands: ['isle', 'grotto', 'hold', 'wilds'], at: [222, 220], slight: 1.3, heart: [212, 212] },
       { name: 'Parrotwood', levels: [20, 24], ground: 'jungle' },
       { name: 'Monkeyvale', levels: [23, 27], ground: 'jungle' },
       { name: 'Pearl Strand', levels: [22, 26], ground: 'sand' },

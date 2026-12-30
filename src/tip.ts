@@ -1,5 +1,5 @@
 import { tr } from './lang.ts';
-import { withCoins } from './bag.ts';
+import { ITEMS, qualityClass, withCoins } from './bag.ts';
 
 /**
  * The small card that shows while something is pointed at or focused: a title and a few lines.
@@ -13,6 +13,8 @@ export interface Compared {
   picture: HTMLImageElement;
   title: string;
   lines: string[];
+  /** Classes for the title, such as a thing's quality. */
+  look?: string;
 }
 
 /** A line of a card: plain text, or text in a tone of its own (a class `tip-<tone>`), with a small sign before it (the path of a drawing 24 units wide and high). */
@@ -54,11 +56,11 @@ function rows(lines: TipLine[], lastIsAction: boolean): HTMLElement[] {
   });
 }
 
-function show(anchor: { getBoundingClientRect(): DOMRect }, title: string, lines: TipLine[], other: Compared | null): void {
+function show(anchor: { getBoundingClientRect(): DOMRect }, title: string, lines: TipLine[], other: Compared | null, look = ''): void {
   card ??= make();
   beside ??= make();
   const head = document.createElement('strong');
-  head.className = 'tip-title';
+  head.className = look ? `tip-title ${look}` : 'tip-title';
   head.textContent = tr(title);
   card.replaceChildren(head, ...rows(lines, true));
   card.hidden = false;
@@ -76,7 +78,7 @@ function show(anchor: { getBoundingClientRect(): DOMRect }, title: string, lines
   label.className = 'tip-label';
   label.textContent = tr(other.label);
   const name = document.createElement('strong');
-  name.className = 'tip-title tip-head';
+  name.className = other.look ? `tip-title tip-head ${other.look}` : 'tip-title tip-head';
   other.picture.className = 'tip-picture';
   name.append(other.picture, tr(other.title));
   beside.replaceChildren(label, name, ...rows(other.lines, false));
@@ -110,10 +112,10 @@ document.addEventListener('pointerdown', (event) => {
  * Gives an element a card. `lines` is asked each time, so the card is always current; `other` adds a comparison.
  * With `twice`, a finger's first tap on the element only shows its card and the second one acts: on a touch screen
  * nothing can be pointed at without tapping it, and what a bag's tile or a merchant's ware does should be read first.
- * Call it before the element is given its own click, so that this one is asked first.
+ * Call it before the element is given its own click, so that this one is asked first. `look` is classes for the title.
  */
-export function describe(element: HTMLElement, title: string, lines: () => string[], other: () => Compared | null = () => null, twice = false): void {
-  const open = (): void => show(element, title, lines(), other());
+export function describe(element: HTMLElement, title: string, lines: () => string[], other: () => Compared | null = () => null, twice = false, look = ''): void {
+  const open = (): void => show(element, title, lines(), other(), look);
   if (twice) {
     let finger = false;
     element.addEventListener('pointerdown', (event) => (finger = event.pointerType === 'touch'), true);
@@ -124,7 +126,7 @@ export function describe(element: HTMLElement, title: string, lines: () => strin
         return;
       }
       armed = element;
-      show(element, title, [...lines(), 'Tap again to do that.'], other());
+      show(element, title, [...lines(), 'Tap again to do that.'], other(), look);
       event.stopImmediatePropagation();
       event.preventDefault();
     }, true);
@@ -136,4 +138,9 @@ export function describe(element: HTMLElement, title: string, lines: () => strin
   element.addEventListener('pointerleave', hideTip);
   element.addEventListener('blur', hideTip);
   element.addEventListener('click', hideTip);
+}
+
+/** The card of a thing of the bag: its name as the title, in the colour of its quality. Otherwise as `describe`. */
+export function describeItem(element: HTMLElement, id: string, lines: () => string[], other: () => Compared | null = () => null, twice = false): void {
+  describe(element, ITEMS[id].name, lines, other, twice, qualityClass(id));
 }

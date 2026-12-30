@@ -5,6 +5,12 @@
   --edge: rgba(240, 205, 140, 0.55);
   --glow: #7ff0dc;
   --amber: #f2c06b;
+  /* How good a thing is, by the colour of its name and frame (`qualityOf` in src/bag.ts). A common thing has none. */
+  --quality-poor: #a3a39c;
+  --quality-uncommon: #5fe06a;
+  --quality-rare: #56a8ff;
+  --quality-epic: #c586ff;
+  --quality-legendary: #ff9c40;
   color-scheme: dark;
   font-family: 'Cormorant Garamond', 'Iowan Old Style', Georgia, serif;
   /* How far the bar's upper row of places stands up over the bar's box: whatever keeps clear of the bar adds it.
@@ -1061,6 +1067,23 @@ button.talk-reward {
   grid-row: 1 / 3;
 }
 
+/* Under the chosen one's frame: the running quests that want it, each with how far it is. */
+.target-quests {
+  display: grid;
+  gap: 0.1rem;
+  width: 15.5rem;
+  margin: 0.35rem 0 0;
+  padding: 0.35rem 0.8rem 0.45rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  background: var(--panel);
+  line-height: 1.15;
+}
+
+.target-goal + .target-quest {
+  margin-top: 0.25rem;
+}
+
 /* Without a face to show, the round holds the level. */
 .target-level {
   position: absolute;
@@ -1072,6 +1095,39 @@ button.talk-reward {
   background: #14181c;
   font-size: 1.5rem;
   font-weight: 700;
+}
+
+/* A creature's picture, once it is taken: the level moves to a small round at its foot, as on a player's frame. */
+.target-pictured .target-level {
+  z-index: 1;
+  inset: auto auto -0.3rem -0.3rem;
+  width: 1.5rem;
+  height: 1.5rem;
+  border-width: 1px;
+  font-size: 0.95rem;
+}
+
+/*
+ * A strong one (an elite kind, a camp's chief): a golden trim round its picture and its name in gold. The trim is
+ * a painted ring (public/ui/elite-trim.webp) whose hole is 0.6965 of its width: it reaches that far past the round.
+ */
+.target-elite .party-face::after {
+  content: '';
+  position: absolute;
+  inset: -0.67rem;
+  background: url('/ui/elite-trim.webp') center / contain no-repeat;
+  pointer-events: none;
+}
+
+/* Its frame grows with its name: a chief's is not to be cut short. */
+.target-card.target-elite {
+  width: max-content;
+  min-width: 15.5rem;
+  max-width: 24rem;
+}
+
+.target-card.target-elite .party-name {
+  color: #ffd27a;
 }
 
 .target-card.target-tame {
@@ -1393,6 +1449,11 @@ body.touch .skill-slot-upper {
   cursor: pointer;
 }
 
+/* A thing of the bag that stands on the bar keeps the frame of its quality. */
+.skill.quality {
+  border-color: var(--quality);
+}
+
 .skill:hover,
 .skill:focus-visible {
   border-color: var(--glow);
@@ -1635,6 +1696,15 @@ body.touch .skill-slot-upper {
   filter: sepia(1) saturate(5) hue-rotate(-38deg) brightness(0.82);
 }
 
+/* A ware of some quality: its row framed and its name in the quality's colour. What the character cannot use stays red. */
+.ware.quality:not(.ware-unfit) {
+  border-color: var(--quality);
+}
+
+.ware.quality:not(.ware-unfit) .ware-name {
+  color: var(--quality);
+}
+
 /* The foot of a merchant's window: the hint on how to sell, and the button that has all gear repaired. */
 .shop-foot {
   display: flex;
@@ -1697,6 +1767,45 @@ body.touch .skill-slot-upper {
   background: rgba(0, 0, 0, 0.35);
 }
 
+/*
+ * Quality (`qualityOf` in src/bag.ts): whatever shows a thing that is not common carries `quality` and
+ * `quality-<name>`. The second says which colour, the first is what the rules go by: a name is written in that
+ * colour, a tile, a gear place or a row is framed in it.
+ */
+.quality-poor {
+  --quality: var(--quality-poor);
+}
+
+.quality-uncommon {
+  --quality: var(--quality-uncommon);
+}
+
+.quality-rare {
+  --quality: var(--quality-rare);
+}
+
+.quality-epic {
+  --quality: var(--quality-epic);
+}
+
+.quality-legendary {
+  --quality: var(--quality-legendary);
+}
+
+.tile.quality {
+  border-color: var(--quality);
+  box-shadow: inset 0 0 0.5rem color-mix(in srgb, var(--quality) 38%, transparent);
+}
+
+.tile.quality-poor {
+  border-color: color-mix(in srgb, var(--quality) 55%, transparent);
+  box-shadow: none;
+}
+
+.tile.quality-poor .tile-icon {
+  filter: saturate(0.45) brightness(0.86);
+}
+
 button.tile {
   cursor: pointer;
 }
@@ -1756,6 +1865,10 @@ button.tile:focus-visible {
 .tip-title {
   font-size: 1.2rem;
   color: #ffe3a3;
+}
+
+.tip-title.quality {
+  color: var(--quality);
 }
 
 .tip-line {
@@ -1878,10 +1991,16 @@ button.tile:focus-visible {
   font: inherit;
 }
 
+/* A place with something worn in it: a firm pale frame, or the colour of the piece's quality with a light of it. */
 .slot-worn {
-  border-color: #8fd46a;
-  box-shadow: 0 0 8px rgba(143, 212, 106, 0.45);
+  border-color: rgba(240, 205, 140, 0.8);
   cursor: pointer;
+}
+
+/* A frail or broken piece keeps the frame that says so. */
+.slot-worn.quality:not(.slot-frail, .slot-broken) {
+  border-color: var(--quality);
+  box-shadow: 0 0 8px color-mix(in srgb, var(--quality) 45%, transparent);
 }
 
 /* How sound a worn piece is: a thin bar along its foot once it has worn at all, amber when it is nearly gone. A
@@ -2128,6 +2247,9 @@ textarea {
  * pointer's own pictures. main.ts puts it at the pointer; in look mode it stands beside the mark in the middle.
  */
 .over-word {
+  /* Where it stands from the pointer: beside it, its first line level with it. */
+  --over-x: 1.35rem;
+  --over-y: -0.55rem;
   position: fixed;
   z-index: 3;
   color: #f2c06b;
@@ -2137,12 +2259,65 @@ textarea {
   letter-spacing: 0.02em;
   white-space: nowrap;
   text-shadow: 1px 0 0 #1a1208, -1px 0 0 #1a1208, 0 1px 0 #1a1208, 0 -1px 0 #1a1208, 0 0 0.35rem #1a1208;
-  transform: translate(1.35rem, -50%);
+  transform: translate(var(--over-x), var(--over-y));
   pointer-events: none;
 }
 
 .over-word-left {
-  transform: translate(calc(-100% - 1.35rem), -50%);
+  --over-x: calc(-100% - 1.35rem);
+}
+
+/* A thing with a name: the name, and under it, smaller, what a click does. */
+.over-word-named {
+  display: grid;
+  gap: 0.25rem;
+}
+
+.over-word-act {
+  font-size: 0.9rem;
+  font-weight: 400;
+  letter-spacing: 0.01em;
+  color: var(--ink);
+}
+
+/*
+ * With a quest's lines under the word it is a small card: what a running quest wants of the creature, the thing or
+ * the person pointed at, and how far that is. Near the foot of the window it stands above the pointer.
+ */
+.over-word-card {
+  --over-y: -1rem;
+  display: grid;
+  gap: 0.2rem;
+  padding: 0.45rem 0.7rem 0.5rem;
+  border: 1px solid var(--edge);
+  border-radius: 0.6rem;
+  background: rgba(10, 18, 22, 0.9);
+  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.5);
+  text-shadow: none;
+}
+
+.over-word-card.over-word-up {
+  --over-y: calc(-100% + 1rem);
+}
+
+.over-quest,
+.target-quest {
+  font-size: 0.95rem;
+  font-weight: 600;
+  letter-spacing: 0;
+  color: #ffe3a3;
+}
+
+.over-goal,
+.target-goal {
+  font-size: 0.95rem;
+  font-weight: 400;
+  letter-spacing: 0;
+  color: var(--ink);
+}
+
+.over-quest {
+  margin-top: 0.15rem;
 }
 
 .over-word-middle {
@@ -2352,6 +2527,25 @@ textarea {
   border-color: #8a6a3c;
   background: rgba(255, 250, 225, 0.45);
   color: #33240f;
+}
+
+/* On the page's paper the qualities are written in darker inks of the same colours. */
+.talk {
+  --quality-poor: #6f6a5e;
+  --quality-uncommon: #1d7a31;
+  --quality-rare: #1c5cba;
+  --quality-epic: #7a33c2;
+  --quality-legendary: #b4560a;
+}
+
+/* A reward of some quality: its row framed and its name written in the quality's colour. */
+.talk .talk-reward.quality {
+  border-color: var(--quality);
+  box-shadow: inset 0 0 0 1px var(--quality);
+}
+
+.talk .talk-reward.quality .talk-reward-name {
+  color: var(--quality);
 }
 
 .talk .talk-reward[aria-pressed='true'] {
@@ -3771,15 +3965,6 @@ body.touch .setting-look,
   text-shadow: 0 0 34px rgba(242, 192, 107, 0.8), 0 0 80px rgba(127, 240, 220, 0.35), 0 3px 3px rgba(0, 0, 0, 0.6);
 }
 
-.front-tag {
-  margin: 0 0 1.2rem;
-  font-size: clamp(1.1rem, 2.6vw, 1.6rem);
-  font-style: italic;
-  letter-spacing: 0.12em;
-  color: var(--glow);
-  text-shadow: 0 0 14px rgba(127, 240, 220, 0.6);
-}
-
 .front .gate-enter {
   padding: 0.7rem 2.6rem;
   font-size: 1.6rem;
@@ -4065,6 +4250,117 @@ body.touch .setting-look,
   }
 }
 
+/*
+ * The spirit walk (src/spirit.ts). While the player walks as a spirit the world has no colour and its edges are
+ * dark; rising again gives the colour back slowly. The sign says how far the body is and holds the way back to life.
+ */
+#scene {
+  transition: filter 1.8s ease-out;
+}
+
+body.as-spirit #scene {
+  filter: grayscale(1) contrast(0.9) brightness(1.14);
+}
+
+.spirit-veil {
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(ellipse at center, transparent 42%, rgba(6, 10, 18, 0.62) 100%);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 1.8s ease-out;
+}
+
+body.as-spirit .spirit-veil {
+  opacity: 1;
+}
+
+/* It comes first among the screen's things, so every window that opens lies over it. */
+.spirit {
+  position: fixed;
+  top: 1.6rem;
+  left: 50%;
+  display: grid;
+  justify-items: center;
+  gap: 0.35rem;
+  margin: 0;
+  padding: 0.7rem 1.9rem 0.9rem;
+  border: 1px solid rgba(214, 232, 255, 0.45);
+  border-radius: 1rem;
+  background: rgba(10, 16, 24, 0.74);
+  box-shadow: 0 0 2.4rem rgba(190, 220, 255, 0.18);
+  color: #e3eefc;
+  text-align: center;
+  translate: -50% 0;
+  animation: talk-in 0.7s ease-out;
+}
+
+/* The big map and the pages that open in the middle would lie half over it. */
+body:has(#bigmap:not([hidden])) .spirit,
+body:has(#questbook:not([hidden])) .spirit,
+body:has(#talk:not([hidden])) .spirit {
+  display: none;
+}
+
+.spirit-title {
+  margin: 0;
+  font-size: 1.35rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+.spirit-line {
+  margin: 0;
+  font-size: 1.05rem;
+  color: #b9c8da;
+}
+
+.spirit-rise {
+  margin-top: 0.2rem;
+  padding: 0.4rem 1.8rem;
+  border: 1px solid #d6ecff;
+  border-radius: 999px;
+  background: rgba(214, 236, 255, 0.16);
+  box-shadow: 0 0 1.2rem rgba(214, 236, 255, 0.45);
+  font: inherit;
+  font-size: 1.2rem;
+  font-weight: 600;
+  color: #f4f9ff;
+  cursor: pointer;
+  animation: spirit-call 1.8s ease-in-out infinite;
+}
+
+.spirit-rise:hover,
+.spirit-rise:focus-visible {
+  background: rgba(214, 236, 255, 0.3);
+}
+
+.spirit-rise:disabled {
+  border-color: rgba(214, 236, 255, 0.35);
+  background: none;
+  box-shadow: none;
+  color: rgba(227, 238, 252, 0.45);
+  cursor: default;
+  animation: none;
+}
+
+body.touch .spirit-rise {
+  min-height: 3rem;
+  padding-inline: 2.4rem;
+}
+
+@keyframes spirit-call {
+  50% {
+    box-shadow: 0 0 2rem rgba(214, 236, 255, 0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .spirit-rise {
+    animation: none;
+  }
+}
+
 /* Four free places for further bags, left of the backpack. */
 .bar-bags {
   display: flex;
@@ -4090,6 +4386,10 @@ body.touch .setting-look,
   border-color: var(--amber);
   overflow: hidden;
   cursor: pointer;
+}
+
+.bag-slot-full.quality {
+  border-color: var(--quality);
 }
 
 .bag-slot-full:hover,

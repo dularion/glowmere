@@ -2,10 +2,13 @@ import { cityStyles, guildSign, moonHouse } from './mooncourt.ts';
 import { cityGate } from './citygate.ts';
 import type { TownLooks } from './townparts.ts';
 import { HEARTHS, innScale, taproom, tavernFront, timberHall } from './tavern.ts';
+import { furnishHold } from './holdthings.ts';
+import { raiseJungle } from './jungle.ts';
 import { ridge, uplands } from './ridge.ts';
 import { rim } from './rim.ts';
 import { wares, type Wares } from './stall.ts';
 import { workshop, type Workshop } from './workshop.ts';
+import { GLADE_GRAVES, GRAVE_REACH, GRAVE_STAND, graveyard, type Graves } from './graveyard.ts';
 import { FIELD_CLEARINGS, FIELD_GATE, FIELD_PLACES, FIELD_PROPS, FIELD_SQUARES, FIELD_WATERS, FIELD_WAYS, FIELD_WELL, GRANARY_DOOR, fieldsHeight, type Stead } from './fieldplan.ts';
 import { cornFields, fieldTint } from './fields.ts';
 import { drawnOn, stoneWays } from './paving.ts';
@@ -24,8 +27,8 @@ import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { GROVES } from './treekinds.ts';
 import { buildWarren, makeWarren, type Warren, type WarrenLook } from './warren.ts';
 import { buildTown } from './town.ts';
-import { DECKS, LEVEL, SQUARES as TOWN_SQUARES, TOWN_GATE, WAYS as TOWN_WAYS, townWalkable } from './townplan.ts';
-import { LANDING, LAGOON, PIER, TRAILS, isleHeight, isleWalkable, onDeck } from './isleplan.ts';
+import { DECKS, LEVEL, SQUARES as TOWN_SQUARES, TOWN_GATE, WAYS as TOWN_WAYS, townHeight, townWalkable } from './townplan.ts';
+import { LANDING, LAGOON, PIER, TRAILS, isleHeight, isleWalkable, keepClear, onDeck } from './isleplan.ts';
 import { HOMES, SHACKS, SIGHTS, raiseCrossing, raiseIsle } from './isle.ts';
 import { ship } from './ship.ts';
 
@@ -114,6 +117,80 @@ export const GROTTO = makeWarren(zoneDisc('grotto').x, 0, 125, [
   ['drowned-deck', 'pearl-bed'], ['drowned-deck', 'log-room'], ['pearl-bed', 'the-stair'], ['log-room', 'the-stair'], ['the-stair', 'low-shrine'],
 ]);
 
+/**
+ * The Wreckers' Hold: the den under the crag of Pirate Cove's island, where the people live who set false lights on
+ * the rock and strip what the reef breaks. It is a dungeon in the genre's sense (`dungeon` on its land): what falls
+ * in it stays down. One way in, three who keep it along the way, and the Wreck-King in the last hall.
+ */
+export const HOLD = makeWarren(zoneDisc('hold').x, 0, 135, [
+  [0, 116, 9, 'sea-gate'], [0, 88, 11, 'salvage-yard'], [-36, 78, 9, 'rope-walk'], [36, 78, 9, 'tar-store'], [0, 58, 12, 'counting-house'],
+  [-40, 38, 10, 'tide-cellar'], [40, 38, 10, 'lamp-store'], [0, 22, 13, 'flooded-hold'], [-38, -4, 9, 'bone-reef'], [38, -4, 9, 'chain-room'],
+  [0, -26, 12, 'gallery'], [-32, -54, 10, 'trophy-hall'], [32, -54, 10, 'powder-room'], [0, -76, 9, 'the-throat'], [0, -116, 17, 'wreck-throne'],
+], [
+  ['sea-gate', 'salvage-yard'], ['salvage-yard', 'rope-walk'], ['salvage-yard', 'tar-store'], ['salvage-yard', 'counting-house'], ['rope-walk', 'tide-cellar'],
+  ['tar-store', 'lamp-store'], ['counting-house', 'flooded-hold'], ['tide-cellar', 'flooded-hold'], ['lamp-store', 'flooded-hold'],
+  ['flooded-hold', 'bone-reef'], ['flooded-hold', 'chain-room'], ['flooded-hold', 'gallery'], ['bone-reef', 'gallery'], ['chain-room', 'gallery'],
+  ['gallery', 'trophy-hall'], ['gallery', 'powder-room'], ['trophy-hall', 'the-throat'], ['powder-room', 'the-throat'], ['the-throat', 'wreck-throne'],
+]);
+
+/**
+ * Who lives in the Wreckers' Hold, chamber by chamber: never more than three to a chamber, the keeper of a chamber
+ * named first. `fixed`: exactly these and no more, however many a quest asks for, because here nothing comes back
+ * and the quest that wants the place cleared counts every one of them (`HOLD_CREW` is that number, without the
+ * four who have a quest of their own). A keeper stands on the very spot its camp names (so far from the chamber's
+ * middle): the quartermaster by her desk, the crab in the middle of its pool, Deadeye at the far end of her
+ * gallery, the Wreck-King before his chair. They came last and stand at the very end of the list of camps.
+ */
+export const CAMPS_HOLD: { name: string; kind: string; x: number; z: number; count: number; inside: true; fixed: true }[] = ([
+  ['salvage-yard', 'wrecker', 3], ['rope-walk', 'wrecker', 2], ['rope-walk', 'wrecklookout', 1], ['tar-store', 'holdcrab', 3],
+  ['counting-house', 'tallymaster', 1, -5.5, -1.5], ['counting-house', 'wrecker', 2], ['tide-cellar', 'holdcrab', 3], ['lamp-store', 'wrecker', 2], ['lamp-store', 'wrecklookout', 1],
+  ['flooded-hold', 'ironshell', 1], ['flooded-hold', 'holdcrab', 2], ['bone-reef', 'holdcrab', 3], ['chain-room', 'breaker', 2], ['chain-room', 'wrecker', 1],
+  ['gallery', 'deadeye', 1, 0, -6.5], ['gallery', 'wrecklookout', 2], ['trophy-hall', 'wrecker', 3], ['powder-room', 'wrecklookout', 2], ['powder-room', 'breaker', 1],
+  ['the-throat', 'breaker', 2], ['wreck-throne', 'wreckking', 1, 0, -4], ['wreck-throne', 'breaker', 2],
+] as const).map(([room, kind, count, dx = 0, dz = 0]) => ({ name: "The Wreckers' Hold", kind, x: HOLD.inRoom(room, dx, dz)[0], z: HOLD.inRoom(room, dx, dz)[1], count, inside: true, fixed: true }));
+/** The four who keep the Hold, each with a quest of their own. */
+export const HOLD_KEEPERS = ['tallymaster', 'ironshell', 'deadeye', 'wreckking'];
+/** How many others live there: what the quest that wants the Hold cleared asks for. */
+export const HOLD_CREW = CAMPS_HOLD.filter((camp) => !HOLD_KEEPERS.includes(camp.kind)).reduce((sum, camp) => sum + camp.count, 0);
+
+/**
+ * The Howling Wilds: the deep jungle inland of Pirate Cove, and a dungeon like the Hold (Antonia's son, 2026-12-30:
+ * "ganz viele Affen als Gegner ... einen Endboss ... ein riesiger Gorilla ... Es soll eigentlich wie ein Dschungel
+ * sein ... Schlangen und ein paar Skorpione"). It is laid out as a warren, so walking, the camera, the map and the
+ * creatures' rules all hold, but nothing of it is rock: its chambers are clearings, its tunnels are trodden
+ * paths, and its walls are trees (src/jungle.ts raises it; it has no entry in `WARREN_LOOKS`).
+ */
+export const WILDS = makeWarren(zoneDisc('wilds').x, 0, 140, [
+  [10, 118, 9, 'trailhead'], [-8, 90, 11, 'chatter-glade'], [-42, 82, 9, 'fallen-giant'], [26, 76, 10, 'fern-hollow'], [-20, 56, 12, 'drum-tree'],
+  [-56, 48, 9, 'orchid-bank'], [24, 44, 10, 'thorn-ring'], [50, 58, 9, 'sun-patch'], [2, 22, 13, 'coil-pit'], [-40, 14, 10, 'hanging-garden'],
+  [44, 16, 10, 'sting-sands'], [20, -14, 12, 'needle-nest'], [-28, -22, 10, 'bone-glade'], [-4, -52, 10, 'howling-steps'], [38, -48, 9, 'vine-maze'],
+  [0, -84, 9, 'the-hush'], [0, -118, 17, 'thunder-hollow'],
+], [
+  ['trailhead', 'chatter-glade'], ['chatter-glade', 'fallen-giant'], ['chatter-glade', 'fern-hollow'], ['chatter-glade', 'drum-tree'], ['fallen-giant', 'orchid-bank'],
+  ['fern-hollow', 'thorn-ring'], ['fern-hollow', 'sun-patch'], ['drum-tree', 'coil-pit'], ['drum-tree', 'orchid-bank'], ['thorn-ring', 'coil-pit'],
+  ['sun-patch', 'sting-sands'], ['orchid-bank', 'hanging-garden'], ['coil-pit', 'hanging-garden'], ['coil-pit', 'needle-nest'], ['sting-sands', 'needle-nest'],
+  ['hanging-garden', 'bone-glade'], ['needle-nest', 'vine-maze'], ['bone-glade', 'howling-steps'], ['needle-nest', 'howling-steps'], ['vine-maze', 'the-hush'],
+  ['howling-steps', 'the-hush'], ['the-hush', 'thunder-hollow'],
+]);
+
+/**
+ * Who lives in the Howling Wilds, clearing by clearing, never more than three to a clearing and `fixed` like the
+ * Hold's: monkeys everywhere, vipers in the wet hollows, giant scorpions on the dry ground, prowlers in the shade.
+ * Its four keepers stand on the spot their camp names: Okk under the drum tree, the Great Coil in her pit, Old
+ * Needletail on his nest, and the Thunderback at the back of the last hollow.
+ */
+export const CAMPS_WILDS: { name: string; kind: string; x: number; z: number; count: number; inside: true; fixed: true }[] = ([
+  ['chatter-glade', 'howler', 3], ['fallen-giant', 'howler', 2], ['fallen-giant', 'prowler', 1], ['fern-hollow', 'viper', 3],
+  ['drum-tree', 'okk', 1, 0, -3], ['drum-tree', 'howler', 2], ['orchid-bank', 'prowler', 2], ['orchid-bank', 'viper', 1], ['thorn-ring', 'stinger', 3], ['sun-patch', 'howler', 3],
+  ['coil-pit', 'coilmother', 1], ['coil-pit', 'viper', 2], ['hanging-garden', 'howler', 3], ['sting-sands', 'stinger', 3],
+  ['needle-nest', 'needletail', 1], ['needle-nest', 'stinger', 2], ['bone-glade', 'prowler', 3], ['howling-steps', 'howler', 3],
+  ['vine-maze', 'viper', 2], ['vine-maze', 'howler', 1], ['the-hush', 'howler', 2], ['the-hush', 'prowler', 1], ['thunder-hollow', 'thunderback', 1, 0, -6], ['thunder-hollow', 'howler', 2],
+] as const).map(([room, kind, count, dx = 0, dz = 0]) => ({ name: 'The Howling Wilds', kind, x: WILDS.inRoom(room, dx, dz)[0], z: WILDS.inRoom(room, dx, dz)[1], count, inside: true, fixed: true }));
+/** The four who keep the Wilds, each with a quest of their own. */
+export const WILDS_KEEPERS = ['okk', 'coilmother', 'needletail', 'thunderback'];
+/** How many others live there: what the quest that wants the Wilds cleared asks for. */
+export const WILDS_PACK = CAMPS_WILDS.filter((camp) => !WILDS_KEEPERS.includes(camp.kind)).reduce((sum, camp) => sum + camp.count, 0);
+
 /** The old barrow east of the road, grown through with roots: the second dungeon, and the end of the long quest. */
 export const BARROW = makeWarren(zoneDisc('barrow').x, 0, 135, [
   [0, 115, 9, 'threshold'], [0, 85, 11, 'root-hall'], [-40, 75, 9, 'west-crypt'], [40, 75, 9, 'east-crypt'], [0, 52, 8, 'bone-walk'],
@@ -167,6 +244,12 @@ export interface Land {
   warren?: Warren;
   /** Colours of a warren's map: tunnels, chambers, the paper behind them. */
   ink?: [string, string, string];
+  /**
+   * A dungeon in the genre's sense (Antonia, 2026-12-30: "you go in there, nothing respawns, and you have to clear
+   * the entire dungeon"): what falls here stays down for as long as anybody is inside, and all of it is back once
+   * the place has stood empty for a while (`DUNGEON_EMPTY` in src/combat.ts).
+   */
+  dungeon?: boolean;
   /** The inside of a house: whoever goes in or out of it opens a door, and it is heard. */
   house?: boolean;
 }
@@ -203,6 +286,10 @@ export const LANDS: Record<ZoneId, Land> = {
   sea: { id: 'sea', name: 'The Crossing', air: SUNSET },
   isle: { id: 'isle', name: 'Pirate Cove', air: SUNSET },
   grotto: { id: 'grotto', name: 'The Drowned Stair', air: { fog: '#06141a', near: 9, far: 58, sky: false, light: 1.45, tint: '#a8e6e0', sun: 0 }, warren: GROTTO, ink: ['#36504d', '#44625d', '#060c0c'] },
+  // The wreckers' den under the island's crag: tarred timber and lamp smoke, lit by the lanterns they took off wrecks.
+  hold: { id: 'hold', name: "The Wreckers' Hold", air: { fog: '#140d07', near: 9, far: 58, sky: false, light: 1.42, tint: '#f2c98a', sun: 0 }, warren: HOLD, ink: ['#57452f', '#69543a', '#0f0a05'], dungeon: true },
+  // The deep jungle inland of Pirate Cove: green murk under a closed canopy, no sky to be seen.
+  wilds: { id: 'wilds', name: 'The Howling Wilds', air: { fog: '#2a4d30', near: 12, far: 72, sky: false, light: 1.85, tint: '#e4f4bc', sun: 0 }, warren: WILDS, ink: ['#3f5a34', '#4f6c3f', '#0c1409'], dungeon: true },
   // Where the humans set out, in Hearthmoor: farm country, the cellars under its old granary, and their city
   // behind its wall, a walk east of the fields.
   fields: { id: 'fields', name: 'The Sheaflands', air: HARVEST },
@@ -215,6 +302,7 @@ const WARREN_LOOKS: Partial<Record<ZoneId, WarrenLook>> = {
   barrow: { floor: '#6c627c', rock: '#7a6c8e', glow: '#b98cff', out: '#a9b8d8', seed: 1297 },
   grotto: { floor: '#5c7a7a', rock: '#4f6f78', glow: '#7fe8d8', out: '#ffd9a0', seed: 1731 },
   granary: { floor: '#8a7a5c', rock: '#7c6c54', glow: '#ffcf7a', out: '#f0d090', seed: 2203 },
+  hold: { floor: '#6f6250', rock: '#5c5448', glow: '#ffb85a', out: '#ffd9a0', seed: 2741 },
 };
 
 /**
@@ -303,6 +391,12 @@ export const DOORS: Door[] = [
   // The Drowned Stair in the west cliff of Pirate Cove's island.
   { zone: 'isle', x: inLand('isle', SIGHTS.grotto.x, SIGHTS.grotto.z)[0], z: SIGHTS.grotto.z, r: 2.4, to: GROTTO.entry, ry: NORTH },
   { zone: 'grotto', x: GROTTO.exit[0], z: GROTTO.exit[1], r: 1.8, to: inLand('isle', SIGHTS.grotto.x + 5, SIGHTS.grotto.z), ry: EAST },
+  // The Wreckers' Hold under the crag of Pirate Cove's island: its mouth looks west, at the crag's foot.
+  { zone: 'isle', x: inLand('isle', SIGHTS.hold.x, SIGHTS.hold.z)[0], z: SIGHTS.hold.z, r: 2.4, to: HOLD.entry, ry: NORTH },
+  { zone: 'hold', x: HOLD.exit[0], z: HOLD.exit[1], r: 1.8, to: inLand('isle', SIGHTS.hold.x - 5, SIGHTS.hold.z), ry: WEST },
+  // The Howling Wilds: a gate of leaning trunks in the island's jungle, a few steps west of the jungle path.
+  { zone: 'isle', x: inLand('isle', SIGHTS.wilds.x, SIGHTS.wilds.z)[0], z: SIGHTS.wilds.z, r: 2.4, to: WILDS.entry, ry: NORTH },
+  { zone: 'wilds', x: WILDS.exit[0], z: WILDS.exit[1], r: 1.8, to: inLand('isle', SIGHTS.wilds.x + 5, SIGHTS.wilds.z), ry: EAST },
   // The Sheaflands and Stagwall: the fields' east gate and the city land's west gate, a short walk apart.
   { zone: 'fields', x: inLand('fields', FIELD_GATE.x + 1.5, FIELD_GATE.z)[0], z: FIELD_GATE.z, r: 3.2, to: inLand('stagwall', STAG_GATE.x + 9, STAG_GATE.z), ry: EAST },
   { zone: 'stagwall', x: inLand('stagwall', STAG_GATE.x - 1.5, STAG_GATE.z)[0], z: STAG_GATE.z, r: 3.2, to: inLand('fields', FIELD_GATE.x - 9, FIELD_GATE.z), ry: WEST },
@@ -357,7 +451,7 @@ export interface Place {
   room?: number;
 }
 
-type PropKind = 'cart' | 'stall' | 'forge' | 'well' | 'tent' | 'fire' | 'dock' | 'shrine' | 'crates' | 'fence' | 'trapdoor' | 'gate' | 'citygate' | 'haystack' | 'stones' | 'mill' | Workshop | SteadProp | CastleProp;
+type PropKind = 'cart' | 'stall' | 'forge' | 'well' | 'tent' | 'fire' | 'dock' | 'shrine' | 'crates' | 'fence' | 'trapdoor' | 'gate' | 'citygate' | 'haystack' | 'stones' | 'mill' | 'graveyard' | Workshop | SteadProp | CastleProp;
 
 interface OpenPlan {
   zone: ZoneId;
@@ -400,6 +494,8 @@ const ROAD: OpenPlan = {
     { kind: 'shrine', x: -104, z: 78, turn: 2.2 },
     // Where three callings meet their trials: the old stone circle, the Watch's muster field (its straw men are quest things), the drowned mill.
     { kind: 'stones', x: -112, z: 8 }, { kind: 'mill', x: 104, z: 70, turn: 0.6 },
+    // The Wayside Graves, half way down the road: where the beaten rise as spirits (src/graveyard.ts).
+    { kind: 'graveyard', x: 9, z: 12, turn: -1.94, late: true },
   ],
   clearings: [{ x: -95, z: -40, r: 16 }, { x: 46, z: 104, r: 18 }, { x: -52, z: 100, r: 10 }, { x: 70, z: -62, r: 20 }, { x: -72, z: 50, r: 20 }, { x: 121, z: 30, r: 14 }, { x: -112, z: 8, r: 13 }, { x: 53, z: -6, r: 11 }, { x: 102, z: 68, r: 10 }, { x: BEYOND_GATE.x, z: BEYOND_GATE.z, r: BEYOND_GATE.r + 14 }, { x: CITY_GATE.x, z: CITY_GATE.z - 20, r: 17 }],
   saplings: 260,
@@ -446,6 +542,8 @@ const TOWN: OpenPlan = {
   props: [
     // The same gatehouse as on the road, its banners and lanterns turned into the town.
     { kind: 'citygate', x: TOWN_GATE.x, z: TOWN_GATE.z, turn: Math.PI }, { kind: 'trapdoor', x: 36, z: -11.5 },
+    // Amberford's garden of standing stones on the north-west bank: its graveyard.
+    { kind: 'graveyard', x: -66, z: -56, turn: 0.79, late: true },
     { kind: 'forge', x: -58.5, z: -14.5, turn: 0.44 }, { kind: 'cart', x: -88.5, z: -1.5, turn: 0.59 }, { kind: 'crates', x: -84, z: 3.5 },
     { kind: 'stall', x: -10, z: -20, turn: 0.5, sells: 'fruit' }, { kind: 'stall', x: 10, z: -18, turn: -0.5, sells: 'herbs' },
     { kind: 'stall', x: 81.5, z: 12.5, turn: 0.33, sells: 'bread' }, { kind: 'stall', x: 91, z: 12.5, turn: -0.47, sells: 'cloth' }, { kind: 'stall', x: 81.5, z: 20, turn: 2.63, sells: 'pots' }, { kind: 'stall', x: 90.5, z: 21.5, turn: -2.77, sells: 'greens' },
@@ -482,6 +580,8 @@ const ISLE: OpenPlan = {
   props: [
     { kind: 'tent', x: -53, z: 71, turn: 0.5 }, { kind: 'tent', x: -43, z: 83, turn: 2.2 }, { kind: 'tent', x: -56, z: 82, turn: 1.2 }, { kind: 'fire', x: -48, z: 77 }, { kind: 'crates', x: -41, z: 73 },
     { kind: 'crates', x: -7, z: -73 }, { kind: 'crates', x: 9, z: -75 }, { kind: 'fire', x: 29, z: -52 }, { kind: 'well', x: -11, z: -55 }, { kind: 'stall', x: -30, z: -55, turn: 0.4, sells: 'fruit' },
+    // The Sailors' Rest above the town: driftwood markers round an old anchor.
+    { kind: 'graveyard', x: -27, z: -30, turn: 0.67, late: true },
   ],
   clearings: [],
   saplings: 0,
@@ -521,6 +621,45 @@ const STAGWALL: OpenPlan = {
 };
 
 const OPEN: OpenPlan[] = [ROAD, TOWN, ISLE, FIELDLAND, STAGWALL];
+/** How each land buries its dead: the look of its graveyard (src/graveyard.ts). */
+const GRAVES: Partial<Record<ZoneId, Graves>> = { road: 'elven', town: 'elven', isle: 'shore', fields: 'farm', stagwall: 'farm' };
+// Nothing grows in the island's graveyard.
+for (const item of ISLE.props) {
+  if (item.kind !== 'graveyard') continue;
+  const spots: [number, number][] = [];
+  for (let x = -GRAVE_REACH; x <= GRAVE_REACH; x += 1.7) for (let z = -GRAVE_REACH; z <= GRAVE_REACH; z += 1.7) if (Math.hypot(x, z) <= GRAVE_REACH + 0.6) spots.push([item.x + x, item.z + z]);
+  keepClear(spots);
+}
+/**
+ * A land's graveyard: where a spirit rises in it, before the monument on the yard's open side, and the way it
+ * looks then. None for a land without one (every inside, the sea).
+ */
+export function graveyardOf(zone: ZoneId): { at: [number, number]; ry: number } | null {
+  const yard = zone === 'glade' ? GLADE_GRAVES : OPEN.find((plan) => plan.zone === zone)?.props.find((item) => item.kind === 'graveyard');
+  if (!yard) return null;
+  const turn = yard.turn ?? 0;
+  return { at: inLand(zone, yard.x + Math.sin(turn) * GRAVE_STAND, yard.z + Math.cos(turn) * GRAVE_STAND), ry: turn };
+}
+/**
+ * The graveyard nearest to a land by its doors: its own, or the one of the land outside. No ship is taken: a
+ * spirit never has to cross the sea.
+ */
+export function nearestGraves(from: ZoneId): { zone: ZoneId; at: [number, number]; ry: number } | null {
+  const queue: ZoneId[] = [from];
+  const seen = new Set<ZoneId>([from]);
+  while (queue.length) {
+    const here = queue.shift() as ZoneId;
+    const yard = graveyardOf(here);
+    if (yard) return { zone: here, ...yard };
+    for (const door of DOORS) {
+      const next = zoneAt(door.to[0]);
+      if (door.zone !== here || door.ship || seen.has(next)) continue;
+      seen.add(next);
+      queue.push(next);
+    }
+  }
+  return null;
+}
 export const openPlan = (zone: ZoneId): OpenPlan | undefined => OPEN.find((plan) => plan.zone === zone);
 /** The ways, buildings and water of an open land in world coordinates, for its map. */
 export function landChart(zone: ZoneId): { ways: [number, number, number, number][]; places: Place[]; waters: { x: number; z: number; r: number }[]; squares: { x: number; z: number; r: number }[] } | null {
@@ -783,13 +922,19 @@ export function roadWater(x: number, z: number): number {
 function dress(plan: OpenPlan, kit: LandKit, group: THREE.Group): void {
   const disc = zoneDisc(plan.zone);
   for (const item of plan.props) {
-    const made = prop(item.kind, kit, item.sells, Math.abs(Math.round(item.x * 31 + item.z * 17)) + 7);
+    const seed = Math.abs(Math.round(item.x * 31 + item.z * 17)) + 7;
+    const [cos, sin] = [Math.cos(item.turn ?? 0), Math.sin(item.turn ?? 0)];
     // Pirate Cove's ground is nowhere level: its small things stand on it where they are.
-    made.group.position.set(disc.x + item.x, plan.zone === 'isle' ? isleHeight(item.x, item.z) : plan.zone === 'fields' ? fieldsHeight(item.x, item.z) : plan.zone === 'stagwall' ? stagwallHeight(item.x, item.z) : 0, item.z);
+    const base = plan.zone === 'isle' ? isleHeight(item.x, item.z) : plan.zone === 'fields' ? fieldsHeight(item.x, item.z) : plan.zone === 'stagwall' ? stagwallHeight(item.x, item.z) : 0;
+    // A graveyard is wide: each of its stones stands on the ground it is on.
+    const high = plan.zone === 'isle' ? isleHeight : plan.zone === 'fields' ? fieldsHeight : plan.zone === 'stagwall' ? stagwallHeight : plan.zone === 'town' ? townHeight : plan.zone === 'road' ? roadHeight : (): number => 0;
+    const made: ReturnType<typeof prop> = item.kind === 'graveyard'
+      ? { ...graveyard(GRAVES[plan.zone] ?? 'elven', seed, (x, z) => high(item.x + x * cos + z * sin, item.z - x * sin + z * cos) - base, GRAVES[plan.zone] === 'farm' ? kit.stone : undefined), blocks: 0 }
+      : prop(item.kind, kit, item.sells, seed);
+    made.group.position.set(disc.x + item.x, base, item.z);
     made.group.rotation.y = item.turn ?? 0;
     group.add(made.group);
     if (made.blocks) kit.obstacles.push({ x: disc.x + item.x, z: item.z, r: made.blocks });
-    const [cos, sin] = [Math.cos(item.turn ?? 0), Math.sin(item.turn ?? 0)];
     for (const wall of made.walls ?? []) kit.obstacles.push({ x: disc.x + item.x + wall.x * cos + wall.z * sin, z: item.z - wall.x * sin + wall.z * cos, r: wall.r });
   }
 }
@@ -845,6 +990,8 @@ const GROUND_CELLS = 220;
 const PAVED_HALF = 1.6;
 /** Half the width of a street in a city of men. */
 const STREET_HALF = 2.3;
+/** Half the width of a paved road through the farm country of men. */
+const LANE_HALF = 1.8;
 
 /** Builds one open land: ground, ways, water, buildings with their signs, trees, lamps and the small things. */
 function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
@@ -958,9 +1105,11 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   const fenced: { x: number; z: number; r: number }[] = [];
   if (human) {
     // A village's square is paved with setts laid in fans, a photographed floor draped over the ground; its edge
-    // wanders and loses its stones one by one, as every paving's does. In the city the streets are paved so too.
-    const lie = walled ? drawnOn(height, size, GROUND_CELLS) : height;
-    const setts = stoneWays(walled ? plan.ways : [], walled ? STREET_HALF : 0, size, (x, z) => lie(x, z) + 0.03, plan.squares.map((square): [number, number, number] => [square.x, square.z, square.r + 1.5]), 'village-setts', 3.4);
+    // wanders and loses its stones one by one, as every paving's does. In the city the streets are paved so too,
+    // and so are the roads of the farm country (Antonia, 2026-12-30, of the trodden way into Wheelbrook: "make
+    // this ground cobblestone"), a little narrower than a street.
+    const lie = drawnOn(height, size, GROUND_CELLS);
+    const setts = stoneWays(plan.ways, walled ? STREET_HALF : LANE_HALF, size, (x, z) => lie(x, z) + 0.03, plan.squares.map((square): [number, number, number] => [square.x, square.z, square.r + 1.5]), 'village-setts', 3.4);
     setts.position.x = disc.x;
     group.add(setts);
   }
@@ -981,7 +1130,7 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
   } else {
     // An elven land's ways are paved as the glade's are (Antonia, 2026-12-29: the Willow Road's walkway "should look
     // like" the glade's): the same field stones as a picture on the rolling ground, their edge wandering and
-    // thinning out. Farm country keeps its trodden cart tracks.
+    // thinning out.
     const drawn = drawnOn(height, size, GROUND_CELLS);
     const stones = stoneWays(plan.ways, PAVED_HALF, size, (x, z) => drawn(x, z) + 0.03);
     stones.position.x = disc.x;
@@ -1037,6 +1186,8 @@ function buildOpen(plan: OpenPlan, kit: LandKit): THREE.Group {
         const z = az + ((bz - az) * d) / length + nz * off * at;
         // No way lamp stands in the city gate's own light, or in its archway.
         if (plan.zone === 'road' && Math.hypot(x - CITY_GATE.x, z - CITY_GATE.z) < 18) continue;
+        // Nor in a graveyard, which has a light of its own.
+        if (plan.props.some((item) => item.kind === 'graveyard' && Math.hypot(x - item.x, z - item.z) < GRAVE_REACH + 1.4)) continue;
         // Nor in water, on the stones of another way where two meet, or in a small thing that stands by the way.
         if (!farmland && (nearWater(x, z) < 1 || nearWay(x, z) < off - 0.1 || plan.props.some((item) => Math.hypot(x - item.x, z - item.z) < 2.5) || fenced.some((ring) => Math.hypot(disc.x + x - ring.x, z - ring.z) < ring.r + 1))) continue;
         if (!plan.places.every((place) => Math.hypot(x - place.x, z - place.z) > place.r * 1.6) || nearSquare(x, z) <= 0 || !posts.every((post) => Math.hypot(post.x - x, post.z - z) > 9)) continue;
@@ -1129,6 +1280,10 @@ export function buildLands(kit: LandKit): THREE.Group {
   const gate = prop('gate', kit).group;
   gate.position.set(0, 0, 127);
   group.add(gate);
+  // The Howling Wilds are raised as a jungle, not as rock, when somebody first goes in.
+  whenEntered('wilds', () => group.add(raiseJungle(WILDS, kit.obstacles)));
+  // The Wreckers' Hold gets what the wreckers keep there, when somebody first goes in.
+  whenEntered('hold', () => group.add(furnishHold(HOLD, kit.obstacles)));
   // Each inn is furnished when somebody first goes in.
   for (const [zone, hall] of Object.entries(INNS) as [ZoneId, typeof INN][]) whenEntered(zone, () => {
     const inn = taproom(hall.x, kit.obstacles);

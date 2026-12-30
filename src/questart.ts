@@ -1,5 +1,5 @@
 import { ITEMS, icon, itemLine } from './bag.ts';
-import { describe } from './tip.ts';
+import { describe, describeItem } from './tip.ts';
 import { BESIDE, THINGS } from './story.ts';
 import type { Quest } from './quests.ts';
 
@@ -41,7 +41,7 @@ export function goalArt(quest: Quest, host: GoalArtHost): GoalArt[] {
 /** A picture of a thing of the bag, as it stands in a quest's lines; pointed at, it says what the thing is. */
 export function itemArt(item: string, className: string, tips = true): HTMLImageElement {
   const img = icon(item, className);
-  if (tips) describe(img, ITEMS[item].name, () => [itemLine(item)].filter(Boolean));
+  if (tips) describeItem(img, item, () => [itemLine(item)].filter(Boolean));
   return img;
 }
 

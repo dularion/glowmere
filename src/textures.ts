@@ -7,18 +7,21 @@ import * as THREE from 'three';
 
 type Pen = CanvasRenderingContext2D;
 
-function paint(size: number, base: string, draw: (pen: Pen, rand: () => number) => void): THREE.CanvasTexture {
+/** Paints a picture once. `size` is the side of a square one, or its width and height. */
+export function paint(size: number | readonly [number, number], base: string, draw: (pen: Pen, rand: () => number) => void): THREE.CanvasTexture {
+  const [wide, high] = typeof size === 'number' ? [size, size] : size;
   const canvas = document.createElement('canvas');
-  canvas.width = canvas.height = size;
+  canvas.width = wide;
+  canvas.height = high;
   const pen = canvas.getContext('2d');
-  let seed = size * 7919 + base.length * 104729;
+  let seed = wide * 7919 + base.length * 104729;
   const rand = (): number => {
     seed = (seed * 1664525 + 1013904223) | 0;
     return (seed >>> 0) / 4294967296;
   };
   if (pen) {
     pen.fillStyle = base;
-    pen.fillRect(0, 0, size, size);
+    pen.fillRect(0, 0, wide, high);
     draw(pen, rand);
   }
   const texture = new THREE.CanvasTexture(canvas);

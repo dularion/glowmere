@@ -1,7 +1,7 @@
-import { BAG_SIZE, CARRIED, ITEMS, SLOTS, buyPrice, coinsOf, icon, itemFacts, useOf, type Bag, type Slot } from './bag.ts';
+import { BAG_SIZE, CARRIED, ITEMS, SLOTS, buyPrice, coinsOf, icon, itemFacts, qualityClass, showQuality, useOf, type Bag, type Slot } from './bag.ts';
 import { TRADES, type TradeId } from './trades.ts';
 import { tr } from './lang.ts';
-import { describe, hideTip, type Compared } from './tip.ts';
+import { describe, describeItem, hideTip, type Compared } from './tip.ts';
 
 /**
  * The character sheet (figure in the middle, gear slots around it, numbers below), the bag and the
@@ -81,19 +81,20 @@ function worn(id: string): Compared | null {
   const slot = ITEMS[id].slot;
   const current = slot ? wornNow(slot) : undefined;
   if (!current || current === id) return null;
-  return { label: 'Worn now', picture: icon(current, 'tip-picture'), title: ITEMS[current].name, lines: itemFacts(current) };
+  return { label: 'Worn now', picture: icon(current, 'tip-picture'), title: ITEMS[current].name, lines: itemFacts(current), look: qualityClass(current) };
 }
 
 function tile(id: string | undefined, count: number, action: string, act?: () => void): HTMLElement {
   const made = document.createElement(act ? 'button' : 'div');
   made.className = id ? 'tile' : 'tile tile-empty';
   if (!id) return made;
+  showQuality(made, id);
   if (made instanceof HTMLButtonElement) {
     made.type = 'button';
     made.setAttribute('aria-label', `${ITEMS[id].name}. ${action}`);
   }
   // The card first, so that on a touch screen a first tap shows it before the tile's own click is asked.
-  describe(made, ITEMS[id].name, () => [...itemFacts(id), ...soundness(id), action], () => worn(id), !!act);
+  describeItem(made, id, () => [...itemFacts(id), ...soundness(id), action], () => worn(id), !!act);
   if (act) made.addEventListener('click', act);
   made.append(icon(id, 'tile-icon'));
   if (count > 1) made.append(span('tile-count', String(count)));
@@ -152,7 +153,8 @@ export function buildPanels(host: PanelsHost): Panels {
           made.type = 'button';
           made.setAttribute('aria-label', `${tr(ITEMS[id].name)}. ${tr('Click to take it out.')}`);
           made.append(Object.assign(icon(id, 'bag-slot-icon'), { draggable: false }));
-          describe(made, ITEMS[id].name, () => [...itemFacts(id), 'Click to take it out.'], () => null, true);
+          showQuality(made, id);
+          describeItem(made, id, () => [...itemFacts(id), 'Click to take it out.'], () => null, true);
           made.addEventListener('click', () => {
             if (bag.unpack(field)) host.rustle('equip');
             else host.toast('Make room in your backpack first: this bag still holds things');
@@ -176,6 +178,7 @@ export function buildPanels(host: PanelsHost): Panels {
       made.type = 'button';
       made.setAttribute('aria-label', `${label}: ${ITEMS[id].name}. Take off.`);
       made.append(icon(id, 'slot-icon'));
+      showQuality(made, id);
       // How sound the piece is: a thin bar along its foot once it has worn, amber when it is nearly gone. A broken piece
       // is grey and carries a small anvil: it wants repairing. It is not red, which at a merchant's means "not for you".
       const sound = bag.condition(id);
@@ -188,7 +191,7 @@ export function buildPanels(host: PanelsHost): Panels {
       const rune = bag.runes[which];
       if (rune) made.append(icon(rune, 'slot-rune'));
       const runed = rune ? [`Rune: ${ITEMS[rune].name}`, ITEMS[rune].health ? `+${ITEMS[rune].health} health` : '', ITEMS[rune].might ? `+${Math.round((ITEMS[rune].might ?? 0) * 100)}% damage and mending` : ''].filter(Boolean) : [];
-      describe(made, ITEMS[id].name, () => [...itemFacts(id), ...soundness(id), ...runed, 'Click to take it off.'], () => null, true);
+      describeItem(made, id, () => [...itemFacts(id), ...soundness(id), ...runed, 'Click to take it off.'], () => null, true);
       made.addEventListener('click', () => {
         host.rustle('equip');
         bag.takeOff(which);
@@ -292,10 +295,11 @@ export function buildPanels(host: PanelsHost): Panels {
         // What the character cannot use is red all over; what only costs too much has a red price.
         const why = unfit(id);
         row.className = `ware${bag.coins < buyPrice(id) ? ' ware-dear' : ''}${why ? ' ware-unfit' : ''}`;
+        showQuality(row, id);
         const price = span('ware-price', '');
         price.append(...coinsOf(buyPrice(id)));
         row.append(icon(id, 'tile-icon'), span('ware-name', ITEMS[id].name), price);
-        describe(row, ITEMS[id].name, () => [...itemFacts(id), ...(why ? [why] : []), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id), true);
+        describeItem(row, id, () => [...itemFacts(id), ...(why ? [why] : []), `Click to buy it for ${buyPrice(id)} glimmer.`], () => worn(id), true);
         row.addEventListener('click', () => {
           // Gear for a place where nothing is worn is put on as it is bought: that is heard like putting it on by hand.
           const slot = ITEMS[id].kind === 'gear' ? ITEMS[id].slot : undefined;

@@ -85,9 +85,10 @@ export const SHEAF_STORY: Quest[] = [
     thanks: "From the mill, past the reeve's hall, round the top of Northfield and up towards the ridge. Four sacks a night.\n\nThen it is them. I have been telling the reeve since midsummer. They call themselves the Magpies, and a year ago they were six hungry people behind a hedge. Now there are tents up there, and lookouts, and somebody who can count.\n\nSit down. If you have walked their road once, you can walk it again with me telling you where to step.",
     goal: { ware: 'cart-track', count: 4, label: 'Cart tracks read' },
   },
-  // The village's small troubles.
+  // The village's small troubles. They wait for the first piece of work, the sacks: a newcomer has one task before
+  // the village has several (Antonia, 2026-12-30: "the first quest should be just one quest").
   {
-    id: 'sheaf-knight', title: 'Sir Acorn Is Missing', giver: 'pip', turnIn: 'pip', after: 'sheaf-arrival', xp: 100, gift: 'harvest-pie',
+    id: 'sheaf-knight', title: 'Sir Acorn Is Missing', giver: 'pip', turnIn: 'pip', after: 'sheaf-sacks', xp: 100, gift: 'harvest-pie',
     offer: "I had a knight. His name is Sir Acorn and he is wood, and he has a sword but it broke, so now he has a stick.\n\nI took him to the duck pond to fight the ducks. He was winning. Then the big crow came and I ran, and Sir Acorn did not run, because he is brave and also because he cannot.\n\nThe duck pond is north, past the reeve's house, behind the corn. I am not allowed to go back. You are big. Nobody tells big people where they are allowed.",
     waiting: 'Sir Acorn stayed at the duck pond, north-east of the village behind Northfield.',
     check: 'Did you find him? Was he still fighting?',
@@ -95,7 +96,7 @@ export const SHEAF_STORY: Quest[] = [
     goal: { ware: 'toy-knight', count: 1, label: 'Sir Acorn found' },
   },
   {
-    id: 'sheaf-lanterns', title: 'Lanterns Before Dark', giver: 'merrit', turnIn: 'merrit', after: 'sheaf-arrival', xp: 150, coins: 8,
+    id: 'sheaf-lanterns', title: 'Lanterns Before Dark', giver: 'merrit', turnIn: 'merrit', after: 'sheaf-sacks', xp: 150, coins: 8,
     offer: "You have a steady hand? Show me. Good enough.\n\nWheelbrook hangs five lanterns on its ways in harvest week, so that the reapers find their way home and anybody who is not a reaper thinks twice. I fill them, the watch lights them. This year the watch is busy staring at the ridge, and the lanterns hang dark.\n\nHere is a flask of oil and a taper. One on the way in from the gate, one further out towards it, one on the south road, one on the north way and one on the path to the watch post. Light all five, and the oil is on the house.",
     waiting: 'Five lanterns stand along the ways out of the village: two towards the east gate, one south, one north and one towards the watch post.',
     check: 'Do they burn? I can see two from here if I stand on the crate.',
@@ -103,7 +104,7 @@ export const SHEAF_STORY: Quest[] = [
     goal: { ware: 'field-lantern', count: 5, label: 'Field lanterns lit' },
   },
   {
-    id: 'sheaf-apples', title: 'Windfalls', giver: 'hesper', turnIn: 'hesper', after: 'sheaf-arrival', xp: 160, gift: 'harvest-pie',
+    id: 'sheaf-apples', title: 'Windfalls', giver: 'hesper', turnIn: 'hesper', after: 'sheaf-sacks', xp: 160, gift: 'harvest-pie',
     offer: "You look like someone who has never been properly fed. Do not argue, I can tell by the wrists.\n\nThe harvest supper wants pies, and pies want apples, and the apple trees stand in the meadow south-west of the village, on the way to the old field. The wind brought half of them down last night. A windfall keeps three days if it is lucky.\n\nSix good ones. Not the ones with a hole. A hole means somebody got there first, and I do not cook somebody.",
     waiting: 'The apples lie in the meadow south-west of the village, either side of the path that leads to the bad field.',
     check: 'Apples? Let me smell them.',

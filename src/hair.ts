@@ -40,8 +40,8 @@ const grain=fibres(), shortGrain=fibres(true);
 // to back and its half depth there.
 const skullCurves=[0,1,2,3].map(k=>new T.CatmullRomCurve3(CROWN.map((row,i)=>new T.Vector3(row[k],i,0)),false,'catmullrom'));
 const SKULL=Array.from({length:81},(_,i)=>skullCurves.map(c=>c.getPoint(i/80).x));
-const TOP=CROWN[CROWN.length-1][0], EAR=CROWN[0][0];
-function skullAt(y:number){
+export const TOP=CROWN[CROWN.length-1][0], EAR=CROWN[0][0];
+export function skullAt(y:number){
   let i=1;
   while(i<SKULL.length-1&&SKULL[i][0]<y)i++;
   const a=SKULL[i-1],b=SKULL[i],t=Math.min(Math.max((y-a[0])/(b[0]-a[0]),0),1);

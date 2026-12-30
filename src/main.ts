@@ -20,8 +20,9 @@ import { choosing } from './choosing.ts';
 import { choosingPeople } from './peoples.ts';
 import { blobShadow, nameplate, showHouseSigns } from './character.ts';
 import { Net } from './net.ts';
-import { CALLING_KIT, ITEMS, attireOf, clothe, gearLine, helmShown, icon, showHelm, shownOf, tintIcon, withCoins, wornFrom, Bag, type Slot } from './bag.ts';
+import { CALLING_KIT, ITEMS, attireOf, clothe, gearLine, helmShown, icon, merchantsSell, showHelm, shownOf, tintIcon, withCoins, wornFrom, Bag, type Slot } from './bag.ts';
 import { flare, mending } from './sparks.ts';
+import { RISE_HEALTH, RISE_REACH, bodyLight, ghostly } from './spirit.ts';
 import { buildPad, WINDOWS } from './gamepad.ts';
 import { CAMPS, KINDS, LUNGE, SKILLS, buildCombat, effigy, levelNews, skillName, type Combat, type FightKept } from './combat.ts';
 import { buildDialogue, type Dialogue } from './dialogue.ts';
@@ -40,6 +41,8 @@ import { NPCS, QUESTS, QuestLog, giftOf, type NpcId, type Phase, type Quest } fr
 import { villagerLook } from './villagers.ts';
 import { amend } from './amends.ts';
 import { BESIDE, FOLK } from './story.ts';
+import { NOTHING_WANTED, wantedBy, wishLines, type Wanted } from './wanted.ts';
+import { thingName } from './thingnames.ts';
 import { FIELD_START } from './fieldplan.ts';
 
 /**
@@ -52,13 +55,13 @@ const RANKS: [quest: string, rank: string][] = [['weave-wright', 'Glimmerwright'
 const rankOf = (log: QuestLog): string | undefined => RANKS.find(([id]) => { const quest = QUESTS.find((one) => one.id === id); return quest && log.phase(quest) === 'done'; })?.[1];
 import { buildVillage, type Target, type Village } from './village.ts';
 import { OBSTACLES, buildWorld, groundHeight, waterLevel } from './world.ts';
-import { DOORS, INN, INNS, LANDS, fires, landWalkable, standing as propsOf, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
+import { DOORS, INN, INNS, LANDS, fires, landWalkable, nearestGraves, standing as propsOf, wakeSpot, type Door , SHIP_TO_ISLE, SHIP_TO_TOWN } from './lands.ts';
 import { isleCurrent } from './isleplan.ts';
 import { FOUNTAIN, stemmed } from './townplan.ts';
 import { TOO_STEEP } from './rim.ts';
 import { roofOver } from './warren.ts';
 import { SEATS, perchOn, placeOn, seatAt, seatUnder, type Perch, type Place, type Seat } from './seats.ts';
-import { FISHING, STATIONS, TRADES, TRADE_LEVEL, buildTrades, type TradeId, type Trades } from './trades.ts';
+import { AT_HAND, FISHING, STATIONS, TRADES, TRADE_LEVEL, buildTrades, type TradeId, type Trades } from './trades.ts';
 import { buildAdmin, guestTools, playerList, type Admin } from './admin.ts';
 import { buildTouch } from './touch.ts';
 import { UI, VIEW, graphics, level, onGraphics, setGraphics, uiMost, uiNow, type Quality } from './graphics.ts';
@@ -67,6 +70,12 @@ import { clothRibbon } from './ribbon.ts';
 import { account, buildKeepDialog, claimName, isKept, keepSaving, mine, pull, signIn, signOut } from './keep.ts';
 
 const el = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+
+// What a merchant sells is common, however useful (`qualityOf` in src/bag.ts). The bag knows no people, so it is told here.
+{
+  const wares = new Set(Object.values(NPCS).flatMap((one) => one.wares ?? []));
+  merchantsSell((id) => wares.has(id));
+}
 
 const canvas = el<HTMLCanvasElement>('scene');
 const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
@@ -210,7 +219,7 @@ const me = { x: 0, z: 9, ry: Math.PI, moving: false };
 /** The player's own jump: height above the ground and upward speed. */
 const air = { y: 0, v: 0 };
 // Test aid, in the development copy only: lets a test put the player somewhere without walking there.
-if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera, glowmereSeats: SEATS, glowmereFoes: () => combat?.foes ?? [],
+if (import.meta.env.DEV) Object.assign(window, { glowmereMe: me, glowmereRenderer: renderer, glowmereScene: scene, glowmereFigures: figures, glowmereCamera: camera, glowmereSeats: SEATS, glowmereFoes: () => combat?.foes ?? [], glowmereCombat: () => combat,
   // Every quest's summary of where it leads, one line a quest, in the player's language: to read them all through.
   glowmereLeads: () => {
     const say = (words: (string | string[])[]): string => words.map((word) => (typeof word === 'string' ? tr(word) : word.map(tr).join(', '))).join(' · ');
@@ -319,6 +328,8 @@ function portrayNext(): void {
     models.shift();
     portrayTries = 0;
     showProgress();
+    // The chosen creature's frame was waiting for this picture, perhaps.
+    drawTarget();
   }
   if (models.length) portraying = window.setTimeout(portrayNext, 180);
 }
@@ -364,14 +375,15 @@ function questCard(entry: { id: string; line: string; ready: boolean }): string[
 /**
  * Where a running quest sends the player next: one place, for the area to go to; finding the things there is up
  * to the player. Things that lie close together are marked in their middle. Things spread far apart are taken one
- * after the other, round from the north, and `where` says in which part of the land the next one lies. Camps are
- * taken in the order they are listed. The people a skill is to be worked beside (`BESIDE`) count like things.
+ * after the other, round from the north, and `where` says in which part of the land the next one lies. Of several
+ * camps it is the one the quest's summary names (`leadsOf`). The people a skill is to be worked beside (`BESIDE`)
+ * count like things.
  */
 function nextPlace(quest: (typeof QUESTS)[number]): { x: number; z: number; where?: string } | null {
   if (!quest.goal || !village) return null;
   const ware = quest.goal.ware;
-  const camp = CAMPS.find((one) => one.kind === ware);
-  if (camp) return { x: camp.x, z: camp.z };
+  // Creatures to drive off: the one camp the quest's summary names.
+  if (CAMPS.some((one) => one.kind === ware || KINDS[one.kind].as === ware)) return ledTo(quest);
   // People a skill is worked beside have their place like things: whoever has not been seen to yet is still to do.
   const folk = (BESIDE[ware]?.whom ?? []).flatMap((id) => {
     const at = village?.whereIs(id as NpcId);
@@ -446,7 +458,7 @@ const retitle = (): void => {
   if (titled) document.title = `${titled} – ${tr(LANDS[zone].name)} – Glowmere`;
 };
 /** Which picture stands for a land. */
-const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
+const sceneOf = (land: ZoneId): (typeof SCENES)[number] => (land === 'town' ? 'city' : land === 'wilds' ? 'forest' : land === 'sea' || land === 'isle' || land === 'fields' ? land : land === 'stagwall' ? 'fields' : LANDS[land].house ? 'tavern' : LANDS[land].warren ? 'cave' : 'forest');
 /** On the way through a door or home: the picture is going up, and nobody walks or goes through a second door meanwhile. */
 let travelling = false;
 function travel([x, z]: [number, number], ry: number): void {
@@ -471,6 +483,16 @@ function doors(): void {
     landShown = zone;
     world.enter(zone);
     audio.tavern(!!INNS[zone]);
+    // A dungeon says at its door what it is, or how far somebody has already come in it. A moment later, so that
+    // a game that only mirrors the creatures has heard how they stand.
+    if (LANDS[zone].dungeon) {
+      const entered = zone;
+      window.setTimeout(() => {
+        if (zone !== entered || !combat) return;
+        const { up, all } = combat.standing(entered);
+        showToast(up === all ? 'A dungeon: what falls here stays down. It fills again once it has stood empty for three minutes.' : `Somebody has been at work here: ${up} of ${all} still stand.`);
+      }, 2600);
+    }
     // On the deck of the Brine Lark the crossing begins: she sails for the shore her passenger did not come from.
     // Someone found on her deck with no shore behind them (a game opened at sea) is brought to Amberford.
     if (zone === 'sea') {
@@ -517,9 +539,11 @@ function benchUnder(ray: THREE.Raycaster): TradeId | undefined {
   return (Object.keys(STATIONS) as TradeId[]).find((trade) => (trade !== 'cooking' || trades?.knows('cooking')) && propsOf(zone, STATIONS[trade]?.kinds ?? []).some(([x, z]) =>
     ray.ray.distanceToPoint(benchSpot.set(x, groundHeight(x, z) + 0.9, z)) < 1.2 && benchSpot.distanceTo(ray.ray.origin) < 45));
 }
-/** Goes through a door from close by. From further off nothing moves; the player walks there themselves. */
-function goThrough(door: Door): void {
+/** Goes through a door from close by. A click on one further off walks up to it first (`walk`). */
+function goThrough(door: Door, walk = false): void {
+  if (walk && Math.hypot(me.x - door.x, me.z - door.z) > door.r + 4) return walkTo(door.x, door.z, door.r + 2, door.r + 4, () => goThrough(door));
   if (Math.hypot(me.x - door.x, me.z - door.z) <= door.r + 4) {
+    if (door.ship && combat?.spirit) return showToast('No ship takes a spirit aboard.');
     // The Brine Lark takes nobody who has not seen enough of the first land.
     if (door.level && (log?.level ?? 1) < door.level) return showToast('The bosun shakes her head: not yet. Come back when you have seen more of the world.');
     // Into a house or out of one, a door opens.
@@ -532,9 +556,11 @@ function goThrough(door: Door): void {
 
 let countTimer = 0;
 /** The small line that says how far a quest has come, each time something counts for it. */
+/** A line that begins with what a quest counts ("copper ore mined: 2/6") is set with a capital. */
+const headed = (line: string): string => line.charAt(0).toUpperCase() + line.slice(1);
 function showCount(line: string, ready: boolean): void {
   const count = el('count');
-  count.textContent = tr(line);
+  count.textContent = headed(tr(line));
   count.hidden = false;
   // The last thing a quest needed gets the bigger sound: everything is done, time to go back.
   if (ready) audio.questReady();
@@ -682,19 +708,50 @@ function drawParty(): void {
  * The frame of whoever is chosen, beside the player's own: a creature with its name, level and life, or the
  * villager the player is talking to, with their face.
  */
-let chosenFoe: { name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null = null;
+let chosenFoe: { kind: string; name: string; level: number; health: number; most: number; mood: 'foe' | 'tame' | 'elite' } | null = null;
 let chosenNpc: NpcId | null = null;
+/**
+ * What the running quests want of creatures, things and people (src/wanted.ts): worked out anew whenever the quest
+ * log changes, and looked up for whatever the pointer rests on and for whoever is chosen.
+ */
+let wanted: Wanted = NOTHING_WANTED;
+/** A quest's name and what it still wants, as two rows: under the word at the pointer and under the target's frame. */
+function questRows(lines: { quest: string; line: string }[], className: string): HTMLElement[] {
+  return lines.flatMap(({ quest, line }) => [[`${className}-quest`, tr(quest)], [`${className}-goal`, headed(tr(line))]].map(([name, words]) => {
+    const row = document.createElement('span');
+    row.className = name;
+    row.textContent = words;
+    return row;
+  }));
+}
+/** What stands under the target's frame right now, so that it is only laid anew when it changes. */
+let targetWishes = '';
 /** The villager who is turned towards the player: the one last spoken to, while the player is still near them. */
 let attending: NpcId | null = null;
 function drawTarget(): void {
   const frame = el('foe-frame');
   const face = el<HTMLImageElement>('foe-face');
   frame.hidden = !chosenFoe && !chosenNpc;
+  // Under the frame: the running quests that want this creature beaten or something it carries, or this villager seen to.
+  const wishes = wishLines(chosenFoe ? wanted.kinds.get(chosenFoe.kind) : chosenNpc ? wanted.folk.get(chosenNpc) : undefined);
+  const told = JSON.stringify(wishes);
+  if (told !== targetWishes) {
+    targetWishes = told;
+    el('foe-quests').replaceChildren(...questRows(wishes, 'target'));
+    el('foe-quests').hidden = wishes.length === 0;
+  }
   if (frame.hidden) return;
-  frame.className = `party-card target-card target-${chosenFoe ? chosenFoe.mood : 'friend'}`;
-  face.hidden = !!chosenFoe;
+  // A creature shows its picture too, once that is taken (a moment after it is first chosen); until then, and for
+  // one that has no shape of its own, the round holds its level alone. A strong one's picture has a golden trim.
+  const picture = chosenFoe ? goalArtHost.picture(chosenFoe.kind, true) : null;
+  frame.className = `party-card target-card target-${chosenFoe ? chosenFoe.mood : 'friend'}${picture ? ' target-pictured' : ''}`;
+  face.hidden = !!chosenFoe && !picture;
   el('foe-level').hidden = !chosenFoe;
   if (chosenFoe) {
+    if (picture && face.dataset.kind !== chosenFoe.kind) {
+      face.src = picture;
+      face.dataset.kind = chosenFoe.kind;
+    }
     el('foe-name').textContent = `${chosenFoe.mood === 'elite' ? '★ ' : ''}${tr(chosenFoe.name)}`;
     el('foe-level').textContent = String(chosenFoe.level);
     el<HTMLProgressElement>('foe-hp').value = chosenFoe.health / chosenFoe.most;
@@ -702,6 +759,7 @@ function drawTarget(): void {
   } else if (chosenNpc) {
     el('foe-name').textContent = tr(NPCS[chosenNpc].name);
     face.src = faceOf(villagerLook(chosenNpc));
+    delete face.dataset.kind;
     el<HTMLProgressElement>('foe-hp').value = 1;
     el('foe-hp-text').textContent = '';
   }
@@ -718,6 +776,18 @@ function showGear(): void {
   const elf = figures.get(myId)?.elf;
   if (elf) clothe(elf, attire);
   if (preview) clothe(preview, attire);
+}
+
+/** Gives back what a figure that has left the scene held on the graphics card. */
+function scrap(figure: THREE.Object3D): void {
+  figure.traverse(o=>{
+    if(o instanceof THREE.Mesh || o instanceof THREE.Sprite){
+      if(o instanceof THREE.Mesh) o.geometry.dispose();
+      if(o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
+      o.material.map?.dispose();
+      o.material.dispose();
+    }
+  });
 }
 
 let listed = '';
@@ -758,14 +828,7 @@ function onState(players: PlayerState[]): void {
   for (const [id, figure] of figures) {
     if (seen.has(id)) continue;
     scene.remove(figure.elf.group);
-    figure.elf.group.traverse(o=>{
-      if(o instanceof THREE.Mesh || o instanceof THREE.Sprite){
-        if(o instanceof THREE.Mesh) o.geometry.dispose();
-        if(o instanceof THREE.SkinnedMesh) o.skeleton.dispose();
-        o.material.map?.dispose();
-        o.material.dispose();
-      }
-    });
+    scrap(figure.elf.group);
     figures.delete(id);
   }
   const key = players.map((p) => `${p.id}:${p.name}:${p.party}`).join('|');
@@ -818,6 +881,10 @@ function wentBack(quests: Quest[]): void {
 function showProgress(): void {
   if (!log || !village) return;
   village.refresh();
+  // What the running quests want now; the word at the pointer and the target's frame are brought up to date with it.
+  wanted = wantedBy(log, (item) => bagNow?.stacks.find((stack) => stack.id === item)?.count ?? 0);
+  drawTarget();
+  lookUnder();
   // The list on the screen holds a few quests: the ones set to stand in it, and the one picked out on the maps.
   // Each keeps the number it has in the quest book, which holds them all.
   const running = log.tracker().map((entry, i) => ({ ...entry, n: i + 1 }));
@@ -1005,7 +1072,7 @@ function keepOpening(dt: number): void {
  * the nearest water deep enough for a fish, the way the figure looks first; there are no marked fishing spots.
  */
 function fish(): void {
-  if (!log || !trades || homeLeft > 0 || opening || combat?.casting) return;
+  if (!log || !trades || homeLeft > 0 || opening || combat?.casting || combat?.spirit) return;
   const refusal = trades.refuses(FISHING);
   if (refusal) return showToast(refusal === 'You have not learned Fishing' ? `You have not learned Fishing. Marek Longline in Amberford teaches it from level ${TRADE_LEVEL}.` : refusal);
   if (combat?.fighting) return showToast('Not in a fight');
@@ -1113,15 +1180,13 @@ function use(target: Target, all = false): void {
  */
 let sitting: (Place & { seat: Seat; down: boolean; told: number }) | null = null;
 function sitOn(seat: Seat): void {
-  if (!myId || combat?.fallen || combat?.casting || opening || homeLeft > 0) return;
+  if (!myId || combat?.fallen || combat?.spirit || combat?.casting || opening || homeLeft > 0) return;
   if (combat?.fighting) return showToast('Not in the middle of a fight.');
   const place = placeOn(seat, me, footing);
   // Already sitting right there: nothing to do.
   if (sitting?.down && Math.hypot(sitting.x - place.x, sitting.z - place.z) < 0.1) return;
-  if (Math.hypot(me.x - place.x, me.z - place.z) > 3.6) {
-    audio.tooFar(editor.look.body === 1);
-    return showToast('Too far away');
-  }
+  // From further off the figure walks up to the seat first, and sits down then.
+  if (Math.hypot(me.x - place.x, me.z - place.z) > 3.6) return walkTo(place.x, place.z, 2.6, 3.6, () => sitOn(seat));
   // Somebody else sits there already, or stands in the way.
   const near = (x: number, z: number): boolean => Math.hypot(x - place.x, z - place.z) < 0.55;
   if ([...figures].some(([id, figure]) => id !== myId && near(figure.target.x, figure.target.z)) || village?.targets.some((t) => t.npc && near(t.x, t.z))) return showToast('That seat is taken');
@@ -1172,28 +1237,51 @@ const seatOver = (ray: THREE.Raycaster): Seat | undefined => seatUnder(ray.ray, 
  * for what a click would do there (`word`, in English; it is translated when shown).
  */
 interface Over {
-  kind: 'quest-ready' | 'quest-offer' | 'quest-waiting' | 'trade' | 'talk' | 'work' | 'take' | 'door';
+  /** `foe` is a living creature a running quest wants: it has no pointer picture of its own. */
+  kind: 'quest-ready' | 'quest-offer' | 'quest-waiting' | 'trade' | 'talk' | 'work' | 'take' | 'door' | 'foe';
   word: string;
+  /** What a thing is called, in the player's language: it then stands first, and the word for what a click does under it. */
+  name?: string;
+  /** The running quests that want this thing, creature or person, each with what it still wants: shown under the word. */
+  quests?: { quest: string; line: string }[];
 }
 /** What the pointer is over, or `null` over nothing a click would act on. */
+/** A door under the pointer, over the way into or out of an inn, a cave, a cellar. */
+function doorOver(ray: THREE.Raycaster): Over | null {
+  const door = doorUnder(ray);
+  if (!door) return null;
+  const [inside, leadsInside] = [!!LANDS[door.zone].warren, !!LANDS[zoneAt(door.to[0])].warren];
+  return { kind: 'door', word: inside === leadsInside ? 'Go through' : leadsInside ? 'Enter' : 'Leave' };
+}
 function pointsAt(ray: THREE.Raycaster): Over | null {
+  // A spirit touches nothing but doors.
+  if (combat?.spirit) return doorOver(ray);
   const over = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
   if (over?.npc) {
+    // Whoever a running quest wants a skill worked beside says so.
+    const quests = wishLines(wanted.folk.get(over.npc));
     // Someone with a quest shows its sign, a merchant the bag, anyone else the hand.
     const sign = log?.marker(over.npc);
-    if (sign) return sign === 'turnIn' ? { kind: 'quest-ready', word: 'Hand in' } : sign === 'offer' ? { kind: 'quest-offer', word: 'Quest' } : { kind: 'quest-waiting', word: 'Talk' };
+    if (sign) return sign === 'turnIn' ? { kind: 'quest-ready', word: 'Hand in', quests } : sign === 'offer' ? { kind: 'quest-offer', word: 'Quest', quests } : { kind: 'quest-waiting', word: 'Talk', quests };
     // A teacher is talked to, also one who sells what a pupil needs: the bag's pointer is a merchant's.
-    return NPCS[over.npc].wares && !NPCS[over.npc].teaches ? { kind: 'trade', word: 'Trade' } : { kind: 'talk', word: 'Talk' };
+    return NPCS[over.npc].wares && !NPCS[over.npc].teaches ? { kind: 'trade', word: 'Trade', quests } : { kind: 'talk', word: 'Talk', quests };
   }
-  // A small gear over a thing to work on, a reaching hand over a fallen creature that can be searched.
-  if (over) return { kind: 'work', word: over.chest ? 'Open' : over.kindle ? 'Light' : over.node ? (over.node.shape === 'dig' ? 'Dig' : 'Gather') : 'Take' };
+  // A small gear over a thing to work on, a reaching hand over a fallen creature that can be searched. A thing a
+  // running quest counts, and a vein or a herb whose yield one wants, say which quest and how far it is.
+  if (over) {
+    const wishes = over.node ? wanted.items.get(over.node.item) : over.ware ? [wanted.wares.get(over.ware)].flatMap((wish) => (wish ? [wish] : [])) : undefined;
+    // What is not worked by hand names the skill it waits for.
+    // A thing says what it is (Antonia, 2026-12-30: "it should say the name"): a quest's thing by its ware, a herb or a vein by what it gives.
+    const name = over.chest ? thingName('chest') : over.node ? (ITEMS[over.node.item] ? tr(ITEMS[over.node.item].name) : undefined) : thingName(over.ware);
+    return { kind: 'work', word: over.chest ? 'Open' : over.rite ? skillName(over.rite) : over.kindle ? 'Light' : over.node ? (over.node.shape === 'dig' ? 'Dig' : 'Gather') : 'Take', name, quests: wishLines(wishes) };
+  }
   if (combat?.carries(ray)) return { kind: 'take', word: 'Search' };
-  // A door, over the way into or out of an inn, a cave, a cellar.
-  const door = doorUnder(ray);
-  if (door) {
-    const [inside, leadsInside] = [!!LANDS[door.zone].warren, !!LANDS[zoneAt(door.to[0])].warren];
-    return { kind: 'door', word: inside === leadsInside ? 'Go through' : leadsInside ? 'Enter' : 'Leave' };
-  }
+  // A living creature that a running quest wants beaten, or that carries what one asks for: its name, the quest and how far it is.
+  const foe = wanted.kinds.size ? combat?.under(ray, (kind) => wanted.kinds.has(kind)) : null;
+  const hunted = foe ? wishLines(wanted.kinds.get(foe.kind)) : [];
+  if (foe && hunted.length) return { kind: 'foe', word: foe.name, quests: hunted };
+  const door = doorOver(ray);
+  if (door) return door;
   // The gear over the workplace of a trade, with the trade's name: a click opens the Trades window at it.
   const bench = benchUnder(ray);
   if (bench) return { kind: 'work', word: TRADES[bench].name };
@@ -1202,6 +1290,7 @@ function pointsAt(ray: THREE.Raycaster): Over | null {
   return seat && seat !== sitting?.seat ? { kind: 'work', word: 'Sit' } : null;
 }
 const overWord = el('over-word');
+let overSaid = '';
 /**
  * Shows what the pointer is over: its picture on `on` (the scene under a free pointer, the mark in the middle of the
  * view in look mode) and its word beside it. The word follows a free pointer (`at`); in look mode its place is the
@@ -1212,10 +1301,27 @@ function showOver(on: HTMLElement, over: Over | null, at?: { x: number; y: numbe
   else delete on.dataset.over;
   overWord.hidden = !over;
   if (!over) return;
-  overWord.textContent = tr(over.word);
+  // The word, and under it each quest that wants what is pointed at. Laid anew only when it changes: this runs
+  // with every move of the pointer.
+  const said = JSON.stringify([over.word, over.name ?? '', over.quests ?? []]);
+  if (said !== overSaid) {
+    overSaid = said;
+    // A thing with a name says the name first and what a click does under it, smaller.
+    const lines = (over.name ? [['over-word-word', over.name], ['over-word-act', tr(over.word)]] : [['over-word-word', tr(over.word)]]).map(([name, words]) => {
+      const line = document.createElement('span');
+      line.className = name;
+      line.textContent = words;
+      return line;
+    });
+    overWord.replaceChildren(...lines, ...questRows(over.quests ?? [], 'over'));
+    overWord.classList.toggle('over-word-named', !!over.name);
+    overWord.classList.toggle('over-word-card', !!over.quests?.length);
+  }
   overWord.classList.toggle('over-word-middle', !at);
-  // Near the right edge of the window the word stands left of the pointer, so it is never cut off.
-  overWord.classList.toggle('over-word-left', !!at && at.x > window.innerWidth - 150);
+  // Near the right edge of the window the word stands left of the pointer, so it is never cut off; a card with
+  // quest lines needs more room there, and near the foot of the window it stands above the pointer.
+  overWord.classList.toggle('over-word-left', !!at && at.x > window.innerWidth - (over.quests?.length ? 320 : 150));
+  overWord.classList.toggle('over-word-up', !!at && at.y > window.innerHeight - 150);
   overWord.style.left = at ? `${at.x}px` : '';
   overWord.style.top = at ? `${at.y}px` : '';
 }
@@ -1252,11 +1358,42 @@ if (!import.meta.env.DEV) {
   }, 60_000);
 }
 
-/** A click or E on someone or something: it works from close by. From further off nothing moves; the player walks there themselves. */
-function reach(target: Target, all = false): void {
-  if (Math.hypot(me.x - target.x, me.z - target.z) <= (target.npc ? 5 : Math.max(target.range, 3.2))) return use(target, all);
+/**
+ * A click or E on someone or something: it works from close by. A click on what is further off walks there first
+ * (`walk`), to a step or two before it; E, which is for what is near, only says that it is too far.
+ */
+function reach(target: Target, all = false, walk = false): void {
+  const near = target.npc ? 5 : Math.max(target.range, 3.2);
+  if (Math.hypot(me.x - target.x, me.z - target.z) <= near) return use(target, all);
+  if (walk) return walkTo(target.x, target.z, target.npc ? 2.8 : Math.min(near, 1.8), near, () => (target.npc || target.live ? use(target, all) : undefined));
   audio.tooFar(editor.look.body === 1);
   showToast('Too far away');
+}
+
+/**
+ * A click on something out of reach walks the figure there, and what the click meant is done on arriving
+ * (Antonia, 2026-12-30: "if I'm standing here and I'm clicking on something that's farther away, make me walk
+ * there"). It goes in a straight line, as the keys would take it (`steer`), so rock, houses and slopes stop it
+ * as they stop any walker: held up within reach of the thing it does the deed from there, held up further off
+ * it gives up and says so. A step of the player's own, a spell, a fall or another click ends it.
+ */
+interface Errand {
+  x: number;
+  z: number;
+  /** How near the figure walks, and from how near the deed can be done at all. */
+  within: number;
+  reach: number;
+  then: () => void;
+  /** For how long it has made no headway. */
+  held: number;
+  zone: ZoneId;
+}
+let errand: Errand | null = null;
+function walkTo(x: number, z: number, within: number, reach: number, then: () => void): void {
+  if (!myId || combat?.fallen || travelling || prologue || opening || homeLeft > 0) return;
+  standUp();
+  autoWalk = false;
+  errand = { x, z, within, reach, then, held: 0, zone };
 }
 
 // Before the game: a title screen, signing in, then the player's characters (the menu), then the creator for a new one.
@@ -1498,7 +1635,7 @@ const GUEST = 'wanderer';
 function visit(to: ZoneId, level: number, calling: number, folk?: number): void {
   // A guest of another people than the one last looked at comes in that people's first look.
   if (folk !== undefined && folk !== editor.look.folk) Object.assign(editor.look, beginLook(folk, editor.look.body));
-  for (const kind of [...SAVED_KINDS, 'fight']) if (kind !== 'key') localStorage.removeItem(`glimmerholt.${kind}.${GUEST}`);
+  for (const kind of [...SAVED_KINDS, 'fight', 'run', 'spirit']) if (kind !== 'key') localStorage.removeItem(`glimmerholt.${kind}.${GUEST}`);
   localStorage.removeItem('glimmerholt.trades.');
   const [x, z] = wakeSpot(to);
   localStorage.setItem(`glimmerholt.at.${GUEST}`, JSON.stringify({ x, z }));
@@ -1702,14 +1839,14 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
             },
             sounds: {
               'Hit landed': () => audio.hit(1), Miss: () => audio.miss(), Hurt: () => audio.hurt(male()), 'Attack (man)': () => audio.attack(true), Wingbeat: () => audio.flap(1), 'Fire bolt': () => audio.fire(), Arrow: () => audio.arrow(), Jump: () => audio.jump(male()),
-              Coin: () => audio.coin(), 'Quest step': () => audio.questStep(), 'Quest ready': () => audio.questReady(), 'Quest taken': () => audio.questTaken(), 'Quest done': () => audio.questDone(),
+              Coin: () => audio.coin(), 'Quest step': () => audio.questStep(), 'Quest ready': () => audio.questReady(), 'Quest taken': () => audio.questTaken(), 'Quest done': () => audio.questDone(), Paper: () => audio.paper(),
               'Level up': () => audio.levelUp(), 'Party call': () => audio.partyCall(), 'Bag open': () => audio.bag('open'), Equip: () => audio.bag('equip'), 'Too far': () => audio.tooFar(male()),
               Fail: () => audio.fail(), Fallen: () => audio.fallen(), Chime: () => audio.greetingChime(), Growl: () => audio.cue('growl'), Caw: () => audio.cue('caw'), Snarl: () => audio.cue('snarl'), Spider: () => audio.cue('spider'), 'Spider Queen': () => audio.cue('spider-queen'), Squeak: () => audio.cue('squeak'), Bark: () => audio.cue('bark'), Grunt: () => audio.cue('grunt'), Screech: () => audio.cue('screech'), Bellow: () => audio.cue('bellow'), Wail: () => audio.cue('wail'), Squelch: () => audio.cue('squelch'), Troll: () => audio.cue('troll'), Shriek: () => audio.cue('shriek'), Bear: () => audio.cue('bear'), Bowstring: () => audio.cue('twang'), Snap: () => audio.cue('snap'), Rat: () => audio.cue('rat'), Matron: () => audio.cue('matron'), Roar: () => audio.cue('roar'), Shimmer: () => audio.cue('shimmer'),
               Whoosh: () => audio.cue('whoosh'), Thud: () => audio.cue('thud'), Frost: () => audio.cue('frost'), Mend: () => audio.cue('mend'), Clink: () => audio.cue('clink'), Splash: () => audio.cue('splash'),
             },
           });
         }
-        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), toast: showToast, useThing: (item) => panels?.use(item), deed: (id) => trades?.deed(id) ?? null, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
+        combat = buildCombat({ scene, log, bag, me, viewed: () => (prologue ? { at: prologue.subject(), shows: prologue.places } : null), name: name || 'Wanderer', storeAs: who, cast: rite, riteSpot, calling: editor.look.calling, wakeSpot: () => wakeAt(who), body: () => remains, toast: showToast, useThing: (item) => panels?.use(item), deed: (id) => trades?.deed(id) ?? null, chime: () => audio.greetingChime(), fail: () => audio.fail(), hit: (share) => audio.hit(share), flap: (share) => audio.flap(share), miss: () => audio.miss(), arrow: (share) => audio.arrow(share), fire: (share) => audio.fire(share), hurt: () => { audio.hurt(editor.look.body === 1); cancelHome(); stopOpening('Interrupted'); }, tooFar: () => audio.tooFar(editor.look.body === 1), walkTo, myId: () => myId, send: (message) => net?.send(message), players: () => [...figures].map(([id, figure]) => (id === myId ? { id, x: me.x, z: me.z, hp: combat ? combat.vitals.health / combat.vitals.most : 1, party: figure.target.party ?? 0 } : { id, x: figure.target.x, z: figure.target.z, hp: figure.target.hp ?? 1, party: figure.target.party ?? 0, away: figure.target.away })), loot: () => audio.bag('equip'), strike: (kind) => { figures.get(myId)?.elf.strike(kind); if (kind === 'swing' || kind === 'loose' || kind === 'throw') audio.attack(editor.look.body === 1); net?.send({ t: 'act', kind: kind === 'self' ? 'raise' : kind }); }, fallen: () => { audio.fallen(); el('fallen').hidden = false; }, woke: () => (el('fallen').hidden = true), searched: (pelt) => trades?.skin(pelt), rags: (cloth) => trades?.rags(cloth), cue: (kind) => audio.cue(kind), mended: showMending, target: (chosen) => { chosenFoe = chosen; drawTarget(); } });
         try {
           const fight = JSON.parse(localStorage.getItem(fightName) ?? 'null') as ({ at?: unknown } & Partial<FightKept>) | null;
           const sound = fight && typeof fight.at === 'number' && Date.now() - fight.at < 20000 && typeof fight.health === 'number' && Array.isArray(fight.foes)
@@ -1717,6 +1854,16 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           if (fight && sound) combat.resume({ health: fight.health as number, foes: fight.foes as FightKept['foes'] });
         } catch {
           // an unreadable fight is simply over
+        }
+        // Whoever left the game as a spirit comes back as one, the body where it fell.
+        try {
+          const lying = JSON.parse(localStorage.getItem(remainsKey(who)) ?? 'null') as { x?: unknown; z?: unknown; ry?: unknown } | null;
+          if (lying && typeof lying.x === 'number' && typeof lying.z === 'number' && Number.isFinite(lying.x) && Number.isFinite(lying.z)) {
+            combat.haunt();
+            layDown(who, lying.x, lying.z, typeof lying.ry === 'number' && Number.isFinite(lying.ry) ? lying.ry : 0);
+          }
+        } catch {
+          localStorage.removeItem(remainsKey(who));
         }
         preview = createPreview(el<HTMLCanvasElement>('sheet-figure'), editor.look);
         showGear();
@@ -1730,10 +1877,11 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           title: () => ({ name: name || 'Wanderer', rank: log && rankOf(log) ? `Level ${log.level} ${rankOf(log)}` : `Level ${log?.level ?? 1} ${editor.look.folk === 1 ? 'human of the Sheaflands' : 'elf of the Dawnglade'}` }),
           numbers: () => combat?.numbers() ?? { base: [], skills: [] }, drink: (heals) => combat?.mend(heals) ?? false, apply: (item) => combat?.apply(item) ?? false,
           learned: (trade) => trades?.knows(trade) ?? false, clink: () => audio.cue('clink') });
-        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), questOffered: () => audio.questOffered(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.questDone(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
+        dialogue = buildDialogue({ log, bag, calling: editor.look.calling, toast: showToast, greet: (npc, line, hail, plain) => audio.greet(npc, line, hail, villagerLook(npc).body === 1, plain), elvish: (npc) => { const one = FOLK.find((who) => who.id === npc); return !(one?.plain || (villagerLook(npc).folk === 1 && ['fields', 'stagwall', 'staginn'].includes(one?.zone ?? ''))); }, questTaken: () => audio.questTaken(), paper: () => audio.paper(), homeHere: () => localStorage.getItem(`glimmerholt.home.${who}`) === (INNS[zone] ? zone : 'inn'), makeHome: () => { localStorage.setItem(`glimmerholt.home.${who}`, INNS[zone] ? zone : 'inn'); if (!bag.stacks.some((stack) => stack.id === 'homestone')) bag.add('homestone'); audio.fanfare(); showToast(`${LANDS[INNS[zone] ? zone : 'inn'].name} is your home now. Your homestone brings you back here.`); }, questDone: () => audio.questDone(), trade: (keeper, wares) => panels?.openShop(NPCS[keeper].name, faceOf(villagerLook(keeper)), wares), canLearn: (trade) => trades?.canLearn(trade as TradeId) ?? 'level', learn: (trade) => trades?.learn(trade as TradeId), chosenTrades: () => trades?.chosen() ?? [], leads: (quest) => leadsOf(quest, leadsHost), handIn: (quest) => handInOf(quest, leadsHost), art: goalArtHost });
         const talk = dialogue;
         questbook = buildQuestBook({
           log,
+          paper: () => audio.paper(),
           page: (quest) => talk.page(quest),
           pictures: (quest) => goalPictures(quest, goalArtHost, 'goal-art', false, true),
           landOf: (quest) => {
@@ -1756,8 +1904,10 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           name: who,
           me,
           targets: village.targets,
-          others: () => [...figures].filter(([id]) => id !== myId).map(([, figure]) => ({ ...figure.target, friend: !!myParty() && figure.target.party === myParty() })),
-          objectives,
+          // A spirit's maps show one thing: where its body lies.
+          grave: () => (combat?.spirit && remains ? { x: remains.x, z: remains.z } : null),
+          others: () => (combat?.spirit ? [] : [...figures].filter(([id]) => id !== myId).map(([, figure]) => ({ ...figure.target, friend: !!myParty() && figure.target.party === myParty() }))),
+          objectives: () => (combat?.spirit ? [] : objectives()),
           pick: (n) => {
             const entry = log?.tracker()[n - 1];
             if (entry) pickQuest(entry.id);
@@ -1768,7 +1918,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
           },
           // The places gathered at before show what grows there, for as long as the trade is held.
           search: (query) => findAll(query, { person: (id) => village?.whereIs(id) }),
-          finds: () => (nodes?.finds() ?? []).filter((find) => held.knows(find.node.trade)).map((find) => ({ x: find.x, z: find.z, item: find.item, name: ITEMS[find.item].name, away: find.away })),
+          finds: () => (combat?.spirit ? [] : nodes?.finds() ?? []).filter((find) => held.knows(find.node.trade)).map((find) => ({ x: find.x, z: find.z, item: find.item, name: ITEMS[find.item].name, away: find.away })),
           zone: () => zone,
           level: () => log?.level ?? 1,
           toast: showToast,
@@ -1943,6 +2093,7 @@ el('menu-settings').addEventListener('click', () => {
 });
 el('settings-close').addEventListener('click', () => showOptions(false));
 // Progress is saved as it happens, so leaving is simply going back to the start screen.
+el('spirit-rise').addEventListener('click', rise);
 el('settings-leave').addEventListener('click', () => {
   stamp();
   localStorage.removeItem(PLAYING);
@@ -2170,8 +2321,17 @@ canvas.addEventListener('pointerup', (event) => {
   ray.setFromCamera(looking() ? MIDDLE : new THREE.Vector2((event.clientX / window.innerWidth) * 2 - 1, -(event.clientY / window.innerHeight) * 2 + 1), camera);
   // A short right click on another player's face, held still: their menu.
   if (event.button === 2 && performance.now() - pointerDownAt < 450 && playerMenu()) return;
+  // A finger cannot rest on anything: where it taps something a running quest wants, the card shows for a moment.
+  const touched = event.pointerType === 'touch' && village ? pointsAt(ray) : null;
   actOn(event.ctrlKey || event.metaKey);
+  if (!touched?.quests?.length) return;
+  showOver(canvas, touched, { x: event.clientX, y: event.clientY });
+  window.clearTimeout(touchedTimer);
+  touchedTimer = window.setTimeout(() => {
+    if (!hovered) showOver(canvas, null);
+  }, 2600);
 });
+let touchedTimer = 0;
 /**
  * Does what a click does on whatever the ray points at, which whoever calls has set: a creature is chosen or a
  * fallen one searched (`all`: take everything), someone is spoken to, a thing worked on, a door gone through, a
@@ -2179,20 +2339,29 @@ canvas.addEventListener('pointerup', (event) => {
  * was something to act on.
  */
 function actOn(all: boolean): boolean {
+  // A spirit touches nothing but doors.
+  if (combat?.spirit) {
+    const way = doorUnder(ray);
+    if (way) goThrough(way, true);
+    return !!way;
+  }
   if (combat?.pick(ray, all)) return true;
   const tapped = village?.targets.find((t) => (t.npc || t.live) && ray.intersectObject(t.object, true).length > 0);
   if (tapped) {
-    reach(tapped, all);
+    reach(tapped, all, true);
     return true;
   }
   const door = doorUnder(ray);
   if (door) {
-    goThrough(door);
+    goThrough(door, true);
     return true;
   }
   const bench = benchUnder(ray);
   if (bench) {
-    trades?.workAt(bench);
+    // `benchUnder` leaves where that workplace stands in `benchSpot`. Whoever holds the trade walks up to it first.
+    const [x, z] = [benchSpot.x, benchSpot.z];
+    if (trades?.knows(bench) && Math.hypot(me.x - x, me.z - z) > AT_HAND) walkTo(x, z, AT_HAND - 2.5, AT_HAND, () => trades?.workAt(bench));
+    else trades?.workAt(bench);
     return true;
   }
   const seat = seatOver(ray);
@@ -2286,6 +2455,7 @@ function pressKey(key: string, repeat = false): void {
   if (key === 'escape') {
     // Escape closes what is open, one thing at a time. With nothing open, it brings up the menu.
     if (!el('settings').hidden) el('settings').hidden = true;
+    else if (errand) errand = null;
     else if (!el('spells').hidden) el('spells').hidden = true;
     else if (keep.close() || admin?.close() || trades?.close() || questbook?.close()) return;
     else if (combat?.closeLoot()) return;
@@ -2303,6 +2473,11 @@ function pressKey(key: string, repeat = false): void {
  */
 function useNearest(folkToo: boolean): void {
   if (!village) return;
+  // A spirit goes through a door it stands at; anywhere else the same key is "rise again".
+  if (combat?.spirit) {
+    const way = DOORS.find((one) => one.zone === zone && byHand(one) && Math.hypot(me.x - one.x, me.z - one.z) < one.r + 1.5);
+    return way ? goThrough(way) : rise();
+  }
   // With a controller the same button searches a fallen creature at the player's feet, and takes all it carries.
   if (folkToo && combat?.searchNearest(true)) return;
   const next = village.targets
@@ -2353,7 +2528,18 @@ const hearthOf = (folk: number): { start: [number, number]; ry: number; home: [n
  * none: from there, as from the glade itself, the homestone decides. That is the inn made home, or the stone ring
  * for whoever has no inn yet.
  */
-function wakeAt(who: string): { at: [number, number]; line: string } {
+function wakeAt(who: string): { at?: [number, number]; ry?: number; line: string; spirit?: boolean } {
+  // Where a graveyard can be reached, nobody simply wakes: the body stays where it fell, and the player rises
+  // there as a spirit and walks back to it (src/spirit.ts).
+  const yard = nearestGraves(zone);
+  if (yard) {
+    layDown(who, me.x, me.z, me.ry);
+    const line = 'You are a spirit now. Walk back to your body.';
+    if (yard.zone === zone) return { at: yard.at, ry: yard.ry, line, spirit: true };
+    // The graveyard of the land outside: the way there is a step through a door, behind that land's picture.
+    travel(yard.at, yard.ry);
+    return { line, spirit: true };
+  }
   // In the Sheaflands that is the well of Wheelbrook, for everyone who is beaten there.
   if (zone === 'fields') return { at: wakeSpot('fields'), line: 'You wake at the well of Wheelbrook.' };
   if (zone !== 'glade' && zone !== 'cave') return { at: wakeSpot(zone), line: 'You wake where you came in.' };
@@ -2361,8 +2547,74 @@ function wakeAt(who: string): { at: [number, number]; line: string } {
   return { at: [0, 9], line: 'You wake at the stone ring.' };
 }
 
+/**
+ * The body a spirit has left behind: where it lies, and what stands for it in the world, a lying figure in what
+ * the character wore and a pale light over it. Its place is kept on the device (`glimmerholt.spirit.<name>`), so
+ * leaving the game or loading the page again brings nobody back to life.
+ */
+let remains: { key: string; x: number; z: number; figure: ReturnType<typeof ranger>; light: THREE.Mesh } | null = null;
+const remainsKey = (who: string): string => `glimmerholt.spirit.${who}`;
+function layDown(who: string, x: number, z: number, ry: number): void {
+  buryRemains();
+  const figure = ranger(editor.look, false, 0);
+  clothe(figure, attireOf(shownOf(wornNow())));
+  const y = standing(x, z).y;
+  // As the player's own figure lies once it has fallen: tipped back along the way it faced.
+  figure.group.rotation.order = 'YXZ';
+  figure.group.rotation.set(-1.45, ry, 0);
+  figure.group.position.set(x, y, z);
+  figure.update(0.4, false);
+  const light = bodyLight();
+  light.position.set(x, y, z);
+  scene.add(figure.group, light);
+  remains = { key: remainsKey(who), x, z, figure, light };
+  localStorage.setItem(remains.key, JSON.stringify({ x, z, ry }));
+}
+/** Takes the body out of the world: its spirit is back in it. */
+function buryRemains(): void {
+  if (!remains) return;
+  scene.remove(remains.figure.group, remains.light);
+  scrap(remains.figure.group);
+  scrap(remains.light);
+  localStorage.removeItem(remains.key);
+  remains = null;
+}
+/** A spirit that stands by its body lives again, where it stands. */
+function rise(): void {
+  if (!combat?.spirit || travelling) return;
+  if (remains && (zoneAt(remains.x) !== zone || Math.hypot(me.x - remains.x, me.z - remains.z) > RISE_REACH)) {
+    audio.fail();
+    return showToast('You are too far from your body.');
+  }
+  buryRemains();
+  combat.rise(RISE_HEALTH);
+  showMending([myId]);
+  showToast('You live again.');
+}
+/** What a spirit is shown and hears: the grey world, the whispering, and the sign that says how far the body is. */
+let spiritSaid = '';
+function showSpirit(): void {
+  const on = combat?.spirit ?? false;
+  audio.spirit(on);
+  if (document.body.classList.contains('as-spirit') !== on) {
+    document.body.classList.toggle('as-spirit', on);
+    el('spirit').hidden = !on;
+    spiritSaid = '';
+  }
+  if (!on) return;
+  const here = !remains || zoneAt(remains.x) === zone;
+  const away = remains && here ? Math.round(Math.hypot(me.x - remains.x, me.z - remains.z)) : 0;
+  const near = here && away <= RISE_REACH;
+  const line = !remains || near ? 'Your body lies here.' : here ? `Your body lies ${away} m from here.` : `Your body lies elsewhere: ${LANDS[zoneAt(remains.x)].name}`;
+  if (line === spiritSaid) return;
+  spiritSaid = line;
+  el('spirit-line').textContent = tr(line);
+  el<HTMLButtonElement>('spirit-rise').disabled = !near;
+}
+
 function goHome(who: string): void {
   if (!myId || homeLeft > 0 || combat?.fallen || opening || combat?.casting) return;
+  if (combat?.spirit) return showToast('A spirit can do nothing but walk.');
   if (me.moving || air.y > 0 || air.v !== 0) return showToast('Stand still to cast');
   if (combat?.fighting) return showToast('Not in the middle of a fight.');
   const wait = Math.ceil((homeUsed + HOME_REST - Date.now()) / 60_000);
@@ -2548,9 +2800,24 @@ function steer(dt: number): void {
   // The keys and the thumb stick together; the stick also says how fast.
   const ahead = (autoWalk ? 1 : Number(keys.has('w') || keys.has('arrowup')) - Number(keys.has('s') || keys.has('arrowdown'))) - stick.y - pad.y;
   const side = Number(keys.has('d') || keys.has('arrowright')) - Number(keys.has('a') || keys.has('arrowleft')) + stick.x + pad.x;
-  const dx = -Math.sin(view.yaw) * ahead + Math.cos(view.yaw) * side;
-  const dz = -Math.cos(view.yaw) * ahead - Math.sin(view.yaw) * side;
-  const length = Math.hypot(dx, dz);
+  let dx = -Math.sin(view.yaw) * ahead + Math.cos(view.yaw) * side;
+  let dz = -Math.cos(view.yaw) * ahead - Math.sin(view.yaw) * side;
+  let length = Math.hypot(dx, dz);
+  // An errand (a click on something far off) walks by itself until the player takes a step of their own.
+  if (errand) {
+    if (length > 0 || errand.zone !== zone || combat?.casting || combat?.channel || opening || homeLeft > 0) errand = null;
+    else {
+      const [ex, ez] = [errand.x - me.x, errand.z - me.z];
+      const gap = Math.hypot(ex, ez);
+      if (gap <= errand.within) {
+        const { then } = errand;
+        errand = null;
+        me.moving = false;
+        return then();
+      }
+      [dx, dz, length] = [ex / gap, ez / gap, 1];
+    }
+  }
   // On the way to a seat or on it, nobody steers; the first step taken ends it.
   if (sitting && length === 0) return settle(dt);
   standUp();
@@ -2631,6 +2898,16 @@ function steer(dt: number): void {
   const drop = stood - standing(me.x, me.z, wet).y;
   if (drop > 0.45) air.y += drop;
   me.ry = Math.atan2(dx, dz);
+  // An errand that makes no headway for a moment is over: done from here if the thing is within reach, else given up.
+  if (errand) {
+    errand.held = Math.hypot(me.x - from.x, me.z - from.z) < step * 0.3 ? errand.held + dt : 0;
+    if (errand.held > 0.5) {
+      const { then, reach: far, x, z } = errand;
+      errand = null;
+      if (Math.hypot(x - me.x, z - me.z) <= far) then();
+      else showToast('Something is in the way.');
+    }
+  }
 
   // Nothing happens by walking up to it: things are worked on and people are spoken to by a click.
   // Walking away from a talk ends it.
@@ -2770,6 +3047,7 @@ renderer.setAnimationLoop(() => {
     keepOpening(dt);
     keepHome(dt);
     keepSitting(dt);
+    showSpirit();
     audio.setFighting((combat?.fighting || combat?.bossFight) ?? false, combat?.bossFight ?? false);
     panels?.tick(dt);
     trades?.tick();
@@ -2800,6 +3078,8 @@ renderer.setAnimationLoop(() => {
     figure.lift = id === myId ? air.y : figure.lift + ((figure.target.y ?? 0) - figure.lift) * Math.min(dt * 18, 1);
     figure.elf.leap(figure.lift, (figure.lift - lifted) / Math.max(dt, 0.001));
     figure.elf.veil(combat?.unseenIs(id) ?? false);
+    // A spirit is pale and half see-through: the player's own while they walk as one, another's for as long as they have no health.
+    ghostly(body, id === myId ? (combat?.spirit ?? false) : figure.target.hp <= 0, dt);
     // In water a figure wades on the bed, and swims where it is out of its depth.
     // Nobody is in the water while still in the air over it.
     figure.wet = !figure.wet && figure.lift > 0.3 ? false : wetAt(figure.wet ?? false, body.position.x, body.position.z);

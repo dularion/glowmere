@@ -1,4 +1,6 @@
 import { DE_GATHER_FOLK, DE_GATHER_NAMES, DE_GATHER_QUESTS } from './de-gathering.ts';
+import { DE_HOLD_NAMES, DE_HOLD_QUESTS } from './de-wreckers.ts';
+import { DE_WILDS_NAMES, DE_WILDS_QUESTS } from './de-wilds.ts';
 import { DE_FOLK, DE_NAMES, DE_QUESTS } from './de-story.ts';
 import { DE_SHEAF_FOLK, DE_SHEAF_NAMES, DE_SHEAF_QUESTS } from './de-sheaf.ts';
 import { DE_STAG_FOLK, DE_STAG_NAMES, DE_STAG_QUESTS } from './de-stagwall.ts';
@@ -9,7 +11,6 @@ import { FOLK, STORY } from './story.ts';
 export const WORDS: Record<string, string> = {
   // Start screen and creator
   'Glowmere – a fantasy role-playing game to play together': 'Glowmere – ein Fantasy-Rollenspiel zum gemeinsamen Spielen',
-  'A village at dusk, and lamps to light': 'Ein Dorf in der Dämmerung, und Lampen zum Anzünden',
   'Enter game': 'Spiel starten',
   'Click to open it in the quest book.': 'Klicken, um es im Questbuch zu öffnen.',
   'Click to highlight it on the maps.': 'Klicken, um es auf den Karten hervorzuheben.',
@@ -162,6 +163,7 @@ export const WORDS: Record<string, string> = {
   'Click to drink it.': 'Klicken zum Trinken.',
   'Click to eat it.': 'Klicken zum Essen.',
   'Click to take it off.': 'Klicken zum Ablegen.',
+  'Click to take it.': 'Klicken zum Nehmen.',
   'Sell it to a merchant.': 'Verkauf es einem Händler.',
   'You are in full health': 'Du hast volles Leben',
   'Not enough glimmer': 'Nicht genug Glimmer', gold: 'Gold', silver: 'Silber', copper: 'Kupfer',
@@ -190,6 +192,16 @@ export const WORDS: Record<string, string> = {
   'You wake at the well of Wheelbrook.': 'Du wachst am Brunnen von Wheelbrook auf.',
   'You wake at your inn.': 'Du wachst in deinem Gasthaus auf.',
   'You have fallen': 'Du bist gefallen',
+  'You walk as a spirit': 'Du wandelst als Geist',
+  'Rise again': 'Wieder aufstehen',
+  'You are a spirit now. Walk back to your body.': 'Du bist jetzt ein Geist. Geh zurück zu deinem Körper.',
+  'Your body lies here.': 'Dein Körper liegt hier.',
+  'You are too far from your body.': 'Du bist zu weit von deinem Körper entfernt.',
+  'You live again.': 'Du lebst wieder.',
+  'A spirit can do nothing but walk.': 'Ein Geist kann nichts tun außer gehen.',
+  'No ship takes a spirit aboard.': 'Kein Schiff nimmt einen Geist an Bord.',
+  'Your body': 'Dein Körper',
+  'Walk there to live again.': 'Geh dorthin, um wieder zu leben.',
   // Callings and their skills.
   Calling: 'Berufung',
   Mage: 'Magier/in',
@@ -339,7 +351,7 @@ export const WORDS: Record<string, string> = {
   'Teacher: Corin Brightfacet, Makers\' Bank. Rough stones come out of ore veins now and then, and Corin sells some. Goes well with mining.': 'Lehre: Corin Brightfacet am Werkufer. Rohe Steine kommen hin und wieder aus Erzadern, und Corin verkauft welche. Passt gut zu Bergbau.',
   'Teacher: Vesper Runehand at the rune stone, Fountain Isle. Unbind gear you no longer wear for the dust.': 'Lehre: Vesper Runehand am Runenstein auf der Brunneninsel. Lös Ausrüstung auf, die du nicht mehr trägst, um Staub zu gewinnen.',
   'Teacher: Syla Quill at the Scriptorium, Fountain Isle. Needs silverleaf (Lin sells it), empty vials and parchment.': 'Lehre: Syla Quill am Skriptorium auf der Brunneninsel. Braucht Silberblatt (Lin verkauft es), leere Phiolen und Pergament.',
-  'Teacher: Tamsin Sprocket in the makers\' yard, Makers\' Bank. Needs copper bars: smelt them or buy hers.': 'Lehre: Tamsin Sprocket im Hof der Werkleute am Werkufer. Braucht Kupferbarren: selbst schmelzen oder bei ihr kaufen.',
+  'Teacher: Tamsin Sprocket in the makers\' yard, Makers\' Bank. Needs copper bars: she sells them.': 'Lehre: Tamsin Sprocket im Hof der Werkleute am Werkufer. Braucht Kupferbarren: Sie verkauft welche.',
   'Teacher: Lume Vale, the scholar on the Fountain Isle. Buy her trowel and dig at the pegged sites along the Willow Road.': 'Lehre: Lume Vale, die Gelehrte auf der Brunneninsel. Kauf ihr eine Kelle ab und grab an den abgesteckten Stellen am Weidenweg.',
   'Your trades': 'Deine Berufe',
   'You may hold two trades at a time. Cooking and fishing do not count.': 'Du darfst zwei Berufe zugleich ausüben. Kochen und Angeln zählen nicht.',
@@ -413,6 +425,7 @@ export const WORDS: Record<string, string> = {
   'The Pond Way': 'Der Teichweg',
   'The Gloom Cave': 'Die Düsterhöhle',
   'Too far away': 'Zu weit weg',
+  'Something is in the way.': 'Da ist etwas im Weg.',
   'That seat is taken': 'Der Platz ist besetzt',
   // The words beside the pointer (`pointsAt` in main.ts). `Trade` is further down, it is a button's word too.
   Sit: 'Hinsetzen',
@@ -749,6 +762,8 @@ type Build = (match: RegExpExecArray, tr: (text: string) => string) => string;
 const SIDES: Record<string, string> = { north: 'Norden', 'north-east': 'Nordosten', east: 'Osten', 'south-east': 'Südosten', south: 'Süden', 'south-west': 'Südwesten', west: 'Westen', 'north-west': 'Nordwesten' };
 
 export const PATTERNS: [RegExp, Build][] = [
+  [/^Your body lies (\d+) m from here\.$/, (m) => `Dein Körper liegt ${m[1]} m von hier.`],
+  [/^Your body lies elsewhere: (.+)$/, (m, tr) => `Dein Körper liegt woanders: ${tr(m[1])}`],
   [/^(.+) offers it again\.$/, (m) => `${m[1]} bietet sie dir wieder an.`],
   [/^(\d+) more in the quest book$/, (m) => `${m[1]} weitere im Questbuch`],
   [/^Quest given up: (.+)$/, (m, tr) => `Quest aufgegeben: ${tr(m[1])}`],
@@ -770,6 +785,7 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^Make it: (.+) (\d+)$/, (m, tr) => `Herstellen: ${tr(m[1])} ${m[2]}`],
   [/^From ([^:]+)$/, (m) => `Von ${m[1]}`],
   [/^Your homestone is resting: (\d+) more minutes\.$/, (m) => `Dein Heimstein ruht noch ${m[1]} Minuten.`],
+  [/^Somebody has been at work here: (\d+) of (\d+) still stand\.$/, (m) => `Hier war schon jemand am Werk: ${m[1]} von ${m[2]} stehen noch.`],
   [/^Learned in Amberford from level (\d+)$/, (m) => `Lernst du in Amberford ab Stufe ${m[1]}`],
   [/^You have learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} gelernt`],
   [/^You have not learned (.+)$/, (m, tr) => `Du hast ${tr(m[1])} nicht gelernt`],
@@ -854,6 +870,8 @@ export const PATTERNS: [RegExp, Build][] = [
   [/^Damage (\S+)$/, (m) => `Schaden ${m[1]}`],
   [/^Heals (\S+)$/, (m) => `Heilt ${m[1]}`],
   [/^(\d+)\/(\d+) (.+)$/, (m, tr) => `${m[1]}/${m[2]} ${tr(m[3])}`],
+  // What a quest counts, with how far it is: the line that shows when something counts, and under a creature, a thing or a person a running quest wants.
+  [/^(.+): (\d+)\/(\d+)$/, (m, tr) => `${tr(m[1])}: ${m[2]}/${m[3]}`],
   [/^\+(\d+) ([A-Z].+)$/, (m, tr) => `+${m[1]} ${tr(m[2])}`],
   // "Name: this · that" and "Label: 2/8": the name and each part are translated on their own.
   [/^([^:]+): (.+)$/, (m, tr) => `${tr(m[1])}: ${m[2].split(' · ').map(tr).join(' · ')}`],
@@ -868,6 +886,9 @@ Object.assign(DE_NAMES, DE_SHEAF_NAMES, DE_STAG_NAMES, DE_CALLING_NAMES);
 Object.assign(DE_QUESTS, DE_GATHER_QUESTS);
 Object.assign(DE_FOLK, DE_GATHER_FOLK);
 Object.assign(DE_NAMES, DE_GATHER_NAMES);
+// And the Wreckers' Hold, Pirate Cove's dungeon (de-wreckers.ts).
+Object.assign(DE_QUESTS, DE_HOLD_QUESTS, DE_WILDS_QUESTS);
+Object.assign(DE_NAMES, DE_HOLD_NAMES, DE_WILDS_NAMES);
 for (const quest of STORY) {
   const de = DE_QUESTS[quest.id];
   if (!de) continue;

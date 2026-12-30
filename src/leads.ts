@@ -121,13 +121,36 @@ function campLine(zone: ZoneId, camps: (typeof CAMPS)[number][]): Lead {
   return camps.every((camp) => camp.wild) && !inside(zone) ? { bold: LANDS[zone].name, rest: ['all over the land'], spots: camps } : placeLine(zone, camps, names.length > NAMES_MOST ? [] : names);
 }
 
+type Camp = (typeof CAMPS)[number];
+
+/**
+ * One place out of several that would do (Antonia, 2026-12-30: "just go really specific. Like go to those robbers
+ * over there and get those items ... showing all those options in the quest is just really confusing"): the land
+ * nearest by doors to whoever gave the quest; there a camp with a name, the largest, and of equally large ones the
+ * one nearest the giver. Game that roams has no camp to name: then the land is the place, for one kind of it.
+ * Strong ones are meant for a party, so a land and a camp where others would do come first.
+ */
+function oneCamp(camps: Camp[], from: ZoneId, near: Spot | undefined): [ZoneId, Camp[]] | null {
+  const weak = (camp: Camp): boolean => !KINDS[camp.kind].elite;
+  const lands = byLand(camps, from);
+  const [zone, all] = lands.find(([, list]) => list.some(weak)) ?? lands[0] ?? [];
+  if (!zone || !all) return null;
+  const there = all.some(weak) ? all.filter(weak) : all;
+  const named = there.filter((camp) => !camp.wild);
+  if (!named.length) return [zone, there.filter((camp) => camp.kind === there[0].kind)];
+  const far = (camp: Camp): number => (near && zoneAt(near.x) === zone ? Math.hypot(camp.x - near.x, camp.z - near.z) : 0);
+  return [zone, [named.reduce((best, camp) => (camp.count > best.count || (camp.count === best.count && far(camp) < far(best)) ? camp : best))]];
+}
+
 const itemLine = (item: string, count: number): string => `${ITEMS[item]?.name ?? item} ×${count}`;
 
 /**
- * Where a material comes from, as lines. Gathered from veins, herbs and dig sites, taken from creatures, or bought:
- * what the character's trades allow comes first, and what a `got:` task counts is never bought.
+ * Where a material comes from: one way, never a choice of several. Gathered from veins, herbs and dig sites by
+ * whoever holds that trade (or when nothing else gives it); else taken from creatures, one kind in one camp; else
+ * bought, from one merchant; else made from something that is found the same way. What a `got:` task counts is
+ * never bought. `near` is where the quest's giver stands.
  */
-function sourceOf(item: string, count: number, from: ZoneId, host: LeadsHost, bought: boolean, depth = 0): Lead[] {
+function sourceOf(item: string, count: number, from: ZoneId, host: LeadsHost, bought: boolean, near: Spot | undefined, depth = 0): Lead[] {
   const what = itemLine(item, count);
   const nodes = NODES.filter((node) => node.item === item);
   const sellers = bought ? Object.keys(NPCS).filter((id) => NPCS[id].wares?.includes(item) && host.person(id)) : [];
@@ -148,19 +171,13 @@ function sourceOf(item: string, count: number, from: ZoneId, host: LeadsHost, bo
   const kinds = Object.keys(KINDS).filter((kind) => !KINDS[kind].wakes && (KINDS[kind].cloth === item || KINDS[kind].pelt === item || KINDS[kind].spoils === item));
   const hide = kinds.some((kind) => KINDS[kind].pelt === item);
   if (kinds.length && (!hide || host.knows('skinning') || !sellers.length)) {
-    const camps = CAMPS.filter((camp) => kinds.includes(camp.kind));
-    // Strong ones are meant for a party: a land where others carry it too is the better place.
-    const lands = byLand(camps, from);
-    const [zone, there] = lands.find(([, list]) => list.some((camp) => !KINDS[camp.kind].elite)) ?? lands[0] ?? [];
-    if (zone && there) {
-      const who = [...new Set(there.map((camp) => KINDS[camp.kind].name))];
-      return [{ ...campLine(zone, there), gets: [[what, `From: ${who.slice(0, NAMES_MOST).join(', ')}${who.length > NAMES_MOST ? ' and others' : ''}`, ...(hide ? [TRADES.skinning.name] : [])]], art: [item] }];
-    }
+    const [zone, there] = oneCamp(CAMPS.filter((camp) => kinds.includes(camp.kind)), from, near) ?? [];
+    if (zone && there) return [{ ...campLine(zone, there), gets: [[what, `From: ${KINDS[there[0].kind].name}`, ...(hide ? [TRADES.skinning.name] : [])]], art: [item] }];
   }
   if (sellers.length) return sold();
   // Made from something else: one step further down, where that comes from.
   const recipe = RECIPES.filter((one) => one.makes === item).sort((a, b) => a.skill - b.skill)[0];
-  if (recipe && depth < 2) return Object.entries(recipe.needs).flatMap(([need, each]) => sourceOf(need, each * count, from, host, bought, depth + 1));
+  if (recipe && depth < 2) return Object.entries(recipe.needs).flatMap(([need, each]) => sourceOf(need, each * count, from, host, bought, near, depth + 1));
   return [];
 }
 
@@ -216,27 +233,29 @@ export function leadsOf(quest: Quest, host: LeadsHost): Lead[] {
   if (!quest.goal) return [];
   const { ware, count } = quest.goal;
   const giver = host.person(quest.giver) ?? host.person(quest.turnIn);
-  const from = host.here();
+  // Counted from where the quest was given: its page says the same wherever it is read.
+  const from = giver ? zoneAt(giver.x) : host.here();
 
   if (ware.startsWith('made:')) {
     const item = ware.slice(5);
     const recipe = RECIPES.filter((one) => one.makes === item).sort((a, b) => a.skill - b.skill)[0];
     if (!recipe) return [];
-    return gathered([...teacher(recipe.trade, host), ...Object.entries(recipe.needs).flatMap(([need, each]) => sourceOf(need, each * count, from, host, true)), workplace(recipe.trade, from, giver, item)]);
+    return gathered([...teacher(recipe.trade, host), ...Object.entries(recipe.needs).flatMap(([need, each]) => sourceOf(need, each * count, from, host, true, giver)), workplace(recipe.trade, from, giver, item)]);
   }
   if (ware.startsWith('got:')) {
     const item = ware.slice(4);
     const trade = NODES.find((node) => node.item === item)?.trade ?? (Object.values(KINDS).some((kind) => kind.pelt === item) ? 'skinning' : undefined);
-    return gathered([...(trade ? teacher(trade, host) : []), ...sourceOf(item, count, from, host, false)]);
+    return gathered([...(trade ? teacher(trade, host) : []), ...sourceOf(item, count, from, host, false, giver)]);
   }
   if (ware === 'caught') return gathered([...teacher('fishing', host), { bold: 'Any water', rest: [], gets: [['Use the fishing rod in your bag']] }]);
   if (ware === 'cooked') return gathered([...teacher('cooking', host), workplace('cooking', from, giver)]);
   if (ware === 'unbound') return gathered([...teacher('runebinding', host), { bold: 'Anywhere', rest: [], gets: [['Unbind a piece of gear in the Trades window (K)']] }]);
   if (ware === CHOSEN) return [{ ...placeLine(giver ? zoneAt(giver.x) : from, []), gets: [['Choose two trades at their teachers']] }];
 
-  // Creatures to drive off: the kind itself and every kind that counts as it.
-  const camps = CAMPS.filter((camp) => camp.kind === ware || KINDS[camp.kind].as === ware);
-  if (camps.length) return gathered(byLand(camps, from).map(([zone, there]) => campLine(zone, there)));
+  // Creatures to drive off: one camp of the kind itself, or failing that of a kind that counts as it.
+  const own = CAMPS.filter((camp) => camp.kind === ware);
+  const hunted = oneCamp(own.length ? own : CAMPS.filter((camp) => KINDS[camp.kind].as === ware), from, giver);
+  if (hunted) return [campLine(...hunted)];
 
   // People a skill is worked beside.
   const beside = (BESIDE[ware]?.whom ?? []).flatMap((id) => {

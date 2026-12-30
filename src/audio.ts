@@ -1,4 +1,5 @@
 import { lang } from './lang.ts';
+import { whispers, type Whispers } from './whispers.ts';
 import type { Voice } from './beasts.ts';
 
 /**
@@ -58,7 +59,9 @@ export class GladeAudio {
     // The village music runs through one more gain, which closes while a success tune plays.
     const hush = ctx.createGain();
     this.villageGain = ctx.createGain();
-    ctx.createMediaElementSource(music).connect(this.villageGain).connect(musicGain).connect(hush).connect(ctx.destination);
+    // And through a last one, which a spirit hears the music through: far off.
+    this.dim = ctx.createGain();
+    ctx.createMediaElementSource(music).connect(this.villageGain).connect(musicGain).connect(hush).connect(this.dim).connect(ctx.destination);
     this.hush = hush;
     // A game that came back by itself after a reload had no click yet: the sound then starts with the first one.
     void music.play().catch(() => {
@@ -202,6 +205,8 @@ export class GladeAudio {
   /** Plays one of the short recorded sounds in public/audio. */
   private playing: HTMLAudioElement | null = null;
 
+  // A browser refuses a sound until the player has touched the page (after a reload straight back into the game,
+  // say): such a sound is simply not heard. Every `play()` here catches that refusal.
   private clip(name: string, share = 1, rate = 1): void {
     if (!this.ctx) return;
     const clip = new Audio(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
@@ -209,7 +214,7 @@ export class GladeAudio {
     // Played slower or faster, a clip sinks or rises in pitch with it: a bigger animal, a voice that is never quite the same twice.
     clip.preservesPitch = rate === 1;
     clip.playbackRate = rate;
-    void clip.play();
+    void clip.play().catch(() => {});
   }
 
   /** One step of a quest done: something picked up, lit or slain. */
@@ -240,9 +245,17 @@ export class GladeAudio {
     this.clip('quest-taken');
   }
 
-  /** A villager lays a task before the player: one short drum. */
-  questOffered(): void {
-    this.clip('quest-offer');
+  /**
+   * Paper taken in hand: the quest book opening or closing, a talk's window coming up, a quest's page turned to
+   * (Antonia, 2026-12-30; public/audio/paper.mp3 is the first sound of a foley recording she chose, cut out by
+   * `ffmpeg -ss 0.06 -t 0.70`). Never quite the same twice, and once where two pages change in one moment.
+   */
+  private papered = 0;
+  paper(): void {
+    const now = performance.now();
+    if (now - this.papered < 150) return;
+    this.papered = now;
+    this.clip('paper', 0.75, 0.94 + Math.random() * 0.12);
   }
 
   /** A blow landing in a fight. `share` is how loud it is: full for the player's own hit, less for a bite taken. */
@@ -362,6 +375,37 @@ export class GladeAudio {
     this.hearthGain.gain.setTargetAtTime(0.5 * this.effectsLevel * Math.min(Math.max(share, 0), 1), ctx.currentTime, 0.3);
   }
 
+  /**
+   * What a spirit hears instead of the world (src/whispers.ts): breath like whispering in a long room, and the
+   * music far off. Asked every frame; it only acts when the answer changes, and waits until sound has started.
+   */
+  private dim: GainNode | null = null;
+  private whisper: Whispers | null = null;
+  private whisperOn = false;
+  private whisperTimer = 0;
+  private whisperUntil = 0;
+
+  spirit(on: boolean): void {
+    const ctx = this.ctx;
+    if (!ctx || !this.master || on === this.whisperOn) return;
+    this.whisperOn = on;
+    this.whisper ??= whispers(ctx, this.master);
+    const voice = this.whisper;
+    voice.level.gain.setTargetAtTime(on ? 1 : 0, ctx.currentTime, on ? 0.9 : 0.45);
+    this.dim?.gain.setTargetAtTime(on ? 0.28 : 1, ctx.currentTime, 0.7);
+    window.clearInterval(this.whisperTimer);
+    if (!on) return;
+    // The breaths are written a few seconds ahead, and more is added before they run out.
+    const ahead = (): void => {
+      if (this.whisperUntil - ctx.currentTime > 2) return;
+      const from = Math.max(ctx.currentTime, this.whisperUntil);
+      voice.plan(from, 4);
+      this.whisperUntil = from + 4;
+    };
+    ahead();
+    this.whisperTimer = window.setInterval(ahead, 1000);
+  }
+
   /** A burst of fire, for the flare. */
   fire(share = 1): void {
     this.clip('fire', 0.9 * share);
@@ -406,7 +450,7 @@ export class GladeAudio {
     const clip = new Audio(`${import.meta.env.BASE_URL}audio/${name}.mp3`);
     clip.loop = true;
     clip.volume = this.effectsLevel * share;
-    void clip.play();
+    void clip.play().catch(() => {});
     this.loops.set(name, clip);
   }
 
@@ -428,8 +472,17 @@ export class GladeAudio {
     void tune.play().catch(back);
   }
 
-  /** A quest handed in: the short fanfare (public/audio/fanfare.mp3). */
+  /**
+   * A quest handed in: the short fanfare over one short drum. The drum belongs to taking a quest and to
+   * finishing one and to nothing else (Antonia, 2026-12-30: it used to sound whenever a quest was looked at).
+   */
   questDone(): void {
+    this.fanfare();
+    this.clip('quest-drum', 0.6);
+  }
+
+  /** The short fanfare alone (public/audio/fanfare.mp3): an inn made one's home. */
+  fanfare(): void {
     this.tune('fanfare', 0.7);
   }
 
@@ -546,7 +599,7 @@ export class GladeAudio {
     this.saidAt = performance.now();
     const clip = new Audio(`${import.meta.env.BASE_URL}voice/${lang === 'de' ? 'de/' : ''}too-far-${male ? 'm' : 'f'}.mp3`);
     clip.volume = this.effectsLevel;
-    void clip.play();
+    void clip.play().catch(() => {});
   }
 
   /** One gliding tone: the building block of the small made-up sounds below. `at` delays it by so many seconds. */
@@ -686,6 +739,24 @@ export class GladeAudio {
     else if (kind === 'rustle') {
       [0, 0.05, 0.11, 0.16].forEach((at, i) => this.glide('sawtooth', 3200 - i * 350, 900, 0.07, 0.022, at));
       this.glide('triangle', 150, 70, 0.16, 0.12, 0.05);
+    }
+    // A great snake's hiss as it strikes: breath through teeth, high and long, with a dry rattle under it.
+    else if (kind === 'hiss') {
+      this.glide('sawtooth', 5600, 3600, 0.5, 0.028);
+      this.glide('sawtooth', 4700, 3100, 0.5, 0.024, 0.02);
+      this.glide('square', 6900, 4200, 0.4, 0.014);
+      [0.05, 0.1, 0.15, 0.2, 0.25].forEach((at) => this.glide('square', 320, 260, 0.02, 0.03, at));
+    }
+    // A giant scorpion: its pincers clack shut twice, then the tail whips over.
+    else if (kind === 'clack') {
+      [0, 0.08].forEach((at) => this.glide('square', 950, 380, 0.035, 0.1, at));
+      this.glide('sine', 1500, 280, 0.14, 0.07, 0.17);
+    }
+    // A great ape: a roar from deep in the chest, and its fists drumming on it.
+    else if (kind === 'pound') {
+      this.glide('sawtooth', 150, 58, 0.75, 0.18);
+      this.glide('square', 76, 34, 0.75, 0.09);
+      [0.08, 0.17, 0.26, 0.35, 0.44].forEach((at) => this.glide('sine', 120, 52, 0.07, 0.15, at));
     }
     // A hare's squeal as it boxes: two quick rising chirps.
     else if (kind === 'squeak') [0, 0.11].forEach((at, i) => this.glide('triangle', 1500 + i * 220, 2350 + i * 150, 0.09, 0.07, at));

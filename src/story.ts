@@ -2,6 +2,8 @@ import type { ZoneId } from '../shared/protocol.ts';
 import { BARROW, CELLARS, INN, inLand, landChart } from './lands.ts';
 import { keepClear } from './isleplan.ts';
 import { GATHER_FOLK, GATHER_STORY, GATHER_THINGS } from './gathering.ts';
+import { HOLD_CHESTS, HOLD_STORY } from './wreckers.ts';
+import { WILDS_CHESTS, WILDS_STORY } from './wilds.ts';
 import type { Quest } from './quests.ts';
 import { SHEAF_CHESTS, SHEAF_FOLK, SHEAF_STORY, SHEAF_THINGS } from './sheaflands.ts';
 import { STAG_FOLK, STAG_STORY, STAG_THINGS } from './stagwall.ts';
@@ -271,6 +273,8 @@ export const CHESTS_BEYOND: { id: string; x: number; z: number; coins: number; i
   { id: 'chest-barrow-west', x: BARROW.inRoom('west-ward', -3, 0)[0], z: BARROW.inRoom('west-ward', -3, 0)[1], coins: 70, item: 'silver-ring' },
   { id: 'chest-barrow-east', x: BARROW.inRoom('east-ward', 3, 0)[0], z: BARROW.inRoom('east-ward', 3, 0)[1], coins: 70, item: 'amber-amulet' },
   ...SHEAF_CHESTS,
+  ...HOLD_CHESTS,
+  ...WILDS_CHESTS,
 ];
 
 // Pirate Cove plants its palms and its jungle by chance (src/isle.ts): it is told where its people stand and where
@@ -651,8 +655,8 @@ export const STORY: Quest[] = [
   },
   {
     id: 'trade-smithing', title: 'Nails for the Watch', giver: 'dorn', turnIn: 'dorn', trade: 'smithing', level: 15, xp: 240, coins: 12, goal: { ware: 'made:copper-bar', count: 3, label: 'copper bars smelted' }, gift: 'iron-mace',
-    offer: 'Smithing starts with a bar. You have the trade now, so get ore, from Brin Cinder or with your own pick, and smelt me three copper bars at my forge. The Watch needs nails, and nails need copper I do not have to dig myself.',
-    waiting: 'Smelt three copper bars from copper ore at the forge beside Dorn: stand at the forge and open your Trades window (K), or click the forge. A bar takes two lumps of ore.',
+    offer: 'Smithing starts with a bar. You have the trade now, so buy copper ore from Brin Cinder and smelt me three copper bars at my forge. The Watch needs nails, and nails need copper I do not have to dig myself.',
+    waiting: 'Smelt three copper bars from copper ore at the forge beside Dorn: click the forge and your Trades window opens there. A bar takes two lumps of ore.',
     check: 'Bars?',
     thanks: 'Square, clean, no slag. That is a smith\'s bar. Here, one of my own. Mind your thumbs.',
   },
@@ -694,7 +698,7 @@ export const STORY: Quest[] = [
   },
   {
     id: 'trade-tinkering', title: 'Teeth for a Wheel', giver: 'tamsin', turnIn: 'tamsin', trade: 'tinkering', level: 15, xp: 240, coins: 12, goal: { ware: 'made:copper-cog', count: 3, label: 'copper cogs cut' }, gift: 'spring-snare',
-    offer: 'Everything I build starts with a cog. Get copper bars, smelt them or buy mine, and cut me three cogs. Count the teeth twice.',
+    offer: 'Everything I build starts with a cog. Buy copper bars from me and cut me three cogs. Count the teeth twice.',
     waiting: 'Cut three copper cogs from copper bars at the bench beside Tamsin.',
     check: 'Do they turn?',
     thanks: 'They turn, and in the same direction. Better than my first. Take this snare, and mind which end you hold.',
@@ -797,14 +801,14 @@ export const STORY: Quest[] = [
   {
     id: 'trade-cooking', title: 'Supper Sorted', giver: 'pim', turnIn: 'pim', trade: 'cooking', level: 15, xp: 240, coins: 12, goal: { ware: 'cooked', count: 4, label: 'meals cooked' },
     offer: 'Cooking! The only trade you can eat. Bring meat or fish, and cook four meals. Anything. Surprise me. Do not poison me.',
-    waiting: 'Cook four meals from meat or fish at a fire: the one by the bakery, a camp fire, or the inn\'s hearth.',
+    waiting: 'Cook four meals from meat or fish at the fire by the bakery.',
     check: 'Is that supper I smell?',
     thanks: 'Edible! Better than edible. You may stay.',
   },
   {
     id: 'trade-iron', title: 'Iron for the Gate', giver: 'grum', turnIn: 'dorn', after: 'trade-mining', trade: 'mining', skill: 25, level: 15, xp: 280, coins: 14, goal: { ware: 'got:iron-ore', count: 5, label: 'iron ore mined' },
-    offer: 'Copper is for learning. Iron is for earning, and it does not give to a green hand: stay with the copper until your mining stands at 25. Then there are dark veins in the cellars under the Kettle, in the rooms past the rats, and in the old barrow, if you dare. Five lumps, straight to Dorn at the smithy. The town gate wants new hinges.',
-    waiting: 'Break five lumps of iron ore from the dark veins in the cellars or the barrow, and take them to Dorn Ashhammer. Iron needs Mining 25: mine copper until then. In the cellars the veins lie in the rooms beyond the rats.',
+    offer: 'Copper is for learning. Iron is for earning, and it does not give to a green hand: stay with the copper until your mining stands at 25. Then there are dark veins in the cellars under the Kettle, in the rooms past the rats. Five lumps, straight to Dorn at the smithy. The town gate wants new hinges.',
+    waiting: 'Break five lumps of iron ore from the dark veins in the Sunken Cellars and take them to Dorn Ashhammer. Iron needs Mining 25: mine copper until then. The veins lie in the rooms beyond the rats.',
     check: 'Iron? From Grum?',
     thanks: 'Good dark ore. The gate will hang straight for another hundred years.',
   },
@@ -1430,4 +1434,8 @@ export const STORY: Quest[] = [
   ...STAG_STORY,
   // The Gathering: the four peoples meet in Pirate Cove (src/gathering.ts).
   ...GATHER_STORY,
+  // The Wreckers' Hold, Pirate Cove's dungeon (src/wreckers.ts).
+  ...HOLD_STORY,
+  // The Howling Wilds, the jungle dungeon inland of Pirate Cove (src/wilds.ts).
+  ...WILDS_STORY,
 ];

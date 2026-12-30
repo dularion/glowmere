@@ -130,7 +130,9 @@ export const STAG_PLACES: House[] = [
 ];
 
 /** Small things: the market, the forge, the tiltyard, the stables. `late` is not used here: the land is new. */
-export const STAG_PROPS: { kind: string; x: number; z: number; turn?: number; sells?: string }[] = [
+export const STAG_PROPS: { kind: string; x: number; z: number; turn?: number; sells?: string; late?: boolean }[] = [
+  // The churchyard west of the chapel: where the beaten rise as spirits (src/graveyard.ts).
+  { kind: 'graveyard', x: -70, z: -52, turn: 1.28, late: true },
   { kind: 'statue', x: 0, z: 0 },
   { kind: 'stall', x: -7.5, z: -6.5, turn: 0.86, sells: 'bread' }, { kind: 'stall', x: 7.2, z: -7, turn: -0.8, sells: 'fruit' },
   { kind: 'stall', x: 8.2, z: 6.4, turn: -2.3, sells: 'cloth' }, { kind: 'stall', x: -7.8, z: 7, turn: 2.3, sells: 'greens' },

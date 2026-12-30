@@ -152,6 +152,11 @@ export interface MapsHost {
   finds(): { x: number; z: number; item: string; name: string; away: boolean }[];
   /** What the map's search finds for what was typed: people, trades, wares, gathering places, houses, lands (src/finder.ts). */
   search(query: string): Found[];
+  /**
+   * While the player walks as a spirit (src/spirit.ts): where the body lies. The maps then mark that and nothing
+   * else, with a small grave.
+   */
+  grave(): { x: number; z: number } | null;
   toast(text: string): void;
   gain(xp: number): void;
 }
@@ -786,10 +791,49 @@ export function buildMaps(host: MapsHost): Maps {
     pen.fill();
     pen.restore();
   }
-  /** What the search shows, as the map of one land shows it: each place once, a place in another land at the door towards it. */
+  /** A spirit's one mark, where its body lies: a pale headstone on a dark ground, in a ring that beats. */
+  function headstone(pen: CanvasRenderingContext2D, size = 1): void {
+    const beat = (performance.now() / 1500) % 1;
+    pen.save();
+    pen.scale(size, size);
+    pen.beginPath();
+    pen.arc(0, 0, 11 + beat * 12, 0, Math.PI * 2);
+    pen.lineWidth = 2.2;
+    pen.strokeStyle = `rgba(226, 238, 255, ${0.85 * (1 - beat)})`;
+    pen.stroke();
+    pen.beginPath();
+    pen.arc(0, 0, 11, 0, Math.PI * 2);
+    pen.fillStyle = 'rgba(10, 14, 22, 0.86)';
+    pen.fill();
+    pen.lineWidth = 1.6;
+    pen.strokeStyle = '#e2eeff';
+    pen.stroke();
+    // The stone: upright, round at the top, on a low mound.
+    pen.beginPath();
+    pen.moveTo(-4.2, 5.4);
+    pen.lineTo(-4.2, -1.6);
+    pen.arc(0, -1.6, 4.2, Math.PI, 0);
+    pen.lineTo(4.2, 5.4);
+    pen.closePath();
+    pen.fillStyle = '#eef4ff';
+    pen.fill();
+    pen.fillStyle = '#9fb0c6';
+    pen.fillRect(-6.6, 5.4, 13.2, 1.7);
+    pen.fillStyle = '#5d6c80';
+    pen.fillRect(-2.2, -2.2, 4.4, 1.1);
+    pen.fillRect(-2.2, 0.4, 4.4, 1.1);
+    pen.restore();
+  }
+  /** The mark of what the maps point out: a spirit's grave, or else the search's own. */
+  const pointOut = (pen: CanvasRenderingContext2D, size: number): void => (host.grave() ? headstone(pen, size) : beacon(pen, size));
+  /**
+   * What the search shows, as the map of one land shows it: each place once, a place in another land at the door
+   * towards it. For a spirit that is its body and nothing else.
+   */
   function soughtOn(land: ZoneId, guide: boolean): { x: number; z: number }[] {
     const seen = new Map<string, { x: number; z: number }>();
-    for (const spot of sought?.spots ?? []) {
+    const grave = host.grave();
+    for (const spot of grave ? [grave] : (sought?.spots ?? [])) {
       const at = standsOn(land, guide, spot.x, spot.z);
       if (at) seen.set(`${at.x},${at.z}`, at);
     }
@@ -912,9 +956,9 @@ export function buildMaps(host: MapsHost): Maps {
     }
     for (const spot of soughtOn(zone, small)) {
       const at = place(spot.x, spot.z);
-      if (at) list.push({ x: at.x, y: at.y, r: 12, card: () => ({ title: sought?.title ?? '', lines: [sought?.line ?? '', 'Your search shows this. Switch it off at the map.'].filter(Boolean) }) });
+      if (at) list.push({ x: at.x, y: at.y, r: 12, card: () => (host.grave() ? { title: 'Your body', lines: ['Walk there to live again.'] } : { title: sought?.title ?? '', lines: [sought?.line ?? '', 'Your search shows this. Switch it off at the map.'].filter(Boolean) }) });
     }
-    for (const target of host.targets) {
+    for (const target of host.grave() ? [] : host.targets) {
       if (!target.npc || zoneAt(target.x) !== zone) continue;
       const at = place(target.x, target.z);
       if (!at) continue;
@@ -994,7 +1038,8 @@ export function buildMaps(host: MapsHost): Maps {
       pen.fillText(glyph, 0, 0);
       pen.restore();
     };
-    for (const target of host.targets) {
+    // A spirit's map shows no people.
+    for (const target of host.grave() ? [] : host.targets) {
       if (target.npc && zoneAt(target.x) === here) {
         if (target.marked) sign(target.x, target.z, target.marked === 'turnIn' ? '!' : '?', target.marked === 'waiting');
         else dot(target.x, target.z, unit * 2.2, '#b9b3a3');
@@ -1029,7 +1074,7 @@ export function buildMaps(host: MapsHost): Maps {
       pen.translate(at.x, at.z);
       pen.scale(unit, unit);
       // On the big map, where a land is small, the mark is larger.
-      beacon(pen, Number.isFinite(reach) ? 1 : 1.5);
+      pointOut(pen, Number.isFinite(reach) ? 1 : 1.5);
       pen.restore();
     }
     // The other players, in the colour of their party frame. Someone further away than the map shows
@@ -1164,7 +1209,8 @@ export function buildMaps(host: MapsHost): Maps {
     if (near && near.away > reach) {
       pen.save();
       pen.translate(size / 2 + ((near.x - mx) / near.away) * (size / 2 - 1), size / 2 + ((near.z - mz) / near.away) * (size / 2 - 1));
-      beacon(pen, 0.62);
+      // A spirit's grave is the one thing its map shows: it may be larger.
+      pointOut(pen, host.grave() ? 0.82 : 0.62);
       pen.restore();
     }
   }

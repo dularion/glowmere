@@ -394,8 +394,8 @@ tested in the browser yet.
   where we get something"): `leadsOf(quest, host)` works out a few lines from the game's own data, none is written
   by hand: the land in bold, then the camp, the side of the land or the quarter of town and the way in to an
   inside, and under it what is got there (`gets`: the material and how many, from which creatures, veins or
-  merchant; the workplace; "Learn … first" at the teacher while the trade is missing). Of several places for one
-  thing it names the nearest by doors from the land the player is in. `handInOf` is the line under "Hand in to".
+  merchant; the workplace; "Learn … first" at the teacher while the trade is missing). It names one way and
+  one place, never a choice (see "A quest's summary names one way" below). `handInOf` is the line under "Hand in to".
   The quest pages show them (`whereTo`, `lead` in `src/dialogue.ts`: offer, waiting, the quest book's page). Every word is
   English there and needs its German in `src/de.ts` (the patterns `in the …`, `Way in: …`, `… ×n`, `From: …`,
   `Sold by …`, `Learn … first`). In the development copy `glowmereLeads()` lists every quest's lines in the
@@ -577,9 +577,56 @@ tested in the browser yet.
   Being left alone and let go (`refuge`) holds in a city only, that is the glade's village: not under ground and not
   round a lone house or person, where the rings only keep creatures from living there (Antonia, 2026-12-28: "it only
   applies to cities"). A creature that was struck (`provoked`) fights back wherever its attacker stands.
-  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (15 now: 13 on 2026-12-29
-  when Pirate Cove's lagoon was reshaped, 14 and 15 the same night for the shared gathering places) and restart the servers.
+  Any change to camps or this rule changes the creatures' numbers: bump `PROTOCOL` (17 now: 13 on 2026-12-29
+  when Pirate Cove's lagoon was reshaped, 14 and 15 the same night for the shared gathering places, 16 on
+  2026-12-30 for the Wreckers' Hold and the Howling Wilds, 17 the same day for the groups and the camps' chiefs)
+  and restart the servers.
   A kind added later gets its camp at the very end of `CAMPS` (the troll and the harpies of the Willow Road).
+  Each land throws its own dice for its creatures' homes since 2026-12-30 (`seeds`, `diced` in `buildCombat`):
+  a change to one land's camps moves no creature of another land. Before, one row of numbers ran through all
+  lands, and a change on the Willow Road left one of the Howling Wilds' monkeys without a home.
+- **Enemy people stand in groups and fight as a group** (Antonia, 2026-12-30: "In all camps where enemies are,
+  people should mostly stay around in clusters of three. When you aggro one, the others should also join but if
+  you see one, you don't immediately attract five"; `BAND`, `muster`, `rally` in `src/combat.ts`, `band` on a
+  kind in `src/beasts.ts`). A kind marked `band` (robbers and their archers, the Magpies, the Redtide crew, the
+  wreckers; not the elite ones) stands in groups under the sky: three to a group, two in a land below level 8
+  (the Sheaflands: a beginner cannot take three), 1.9 m from the group's middle, the groups 16 m apart and clear
+  of the camp's tents and fire, so whoever fights one group stands outside the sight of the next. Where a camp
+  holds two kinds, its first groups keep their last place for the other kind (two robbers and an archer). When
+  one of a group turns on a walker, by sight or struck, the others come along against the same walker and
+  follow as far as the first; a whole group counts for `PACK`, so no second group notices that walker by sight.
+  A camp's planned people look a little further afield for room, any more only fit where the camp's own
+  ground has room (the Robbers' Camp holds 12 robbers and 2 archers, before 13 and 2; the Redtide camps 15 and
+  3, before 11 and 3; the Magpies 13 and 4, before 13 and 3). Under ground the band people who live in one
+  chamber are one group (two and one in a beginners' land), where they always stood; one in a tunnel stands
+  alone. Because a group comes as one, six kinds were made weaker (health times 0.8, blows times 0.75: Road
+  Robber, Robber Archer, Magpie Cutpurse, Magpie Lookout, Redtide Cutthroat, Redtide Marksman): worked out so
+  that a group costs a lone player of the land's level about what two of the old ones did, not played. Animals
+  are as they were. Browser checks on a copy of their own (`_automatic_testing/camps/probe.config.ts`: 5207 with
+  a throwaway game server on 5206, because on the shared dev copy another session's page may lead the
+  creatures with another build): `pull.js`, `homes.js`, `havens.js`.
+- **A camp can have a chief** (Antonia, 2026-12-30: "Towards the back of a camp, farthest away from civilization
+  in directionality, there should sometimes, especially at higher levels, be some kind of a boss ... some kind
+  of gold trim around his picture ... They, of course, drop extra loot. They're extra difficult"; in the genre
+  an elite creature's portrait has a golden frame and a rare one's a silver one: only that idea is taken). A
+  kind with `chief` (`src/beasts.ts`; also `elite` and with `prizes`) is the one of its kind; its camp entry
+  stands at the very end of `CAMPS`, carries the name and the middle of the camp it belongs to, and `rear` in
+  `src/combat.ts` puts it at that camp's far side as seen from the middle of where the land's people live, as
+  far back as the land lets it. Its place is worked out before anything else is placed (`seats`) and everything
+  keeps 16 m and more from it, so it is fought alone. It surely carries one of its three pieces (two uncommon,
+  one rare) and a purse of 40 to 80 copper, and stays away ten minutes (`LYING.chief`). Four so far, none where
+  a character sets out: Harl Tollhand (Robbers' Camp) and Old Tatter-Ear (the wolves of Howling Rise) on the
+  Willow Road, Brack the Keelhauler (the Jungle Path) and Old Nightpelt (the Shade Thicket) on Pirate Cove; names
+  and the twelve pieces are proposals, the pieces show other items' icons. Another chief is a kind at the end of
+  `BEASTS`, a camp entry at the end of `CAMPS`, its pieces in `src/bag.ts`, German, and a new `PROTOCOL`.
+  `_automatic_testing/camps/chiefs.js`, `walk.js` (each place is reached on foot) and `look.js` check them.
+- **The chosen creature's frame shows its picture, a strong one's with a golden trim** (the same day; `drawTarget`
+  in `src/main.ts`, `.target-pictured` and `.target-elite` in `src/style.css`): the picture is the one the quest
+  lists use (`goalArtHost.picture`, taken a moment after the creature is first chosen), the level moves to a
+  small round at its foot. Every `elite` kind has the trim, its name in gold and a frame that grows with its
+  name. The trim is `public/ui/elite-trim.webp`, a ring of gold with ferns painted by gpt-image-2 on flat green
+  (`bun _automatic_testing/camps/trim.ts`, then `python3 -I _automatic_testing/camps/trim-cut.py`, which prints
+  how wide the ring's hole is: the rule's `inset` goes by that).
 - **A creature that has just come back stands still first** (Antonia, 2026-12-30: "When an animal or an enemy
   responds, let them stand for a moment, and only then start attacking"; read as "respawns", the message was
   dictated): for `BACK_STILL` seconds (4) after `revive` it neither strolls nor notices anybody (`fresh` on a
@@ -666,6 +713,47 @@ tested in the browser yet.
   from near trembled. `steady(mesh)` works the bones out against the skin's own place first and hands over small
   numbers; `bindMatrixInverse` is nothing while the skin is drawn and is put back after. Every skinned mesh goes
   through it once after `bind` (`rigBody` in `src/body.ts`, `skinOver` in `src/loft.ts`): a new one must too.
+- **The spirit walk** (Antonia, 2026-12-30: "if you die, you actually don't immediately respawn but you respawn
+  at the nearest graveyard. Every village should have something alongside its graveyard, even if it's just a
+  small monument. Then you walk there as a ghost ... Only when you're in the vicinity can you press Respond and
+  then the ghost that you were walking as turns into a human", "everything is sort of gray and there's this
+  sound, not whispers but a little bit like ghosty whispers. The character is semi-transparent"; "Respond" read
+  as "respawn", the messages were dictated). Whoever is beaten lies for `DOWN` seconds as before and then does
+  not wake: `wake` in `src/combat.ts` asks the game where (`wakeAt` in `src/main.ts`), and where a graveyard
+  can be reached by doors (`nearestGraves` in `src/lands.ts`; no ship is taken) the answer is `spirit`: the
+  body stays where it fell (`layDown`: a lying figure in what the character wore and a pale column of light,
+  `remains`, its place kept on the device as `glimmerholt.spirit.<name>`, so leaving or reloading brings nobody
+  back) and the player stands at the graveyard with no health (`ghost` in the fight code; `spirit`, `haunt`,
+  `rise` on its outside). A spirit walks, jumps, swims and goes through doors; nothing sees it (every creature
+  rule already skips a player without health), no spell mends it, and it can use no skill, thing, seat, person
+  or homestone (`pointsAt`, `actOn`, `useNearest`, `use`). Within `RISE_REACH` (18 m) of the body, in the same
+  land, the sign's button "Rise again" or the key for "use what is near" (E, the touch button, the controller)
+  gives it `RISE_HEALTH` (half) of its health where it stands (`rise` in `src/main.ts`). While it lasts the
+  page has the class `as-spirit`: the picture is grey with dark edges (`#scene`'s filter and `.spirit-veil` in
+  `src/style.css`, the colour comes back over 1.8 s), the sign `#spirit` says how far the body is, the music is
+  dimmed and `audio.spirit` plays `src/whispers.ts` (breath through four moving bands in a long room, made in
+  the browser, no file; `_automatic_testing/spirit/whispers.js` renders it to a wave file and numbers). The
+  figure is pale and half see-through through `ghostly` in `src/spirit.ts`, which gives each shape a pale copy
+  of its material for the time (some materials are shared by every figure, so they are never changed
+  themselves); others see a player without health the same way. Both maps then show one thing, the body, as
+  a small headstone (`grave` in `MapsHost`, `headstone` in `src/maps.ts`), at the door towards it while it lies
+  in another land. A lone player's body keeps a dungeon from counting as empty (`body` in the fight's host).
+  The body's place is not among `SAVED_KINDS`: on another device the character is simply alive. Other players
+  do not see the body, only the spirit. Browser checks: `_automatic_testing/spirit/walk.js` then `back.js`
+  (beaten on the Willow Road, back, rise), `inside.js` (beaten in the cellars, a watcher, a reload, the door),
+  `last.js` (German, seen by another).
+- **Every land where people live has a graveyard** (`src/graveyard.ts`, the same day): nine graves round a
+  monument with a light, in three looks (`Graves`): the elves' pale standing stones with a crystal at each
+  foot (Dawnglade, Willow Road, Amberford), the farm country's headstones of the village's own stone inside
+  a low wall (Wheelbrook, Stagwall's churchyard west of the chapel), the shore's driftwood markers behind a
+  rope round an old anchor (Pirate Cove). It is the prop `graveyard` of a land's plan, always `late` (no tree
+  moves; trees in it lose their size, the island keeps its ground clear through `keepClear`, no way lamp
+  stands in it), built in `dress` (`src/lands.ts`) with each stone on the ground it stands on; the glade's is
+  `GLADE_GRAVES`, built in `src/world.ts`. Its open side is its own +z, and a spirit rises `GRAVE_STAND`
+  metres before its middle there (`graveyardOf`). A new land with people needs one such prop and an entry in
+  `GRAVES`; an inside needs nothing, its spirits rise in the land outside. Free ground for one:
+  `bun _automatic_testing/spirit/spots.ts <zone> <x> <z> [within] [room] [uneven]`; pictures of all six:
+  `_automatic_testing/spirit/yards.js`. None has a name on a sign or a place on a map yet.
 - **The creator's look step** (Antonia, 2026-12-30): no people row (the people is chosen in the step before);
   the calling's four buttons stand under the figure (`#gate-calling`); the buttons Rotate, Face, Run and
   Wireframe are gone: dragging turns the figure, and the wheel or two fingers drawn apart go nearer to the face
@@ -835,8 +923,13 @@ tested in the browser yet.
   and the dark Blackwater one (Blackwater Vest, the cut `vest`: a black leather vest with pewter buttons, cut
   away at the arms along the same bow as a man's own vest, over a shirt whose colour is the item's `under`;
   Blackwater Breeches; Blackwater Bandana). `under` also colours the shirt under a coat. The head cloth is
-  `hat: 'bandana'` (`bandana` in `src/attire.ts`): it is made as large as the hair under it needs (`overCloth`;
-  the hairstyle hands back its `mesh` for that), up to 1.3 times, so only a knot or a tail comes through.
+  `hat: 'bandana'` (`bandana` in `src/attire.ts`). It lies close to the head (Antonia, 2026-12-30, of the first
+  one, a half ball blown up as a whole until the hair fitted in: "the bandana needs to be closer around the
+  head"): the cloth is a net of rings round the head, and every point of it lies just clear of what is under it
+  there, the bare skull (`skullAt` of `src/hair.ts`) or the hair (the hairstyle hands back its `mesh` for
+  that; `strewn` samples its faces, `reach` lifts the net's points), at most `BANDANA.most` off the skull, so
+  only a knot, a tail or a crest comes through. The same way fits anything else that is to lie on a head of
+  hair. `_automatic_testing/garb/garb.html?…&styles=0,8,16` gives each row of the test page its own hairstyle.
   Brisa Knott sells these six as well; `sibbet` and `tam` wear them.
 - **Pirates are humans and trolls** (Antonia, 2026-12-29: "pirates should be humans and trolls mostly"). Pirate
   Cove's townsfolk and the Redtide crew were humans already. The crew now wears the pirates' outfits
@@ -1090,6 +1183,144 @@ tested in the browser yet.
   `bun _automatic_testing/questbook/skills.ts` lists every trade task with the skill its goal takes and the one
   it names. The Trades window's task list says "Skill 25" for such a task instead of "Later"; when a skill
   grows the trades tell the game (`grown` in their host), so the mark over the teacher's head appears at once.
+- **Things have a quality, shown by colour** (Antonia, 2026-12-30: "gear can have ... blue and yellow and pink ...
+  research it and do it the same way as World of Warcraft"; the genre's ladder, in colours tuned to Glowmere's
+  panels). `Quality` in `src/bag.ts`: poor (grey), common (no colour of its own), uncommon (green), rare (blue),
+  epic (purple), legendary (orange). `qualityOf(id)` decides: an item's own `quality` where it names one; else
+  spoils are poor; what any merchant sells is common, however useful (`merchantsSell`, told from `src/main.ts`,
+  because the bag knows no people); of the rest, gear with a bonus that sells for more than `PLAIN_WORTH` is
+  uncommon (what quests hand out, what the trades make), and so are runes, scrolls, gadgets and drinks with an
+  effect; everything else is common. Rare by name were made: the Spider Queen's and Mother Magpie's gifts, the
+  Hollow King's three rewards, Saltscar's two, the Pearl Pendant, the Signet of the Four and the four callings'
+  last weapons. **Rule for new items**: a dungeon boss's piece is `quality: 'rare'`, a dungeon's last reward
+  `'epic'`; a quest's reward with a bonus is uncommon by itself as long as no merchant sells it. No numbers were
+  rebalanced: a better colour is meant to mean better numbers for the level, so keep to that when adding gear.
+  Where it shows: `showQuality(element, id)` puts `quality quality-<name>` on whatever shows a thing that is not
+  common, and `describeItem` (`src/tip.ts`) gives a card whose title has the colour. The `.quality` rules in
+  `src/style.css` write a name in `--quality` and frame a tile in it: the bag's tiles (poor ones dimmed a
+  little), the bag fields, worn gear (a worn piece's frame is its quality now, pale for a common one; it used to
+  be green for anything worn), a merchant's row and name, the loot window (which got a card with "Click to take
+  it."), a quest's reward rows on the talk pages and in the quest book (in darker inks on the paper: `.talk`
+  sets its own `--quality-*`), things of the bag on the bar, the "Worn now" card. Frail and broken gear and a
+  ware that is red because the character cannot use it keep their own frames. `bun
+  _automatic_testing/quality/list.ts` lists every item by its quality. Not coloured: toasts ("+1 …"), the Trades
+  window's lists, the map's search results. Seen on a test copy in English and German; a merchant's row and a
+  loot tile above poor were only seen with the class set by hand, because no merchant sold and no creature
+  dropped such a thing then.
+- **A dungeon is a land where nothing comes back** (Antonia, 2026-12-30: "build a new dungeon in the pirate area
+  ... you go in there, nothing respawns, and you have to clear the entire dungeon. There's multiple people you
+  have to kill along the way ... And then there's a pretty big reward at the end"). `dungeon: true` on a land in
+  `LANDS` (src/lands.ts) is all that makes one. What falls there stays down for as long as anybody is inside
+  (`felled` in src/combat.ts gives it no time to come back, and its body stays lying); once the place has stood
+  empty for `DUNGEON_EMPTY` seconds (180) the leading game puts all of it back (`stale`, `emptied`, at the start
+  of the frame loop). There are no copies of a dungeon: it is one place for everybody in the world, so a second
+  party walks into the first one's work, and the door says so ("Somebody has been at work here: 38 of 41 still
+  stand", `combat.standing(zone)`, shown by `doors` in src/main.ts; a fresh one says what a dungeon is). A lone
+  player's run survives a reload: what lies fallen is written down on the device every few seconds
+  (`glimmerholt.run.<name>`, `keepRun`; not a saved kind, it never reaches the server) and picked up again if
+  the player was inside less than `DUNGEON_EMPTY` seconds ago; with others in the world the leading game's word
+  counts. A dungeon's camps are `fixed` (exactly as many as planned, whatever a quest asks for: `HERDS`), three
+  to a chamber at most, and the fight code warns in the console if one of them found no home. Its keepers are
+  elite kinds with `prizes` (src/beasts.ts): each surely carries one of those pieces and a purse of 40 to 80
+  copper; a piece travels in the creatures' snapshot as its place in `carriedBy(kind)`, and a piece that is put
+  back says which it is. One piece for everybody, taken by whoever clicks first: there is no rolling for it.
+- **The Wreckers' Hold** (zone `hold`, levels 23 to 25; src/wreckers.ts, German src/de-wreckers.ts, furniture
+  src/holdthings.ts, `HOLD` and `CAMPS_HOLD` in src/lands.ts) is Pirate Cove's dungeon and the first of its
+  kind. Its story: the Light burns again and ships still go onto the reef, because wreckers hang a second light
+  on the crag. Their den lies under the crag; its mouth is at the crag's west foot (`SIGHTS.hold` in
+  src/isle.ts, `caveMouth` builds both cave mouths), with a ship's lantern beside it. Fifteen chambers, 37 crew
+  (`HOLD_CREW`: Hold Wrecker, Hold Lookout, Hull Breaker, Salvage Crab, all counting as `wrecker`) and four
+  keepers (`HOLD_KEEPERS`): Quartermaster Dessa Crookfinger, Old Ironshell (a crab the size of a boat), Deadeye
+  Kessa Thorn (shoots), and Gorrum, the Wreck-King (a troll) in the last hall. Six quests `hold-*` from level 21
+  after `isle-oil`: Ansel Wick's word to the Harbourmaster, then one for the whole crew ("Not One Left
+  Standing", 37 of 37, with the dungeon's rule as its `warning`) and one for each keeper, all open at once. The
+  big reward: the keepers' pieces are of rare quality, the Wreck-King's quest hands over a weapon of epic
+  quality for the player's calling (Stormglass Staff, Reefbreaker, Keeper's Crook, Wrecker's Whisper), and the
+  hoard behind his chair holds five silver and the Salvager's Sack, a bag of ten places. All names are
+  proposals. The new items show other items' icons. `bun _automatic_testing/hold/check.ts` checks quests,
+  creatures, what they carry, German, the chambers' numbers, the chest and the doors; in the development copy
+  `glowmereCombat()` is the fight code, for tests that fell a creature by the leading game's own hand
+  (`hitFrom`); `_automatic_testing/hold/cdp.ts` drives a headless Chrome of one's own over its debugging port
+  (open, eval a file, shot, log) for when both browser tools are taken, and the `*.js` files beside it are the
+  tests that were run (homes, fight, reload, reset, two players' loot, the hoard, the way in and out). A hand
+  lantern glows in its item's `colour` (`lantern` in src/attire.ts; without one green-white as before): the
+  wreckers carry warm ship's lanterns, and so does whoever wins the False Light. Another dungeon is a zone id (also in `SAVED_KINDS`), a warren, `dungeon: true` in `LANDS`, an
+  entry in `WARREN_LOOKS` and `LAND_LEVEL`, two `DOORS`, `fixed` camps at the very end of `CAMPS`, its region's
+  `lands`, and a new `PROTOCOL` (16 since this one). Not there: rolling for a keeper's piece, pieces that bind
+  to whoever picks them up, a recipe among the prizes, voices, a branch for `hold-` in the quest mindmap's
+  script, and nobody has yet fought through it as a party.
+- **What a running quest wants shows on the thing itself** (Antonia, 2026-12-30: "when you click on them or you
+  hover over them ... you used to see that it's them that have the item and it's them that you need to kill",
+  "if I need to light up a lamp ... hover over it to see 5 of 6 still need to be lit"; `src/wanted.ts`, `pointsAt`,
+  `showOver`, `drawTarget` in `src/main.ts`, `under` in `src/combat.ts`). `wantedBy(log, held)` works out once,
+  whenever the quest log changes (`showProgress`), what the running quests want: by creature kind (to be beaten,
+  also through `as`; or carrying a thing a `got:` goal counts or a `made:` goal's recipe needs, by `spoils`,
+  `pelt` or `cloth`), by thing of the bag (for veins, herbs and dig sites), by ware (quest things in the world)
+  and by villager (`BESIDE`, for as long as they are not seen to). A `Wish` gives the quest and a line with its
+  count ("Magpies defeated: 3/8", or for a material "Linen Scrap: 2/6" against what the bag holds); a full one
+  says nothing. Of two running quests about one ware only the first counts, as in the quest log. The lines show
+  in two places: under the word beside the pointer, which then is a small card (`#over-word` with
+  `.over-word-card`; quest name and line as `.over-quest` and `.over-goal`), and under the chosen one's frame
+  (`#foe-quests`). So it works with the mouse, in look mode (beside the mark in the middle), with the
+  controller's pointer, and on touch through the target's frame; a finger's tap on a quest thing shows the card
+  for a moment. A living creature a quest wants is the pointer kind `foe` (its word is its name; it has no
+  pointer picture). **Hovering must stay cheap**: testing a ray against a figure's skin takes some twenty
+  milliseconds, so `under` only asks whether the ray passes through the creature's upright middle (a column half
+  its shadow wide), and `carries` tests a fallen one only when the ray passes within its length; a click
+  (`pick`) still tests the skin itself. A thing that waits for a skill names that skill as its word. The line
+  that shows when something counts and these lines are set with a capital and have one German pattern
+  (`Label: n/m` in `src/de.ts`). Not built: choosing a quest thing like a target (things have no name to put
+  in a frame), a mark over a wanted creature's head.
+- **A quest's summary names one way** (Antonia, 2026-12-30: "just go really specific. Like go to those robbers
+  over there and get those items ... showing all those options in the quest is just really confusing";
+  `oneCamp`, `sourceOf`, `leadsOf` in `src/leads.ts`). Creatures to beat and creatures a thing comes off are one
+  camp: in the land nearest by doors to whoever gave the quest (not to the player any more: a quest's page says
+  the same wherever it is read), the largest camp with a name, of equal ones the nearest to the giver, a camp of
+  ordinary creatures before one of elite ones; game that roams has no camp, then it is the land and one kind.
+  "From:" names that one kind. A quest for a kind names its own camps before those of kinds that only count as
+  it (`as`). A material has one source: veins, herbs or dig sites for whoever holds that trade (or when nothing
+  else gives it), else creatures, else one merchant, else what it is made of. Things lying in several lands and
+  people to see to in several lands are all still listed: those are stops, not choices. The map's mark for a
+  quest about creatures stands at that same camp (`nextPlace` asks `ledTo`). The hand-written texts follow the
+  same rule: six sentences of the trade tasks that named two ways name one now (`trade-smithing`,
+  `trade-tinkering`, `trade-cooking`, `trade-iron`, the two tinkers' hints in `src/trades.ts`). When writing a
+  quest, name one place and one way.
+- **The Howling Wilds, a dungeon that is a jungle** (zone `wilds`, levels 21 to 23; Antonia, 2026-12-30, passing
+  on a young player's idea: "Da sollen ganz viele Affen als Gegner sein, und da soll es einen Endboss geben. Das ist
+  dann ein riesiger Gorilla ... Dieser Ort, dieser Dungeon, soll aussehen wie ein Dschungel ... Schlangen und
+  ein paar Skorpione ... möglichst groß ... der Skorpion greift dann mit seinem Schwanz von hinten an"). It was
+  built as a second dungeon beside the Wreckers' Hold, which stays. Files: src/wilds.ts (story, quests, the
+  nest), src/de-wilds.ts, src/jungle.ts (the land), `WILDS`, `CAMPS_WILDS`, `WILDS_KEEPERS` and `WILDS_PACK` in
+  src/lands.ts, `SIGHTS.wilds` and the gate of leaning trunks in src/isle.ts (in the island's jungle, a few
+  steps west of the jungle path). **A jungle is a warren without rock**: the land is laid out with `makeWarren`
+  (17 clearings, 22 paths), so walking, the camera that stays in walkable space, the map, the doors by hand and
+  the creatures' chamber rule all hold; it has no entry in `WARREN_LOOKS`, and `raiseJungle` builds it instead:
+  one sheet of ground with a colour at each corner (earth where one walks, sand in the clearings named in
+  `SANDS`, undergrowth beyond), a close ring of trees round everything walkable and a thinner wood behind
+  (`grove` of src/treekinds.ts with kapok, palm, mangrove and acacia, drawn in `STRETCHES` so that far stretches
+  are not drawn), a hedge of broad leaves at their feet (one small plant, instanced), and what stands in the
+  clearings (fallen trunks, mossy stones, the drum tree, the snake's ring of standing stones, the scorpion's
+  nest, the Thunderback's ledge). Its air is a green murk with no sky (`sky: false`). Its loading picture is the
+  forest's (`sceneOf` in src/main.ts): there is no jungle picture. Another jungle, or any land of clearings, is
+  a warren handed to `raiseJungle` in place of a look. **Creatures**: Howler Monkey (the monkey's shape, 21 of
+  them), Canopy Viper, Giant Scorpion, Jungle Prowler (the cat's shape), 44 in all, every one counting as
+  `howler` for the quest that wants the place cleared; keepers Okk the Howler (a great white monkey under the
+  drum tree), Sissara, the Great Coil (a hooded snake eleven metres long), Old Needletail (a scorpion more than
+  twice the size) and Mogrul, the Thunderback (the giant gorilla) at the back of the last hollow. Snake,
+  scorpion and gorilla are shapes of their own (src/snake.ts, src/scorpion.ts, src/gorilla.ts), with attack
+  sounds `hiss`, `clack` and `pound` (src/audio.ts). Six quests `wilds-*` from level 20 after `isle-king`: Juna
+  Shellback's word to the mapmaker, then "Here Be Teeth" (44 of 44) from Liss Farwater and one for each keeper
+  from Old Maro, Nem Deepwell, Grizel and Juna. Each keeper carries a rare piece, the last quest gives a chest
+  piece of epic quality for the player's calling, and the nest beside the ledge holds 450 copper and the
+  Vinewoven Pack (ten places). All names are proposals; the 16 new items show other items' icons.
+  `bun _automatic_testing/hold/check.ts wilds` checks it as `… check.ts` checks the Hold.
+- **A large creature stands off by its size** (`reach` of a kind in src/beasts.ts; `CLOSE`, `girth`, `awayFrom`
+  in src/combat.ts): every creature used to stop 1.45 m from its prey, middle to middle, so the prey of a
+  scorpion as long as a cart stood inside its head. A kind with `reach` stops that far off, and the player's
+  blades, spells and the whirl's ring are measured to its body, not its middle, so it can still be struck. The
+  giant scorpions, the keepers of both dungeons and Old Ironshell name one. A new kind much larger than a
+  person needs it. And a shape that makes its own lunge says `lunges: true` (the snake): the fight code then
+  does not hop it at its prey, which lifted a biting snake a hand's breadth off the ground.
 - **Pirate Cove was called Brinehook until 2026-12-29** (Antonia: "rename ... to something more piraty", and
   after an hour as Cutthroat Cove, the agent's proposal: "why don't we just call it Pirate Cove?"). The name is
   hers. The zone stays `isle`, its quests `isle-*`. It is a town on

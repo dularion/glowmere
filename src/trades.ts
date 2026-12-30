@@ -72,7 +72,7 @@ export const TRADES: Record<TradeId, { name: string; art: string; tool?: string;
   gemcutting: { name: 'Gemcutting', art: 'moonstone', about: 'Cut the rough stones that miners find with their ore, and set them in rings and pendants.', start: 'Teacher: Corin Brightfacet, Makers\' Bank. Rough stones come out of ore veins now and then, and Corin sells some. Goes well with mining.' },
   runebinding: { name: 'Runebinding', art: 'vigour-rune', about: 'Unbind gear into glimmer dust, and bind the dust into runes for what you wear.', start: 'Teacher: Vesper Runehand at the rune stone, Fountain Isle. Unbind gear you no longer wear for the dust.' },
   scribing: { name: 'Scribing', art: 'blessing-scroll', about: 'Press ink from leaves and write scrolls that are read once.', start: 'Teacher: Syla Quill at the Scriptorium, Fountain Isle. Needs silverleaf (Lin sells it), empty vials and parchment.' },
-  tinkering: { name: 'Tinkering', art: 'copper-cog', about: 'Build snares and pots to throw at the creature you have chosen.', start: 'Teacher: Tamsin Sprocket in the makers\' yard, Makers\' Bank. Needs copper bars: smelt them or buy hers.' },
+  tinkering: { name: 'Tinkering', art: 'copper-cog', about: 'Build snares and pots to throw at the creature you have chosen.', start: 'Teacher: Tamsin Sprocket in the makers\' yard, Makers\' Bank. Needs copper bars: she sells them.' },
   delving: { name: 'Delving', art: 'delver-trowel', tool: 'delver-trowel', about: 'Dig where old things lie buried, and piece them together. Needs a trowel.', start: 'Teacher: Lume Vale, the scholar on the Fountain Isle. Buy her trowel and dig at the pegged sites along the Willow Road.' },
 };
 
@@ -95,7 +95,7 @@ export const STARTS_HUMAN: Record<TradeId, string> = {
   gemcutting: "Teacher: Ivo Garnet at the Miners' Lodge, Guild Row, Stagwall. Rough stones come out of ore veins now and then, and Ivo sells some. Goes well with mining.",
   runebinding: 'Teacher: Gytha Markwright at the rune stone by the chapel, Stagwall. Unbind gear you no longer wear for the dust.',
   scribing: 'Teacher: Herald Symon Vellum at the Hall of Heralds, Stagwall. Needs silverleaf (Sister Maribel sells it), empty vials and parchment.',
-  tinkering: "Teacher: Perkin Latch at the Tinker's Workshop, Guild Row, Stagwall. Needs copper bars: smelt them or buy his.",
+  tinkering: "Teacher: Perkin Latch at the Tinker's Workshop, Guild Row, Stagwall. Needs copper bars: he sells them.",
   delving: 'Teacher: Master Cuthbert Loam by the Hall of Heralds, Stagwall. Buy his trowel and dig at the pegged sites in the pasture outside the city wall.',
 };
 

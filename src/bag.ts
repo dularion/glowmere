@@ -25,8 +25,16 @@ export const SLOTS: { slot: Slot; label: string; side: 'left' | 'right' | 'hands
 /** How a weapon or a shield shows on the figure. */
 export type Carried = 'staff' | 'stick' | 'branch' | 'crosier' | 'arcane' | 'wand' | 'bow' | 'axe' | 'dagger' | 'sword' | 'saber' | 'mace' | 'sling' | 'shield' | 'lantern';
 
+/**
+ * How good a thing is for its level, lowest first: the genre's ladder, shown by the colour of its name and of its
+ * frame (grey, white, green, blue, purple, orange).
+ */
+export type Quality = 'poor' | 'common' | 'uncommon' | 'rare' | 'epic' | 'legendary';
+
 export interface Item {
   name: string;
+  /** Its quality, where it is not what `qualityOf` works out by itself. */
+  quality?: Quality;
   /**
    * Gear is worn, food is eaten in peace, a tonic works at once, spoils are only good for selling. A scroll is read
    * and a gadget thrown, each once (`effect`); a rune is set on what is worn in one place (`fits`) and stays there.
@@ -89,10 +97,10 @@ export const ITEMS: Record<string, Item> = {
   'ring-shard-pendant': { name: 'Ring-Shard Pendant', kind: 'gear', slot: 'charm', health: 30, worth: 12, colour: '#b9a8e6' },
   'humming-band': { name: 'Humming Band', kind: 'gear', slot: 'band', might: 0.1, worth: 12, colour: '#d9a93c' },
   'reed-bow': { name: 'Reed Bow', kind: 'gear', slot: 'weapon', might: 0.06, worth: 9, note: 'Lets you shoot arrows.', carried: 'bow' },
-  'webwood-staff': { name: 'Webwood Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff', make: ['#b4b2a4', '#6ff0d0'] },
+  'webwood-staff': { name: 'Webwood Staff', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff', make: ['#b4b2a4', '#6ff0d0'] },
   // The same gift for those who fight with steel: a warrior's blade and a rogue's dagger, hilted in the same old wood.
-  'webwood-blade': { name: 'Webwood Blade', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'sword', art: 'iron-sword' },
-  'webwood-dagger': { name: 'Webwood Dagger', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'dagger', art: 'dagger' },
+  'webwood-blade': { name: 'Webwood Blade', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.15, worth: 30, carried: 'sword', art: 'iron-sword' },
+  'webwood-dagger': { name: 'Webwood Dagger', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.15, worth: 30, carried: 'dagger', art: 'dagger' },
   'silkweave-tunic': { name: 'Silkweave Tunic', kind: 'gear', slot: 'tunic', health: 35, worth: 24, colour: '#cfc6e2' },
   'reed-circlet': { name: 'Reed Circlet', kind: 'gear', slot: 'circlet', health: 10, worth: 6, colour: '#8a9a52' },
   'dusk-mantle': { name: 'Dusk Mantle', kind: 'gear', slot: 'mantle', health: 15, worth: 8, colour: '#2f4470' },
@@ -135,27 +143,27 @@ export const ITEMS: Record<string, Item> = {
   'corsair-sash': { name: 'Corsair Sash', kind: 'gear', slot: 'sash', health: 40, might: 0.05, worth: 40, colour: '#a8382c', art: 'silk-sash' },
   'tidewalker-boots': { name: 'Tidewalker Boots', kind: 'gear', slot: 'boots', health: 44, worth: 40, colour: '#3f6a6a', art: 'leather-boots' },
   'reef-buckler': { name: 'Reef Buckler', kind: 'gear', slot: 'offhand', health: 110, worth: 60, carried: 'shield', art: 'round-shield' },
-  'heron-cutlass': { name: 'Heron Cutlass', kind: 'gear', slot: 'weapon', might: 0.34, worth: 120, carried: 'saber', art: 'iron-sword' },
-  'saltglass-ring': { name: 'Saltglass Ring', kind: 'gear', slot: 'band', might: 0.16, worth: 60, colour: '#7fe8d8', art: 'moonstone-ring' },
-  'pearl-pendant': { name: 'Pearl Pendant', kind: 'gear', slot: 'charm', health: 80, might: 0.05, worth: 90, colour: '#4a4a66', art: 'moonstone-pendant' },
+  'heron-cutlass': { name: 'Heron Cutlass', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.34, worth: 120, carried: 'saber', art: 'iron-sword' },
+  'saltglass-ring': { name: 'Saltglass Ring', kind: 'gear', quality: 'rare', slot: 'band', might: 0.16, worth: 60, colour: '#7fe8d8', art: 'moonstone-ring' },
+  'pearl-pendant': { name: 'Pearl Pendant', kind: 'gear', quality: 'rare', slot: 'charm', health: 80, might: 0.05, worth: 90, colour: '#4a4a66', art: 'moonstone-pendant' },
   // The Gathering in Pirate Cove (src/gathering.ts): what its quests hand out, and the ring at its end.
   'beetle-jar': { name: 'Beetle Jar', kind: 'tool', worth: 0, note: "Nettie Thimblewick's jar. For lantern beetles, and for holding up where the light is taken.", art: 'glow-lantern' },
   'four-banners': { name: 'Four Banners', kind: 'tool', worth: 0, note: 'The banners of the glade, the farms, the forge and the workshop. For the Landward Gate.', art: 'silk-bolt' },
-  'compact-signet': { name: 'Signet of the Four', kind: 'gear', slot: 'band', might: 0.17, health: 40, worth: 90, colour: '#e8c060', art: 'garnet-ring' },
+  'compact-signet': { name: 'Signet of the Four', kind: 'gear', quality: 'rare', slot: 'band', might: 0.17, health: 40, worth: 90, colour: '#e8c060', art: 'garnet-ring' },
   // What the other callings earn at the end of their own lines, and what their quests hand out for the work.
-  'emberglass-staff': { name: 'Emberglass Staff', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'arcane', art: 'oak-staff' },
-  oathblade: { name: 'Oathblade', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'sword', art: 'iron-sword' },
-  'nightglass-dagger': { name: 'Nightglass Dagger', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'dagger', art: 'dagger' },
+  'emberglass-staff': { name: 'Emberglass Staff', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.26, worth: 90, carried: 'arcane', art: 'oak-staff' },
+  oathblade: { name: 'Oathblade', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.26, worth: 90, carried: 'sword', art: 'iron-sword' },
+  'nightglass-dagger': { name: 'Nightglass Dagger', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.26, worth: 90, carried: 'dagger', art: 'dagger' },
   'shadow-shroud': { name: 'Shadow Shroud', kind: 'gear', slot: 'mantle', health: 30, might: 0.04, worth: 30, colour: '#2c2a36', art: 'dusk-mantle' },
   'notched-blade': { name: 'Notched Blade', kind: 'tool', worth: 0, note: 'A practice sword notched like a saw. For Kest the weaponsmith.', art: 'iron-sword' },
   'forged-notices': { name: 'Forged Notices', kind: 'tool', worth: 0, note: 'Four notices in a careful hand. For the notice boards of Amberford.', art: 'parchment' },
   lockpicks: { name: 'Lockpicks', kind: 'tool', worth: 0, note: 'Lent by Nix. For the grave locks in the Root Barrow.', art: 'key' },
-  'vigil-crosier': { name: 'Crosier of the Small Lights', kind: 'gear', slot: 'weapon', might: 0.26, worth: 90, carried: 'crosier', art: 'oak-staff' },
+  'vigil-crosier': { name: 'Crosier of the Small Lights', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.26, worth: 90, carried: 'crosier', art: 'oak-staff' },
   'oak-staff': { name: 'Oak Staff', kind: 'gear', slot: 'weapon', might: 0.12, worth: 20, carried: 'staff', make: ['#7a5230', '#ffa23c'] },
-  'kings-edge': { name: "King's Edge", kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'sword', art: 'iron-sword' },
-  'hollow-staff': { name: 'Hollowroot Staff', kind: 'gear', slot: 'weapon', might: 0.3, worth: 90, carried: 'staff', art: 'oak-staff', make: ['#3a3340', '#8fb8ff'] },
+  'kings-edge': { name: "King's Edge", kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.3, worth: 90, carried: 'sword', art: 'iron-sword' },
+  'hollow-staff': { name: 'Hollowroot Staff', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.3, worth: 90, carried: 'staff', art: 'oak-staff', make: ['#3a3340', '#8fb8ff'] },
   'round-shield': { name: 'Round Shield', kind: 'gear', slot: 'offhand', health: 40, worth: 18, carried: 'shield' },
-  'warden-shield': { name: "Warden's Shield", kind: 'gear', slot: 'offhand', health: 80, worth: 50, carried: 'shield', art: 'round-shield' },
+  'warden-shield': { name: "Warden's Shield", kind: 'gear', quality: 'rare', slot: 'offhand', health: 80, worth: 50, carried: 'shield', art: 'round-shield' },
   // Given by an innkeeper to whoever makes the inn their home.
   homestone: { name: 'Homestone', kind: 'tool', worth: 0, note: 'Stand still for 3 seconds to return home: to your inn, or to the stone ring of the Dawnglade until an innkeeper has given you one.', art: 'ring-shard-pendant' },
   // What each calling sets out with.
@@ -271,9 +279,9 @@ export const ITEMS: Record<string, Item> = {
   'watch-cloak': { name: 'Watch Cloak', kind: 'gear', slot: 'mantle', health: 15, worth: 8, colour: '#3c4a5c', art: 'dusk-mantle' },
   'lampkeeper-pendant': { name: "Lamp-keeper's Pendant", kind: 'gear', slot: 'charm', health: 25, might: 0.03, worth: 14, colour: '#b98cff', art: 'ring-shard-pendant' },
   'harvest-tunic': { name: 'Harvest Tunic', kind: 'gear', slot: 'tunic', health: 35, worth: 24, colour: '#c9a24a', art: 'cloth-robe' },
-  'threshing-staff': { name: 'Threshing Staff', kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff', make: ['#8a6a42', '#ffd27a'], art: 'oak-staff' },
-  'reaper-blade': { name: "Reaper's Blade", kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'sword', art: 'iron-sword' },
-  'gleaner-knife': { name: "Gleaner's Knife", kind: 'gear', slot: 'weapon', might: 0.15, worth: 30, carried: 'dagger', art: 'dagger' },
+  'threshing-staff': { name: 'Threshing Staff', kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.15, worth: 30, carried: 'staff', make: ['#8a6a42', '#ffd27a'], art: 'oak-staff' },
+  'reaper-blade': { name: "Reaper's Blade", kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.15, worth: 30, carried: 'sword', art: 'iron-sword' },
+  'gleaner-knife': { name: "Gleaner's Knife", kind: 'gear', quality: 'rare', slot: 'weapon', might: 0.15, worth: 30, carried: 'dagger', art: 'dagger' },
   'homespun-tunic': { name: 'Homespun Tunic', kind: 'gear', slot: 'tunic', health: 12, worth: 6, colour: '#a8905a', art: 'cloth-robe' },
   'field-boots': { name: 'Field Boots', kind: 'gear', slot: 'boots', health: 8, worth: 5, colour: '#6a4a30', art: 'leather-boots' },
   'plough-belt': { name: 'Plough Belt', kind: 'gear', slot: 'sash', health: 10, worth: 5, colour: '#7a5a3a', art: 'silk-sash' },
@@ -349,10 +357,62 @@ export const ITEMS: Record<string, Item> = {
   'mended-urn': { name: 'Mended Urn', kind: 'spoils', worth: 30 },
   'barrow-seal': { name: 'Barrow Seal', kind: 'gear', slot: 'charm', health: 26, might: 0.03, worth: 24 },
   'star-chart': { name: 'Old Star Chart', kind: 'spoils', worth: 80 },
+  // What the chiefs of four camps carry (src/beasts.ts, `chief`): each surely has one of its three pieces, two of
+  // uncommon quality and one rare. They show other items' icons. Names are proposals.
+  'tollhand-gloves': { name: "Toll-Taker's Gloves", kind: 'gear', slot: 'gloves', health: 22, might: 0.06, worth: 26, colour: '#3a2c22', art: 'leather-gloves' },
+  'strongbox-belt': { name: 'Strongbox Belt', kind: 'gear', slot: 'sash', health: 32, might: 0.03, worth: 24, colour: '#5a4630', art: 'leather-belt' },
+  'tollhand-signet': { name: "Tollhand's Signet", kind: 'gear', quality: 'rare', slot: 'band', health: 16, might: 0.15, worth: 50, colour: '#c79a3e', art: 'silver-ring' },
+  'tatterear-pelt': { name: "Tatter-Ear's Pelt", kind: 'gear', slot: 'mantle', health: 36, might: 0.03, worth: 28, colour: '#6a7684', art: 'travel-mantle' },
+  'packleader-fang': { name: "Pack Leader's Fang", kind: 'gear', slot: 'charm', health: 30, might: 0.05, worth: 30, colour: '#e8e0c8', art: 'fang' },
+  'greypad-boots': { name: 'Greypad Boots', kind: 'gear', quality: 'rare', slot: 'boots', health: 44, might: 0.05, worth: 50, colour: '#5c6470', art: 'leather-boots' },
+  'keelhauler-belt': { name: "Keelhauler's Rope Belt", kind: 'gear', slot: 'sash', health: 52, might: 0.06, worth: 56, colour: '#b8a678', art: 'cord-sash' },
+  'brack-seaboots': { name: "Brack's Sea Boots", kind: 'gear', slot: 'boots', health: 58, might: 0.04, worth: 56, colour: '#2b2622', art: 'leather-boots' },
+  'deck-whistle': { name: 'Brass Deck Whistle', kind: 'gear', quality: 'rare', slot: 'charm', health: 70, might: 0.1, worth: 100, colour: '#d0a84a', art: 'amulet' },
+  'nightpelt-mantle': { name: 'Nightpelt Mantle', kind: 'gear', slot: 'mantle', health: 60, might: 0.05, worth: 60, colour: '#2c2a36', art: 'dusk-mantle' },
+  'shadehide-wraps': { name: 'Shade-Hide Wraps', kind: 'gear', slot: 'wraps', health: 40, might: 0.07, worth: 56, colour: '#33303e', art: 'thornhide-wraps' },
+  'panther-eye': { name: "Panther's Eye", kind: 'gear', quality: 'rare', slot: 'band', health: 20, might: 0.19, worth: 100, colour: '#9fe8a0', art: 'moonstone-ring' },
   // Bags: each goes into one of the four fields beside the backpack by itself and gives it more places.
   'belt-pouch': { name: 'Belt Pouch', kind: 'bag', room: 4, worth: 8 },
   'traveller-satchel': { name: "Traveller's Satchel", kind: 'bag', room: 6, worth: 20 },
   'wayfarer-pack': { name: "Wayfarer's Pack", kind: 'bag', room: 8, worth: 45 },
+  // The Wreckers' Hold (src/wreckers.ts), a dungeon: what its crew leaves, the piece each of its four keepers
+  // carries (rare), what lies in the Wreck-King's hoard, and what the Light's keeper gives for him (epic, one for
+  // each calling). They show other items' icons.
+  'wreck-tally': { name: "Wrecker's Tally", kind: 'spoils', worth: 16, art: 'old-coin' },
+  'tallymaster-coat': { name: "Quartermaster's Coat", kind: 'gear', quality: 'rare', slot: 'tunic', health: 78, might: 0.06, worth: 110, colour: '#1f3a3d', cut: 'coat', under: '#d8cfb8', art: 'cloth-robe' },
+  'ledger-chain': { name: 'Ledger Chain', kind: 'gear', quality: 'rare', slot: 'charm', health: 96, might: 0.07, worth: 100, colour: '#c79a3e', art: 'moonstone-pendant' },
+  'ironshell-buckler': { name: 'Ironshell Buckler', kind: 'gear', quality: 'rare', slot: 'offhand', health: 160, worth: 110, carried: 'shield', art: 'round-shield' },
+  'pincer-gauntlets': { name: 'Pincer Gauntlets', kind: 'gear', quality: 'rare', slot: 'gloves', health: 44, might: 0.09, worth: 90, colour: '#55666a', art: 'leather-gloves' },
+  'ironshell-greaves': { name: 'Ironshell Greaves', kind: 'gear', quality: 'rare', slot: 'leggings', health: 84, worth: 100, colour: '#4a5a5e', cut: 'plate', art: 'iron-greaves' },
+  'deadeye-tricorn': { name: "Deadeye's Tricorn", kind: 'gear', quality: 'rare', slot: 'circlet', health: 52, might: 0.08, worth: 100, colour: '#26303a', hat: 'tricorn', art: 'linen-hood' },
+  'reefshot-bracers': { name: 'Reefshot Bracers', kind: 'gear', quality: 'rare', slot: 'wraps', health: 30, might: 0.1, worth: 90, colour: '#3a2c22', art: 'thornhide-wraps' },
+  'false-light': { name: 'False Light', kind: 'gear', quality: 'rare', slot: 'offhand', health: 30, might: 0.15, worth: 110, carried: 'lantern', colour: '#ffb060', note: 'It has drowned ships. Now it lights your way.', art: 'glow-lantern' },
+  'wreck-king-mantle': { name: "Wreck-King's Mantle", kind: 'gear', quality: 'rare', slot: 'mantle', health: 88, might: 0.07, worth: 130, colour: '#3b2f4a', art: 'dusk-mantle' },
+  'drowned-crown-ring': { name: 'Ring of the Drowned Crown', kind: 'gear', quality: 'rare', slot: 'band', health: 30, might: 0.21, worth: 130, colour: '#c8b068', art: 'garnet-ring' },
+  'salvage-sack': { name: "Salvager's Sack", kind: 'bag', quality: 'rare', room: 10, worth: 80, art: 'wayfarer-pack' },
+  'stormglass-staff': { name: 'Stormglass Staff', kind: 'gear', quality: 'epic', slot: 'weapon', health: 60, might: 0.48, worth: 260, carried: 'staff', make: ['#2b3440', '#8fd8ff'], art: 'webwood-staff' },
+  reefbreaker: { name: 'Reefbreaker', kind: 'gear', quality: 'epic', slot: 'weapon', health: 60, might: 0.48, worth: 260, carried: 'saber', art: 'iron-sword' },
+  'keepers-crook': { name: "Keeper's Crook", kind: 'gear', quality: 'epic', slot: 'weapon', health: 60, might: 0.48, worth: 260, carried: 'crosier', art: 'oak-staff' },
+  'wreckers-whisper': { name: "Wrecker's Whisper", kind: 'gear', quality: 'epic', slot: 'weapon', health: 60, might: 0.48, worth: 260, carried: 'dagger', art: 'dagger' },
+  // The Howling Wilds (src/wilds.ts), the jungle dungeon: what its beasts leave, the piece each of its four keepers
+  // carries (rare), what lies in the Thunderback's nest, and what is given for him (epic, a chest piece for each
+  // calling). They show other items' icons.
+  'howler-tooth': { name: "Howler's Tooth", kind: 'spoils', worth: 14, art: 'fang' },
+  'viper-fang': { name: 'Viper Fang', kind: 'spoils', worth: 14, art: 'fang' },
+  'scorpion-sting': { name: 'Scorpion Sting', kind: 'spoils', worth: 16, art: 'fang' },
+  'coilskin-sash': { name: 'Coilskin Sash', kind: 'gear', quality: 'rare', slot: 'sash', health: 62, might: 0.07, worth: 90, colour: '#3f6a4a', art: 'silk-sash' },
+  'serpent-eye': { name: "Serpent's Eye", kind: 'gear', quality: 'rare', slot: 'charm', health: 88, might: 0.08, worth: 100, colour: '#ffb347', art: 'moonstone-pendant' },
+  'stingtail-dirk': { name: 'Stingtail Dirk', kind: 'gear', quality: 'rare', slot: 'weapon', health: 20, might: 0.36, worth: 120, carried: 'dagger', art: 'dagger' },
+  'chitin-greaves': { name: 'Chitin Greaves', kind: 'gear', quality: 'rare', slot: 'leggings', health: 80, worth: 100, colour: '#3a3040', cut: 'plate', art: 'iron-greaves' },
+  'howler-mask': { name: "Howler's Mask", kind: 'gear', quality: 'rare', slot: 'circlet', health: 50, might: 0.08, worth: 100, colour: '#d8d0b8', helm: true, art: 'iron-helm' },
+  'whitefur-mantle': { name: 'Whitefur Mantle', kind: 'gear', quality: 'rare', slot: 'mantle', health: 82, might: 0.06, worth: 120, colour: '#e8e0d0', art: 'dusk-mantle' },
+  'thunderback-fists': { name: "Thunderback's Fists", kind: 'gear', quality: 'rare', slot: 'gloves', health: 46, might: 0.11, worth: 120, colour: '#2a2628', art: 'leather-gloves' },
+  'silverback-signet': { name: 'Silverback Signet', kind: 'gear', quality: 'rare', slot: 'band', health: 30, might: 0.21, worth: 130, colour: '#b8bcc0', art: 'garnet-ring' },
+  'vinewoven-pack': { name: 'Vinewoven Pack', kind: 'bag', quality: 'rare', room: 10, worth: 80, art: 'wayfarer-pack' },
+  'canopy-robe': { name: 'Robe of the Green Dark', kind: 'gear', quality: 'epic', slot: 'tunic', health: 120, might: 0.13, worth: 240, colour: '#2f6a4a', cut: 'gown', art: 'cloth-robe' },
+  'thunderback-harness': { name: 'Thunderback Harness', kind: 'gear', quality: 'epic', slot: 'tunic', health: 185, might: 0.07, worth: 240, colour: '#55585a', cut: 'plate', art: 'iron-cuirass' },
+  'wildheart-vestment': { name: 'Wildheart Vestment', kind: 'gear', quality: 'epic', slot: 'tunic', health: 130, might: 0.12, worth: 240, colour: '#e6dfc0', cut: 'gown', art: 'cloth-robe' },
+  'prowler-hide': { name: "Prowler's Hide", kind: 'gear', quality: 'epic', slot: 'tunic', health: 145, might: 0.1, worth: 240, colour: '#3a2f22', cut: 'leather', art: 'leather-jerkin' },
 };
 
 /** The painted picture of an item, or of anything else in public/icons. */
@@ -454,6 +514,50 @@ export function useOf(id: string): string | null {
 }
 export const buyPrice = (id: string): number => ITEMS[id].worth * 3;
 
+/** Gear that sells for no more than this is plain: what a character sets out with. */
+const PLAIN_WORTH = 5;
+
+/** Whether some merchant sells a thing. The bag knows no people: the game says so once they are known (src/main.ts). */
+let sold: (id: string) => boolean = () => false;
+export function merchantsSell(rule: (id: string) => boolean): void {
+  sold = rule;
+}
+
+/**
+ * How good a thing is. Its own `quality` where it names one (the pieces at the end of a long line are rare, a
+ * dungeon's last reward is epic); else by what it is and where it comes from. What is only good for selling is
+ * poor. What any merchant sells is common, however useful: it can simply be bought. Of the rest, gear that gives
+ * something is uncommon (what quests hand out, what the trades make, what is found), and so is what a trade makes
+ * to be read, thrown, set on gear or drunk for its effect. Everything else is common: materials, food, tools,
+ * plain tonics, bags, plain gear.
+ */
+export function qualityOf(id: string): Quality {
+  const item = ITEMS[id];
+  if (!item) return 'common';
+  if (item.quality) return item.quality;
+  if (item.kind === 'spoils') return 'poor';
+  if (sold(id)) return 'common';
+  if (item.kind === 'gear') return (item.health || item.might) && item.worth > PLAIN_WORTH ? 'uncommon' : 'common';
+  if (item.kind === 'rune' || item.kind === 'scroll' || item.kind === 'gadget' || (item.kind === 'tonic' && item.effect)) return 'uncommon';
+  return 'common';
+}
+
+/**
+ * The classes that show a thing's quality (`.quality` rules in src/style.css): on a name its colour, on a tile its
+ * frame. Nothing for a common thing, which looks as things always did.
+ */
+export function qualityClass(id: string): string {
+  const quality = qualityOf(id);
+  return quality === 'common' ? '' : `quality quality-${quality}`;
+}
+
+/** Marks an element (a name, a tile, a row) as showing this thing, and hands it back. */
+export function showQuality<Shown extends Element>(element: Shown, id: string): Shown {
+  const look = qualityClass(id);
+  if (look) element.classList.add(...look.split(' '));
+  return element;
+}
+
 /** What an item is and does, as short lines for the card that shows while it is pointed at. */
 export function itemFacts(id: string): string[] {
   const item = ITEMS[id];
@@ -551,7 +655,7 @@ export function attireOf(worn: Readonly<Partial<Record<Slot, string>>>): Attire 
     charm: colour('charm'),
     carried: carried === 'shield' || carried === 'lantern' ? null : carried,
     shield: offhand === 'shield',
-    trappings: { mantle: colour('mantle'), band: colour('band'), circlet: colour('circlet'), helm: item('circlet')?.helm, lantern: offhand === 'lantern', staff: item('weapon')?.make, pauldrons: cut === 'plate' ? colour('tunic') : undefined, hat: item('circlet')?.hat, patch: item('circlet')?.patch },
+    trappings: { mantle: colour('mantle'), band: colour('band'), circlet: colour('circlet'), helm: item('circlet')?.helm, lantern: offhand === 'lantern' ? (item('offhand')?.colour ?? true) : false, staff: item('weapon')?.make, pauldrons: cut === 'plate' ? colour('tunic') : undefined, hat: item('circlet')?.hat, patch: item('circlet')?.patch },
   };
 }
 

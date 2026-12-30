@@ -58,9 +58,9 @@ const LAMP_POSTS: [x: number, z: number, turn: number][] = [
   [-45, 20, -1.9], [-89, 29.5, 1.3], [-96.5, 30.5, -1.6], [-19.5, -57, 2.2], [20, -47, -2.8],
 ];
 
-/** The Light on the bay's east horn, the Battery on its west horn, the wreck, the shrine, the cave's mouth. */
+/** The Light on the bay's east horn, the Battery on its west horn, the wreck, the shrine, the cave's mouth, and the mouth of the Wreckers' Hold at the west foot of the crag. */
 export const SIGHTS = {
-  light: { x: 47, z: -92 }, battery: { x: -41, z: -90 }, wreck: { x: 95, z: 8 }, shrine: { x: 6, z: 74 }, grotto: { x: -103, z: 36 }, grove: { x: 22, z: 8 }, hollow: { x: -48, z: 76 },
+  light: { x: 47, z: -92 }, battery: { x: -41, z: -90 }, wreck: { x: 95, z: 8 }, shrine: { x: 6, z: 74 }, grotto: { x: -103, z: 36 }, grove: { x: 22, z: 8 }, hollow: { x: -48, z: 76 }, hold: { x: 51, z: 60 }, wilds: { x: 4, z: 36 },
 };
 
 const seeded = (seed: number): (() => number) => {
@@ -602,21 +602,67 @@ export function raiseIsle(cx: number, kit: { obstacles: { x: number; z: number; 
   group.add(shrine);
   kit.obstacles.push({ x: cx + SIGHTS.shrine.x, z: SIGHTS.shrine.z, r: 1.7 });
 
-  // The mouth of the Drowned Stair: dark rock heaped into an arch against the western bank.
+  // The mouths of the two caves: dark rock heaped into an arch. The Drowned Stair's stands against the western bank
+  // and looks east; the Wreckers' Hold's stands against the west foot of the crag and looks west, with a ship's
+  // lantern hung beside it: the wreckers' own false light.
   const dark = flat('#3f4650');
-  const mouth = new THREE.Group();
-  for (const [x, y, z, big] of [[-2.6, 1.3, 0, 2], [2.6, 1.4, 0.2, 2.1], [-1.5, 3.4, 0, 1.7], [1.6, 3.5, 0.1, 1.8], [0, 4.3, 0, 1.6], [-3.8, 0.8, 1, 1.5], [3.9, 0.9, 0.8, 1.6]]) {
-    const lump = new THREE.Mesh(new THREE.DodecahedronGeometry(big, 0), dark);
-    lump.position.set(x, y, z);
-    lump.rotation.set(x, y * 2, z + x);
-    mouth.add(lump);
+  const caveMouth = (at: { x: number; z: number }, looks: 1 | -1): THREE.Group => {
+    const mouth = new THREE.Group();
+    for (const [x, y, z, big] of [[-2.6, 1.3, 0, 2], [2.6, 1.4, 0.2, 2.1], [-1.5, 3.4, 0, 1.7], [1.6, 3.5, 0.1, 1.8], [0, 4.3, 0, 1.6], [-3.8, 0.8, 1, 1.5], [3.9, 0.9, 0.8, 1.6]]) {
+      const lump = new THREE.Mesh(new THREE.DodecahedronGeometry(big, 0), dark);
+      lump.position.set(x, y, z);
+      lump.rotation.set(x, y * 2, z + x);
+      mouth.add(lump);
+    }
+    const hole = new THREE.Mesh(new THREE.CircleGeometry(1.9, 12), new THREE.MeshBasicMaterial({ color: '#020608' }));
+    hole.position.set(0, 1.7, 0.9);
+    mouth.add(hole);
+    mouth.position.set(cx + at.x - 3.2 * looks, isleHeight(at.x, at.z) - 0.2, at.z);
+    mouth.rotation.y = (Math.PI / 2) * looks;
+    group.add(mouth);
+    return mouth;
+  };
+  caveMouth(SIGHTS.grotto, 1);
+  // The gate into the Howling Wilds, in the jungle a few steps west of the jungle path: two great trunks that lean
+  // into an arch, a third across them, vines hanging from it, and green dark between. It looks east, at the path.
+  {
+    const gate = new THREE.Group();
+    const trunk = flat('#4a3a2a');
+    const vines = flat('#3a6a2f');
+    const mossy = flat('#4f6a3a');
+    const part = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number, turn: [number, number, number] = [0, 0, 0]): void => {
+      const mesh = new THREE.Mesh(geometry, material);
+      mesh.position.set(x, y, z);
+      mesh.rotation.set(...turn);
+      gate.add(mesh);
+    };
+    for (const side of [-1, 1]) {
+      part(new THREE.CylinderGeometry(0.42, 0.7, 6.4, 8), trunk, side * 2.5, 2.9, 0, [0, 0, side * 0.32]);
+      part(new THREE.DodecahedronGeometry(1.1, 0), mossy, side * 3.6, 0.5, 0.5, [side, 1, 0.4]);
+    }
+    part(new THREE.CylinderGeometry(0.34, 0.4, 5.6, 7), trunk, 0, 5.5, 0, [0, 0, Math.PI / 2 + 0.06]);
+    for (let i = 0; i < 9; i++) part(new THREE.BoxGeometry(0.07, 1.4 + (i % 3) * 0.9, 0.07), vines, -2 + i * 0.5, 5.2 - (1.4 + (i % 3) * 0.9) / 2, 0.15 * (i % 2 ? 1 : -1));
+    // Between the trunks the green dark of the way in, cut to the shape of the opening; and behind and beside it a
+    // thicket, so that the gate stands in a wall of leaves and not alone in the open.
+    const opening = new THREE.Shape([new THREE.Vector2(-3.1, 0), new THREE.Vector2(3.1, 0), new THREE.Vector2(1.5, 5.3), new THREE.Vector2(-1.5, 5.3)]);
+    const dark = new THREE.Mesh(new THREE.ShapeGeometry(opening), new THREE.MeshBasicMaterial({ color: '#081a0d' }));
+    dark.position.set(0, 0, -0.45);
+    gate.add(dark);
+    const thicket = flat('#1f4a22');
+    const deep = flat('#17381b');
+    for (const [x, y, z, big, far] of [[-4.6, 1.6, -1.6, 2.4, 0], [4.7, 1.7, -1.5, 2.5, 1], [-3.4, 4.6, -1.9, 2.2, 1], [3.5, 4.8, -1.8, 2.3, 0], [0, 6.6, -1.9, 2.6, 1], [-6.4, 3.2, -2.4, 2.8, 0], [6.6, 3.4, -2.3, 2.9, 1], [0, 3, -3.2, 3.4, 1]]) {
+      part(new THREE.DodecahedronGeometry(big, 0), far ? deep : thicket, x, y, z, [x, y, z]);
+    }
+    gate.position.set(cx + SIGHTS.wilds.x - 3.2, isleHeight(SIGHTS.wilds.x, SIGHTS.wilds.z) - 0.2, SIGHTS.wilds.z);
+    gate.rotation.y = Math.PI / 2;
+    group.add(gate);
+    for (const side of [-1, 1]) kit.obstacles.push({ x: cx + SIGHTS.wilds.x - 3.2, z: SIGHTS.wilds.z + side * 2.6, r: 0.9 });
   }
-  const hole = new THREE.Mesh(new THREE.CircleGeometry(1.9, 12), new THREE.MeshBasicMaterial({ color: '#020608' }));
-  hole.position.set(0, 1.7, 0.9);
-  mouth.add(hole);
-  mouth.position.set(cx + SIGHTS.grotto.x - 3.2, isleHeight(SIGHTS.grotto.x, SIGHTS.grotto.z) - 0.2, SIGHTS.grotto.z);
-  mouth.rotation.y = Math.PI / 2;
-  group.add(mouth);
+  const holdMouth = caveMouth(SIGHTS.hold, -1);
+  const falseLight = new THREE.Mesh(new THREE.OctahedronGeometry(0.34, 0), new THREE.MeshBasicMaterial({ color: '#ffd27a' }));
+  falseLight.position.set(-3.4, 3.1, 1.6);
+  holdMouth.add(falseLight);
+  lights.push([SIGHTS.hold.x + 1.6, isleHeight(SIGHTS.hold.x, SIGHTS.hold.z) + 2.9, SIGHTS.hold.z - 3.4]);
 
   // The Landward Gate across the Neck. Its line of logs is a wall to walkers, from the water on one side to the other.
   const gateAt: [number, number] = [NECK.from[0] + NECK_WAY[0] * NECK.gate, NECK.from[1] + NECK_WAY[1] * NECK.gate];

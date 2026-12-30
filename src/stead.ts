@@ -57,7 +57,7 @@ export function fuse(group: THREE.Group): void {
 }
 
 /** A box whose stone runs at its own size over its sides: one repeat of the picture every `TILE` metres. */
-function slab(w: number, h: number, d: number): THREE.BoxGeometry {
+export function slab(w: number, h: number, d: number): THREE.BoxGeometry {
   const geometry = new THREE.BoxGeometry(w, h, d);
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
   // The six sides of a box come in this order: +x, -x, +y, -y, +z, -z, four corners each.
@@ -67,7 +67,7 @@ function slab(w: number, h: number, d: number): THREE.BoxGeometry {
 }
 
 /** A drum or a post whose stone runs at its own size round it and up it, and over its two ends. */
-function drum(top: number, bottom: number, h: number, sides: number): THREE.CylinderGeometry {
+export function drum(top: number, bottom: number, h: number, sides: number): THREE.CylinderGeometry {
   const geometry = new THREE.CylinderGeometry(top, bottom, h, sides);
   const uv = geometry.attributes.uv as THREE.BufferAttribute;
   const [round, wide] = [(Math.PI * (top + bottom)) / TILE, (top + bottom) / TILE];

@@ -24,6 +24,8 @@ export interface QuestBookHost {
   /** Whether the list on the screen is shown at all, and switching it. */
   listShown(): boolean;
   showList(on: boolean): void;
+  /** Paper is taken in hand: the book opens or closes. */
+  paper(): void;
 }
 
 export interface QuestBook {
@@ -141,6 +143,7 @@ export function buildQuestBook(host: QuestBookHost): QuestBook {
     const open = !panel.hidden;
     panel.hidden = true;
     parting = null;
+    if (open) host.paper();
     return open;
   }
 
@@ -153,6 +156,7 @@ export function buildQuestBook(host: QuestBookHost): QuestBook {
   return {
     open(id) {
       if (id) chosen = id;
+      if (panel.hidden) host.paper();
       panel.hidden = false;
       draw();
       // A quest far down the list is brought into view.

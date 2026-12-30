@@ -1,4 +1,4 @@
-import { ITEMS, icon, itemLine, withCoins, type Bag } from './bag.ts';
+import { ITEMS, icon, itemLine, showQuality, withCoins, type Bag } from './bag.ts';
 import { tr } from './lang.ts';
 import { GREETINGS, PLAIN_GREETINGS, elvenFarewell, elvenGreeting, plainFarewell, plainGreeting } from './tongue.ts';
 import { FREE, TRADES, type TradeId } from './trades.ts';
@@ -28,8 +28,8 @@ export interface DialogueHost {
   elvish?(npc: NpcId): boolean;
   /** The sounds for taking a quest and for handing one in. */
   questTaken(): void;
-  /** A task is laid before the player. */
-  questOffered(): void;
+  /** Paper is taken in hand: the window comes up, or a quest's page is turned to. */
+  paper(): void;
   /** Whether this inn is the character's home already, and making it so. */
   homeHere(): boolean;
   makeHome(): void;
@@ -150,7 +150,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     }
     const present = giftOf(quest, host.calling);
     if (present) {
-      const gift = node('div', 'talk-reward');
+      const gift = showQuality(node('div', 'talk-reward'), present);
       gift.append(icon(present, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[present].name), node('span', 'talk-reward-line', itemLine(present)));
       parts.push(gift);
     }
@@ -158,7 +158,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
     parts.push(node('p', 'talk-hint', pick ? 'Choose one:' : 'You will choose one of:'));
     const list = node('div', 'talk-rewards');
     for (const reward of quest.rewards) {
-      const card = node(pick ? 'button' : 'div', 'talk-reward');
+      const card = showQuality(node(pick ? 'button' : 'div', 'talk-reward'), reward);
       card.append(icon(reward, 'talk-reward-icon'), node('span', 'talk-reward-name', ITEMS[reward].name), node('span', 'talk-reward-line', itemLine(reward)));
       if (pick && card instanceof HTMLButtonElement) {
         card.type = 'button';
@@ -175,7 +175,6 @@ export function buildDialogue(host: DialogueHost): Dialogue {
   }
 
   function offer(npc: NpcId, quest: Quest): void {
-    host.questOffered();
     show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.offer), ...(quest.warning ? [node('p', 'talk-warning', quest.warning)] : []), node('h4', 'talk-head', 'What to do'), needs(quest), ...whereTo(quest), ...gives(quest)], [
       ['Accept', () => {
         // What the work needs is handed over with it.
@@ -202,6 +201,8 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       if (quest.coins) host.bag.earn(quest.coins);
       if (quest.carries) host.bag.spend(quest.carries);
       log.complete(quest);
+      // The fanfare and the drum belong to the moment the quest is finished.
+      host.questDone();
       host.toast(`${quest.title} complete`);
       // Whoever has more to say right away keeps talking: the next quest opens without closing the page.
       const next = log.at(npc).find((entry) => entry.mode !== 'waiting');
@@ -209,17 +210,19 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       else if (next.mode === 'offer') offer(npc, next.quest);
       else handIn(npc, next.quest);
     };
-    // The fanfare starts with the thanks, so it has time to play while they are read.
-    const page = (): void => {
-      host.questDone();
-      show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-line', quest.thanks), ...gives(quest, (reward) => {
+    // Handing in is one page (Antonia, 2026-12-30: "why do we have two steps? Combine the two"): that it is done,
+    // the thanks, what was asked for with its ticks, and the reward. A quest's `check` line, which a first page
+    // used to say before this one, is no longer shown.
+    show(npc, [
+      node('h3', 'talk-quest', quest.title),
+      node('p', 'talk-done', 'Completed'),
+      node('p', 'talk-line', quest.thanks),
+      ...(quest.goal ? [node('h4', 'talk-head', 'Required'), needs(quest)] : []),
+      ...gives(quest, (reward) => {
         chosen = reward;
         actions.querySelector('button')?.removeAttribute('disabled');
-      })], [['Complete quest', finish, !!quest.rewards], ['Cancel', close]]);
-    };
-    if (!quest.goal) return page();
-    // First the check that everything is there, then the thanks and the reward.
-    show(npc, [node('h3', 'talk-quest', quest.title), node('p', 'talk-done', 'Completed'), node('p', 'talk-line', quest.check), node('h4', 'talk-head', 'Required'), needs(quest)], [['Continue', page], ['Cancel', close]]);
+      }),
+    ], [['Complete quest', finish, !!quest.rewards], ['Cancel', close]]);
   }
 
   /**
@@ -270,7 +273,12 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       const pick = node('button', `talk-pick talk-pick-${mode}`);
       pick.type = 'button';
       pick.append(node('span', 'talk-pick-mark', mode === 'turnIn' ? '!' : '?'), node('span', 'talk-pick-title', quest.title));
-      pick.addEventListener('click', () => (mode === 'offer' ? offer(npc, quest) : mode === 'turnIn' ? handIn(npc, quest) : waiting(npc, quest)));
+      pick.addEventListener('click', () => {
+        host.paper();
+        if (mode === 'offer') offer(npc, quest);
+        else if (mode === 'turnIn') handIn(npc, quest);
+        else waiting(npc, quest);
+      });
       row.append(pick);
       list.append(row);
     }
@@ -356,6 +364,7 @@ export function buildDialogue(host: DialogueHost): Dialogue {
       const hail = elven ? elvenGreeting() : plainGreeting();
       hailed = elven ? GREETINGS[hail] : tr(PLAIN_GREETINGS[hail]);
       host.greet(npc, turn % NPCS[npc].barks.length, hail, !elven);
+      host.paper();
       greet(npc);
     },
     close,

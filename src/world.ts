@@ -10,6 +10,7 @@ import { horizonsAt } from './horizon.ts';
 import { cave, forest, rooted, type TreeSpot } from './trees.ts';
 import { DEN_ENTRY, DEN_EXIT, buildDen, inRoom } from './den.ts';
 import { DOORS, LANDS, roadHeight, roadWater, buildLands, raise, tickLand, whenEntered } from './lands.ts';
+import { GLADE_GRAVES, graveyard } from './graveyard.ts';
 import { TURNING, airAt, hourNow, skyAt } from './daylight.ts';
 import { seat } from './seats.ts';
 import { drawnOn, stoneWays } from './paving.ts';
@@ -656,6 +657,16 @@ export function buildWorld(scene: THREE.Scene): World {
   scene.add(buildLands({ stone, bark, wood: benchWood, hall, obstacles: OBSTACLES, occluder }));
   occluder(hollow.group, CAVE.x, CAVE.z, CAVE.r);
   scene.add(hollow.group);
+  // The glade's graveyard (src/graveyard.ts): where the beaten rise as spirits. It throws none of the glade's dice.
+  {
+    const [cos, sin] = [Math.cos(GLADE_GRAVES.turn), Math.sin(GLADE_GRAVES.turn)];
+    const base = groundHeight(GLADE_GRAVES.x, GLADE_GRAVES.z);
+    const yard = graveyard('elven', 31, (x, z) => groundHeight(GLADE_GRAVES.x + x * cos + z * sin, GLADE_GRAVES.z - x * sin + z * cos) - base);
+    yard.group.position.set(GLADE_GRAVES.x, base, GLADE_GRAVES.z);
+    yard.group.rotation.y = GLADE_GRAVES.turn;
+    scene.add(yard.group);
+    for (const wall of yard.walls) OBSTACLES.push({ x: GLADE_GRAVES.x + wall.x * cos + wall.z * sin, z: GLADE_GRAVES.z - wall.x * sin + wall.z * cos, r: wall.r });
+  }
 
   const ringLight = new THREE.PointLight('#58f3dc', 0, 22, 2);
   ringLight.position.set(0, 3, 0);
