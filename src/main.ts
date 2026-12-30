@@ -1853,6 +1853,7 @@ const peoples = choosingPeople({
 /** Opens the creator: for a new character at the choice of its people, with a look (a draft's, or the one the people's choice gave) at the look itself. */
 function showCreator(from?: { id?: string; look: Look; fresh?: boolean }): void {
   front.hidden = true;
+  closeNews();
   if (!from) {
     gate.hidden = true;
     peoples.open();
@@ -2116,6 +2117,7 @@ el<HTMLFormElement>('gate-form').addEventListener('submit', async (event) => {
         }
       }
       front.hidden = true;
+      closeNews();
       // Whoever was taken home to their people's land since they last played is told so, once.
       if (stepsIn && name && localStorage.getItem(resettledKey(name))) {
         localStorage.removeItem(resettledKey(name));
@@ -2682,7 +2684,7 @@ function hail(feat?: Feat): void {
   el('feat-won-points').textContent = String(next.points);
   el('feat-won-name').textContent = inTongue(next.name);
   el('feat-won').hidden = false;
-  audio.cue('shimmer');
+  audio.achievement();
   hailing = window.setTimeout(() => {
     el('feat-won').hidden = true;
     hailing = window.setTimeout(() => {
@@ -2857,10 +2859,11 @@ el('board-close').addEventListener('click', () => (el('board').hidden = true));
 el('sheet-board').addEventListener('click', toggleBoard);
 
 /**
- * What's new, and the game's version (src/news.ts). The version stands small in the lower left corner of the
- * screens before the game and nowhere else. After signing in, the characters' screen opens the page with
- * whatever this device has not shown yet, marked "New"; it is there again at any time from "What's new" on
- * that screen, from the version itself and from the Esc menu. Closing it is what counts as having seen it.
+ * What's new, and the game's version (src/news.ts): both belong to the screens before the game and are nowhere
+ * in the game itself. The version stands small in the lower left corner. After signing in, the characters'
+ * screen opens the page with whatever this device has not shown yet, marked "New"; it is there again from
+ * "What's new" on that screen and from the version. Closing it is what counts as having seen it, and stepping
+ * into the game or into the creator closes it.
  */
 function drawNews(): void {
   const part = (className: string, text: string): HTMLElement => Object.assign(document.createElement('span'), { className, textContent: text });
@@ -2874,10 +2877,8 @@ function drawNews(): void {
     rows.push(head, Object.assign(document.createElement('li'), { className: 'news-title', textContent: inTongue(entry.title) }));
     for (const line of entry.lines) {
       const row = document.createElement('li');
-      row.className = 'book-spell news-line';
-      const art = part('feat-art', '');
-      if (line.art) art.append(Object.assign(document.createElement('img'), { className: 'feat-icon', src: `${import.meta.env.BASE_URL}${line.art}`, alt: '' }));
-      row.append(art, part('news-text', inTongue(line.text)));
+      row.className = 'news-line';
+      row.append(part('news-label', inTongue(line.label)), part('news-text', inTongue(line.text)));
       rows.push(row);
     }
   }
@@ -2885,7 +2886,6 @@ function drawNews(): void {
 }
 function showNews(fresh: News[] = []): void {
   newsFresh = fresh.map((entry) => entry.version);
-  for (const one of ['spells', 'bestiary', 'feats', 'board']) el(one).hidden = true;
   drawNews();
   el('news').hidden = false;
 }
@@ -2905,11 +2905,6 @@ function offerNews(): void {
 }
 el('news-close').addEventListener('click', closeNews);
 el('menu-news').addEventListener('click', () => (closeNews() ? undefined : showNews()));
-el('settings-news').addEventListener('click', () => {
-  el('settings').hidden = true;
-  audio.paper();
-  showNews();
-});
 const versionLabel = el('front-version');
 versionLabel.textContent = `v${VERSION}`;
 versionLabel.title = `${tr("What's new")}${BUILD ? ` · Build ${BUILD}` : ''}`;
@@ -3236,7 +3231,6 @@ function pressKey(key: string, repeat = false): void {
     else if (!el('bestiary').hidden) el('bestiary').hidden = true;
     else if (!el('feats').hidden) el('feats').hidden = true;
     else if (!el('board').hidden) el('board').hidden = true;
-    else if (closeNews()) return;
     else if (keep.close() || admin?.close() || trades?.close() || questbook?.close()) return;
     else if (combat?.closeLoot()) return;
     else if (maps?.closeBig() || panels?.closeAll()) return;

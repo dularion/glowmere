@@ -379,6 +379,15 @@ tested in the browser yet.
   marked "Hidden"; the last row counts how many are found. An achievement that is a quest handed in names the
   quest's title (`quest`), so it needs no text of its own. Kept as `glimmerholt.feats.<name>`, kind `feats` in
   `SAVED_KINDS`.
+  **It has a sound of its own** (the same day: "Achievement completion should have its own sound. Can you look
+  in Pixabay?"): `audio.achievement()` plays `public/audio/achievement.mp3` with the banner, in place of the
+  shimmer that a practice level and a bestiary mark share. Seven recordings were taken from Pixabay with the
+  site's own "Free download" button (through the Playwright tool: `page.waitForEvent('download')` and
+  `download.saveAs` into the scratchpad) and stand on the Sounds tab as the group `feat`, numbers 28 to 34
+  (`GROUPS` in `_automatic_testing/boon-sounds-make.py`); she heard them and chose number 32 ("i like 32"),
+  "Fantasy Confirmation Sound" by TommasoMotteran, who also made the Blessing's recording. Number 34, "Magic Twinkle" by
+  Universfield, she wants kept for something else ("34 is subtle and cool"): it is on the Sounds tab and in
+  `_automatic_testing/boon-sounds/`, not in the game yet.
   **Each has a picture: a heavy ink mark on the page's paper** (`public/feats/<id>.webp`). It took three
   styles on 2026-12-30. Thin sepia outlines she turned down ("doesn't look like it fits the game. It's too
   thin. I want it to be a bit more like runes etched in stone"); runes carved into stone discs she saw in the
@@ -432,21 +441,26 @@ tested in the browser yet.
   `'de'` put before it), `more.js` ("Load more" with 134 characters, the same way), `book.js` and `hidden.js`, both on the probe copy (5207 with a throwaway game server on 5206).
 - **The version, and "What's new"** (`src/news.ts`; Antonia, 2026-12-30: "we should be able to show an in-game
   'What's New' section after login", "and we show the version number somewhere bottom left", "but only in the
-  login screens"). The game's version is the one in `package.json` and nothing else (`VERSION`). It stands
-  small in the lower left corner of the screens before the game (`#front-version`: title, sign-in, characters)
-  and nowhere in the game; pointing at it names the commit a build was made from (`BUILD`: `vite.config.ts`
-  hands it in as `VITE_BUILD`, from the pipeline's `CI_COMMIT_SHORT_SHA` or from git; the development copy
-  has none). `NEWS` holds an entry for each version players should hear about, the newest first: a heading
-  and up to eight short lines, written by hand for somebody who plays (what there is to do, which key opens
-  it), English and German side by side, each line with one of the achievements' ink marks. After signing in,
-  the characters' screen opens the page (`#news`, `offerNews`, `showNews` in `src/main.ts`) with whatever the
-  device has not shown yet, marked "New"; closing it is what counts as seen (`glimmerholt.news` on the device,
-  not on the server). A device that has never shown any is told the newest entry if somebody has played on it
-  before, and nothing if not. The page opens again from "What's new" on the characters' screen, from the
-  version itself and from the Esc menu. **Every delivery players should hear about raises the version in
-  `package.json` and adds an entry on top of `NEWS` with that same version**;
-  `bun _automatic_testing/news-check.ts` says when the two do not agree. Its state is read while the page
-  starts, so `newsFresh` and `newsOffered` stand before `showFront`. Browser check:
+  login screens"; then, of the page opened from the game's menu: "that shouldn't be in the game", and of its
+  lines, which first had a small picture each: "no icon, just a small label per row"). **Both belong to the
+  screens before the game and are nowhere in the game itself.** The game's version is the one in
+  `package.json` and nothing else (`VERSION`). It stands small in the lower left corner of the title, the
+  sign-in card and the characters' screen (`#front-version`); pointing at it names the commit a build was made
+  from (`BUILD`: `vite.config.ts` hands it in as `VITE_BUILD`, from the pipeline's `CI_COMMIT_SHORT_SHA` or
+  from git; the development copy has none). `NEWS` holds an entry for each version players should hear
+  about, the newest first: a heading and up to eight short lines, each beginning with a small label that
+  names what it is about (a word or two, at most 16 characters), written by hand for somebody who plays (what
+  there is to do, which key opens it), English and German side by side. After signing in, the characters'
+  screen opens the page (`#news`, `offerNews`, `showNews` in `src/main.ts`) with whatever the device has not
+  shown yet, marked "New"; closing it is what counts as seen (`glimmerholt.news` on the device, not on the
+  server), and stepping into the game or the creator closes it. A device that has never shown any is told
+  the newest entry if somebody has played on it before, and nothing if not. The page opens again from "What's
+  new" on the characters' screen and from the version. On that screen it stands at the left and ends above
+  the chosen character's name whatever the window's height (what does not fit scrolls inside it); today's
+  seven lines fit a window 900 pixels high without scrolling, which is why its type is set small. **Every
+  delivery players should hear about raises the version in `package.json` and adds an entry on top of `NEWS`
+  with that same version**; `bun _automatic_testing/news-check.ts` says when the two do not agree. Its state
+  is read while the page starts, so `newsFresh` and `newsOffered` stand before `showFront`. Browser check:
   `_automatic_testing/news/test.js` (with `const LANG = 'de';` put before it) on the probe copy.
 - **Fleetfoot** (the skill `dash`, for every calling but the druid, who has their own running: `except` on a
   `Skill`): from level 4, thirty seconds between uses, ten seconds at 1.42 times the pace (`FLEET`; the game

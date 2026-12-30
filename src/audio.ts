@@ -500,6 +500,14 @@ export class GladeAudio {
     this.clip('equip', 0.45, 0.96 + Math.random() * 0.08);
   }
 
+  /**
+   * An achievement unlocked: a flourish of its own (public/audio/achievement.mp3, a recording from Pixabay, see
+   * docs/sound-sources.md), in place of the shimmer that a practice level and a bestiary mark share.
+   */
+  achievement(): void {
+    this.clip('achievement', 0.55);
+  }
+
   /** The rustle of hands busy with something on the ground, for as long as the work lasts (public/audio/rustle.mp3). */
   rustle(on: boolean): void {
     this.loop('rustle', on, 0.6);
